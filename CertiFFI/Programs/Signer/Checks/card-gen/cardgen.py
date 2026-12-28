@@ -127,7 +127,7 @@ def check(words, effects, limbs):
         if d[0] == 'addasr' and d[4] != 63:
             raise Refuse(f'word {k}: kit addAsr_hWg supports only asr #63; needs lane L1')
         if d[0] == 'lsr' and (d[1], d[2], d[3]) != (0, 8, 63):
-            raise Refuse(f'word {k}: kit UBFM supports only lsr x0, x8, #63 (U.ux); needs lane L1')
+            raise Refuse(f'word {k}: kit UBFM supports only lsr x0, x8, #63 (IsaWitness.Release.Export.SvebM1b.U.ux); needs lane L1')
         if d[0] == 'ldp' and (d[3] == 31 or d[1] == 31 or d[2] == 31 or d[1] == d[2]):
             raise Refuse(f'word {k}: LDP with sp/zr or Rt = Rt2 not supported by ldp_gpr')
         if d[0] == 'ldp' and d[3] in (d[1], d[2]):
@@ -202,16 +202,16 @@ def step_text(n, w, e):
                 f'    ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ '
                 f't.regs._PC = s.regs._PC + 4#64 ∧\n'
                 f'      t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds {d} ({expr}) := by\n'
-                f'  have hm : ({FI}.Bitfield.masks U.ux).isSome = true := {DEC}\n'
+                f'  have hm : ({FI}.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).isSome = true := {DEC}\n'
                 f'  exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw\n'
                 f'    (D := {FI}.Bitfield.Ubfm.data) (hdata := rfl) (hcf := hw ▸ {DEC})\n'
-                f'    (x := U.ux) (hx := hw ▸ {DEC})\n'
-                f'    (Wr := {FI}.Bitfield.writeResult false true U.ux\n'
-                f'      (({FI}.Bitfield.masks U.ux).get hm).1\n'
-                f'      (({FI}.Bitfield.masks U.ux).get hm).2)\n'
+                f'    (x := IsaWitness.Release.Export.SvebM1b.U.ux) (hx := hw ▸ {DEC})\n'
+                f'    (Wr := {FI}.Bitfield.writeResult false true IsaWitness.Release.Export.SvebM1b.U.ux\n'
+                f'      (({FI}.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).1\n'
+                f'      (({FI}.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).2)\n'
                 f'    (hprog := kit_guardedCases_shape _ _ _ _ _ {DEC} _ _ _ (kit_bitfield_prog _ _ _ {DEC} hm) real)\n'
                 f'    (hbti := hbti _) (hW := ubfm_hW _ _) (d := {d}) (F := fun g => g[{rn}] >>> {sh})\n'
-                f'    (hWg := fun r => U.lsr_wr_gen _ {DEC} _ _ (ubfm_masks_get hm).1 (ubfm_masks_get hm).2 r)\n'
+                f'    (hWg := fun r => IsaWitness.Release.Export.SvebM1b.U.lsr_wr_gen _ {DEC} _ _ (ubfm_masks_get hm).1 (ubfm_masks_get hm).2 r)\n'
                 f'    (hend := hend)\n')
     return None  # ldp/ret are handled in Body (G2)
 

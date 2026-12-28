@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegLine
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUView
 /-!
@@ -107,8 +107,8 @@ theorem loadBindsR_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     exact Option.some.inj ((pv i hi8).symm.trans (hrd i hi8))
   apply BitVec.eq_of_toNat_eq
   change (IsaWitness.Forms.Impl.LdstKit.loadVal 64 64 false (Sail.BitVec.castWidth v)).toNat = _
-  rw [KitLoad.loadVal_x_zx (by omega)]
-  exact (KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_x_zx (by omega)]
+  exact (IsaWitness.Release.Export.KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
 
 /-- **A 32-bit register-offset load's value from the EL0 bytes** (`LDR Wt`, zero-extended): the
 four bytes at `X[Rn] + regOff Rm ext sh` are those of `d`; the load gives `d` zero-extended. -/
@@ -148,8 +148,8 @@ theorem loadBindsR_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     exact Option.some.inj ((pv i hi4).symm.trans (hrd i hi4))
   apply BitVec.eq_of_toNat_eq
   change (IsaWitness.Forms.Impl.LdstKit.loadVal 32 32 false (Sail.BitVec.castWidth v)).toNat = _
-  rw [KitLoad.loadVal_w_zx (by omega)]
-  exact (KitLoad.castWidth_toNat (m := 32) rfl v).trans (by
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_w_zx (by omega)]
+  exact (IsaWitness.Release.Export.KitLoad.castWidth_toNat (m := 32) rfl v).trans (by
     rw [hv]; simp only [BitVec.toNat_setWidth]; exact (Nat.mod_eq_of_lt (by omega)).symm)
 
 end LdstRView

@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.CallSafety.SimdRecord
-import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+import IsaWitness.Release.Export.TwoRunCardJoinKit
 import CertiFFI.Card.Entry.NopRetry
-import CertiFFI.Card.Rules.Release.Export.Nop
+import IsaWitness.Release.Export.TwoRunNop
 
 /-! Interleave ordinary recorded branches and integer operations with SIMD
 steps. Only the simulated scalar snapshot changes at a scalar boundary. -/
+open IsaWitness.Release.Export.SvebM1b (btiShape_run hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.SimdRecord
@@ -23,7 +24,7 @@ the same encoded instruction. This covers both outcomes of a branch. -/
 theorem scalar {op : Listing.Op} {align : Nat} (v : IsaWitness.Std.Simd.Bank)
     (placed : plan pc = some (op,align)) (det : CodeDet E.code)
     (code : E.code pc op.encode) (hw : Continues op.encode)
-    (nr : CardNoRetry.NonRaiserWord op.encode = true) (sh : shape op = .noData)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true) (sh : shape op = .noData)
     (hc : IsaWitness.Std.Simd.KeepsControls op.encode)
     (step : Timed 1 E pc nextPC (atSnap s₀ a) (atSnap s₀ z)) :
     Contract plan E scope 1 pc nextPC
@@ -101,7 +102,7 @@ private theorem nopEnabled {s t : State} {pc : VA}
     have bt := site_bti IsaWitness.Export.S4.s4_fetchInstr Forms.System.Hint.form.seeIndex
       B.H reach cur.bt
     have ok := fun d hd cs hc => btiShape_run _ _ _ _
-      (Nop.nop_case (real := Rat) d hd cs hc) sX (fun q eq => by
+      (IsaWitness.Release.Export.Nop.nop_case (real := Rat) d hd cs hc) sX (fun q eq => by
         unfold btiFault at bt ⊢
         rw [eq]
         exact bt)
@@ -125,7 +126,7 @@ private theorem nopEnabled {s t : State} {pc : VA}
 Recover that cycle to carry SIMD access across the scalar boundary. -/
 theorem scalarSnap {s t : State} {w : BitVec 32} (kernel : LinuxK)
     (det : CodeDet E.code) (code : E.code pc w)
-    (guard : (CardNoRetry.NonRaiserWord w = true ∧ IsaWitness.Std.Simd.KeepsControls w) ∨
+    (guard : (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true ∧ IsaWitness.Std.Simd.KeepsControls w) ∨
       w = Listing.Op.nop.encode)
     (site : At E pc s) (run : Run E 1 s t) {v : IsaWitness.Std.Simd.Bank}
     (pre : Simd.atSnap s₀ ⟨a,v⟩ s) (post : atSnap s₀ z t) :
@@ -161,7 +162,7 @@ theorem scalarSnap {s t : State} {w : BitVec 32} (kernel : LinuxK)
         have actual := top.symm.trans edge.2.2.2.2.2.1
         cases actual
         apply nopEnabled cur pre.2.2
-        exact CardCycle.userCycle_of_el0 top (outcome.resolve_right (nopNoRetry here _))
+        exact IsaWitness.Release.Export.CardCycle.userCycle_of_el0 top (outcome.resolve_right (nopNoRetry here _))
           edge.2.2.2.2.2.2.2
       refine pre.2.2.next cur.ready.start hc ?_
       have hIn : InScope (seeReset p.pre) (seeReset p.pre).regs._PC acc c := by
@@ -177,8 +178,8 @@ theorem scalarSnap {s t : State} {w : BitVec 32} (kernel : LinuxK)
       have fw : fetchWord? (seeReset p.pre) (seeReset p.pre).regs._PC = some w := by
         change fetchWord? (seeReset p.pre) p.pre.regs._PC = some w
         rw [r.atPC, ← enc]
-        exact CodeFetchView.fetchWord_of_code bytes
-      exact CardJoinKit.userCycle_of_run I₀ rfl H B.hcs B.hWR B.hRS w
+        exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code bytes
+      exact IsaWitness.Release.Export.CardJoinKit.userCycle_of_run I₀ rfl H B.hcs B.hWR B.hRS w
         fw sc nr edge.2.2.2.2.2.1 edge.2.2.2.2.2.2.2
 
 end CertiFFI.Card.Entry.CallSafety.SimdRecord

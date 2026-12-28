@@ -59,7 +59,7 @@ theorem atFetch (r : ComparatorReady record e kernel s) : NoResidual.AtFetch s :
 
 theorem pc (r : ComparatorReady record e kernel s) :
     s.regs._PC = record.base + CertiFFI.Programs.Signer.Runtime.ltbOff :=
-  (SvebAbiView.abiView_pc s r.1.env.level).symm.trans r.1.entry.pc
+  (IsaWitness.Release.Export.SvebAbiView.abiView_pc s r.1.env.level).symm.trans r.1.entry.pc
 
 theorem btype (r : ComparatorReady record e kernel s) : s.regs.PSTATE.BTYPE = 0#2 := by
   have h := r.1.entry.btype
@@ -174,7 +174,7 @@ theorem sameMap : userMap compState = userMap state := by
   have hc : ∀ v, IsaWitness.Std.Translate.cfgAt compState v = IsaWitness.Std.Translate.cfgAt state v := by
     intro v
     rw [comp_eq_edit]
-    exact S3RebuildCfg.cfgAt_of_agree (Callees.agree_edit (ls := S3RebuildCfg.rebuildLocs) state.regs
+    exact IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree (Callees.agree_edit (ls := IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs) state.regs
       comparatorEntry (Vector.ofFn comparatorX) (by decide +kernel) (by decide +kernel)) v
   have mm : IsaWitness.Std.Translate.memOf compState = IsaWitness.Std.Translate.memOf state := by
     unfold IsaWitness.Std.Translate.memOf; rw [hm]

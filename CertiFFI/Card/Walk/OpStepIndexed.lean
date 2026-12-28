@@ -29,14 +29,14 @@ theorem stepLdrbRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrbReg.Fields) (d : BitVec (dbytes (LdrbReg.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrbReg.form)
     (enc : LdrbReg.encode x = w)
     (rt : x.Rt.toNat ≠ 31)
     (opt : x.opt = 3#3) (scale : x.S = 0#1)
     (rn : x.Rn.toNat ≠ 31) (rm : x.Rm.toNat < 31)
-    (addr : baseOf g sp x.Rn + KitL1.rd64G x.Rm g = b)
+    (addr : baseOf g sp x.Rn + IsaWitness.Release.Export.KitL1.rd64G x.Rm g = b)
     (read : ReadOK s₀ V b (dbytes (LdrbReg.dsz x)) d) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rt.toNat
@@ -45,7 +45,7 @@ theorem stepLdrbRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     have sh : LdrbReg.shiftOf x = 0 :=
       congrArg (fun bit : BitVec 1 => if bit = 1#1 then (0 : Nat) else 0) scale
     have offset : regOff x.Rm (AddSubExtend.kind x.opt) (LdrbReg.shiftOf x) (seeReset s).regs =
-        KitL1.rd64G x.Rm g := by
+        IsaWitness.Release.Export.KitL1.rd64G x.Rm g := by
       rw [opt, sh, regOff_lsl0, ← hSt.2.1]
       rfl
     obtain ⟨t, hc, hel, lp⟩ := ldrbReg cur.ready x cf enc (by rw [opt]; decide) rn rt
@@ -64,14 +64,14 @@ theorem stepLdrbReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrbReg.Fields) (d : BitVec (dbytes (LdrbReg.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrbReg.form)
     (enc : LdrbReg.encode x = w)
     (rt : x.Rt.toNat ≠ 31)
     (opt : x.opt = 3#3) (scale : x.S = 0#1)
     (rn : x.Rn.toNat ≠ 31) (rm : x.Rm.toNat < 31)
-    (addr : baseOf g sp x.Rn + KitL1.rd64G x.Rm g = b)
+    (addr : baseOf g sp x.Rn + IsaWitness.Release.Export.KitL1.rd64G x.Rm g = b)
     (read : ReadOK s₀ V b (dbytes (LdrbReg.dsz x)) d) :
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rt.toNat
@@ -85,22 +85,22 @@ theorem stepStrbRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrbReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrbReg.form)
     (enc : StrbReg.encode x = w)
     (_rt : x.Rt.toNat ≠ 31)
     (opt : x.opt = 3#3) (scale : x.S = 0#1)
     (rn : x.Rn.toNat ≠ 31) (_rm : x.Rm.toNat < 31)
-    (addr : baseOf g sp x.Rn + KitL1.rd64G x.Rm g = b)
+    (addr : baseOf g sp x.Rn + IsaWitness.Release.Export.KitL1.rd64G x.Rm g = b)
     (wr : WriteOK E s₀ b (dbytes (StrbReg.dsz x))) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrbReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrbReg.dsz x) * 8)
-          (storeData (StrbReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrbReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (KitL1.rd64G x.Rm s.regs.gpr) s.regs = b := by
-      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + KitL1.rd64G x.Rm s.regs.gpr = b
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (IsaWitness.Release.Export.KitL1.rd64G x.Rm s.regs.gpr) s.regs = b := by
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + IsaWitness.Release.Export.KitL1.rd64G x.Rm s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strbReg cur.ready x cf enc opt scale rn
       (writeGuard_of_atState cur hw nr hSt hva (fun h => (rn h).elim)
@@ -117,19 +117,19 @@ theorem stepStrbReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrbReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrbReg.form)
     (enc : StrbReg.encode x = w)
     (rt : x.Rt.toNat ≠ 31)
     (opt : x.opt = 3#3) (scale : x.S = 0#1)
     (rn : x.Rn.toNat ≠ 31) (rm : x.Rm.toNat < 31)
-    (addr : baseOf g sp x.Rn + KitL1.rd64G x.Rm g = b)
+    (addr : baseOf g sp x.Rn + IsaWitness.Release.Export.KitL1.rd64G x.Rm g = b)
     (wr : WriteOK E s₀ b (dbytes (StrbReg.dsz x))) :
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrbReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrbReg.dsz x) * 8)
-          (storeData (StrbReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrbReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepStrbRegTimed good det x mem nextMem hw nr hnext cf enc rt opt scale rn rm addr wr)
 
 theorem stepLdrbRegExtTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -138,7 +138,7 @@ theorem stepLdrbRegExtTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrbReg.Fields) (d : BitVec (dbytes (LdrbReg.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrbReg.form)
     (enc : LdrbReg.encode x = w)
@@ -171,7 +171,7 @@ theorem stepLdrbRegExt {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrbReg.Fields) (d : BitVec (dbytes (LdrbReg.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrbReg.form)
     (enc : LdrbReg.encode x = w)
@@ -191,7 +191,7 @@ theorem stepStrbRegExtTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrbReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrbReg.form)
     (enc : StrbReg.encode x = w)
@@ -202,9 +202,9 @@ theorem stepStrbRegExtTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrbReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrbReg.dsz x) * 8)
-          (storeData (StrbReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrbReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr) s.regs = b := by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr) s.regs = b := by
       change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strbRegExt cur.ready x cf enc opt
@@ -222,7 +222,7 @@ theorem stepStrbRegExt {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrbReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrbReg.form)
     (enc : StrbReg.encode x = w)
@@ -233,7 +233,7 @@ theorem stepStrbRegExt {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrbReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrbReg.dsz x) * 8)
-          (storeData (StrbReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrbReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepStrbRegExtTimed good det x mem nextMem hw nr hnext cf enc opt hsp addr wr)
 
 theorem stepStrRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -242,7 +242,7 @@ theorem stepStrRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrReg.form)
     (enc : StrReg.encode x = w)
@@ -255,9 +255,9 @@ theorem stepStrRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrReg.dsz x) * 8)
-          (storeData (StrReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr) s.regs = b := by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr) s.regs = b := by
       change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrReg.shiftOf x) s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strReg cur.ready x cf enc opt
@@ -271,7 +271,7 @@ theorem stepStrReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrReg.form)
     (enc : StrReg.encode x = w)
@@ -284,7 +284,7 @@ theorem stepStrReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrReg.dsz x) * 8)
-          (storeData (StrReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepStrRegTimed good det x mem nextMem hw nr hnext cf enc opt hsp addr sz al wr)
 
 theorem stepStrhRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -293,7 +293,7 @@ theorem stepStrhRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrhReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrhReg.form)
     (enc : StrhReg.encode x = w)
@@ -306,9 +306,9 @@ theorem stepStrhRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrhReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrhReg.dsz x) * 8)
-          (storeData (StrhReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrhReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr) s.regs = b := by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr) s.regs = b := by
       change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + indexOffset x.Rm x.opt (StrhReg.shiftOf x) s.regs.gpr = b
       rw [baseVal_of_atState hSt, hSt.2.1, addr]
     obtain ⟨t, hc, hel, wp⟩ := strhReg cur.ready x cf enc opt
@@ -322,7 +322,7 @@ theorem stepStrhReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrhReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrhReg.form)
     (enc : StrhReg.encode x = w)
@@ -335,7 +335,7 @@ theorem stepStrhReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrhReg.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrhReg.dsz x) * 8)
-          (storeData (StrhReg.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrhReg.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepStrhRegTimed good det x mem nextMem hw nr hnext cf enc opt hsp addr sz al wr)
 
 theorem stepIndexedLoadTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -344,7 +344,7 @@ theorem stepIndexedLoadTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (j : IndexedRead) (d : BitVec (dbytes j.sz * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some j.form) (enc : j.data.encode j.x = w)
     (opt : j.opt.getLsbD 1 = true) (hsp : stackOK sp j.rn)
     (addr : baseOf g sp j.rn + indexOffset j.rm j.opt j.shift g = b)
@@ -365,7 +365,7 @@ theorem stepIndexedLoad {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (j : IndexedRead) (d : BitVec (dbytes j.sz * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some j.form) (enc : j.data.encode j.x = w)
     (opt : j.opt.getLsbD 1 = true) (hsp : stackOK sp j.rn)
     (addr : baseOf g sp j.rn + indexOffset j.rm j.opt j.shift g = b)
@@ -382,7 +382,7 @@ theorem stepSturbTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : Sturb.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Sturb.form)
     (enc : Sturb.encode x = w)
@@ -392,9 +392,9 @@ theorem stepSturbTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (Sturb.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (Sturb.dsz x) * 8)
-          (storeData (Sturb.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (Sturb.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (Sturb.offset x) s.regs = b := by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (Sturb.offset x) s.regs = b := by
       change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Sturb.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := sturb cur.ready x cf enc
@@ -410,7 +410,7 @@ theorem stepSturb {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : Sturb.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Sturb.form)
     (enc : Sturb.encode x = w)
@@ -420,7 +420,7 @@ theorem stepSturb {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (Sturb.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (Sturb.dsz x) * 8)
-          (storeData (Sturb.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (Sturb.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepSturbTimed good det x mem nextMem hw nr hnext cf enc addr hsp wr)
 
 theorem stepSturhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -429,7 +429,7 @@ theorem stepSturhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : Sturh.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Sturh.form)
     (enc : Sturh.encode x = w)
@@ -441,9 +441,9 @@ theorem stepSturhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (Sturh.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (Sturh.dsz x) * 8)
-          (storeData (Sturh.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (Sturh.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (Sturh.offset x) s.regs = b := by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (Sturh.offset x) s.regs = b := by
       change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Sturh.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := sturh cur.ready x cf enc
@@ -457,7 +457,7 @@ theorem stepSturh {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : Sturh.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Sturh.form)
     (enc : Sturh.encode x = w)
@@ -469,7 +469,7 @@ theorem stepSturh {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (Sturh.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (Sturh.dsz x) * 8)
-          (storeData (Sturh.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (Sturh.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepSturhTimed good det x mem nextMem hw nr hnext cf enc addr hsp sz wr al)
 
 end CertiFFI.Card.Walk.OpStep

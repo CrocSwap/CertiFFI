@@ -5,9 +5,9 @@ from .scalar_value import logical_immediate
 
 # Stored register: the value of slot i, why the store writes it, and the final result.
 STORED = {
-    1: ("fun _ => x1", "(Versions.storeReg t.g 1 (by decide)).trans value", "x1", "rfl"),
+    1: ("fun _ => x1", "(IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg t.g 1 (by decide)).trans value", "x1", "rfl"),
     2: ("fun i => BitVec.ofNat 64 i", """by
-  refine (Versions.storeReg t.g 2 (by decide)).trans (BitVec.eq_of_toNat_eq ?_)
+  refine (IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg t.g 2 (by decide)).trans (BitVec.eq_of_toNat_eq ?_)
   change t.g[2].toNat = (BitVec.ofNat 64 i).toNat
   rw [idx, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]""", "x0 &&& 1#64", """by
   change BitVec.ofNat 64 (x0 &&& 1#64).toNat = x0 &&& 1#64
@@ -51,7 +51,7 @@ theorem picked (x0 x1 : BitVec 64) :
 
 theorem storedAt (t : StateSnap) (i : Nat) (hi : i < 2) (idx : t.g[2].toNat = i)
     (x : BitVec 64) (value : t.g[1] = x) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 64 STORE_REG (KitL1.onGpr t.g) = stored x i := STORE_EQ
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 STORE_REG (IsaWitness.Release.Export.KitL1.onGpr t.g) = stored x i := STORE_EQ
 
 abbrev ptr (t : StateSnap) := baseOf t.g t.sp 31 + regOffsetG 2 3 3 t.g
 
@@ -59,7 +59,7 @@ theorem ptrEq (t : StateSnap) :
     ptr t = t.sp + (t.g[2] <<< (3 : Nat)) := by
   have off : regOffsetG 2 3 3 t.g = t.g[2] <<< (3 : Nat) :=
     CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx
-      2 3 (by decide) (KitL1.onGpr t.g)
+      2 3 (by decide) (IsaWitness.Release.Export.KitL1.onGpr t.g)
   rw [ptr, off]
   rfl
 
@@ -168,7 +168,7 @@ theorem outsideStore {P : BitVec 64 → Prop} (img : Image) (t : StateSnap)
     exact out hit
   exact Versions.Effect.ofPatch t.V (ptr t) 8
     (fun j => (Sail.BitVec.castWidth (m := 8 * 8)
-      (IsaWitness.Forms.Impl.LdstKit.storeData 64 STORE_REG (KitL1.onGpr t.g))).extractLsb' (8*j) 8)
+      (IsaWitness.Forms.Impl.LdstKit.storeData 64 STORE_REG (IsaWitness.Release.Export.KitL1.onGpr t.g))).extractLsb' (8*j) 8)
     q away
 """
 

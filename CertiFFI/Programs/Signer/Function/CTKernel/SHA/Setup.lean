@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtSha256CompressBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Rounds
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Native
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Walk.WordResult
 
 /-! Round initialization in the generated compression block. -/
@@ -47,11 +47,11 @@ theorem start (msg : Bytes 64) (words : Stack V sp msg 64) :
   refine ⟨act.symm ▸ start_rounds s msg, initial, ?_, ?_, ?_, words⟩
   · exact (BitVec.add_zero _).symm
   · simp [out]
-    rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+    rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
     exact BitVec.add_zero _
   · have init (r : Vector (BitVec 64) 31) :
-        KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,18⟩ r = 64#64 := by
-      change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,18⟩ (Vector.replicate 31 0) = _
+        IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,18⟩ r = 64#64 := by
+      change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,18⟩ (Vector.replicate 31 0) = _
       decide +kernel
     simp [out]
     exact init _

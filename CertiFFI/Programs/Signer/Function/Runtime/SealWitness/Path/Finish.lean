@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Join
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Sites2
@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -84,7 +85,7 @@ theorem Segment.finish {n : Nat} {a : Point} {start : Bytes}
   obtain ⟨_,_,_,B⟩ := mid.track.ready.start
   refine ⟨xs ++ [s],t,steps.append (.prepend cyc (.nil t)),by rw [List.length_append,len]; rfl,
     ?_,final,final.track.ready.atPC.trans goal,
-    TwoRunCycleKeep.enc_a64 B (formAvoidsOkPL_append_left e.cont.av) cyc⟩
+    IsaWitness.Release.Export.TwoRunCycleKeep.enc_a64 B (formAvoidsOkPL_append_left e.cont.av) cyc⟩
   intro u hu
   rcases List.mem_append.mp hu with h | h
   · exact miss u h

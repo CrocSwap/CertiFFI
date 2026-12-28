@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Li
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdpPostSpArm
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 /-!
 # `D2049.SynLdpPostSpW`: joint witnesses for `LineCert.LdpStp` (family `ldpPost`)
 
@@ -16,9 +16,9 @@ at `0x48`, `SP_EL0 = 0x150`, `loV`, `hiV` at `0x150`.
 -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts s4F cclF pnsF)
 open CertiFFI.Card.Rules.Release.Export.LineCert ( Ready)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
@@ -124,7 +124,7 @@ private theorem hcanon0 : ∀ f W, IsaWitness.Release.Export.FormInventory.fullI
 /-- The 16 bytes at the pair VA hold `loV`, `hiV`. -/
 private theorem page16 : ∀ i, i < 16 →
     SynLdpPostSp.pageByte (0x@@page2_336:x@@ + i) =
-        (SvebM1b.pair16 SynLdpPostSp.loV SynLdpPostSp.hiV).extractLsb' (8 * i) 8 := by
+        (IsaWitness.Release.Export.SvebM1b.pair16 SynLdpPostSp.loV SynLdpPostSp.hiV).extractLsb' (8 * i) 8 := by
   decide +kernel
 
 private theorem vaD (i : Nat) :
@@ -167,7 +167,7 @@ private theorem armP {real : Type} [SailReal real] [SailReal.Laws real] :
       S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
         IsaWitness.Release.Export.FormInventory.fullInventory u c0 acc →
       siteE k u →
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory u pW := by
   intro k _ u c0 acc H hs
   subst hs
@@ -262,8 +262,8 @@ theorem w_ldpPostStep : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
       fun _ => pW, siteE, cclF, s4F, pnsF,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, SynLdpPostSpArm.fieldsP,
+      IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, SynLdpPostSpArm.fieldsP,
       SynLdpPostSp.loV, SynLdpPostSp.hiV, SynLdpPostSp.stS, t, SynLdpPostSpArm.clsP, by
           decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide, by
               decide,
@@ -277,8 +277,8 @@ attribute [local instance] missingSysValid
 private theorem hypV : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdpPostSp.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdpPostSpArm.startP Rat
   have H := B.H
   rw [SynLdpPostSp.seeReset_stS] at H
@@ -412,8 +412,8 @@ theorem w_ldp_readReadyT : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
     ∃ (va : BitVec 64), (∀ i < 16, (Translate.el0ReadByte? s (va + BitVec.ofNat 64 i)).isSome) ∧
       (∀ i < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf st (va + BitVec.ofNat 64 i)) ∧
       va.toNat + 16 ≤ 2 ^ 55 := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨t, hc⟩ := cycP (real := Rat)
   obtain ⟨c, acc, sF, B⟩ := SynLdpPostSpArm.startP Rat
   obtain ⟨sF', sX, drawn, r⟩ := reachT hc B.hfetch

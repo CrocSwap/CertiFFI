@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildRDefs
+public import IsaWitness.Release.Export.S3RebuildR
+public import IsaWitness.Release.Export.S3RebuildRDefs
 public import IsaWitness.Release.Interface.InstructionBytes
 public import OSWitness.Deploy.Execution.Premises
 
@@ -24,6 +25,9 @@ migration cannot supply that. This file rebuilds S3 at `t` without it:
   faulting start `FaultStart` at `t` (every fetch alternative faults; S3's `.fault` arm).
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree next_cfgCarry next_mem next_noIllegal next_noReset next_noStep)
+open IsaWitness.Release.Export.S3RebuildCfg (rLocs rLocs_sub rebuildAvoid)
+open IsaWitness.Release.Export.S3RebuildR (FaultStart NextWordFactsR fetch_alts_cases okResult_alts wordPrem_of_reads)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.Assumptions (WordPremises357S)
@@ -33,15 +37,15 @@ open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 
 open OSWitness.Deploy.Execution.Assumptions
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
+open IsaWitness.Release.Export.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
-open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
-open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
+open IsaWitness.Release.Export.WordRunOfCode
+open IsaWitness.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildR
 open IsaWitness.Release.Export.CodeFetchView
 
@@ -49,76 +53,13 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Release
-open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.InstrFrame
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3Rebuild
 
 set_option autoImplicit false
-
-/-- **The fetch outcome cases.** With no residual, the EL0 fetch translation of `va` either has a
-single successful alternative or faults with one `(k, lvl)` on every alternative. -/
-theorem fetch_alts_cases (c : Cfg) (m : PhysMem) (va : BitVec 64)
-    (hres : (translate c m fetchAccess va).residuals = []) :
-    (∃ pa up, okResult (translate c m fetchAccess va) = some (pa, up)) ∨
-      ∃ k lvl, ∀ alt ∈ (translate c m fetchAccess va).alts, alt.outcome = .fault k lvl := by
-  unfold translate at hres ⊢
-  split
-  · exact Or.inr ⟨.translation, 0, by simp⟩
-  rename_i hne
-  split at hres
-  · contradiction
-  rcases hw : c.walkFrom m va 4 c.startLevel c.tableBase0 {} with
-      ⟨reads, ⟨k, l⟩ | ⟨level, a, d, t⟩⟩ <;> simp only [hw] at hres ⊢
-  · exact Or.inr ⟨k, l, by simp⟩
-  · cases hx : (c.el0Perms t d.toNat).x <;>
-      cases hdev : (c.attrs fetchAccess d.toNat).device <;>
-      cases hha : c.ha <;> cases hb : d.toNat.testBit 10 <;>
-      simp_all [fetchAccess, okResult]
-
-/-- A successful `okResult` is a single successful alternative (from `okResult`'s definition). -/
-theorem okResult_alts {r : Result} {pa : Nat} {up : Option LeafUpdate}
-    (h : okResult r = some (pa, up)) :
-    ∃ attrs nG gp, r.alts = [{ outcome := .ok pa attrs nG gp, update := up }] := by
-  unfold okResult at h
-  split at h
-  · rename_i e
-    simp only [Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨_, _, _, e⟩
-  · cases h
-
-/-- **The word premises from the reads.** If every successful fetch alternative at `u`'s PC reads
-`codeWord b0 b1 b2 b3`, the word premises are that word's facts (as `wordRun_of_code`; vacuous when
-every alternative faults). -/
-theorem wordPrem_of_reads {canon inv : InventoryWitnesses} {u : State} {c : Cfg}
-    {acc : AccessDescriptor} {b0 b1 b2 b3 : BitVec 8}
-    (hrd : ∀ alt ∈ (translate c (memOf u) (accessOf acc true) u.regs._PC).alts,
-      ∀ pa a g p, alt.outcome = .ok pa a g p →
-        readWordLE (applyUpdate c.ee u.mem alt.update) pa = codeWord b0 b1 b2 b3)
-    (hcls : ∃ k, classifyForm (codeWord b0 b1 b2 b3) = some k ∧ (inv k).isSome)
-    (hldxp : LdxpOverlap128Word (codeWord b0 b1 b2 b3) = false)
-    (himp : ImpDefSysWord (codeWord b0 b1 b2 b3) = false)
-    (hesb : EsbWord (codeWord b0 b1 b2 b3) = false)
-    (h357 : WordOK357S (codeWord b0 b1 b2 b3))
-    (hls : featureAt u.regs .FEAT_LS64 = true → ∀ f ∈ ls64Forms, inv f = none)
-    (hcanon : ∀ (f : Form) (w : FormWitness f), inv f = some w → canon f = some w) :
-    WordPremises357S canon inv u c acc := by
-  obtain ⟨k, hk, hi⟩ := hcls
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, hls, hcanon⟩, ?_⟩
-  all_goals
-    intro alt ha pa a g p hok
-    rw [hrd alt ha pa a g p hok]
-  · intro f hf
-    rw [hk] at hf
-    cases hf
-    exact hi
-  · rw [hk]; exact nofun
-  · exact hldxp
-  · exact himp
-  · intro h; rw [hesb] at h; cases h
-  · exact h357
 
 /-- **S3RebuildR.** One user cycle from a `Start` at `s` gives, at `t`, either a `Start` whose fetch
 reads the next code word or a `FaultStart` (every fetch alternative faults). The case split is
@@ -141,7 +82,7 @@ theorem s3RebuildR {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inv
   obtain ⟨c', acc', hacc, hIn, hoa, hres, hbk⟩ := N.hcfg
   have hacc' : accessOf acc' true = fetchAccess :=
     IsaWitness.ModelIface.Arch.S3Fetch.Facts.ifetchAcc_access hacc
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
   have eF := featureAt_of_agree hAg (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, cfgLocs]))
   -- the fetch outcome at `t`, its reads, and (ok arm) the fetched word
   have arms : (FetchTranslationOutcome (seeReset t) (seeReset t).regs._PC c' acc' ∧
@@ -205,9 +146,9 @@ theorem s3RebuildR {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inv
     rw [hrd alt halt pa a g p hok] at h0 hab
     exact N.hretry f0 f h0 hab
   have hRS :=
-    CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon hword
+    IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon hword
   have hRT :=
-    CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon hword
+    IsaWitness.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon hword
   rcases arms with ⟨-, -, hfw⟩ | ⟨-, hfault⟩
   · have scope0 : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset t) :=
       ⟨hK.ready.el0, hK.ready.aarch64, next_noIllegal B hav hcyc, N.hal,

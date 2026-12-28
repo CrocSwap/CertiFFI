@@ -24,7 +24,7 @@ open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
 open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness (stC byteC pageByte)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 

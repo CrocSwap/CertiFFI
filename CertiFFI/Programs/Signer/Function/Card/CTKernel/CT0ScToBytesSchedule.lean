@@ -21,7 +21,7 @@ open CtScToBytes CtScToBytesBlocks
 variable [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
 
 theorem schedule
-    (events : ScalarStore.WriteEvents)
+    (events : IsaWitness.Release.TwoRun.ScalarStore.WriteEvents)
     {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} {retW : BitVec 32}
     (code : CodeAt E base) (back : E.code retPC retW) (sec : Nat → Prop) (r0 : Regs) :
@@ -45,7 +45,7 @@ structure Input (c : Context) (p q : Point) where
   det : CodeDet E.code
   code : CodeAt E (c.base listing)
   back : E.code c.ret retW
-  writes : ScalarStore.WriteEvents
+  writes : IsaWitness.Release.TwoRun.ScalarStore.WriteEvents
   enter : (p.lab c).Le (boundary c E 0)
   exit : ∀ s t, reached p.holds 92 s → reached p.holds 92 t →
     SLow (boundary c E 92) s t → SLow (q.lab c) s t

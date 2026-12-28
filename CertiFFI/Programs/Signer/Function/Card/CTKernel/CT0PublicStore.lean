@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.StpSeparated
+public import IsaWitness.Release.Export.TwoRunStpSeparated
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodeScalar
 
 /-! Two-run rules for saving common values into public stack slots. Both runs
 must reach the same value, even if a mask forgets the source register. -/
+open IsaWitness.Release.TwoRun.ScalarIndex (Op addr n seen word)
+open IsaWitness.Release.TwoRun.StoreFrame (WriteFootprint)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PublicStore
 open Sail ArmFull ArmFull.Functions
@@ -29,7 +31,8 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6 (ObsKeep)
-open ScalarIndex hiding Op word
+open CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
+open IsaWitness.Release.TwoRun.ScalarIndex hiding Op word
 open IsaWitness.Forms
 open IsaWitness.Std.Translate (el0ReadByte?)
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
@@ -54,13 +57,13 @@ private theorem dataEq (a : Saved rt v s) (b : Saved rt v t) (n : Nat) :
   unfold IsaWitness.Forms.Impl.LdstKit.storeData
   rw [eq]
 
-private theorem scalarEq {x : ScalarIndex.Op} (a : Saved x.rt v s) (b : Saved x.rt v t) :
-    Write.payload x s = Write.payload x t := by
+private theorem scalarEq {x : IsaWitness.Release.TwoRun.ScalarIndex.Op} (a : Saved x.rt v s) (b : Saved x.rt v t) :
+    IsaWitness.Release.TwoRun.ScalarIndex.Write.payload x s = IsaWitness.Release.TwoRun.ScalarIndex.Write.payload x t := by
   have preserve (u : State) (h : Saved x.rt v u) : Saved x.rt v (seen x u) := by
     unfold Saved seen
-    rw [KitTwoRunStep.skipState_regs]
+    rw [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs]
     exact h
-  unfold Write.payload
+  unfold IsaWitness.Release.TwoRun.ScalarIndex.Write.payload
   rw [dataEq (preserve s a) (preserve t b) x.dsz]
 
 private theorem framedWith {w : BitVec 32} {D F : State → Prop}
@@ -74,35 +77,35 @@ private theorem framedWith {w : BitVec 32} {D F : State → Prop}
 
 def PairExtra (x : StpPre.Fields) (fp lr : BitVec 64) (c : Context) (s : State) :=
   PushFor (fun a => ¬ c.sec a) c x s ∧
-    StpWord.TableFacts (fun a => ¬ c.sec a) (StpPreWord.addr x s) s ∧
+    IsaWitness.Release.TwoRun.StpWord.TableFacts (fun a => ¬ c.sec a) (IsaWitness.Release.TwoRun.StpPreWord.addr x s) s ∧
     Saved x.Rt fp s ∧ Saved x.Rt2 lr s
 
 private theorem little (x : StpPre.Fields) {pub allow : Nat → Prop}
-    (h : StpWord.Facts pub (StpPreWord.addr x s) s allow) :
-    IsaWitness.Forms.Impl.LdstKit.bigEnd (StpPreWord.seen s).regs = false := by
+    (h : IsaWitness.Release.TwoRun.StpWord.Facts pub (IsaWitness.Release.TwoRun.StpPreWord.addr x s) s allow) :
+    IsaWitness.Forms.Impl.LdstKit.bigEnd (IsaWitness.Release.TwoRun.StpPreWord.seen s).regs = false := by
   have st := StpPreWord.starting x h
   have uc := st.scope.1.abortReady.phase.1.user
   have run :=
     IsaWitness.ModelIface.Arch.ArchFacts.LoadStore.Pair.Facts.bigEndian_run (hMF := inferInstance)
-      (StpPreWord.start x s) uc.el0 uc.aarch64 uc.noAArch32Above uc.aa64el0
+      (IsaWitness.Release.TwoRun.StpPreWord.start x s) uc.el0 uc.aarch64 uc.noAArch32Above uc.aa64el0
   have le := st.backed.littleEndian .AccessType_GPR
   simp only [IsaWitness.Std.Translate.runVal, run, Option.some.injEq] at le
-  have regs : (StpPreWord.start x s).regs = (StpPreWord.seen s).regs :=
-    KitTwoRunStep.skipState_regs _ _
+  have regs : (IsaWitness.Release.TwoRun.StpPreWord.start x s).regs = (IsaWitness.Release.TwoRun.StpPreWord.seen s).regs :=
+    IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _
   rw [← regs]
   exact le
 
 private theorem pairEq {x : StpPre.Fields} {fp lr : BitVec 64} {c : Context}
     (hs : PairExtra x fp lr c s) (ht : PairExtra x fp lr c t) :
-    StpPreWord.payload x s = StpPreWord.payload x t := by
+    IsaWitness.Release.TwoRun.StpPreWord.payload x s = IsaWitness.Release.TwoRun.StpPreWord.payload x t := by
   have be := (little x hs.1.2.2).trans (little x ht.1.2.2).symm
   have a := hs.2.2
   have b := ht.2.2
-  have lo := dataEq (s := StpPreWord.seen s) (t := StpPreWord.seen t)
+  have lo := dataEq (s := IsaWitness.Release.TwoRun.StpPreWord.seen s) (t := IsaWitness.Release.TwoRun.StpPreWord.seen t)
     (rt := x.Rt) (v := fp) a.1 b.1 64
-  have hi := dataEq (s := StpPreWord.seen s) (t := StpPreWord.seen t)
+  have hi := dataEq (s := IsaWitness.Release.TwoRun.StpPreWord.seen s) (t := IsaWitness.Release.TwoRun.StpPreWord.seen t)
     (rt := x.Rt2) (v := lr) a.2 b.2 64
-  unfold StpPreWord.payload KitStp.stpData
+  unfold IsaWitness.Release.TwoRun.StpPreWord.payload IsaWitness.Release.Export.KitStp.stpData
   rw [be,lo,hi]
 
 private theorem pairFrame (x : StpPre.Fields) (fp lr : BitVec 64) (c : Context) (w : BitVec 32) :
@@ -127,7 +130,7 @@ def savePair (x : StpPre.Fields)
     (fp lr : BitVec 64) : Rule (Op.stpPre x).encode where
   check := fun _ => true
   view := fun c E s =>
-    let va := StpPreWord.addr x (seeReset s)
+    let va := IsaWitness.Release.TwoRun.StpPreWord.addr x (seeReset s)
     stackOK s.regs.SP_EL0 x.Rn ∧ WriteNormalOK E s va 16 ∧
     isAligned va 16 = true ∧ WriteFootprint (fun a => ¬ c.sec a) (seeReset s) va 16 ∧
     Saved x.Rt fp s ∧ Saved x.Rt2 lr s
@@ -135,8 +138,8 @@ def savePair (x : StpPre.Fields)
   dec := by
     intro _ _ c _ f mono _ _
     apply weaken mono
-    refine CT0Stack.preStoreWith (gate := StpWord.OutsideTables)
-      (allow := fun a => ¬ c.sec a) StpWord.separatedEvents x sf good sp f c.sec c.r0 (PairExtra x fp lr c)
+    refine CT0Stack.preStoreWith (gate := IsaWitness.Release.TwoRun.StpWord.OutsideTables)
+      (allow := fun a => ¬ c.sec a) IsaWitness.Release.TwoRun.StpWord.separatedEvents x sf good sp f c.sec c.r0 (PairExtra x fp lr c)
       (fun _ a => a.1.1.2.1) ?_ (fun _ a => a.1.2.2) ?_
     · intro s a
       have al := a.1.2.1 sp
@@ -155,23 +158,23 @@ def savePair (x : StpPre.Fields)
     obtain ⟨st,wr,al,dst,first,second⟩ := v
     obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur p
     obtain ⟨_,_,_,b⟩ := cur.ready.start
-    have al8 : isAligned (StpPreWord.addr x (seeReset s)) 8 = true := by
+    have al8 : isAligned (IsaWitness.Release.TwoRun.StpPreWord.addr x (seeReset s)) 8 = true := by
       simp [isAligned] at al ⊢
       omega
-    have facts : StpWord.Facts (fun a => ¬ c.sec a) (StpPreWord.addr x (seeReset s))
+    have facts : IsaWitness.Release.TwoRun.StpWord.Facts (fun a => ¬ c.sec a) (IsaWitness.Release.TwoRun.StpPreWord.addr x (seeReset s))
         (seeReset s) (fun a => ¬ c.sec a) :=
-      ⟨TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc _ (beq_iff_eq.mp al8) wr.access.low,
+      ⟨IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc _ (beq_iff_eq.mp al8) wr.access.low,
         b.H.hdataBacked,dst,wr.access.low,wr.normal,al8⟩
     exact ⟨⟨wc,wb,⟨ex,st,facts⟩,facts.tables wr.access.alias,first,second⟩,fr⟩
 
 local notation "I₀" => (IsaWitness.Forms.Export.instance
   (Q := @CensusEncQV2) (V := IsaWitness.Release.Export.FormInventory.quiet))
 
-def ScalarExtra (x : ScalarIndex.Op) (v : BitVec 64) (c : Context) (s : State) :=
+def ScalarExtra (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (v : BitVec 64) (c : Context) (s : State) :=
   WriteFor (fun a => ¬ c.sec a) (fun _ => True) c x (n x) (n x) s ∧ Saved x.rt v s
 
 def saveScalar (y : StrImmU.Fields) (v : BitVec 64) : Rule (Op.strU y).encode :=
-  let x := Write.str y
+  let x := IsaWitness.Release.TwoRun.ScalarIndex.Write.str y
   { check := fun f => visible f x.rn
     view := fun c E s =>
       let va := addr x (seeReset s)
@@ -183,7 +186,7 @@ def saveScalar (y : StrImmU.Fields) (v : BitVec 64) : Rule (Op.strU y).encode :=
       apply weaken mono
       refine CT0Indexed.pairedWriteWith e.write x
         ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid StrImmU.form StrImmU.data rfl)
-        (Write.strShape y) (by intro h; cases h) (by change -1 < StrImmU.form.seeIndex; decide)
+        (IsaWitness.Release.TwoRun.ScalarIndex.Write.strShape y) (by intro h; cases h) (by change -1 < StrImmU.form.seeIndex; decide)
         rfl f c.sec c.r0 (ScalarExtra x v c) (fun _ h => h.1.1.2.1)
         (fun s h => stack x s h.1.2.1) (fun _ h => h.1.2.2.2) ?_
         (fun _ _ h => addrEq x vis h.1.regs)
@@ -203,7 +206,7 @@ def saveScalar (y : StrImmU.Fields) (v : BitVec 64) : Rule (Op.strU y).encode :=
           IsaWitness.Forms.Impl.LdstKit.dbytes (StrImmU.dsz y) = 8
         unfold StrImmU.dsz
         split <;> decide
-      exact ⟨⟨wc,wb,⟨ex,sp,trivial,TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0
+      exact ⟨⟨wc,wb,⟨ex,sp,trivial,IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0
         (by decide) (by decide),b.H.hdataBacked,dst,wr.access.low,wr.normal,by omega,al⟩,eq⟩,fr⟩ }
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PublicStore

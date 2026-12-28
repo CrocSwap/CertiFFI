@@ -5,6 +5,8 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Destination
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScCmovCT1
 
 /-! The two private writes of the scalar conditional move. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
+open IsaWitness.Release.TwoRun.StpWord (Facts WriteEvents addr)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScCmov
 open Sail ArmFull ArmFull.Functions
@@ -28,7 +30,7 @@ set_option maxHeartbeats 5000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 def privateEntry (E : Env) (base retPC : BitVec 64) (sec : Nat → Prop) (r0 : Regs) (a : State) :=
   Entry E base retPC sec r0 a ∧ Destination (fun p => ¬ sec p) (seeReset a) a.regs.gpr[0] 32
@@ -53,7 +55,7 @@ theorem storeAuthority {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨_,_,_,b⟩ := cur.ready.start
   have dest := (CT0Destination.cmov good det code hs h.start h.dest h.src run d).1
   rw [CT0Stp.addrReset]
-  refine ⟨TwoRunLdpScope.ldpScope_of_ready fr b.H ex.2.2.2.1 _ ?_ wr.access.low,
+  refine ⟨IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H ex.2.2.2.1 _ ?_ wr.access.low,
     b.H.hdataBacked,dest,wr.access.low,wr.normal,al⟩
   exact beq_iff_eq.mp al
 

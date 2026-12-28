@@ -15,6 +15,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept case_transfer site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -108,7 +111,7 @@ theorem stpOff {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : WriteGuard s w x.Rn (pairVa x s) (pbytes2 64)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) (pbytes2 64)
-        (KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) := by
+        (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) := by
   obtain ⟨c, a, f, B⟩ := r.start
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H
@@ -117,7 +120,7 @@ theorem stpOff {s : State} {pc : BitVec 64} {w : BitVec 32}
   have site := siteStpOff_of_view fullInventory hCL hS4 w x B.H g.bt g.sep g.sp g.wr g.al g.low
   have arm := LineCert.armStpOff (real := Rat) I₀ rfl fullInventory hS4
     (fun _ _ h => h) H w cf x enc sf ov site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -129,14 +132,14 @@ theorem stpOff {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
   obtain ⟨hv, he⟩ := stpOffKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpOff w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩
 
@@ -147,7 +150,7 @@ theorem stpOffW {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : WriteGuard s w x.Rn (pairVa x s) (pbytes2 32)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) (pbytes2 32)
-        (KitStp.stpLEW (storeData 32 x.Rt s.regs) (storeData 32 x.Rt2 s.regs)) := by
+        (IsaWitness.Release.Export.KitStp.stpLEW (storeData 32 x.Rt s.regs) (storeData 32 x.Rt2 s.regs)) := by
   obtain ⟨c, a, f, B⟩ := r.start
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H
@@ -163,7 +166,7 @@ theorem stpOffW {s : State} {pc : BitVec 64} {w : BitVec 32}
         hsp, show (seeReset s).regs.SP_EL0 = s.regs.SP_EL0 from rfl, g.sp h31, Bool.and_false]
     · obtain ⟨-, -, hg⟩ := site_view hCL hS4 B.H reach g.sep hr hm
       have hspt : st.regs.SP_EL0 = (seeReset s).regs.SP_EL0 := by rw [hr]; exact hsp
-      rw [KitLdpPost.baseVal_congr x.Rn hg hspt, show pbytes2 32 = 8 by decide]
+      rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hspt, show pbytes2 32 = 8 by decide]
       have al : Mem.Store.isAligned (pairVa x s) 8 = true := g.al
       refine ⟨store_writeReady_af hCL hS4 B.H reach hr hm g.wr al (by decide) (pair := true)
         (fun _ => Or.inl rfl) g.low _ D, ?_, IsaWitness.Std.Mem.Store.inQuantity16_of_aligned (by decide) al⟩
@@ -171,11 +174,11 @@ theorem stpOffW {s : State} {pc : BitVec 64} {w : BitVec 32}
       unfold Mem.Store.isAligned at al ⊢
       simp only [beq_iff_eq] at al ⊢
       omega
-  have arm := CardMemArm.stpOffWArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w cf x enc sf ov
+  have arm := IsaWitness.Release.Export.CardMemArm.stpOffWArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w cf x enc sf ov
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (fun t h => by
       obtain ⟨hb, hs, hl, _, hw⟩ := site t h
       exact ⟨hb, hs, hl, hw⟩)
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -187,14 +190,14 @@ theorem stpOffW {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
   obtain ⟨hv, he⟩ := stpOffWKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffW w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩
 
@@ -202,7 +205,7 @@ theorem stpOffW {s : State} {pc : BitVec 64} {w : BitVec 32}
 over Normal memory, which may cross a 16-byte boundary). -/
 structure WriteHalfGuard (s : State) (w : BitVec 32) (rn : BitVec 5) (va : BitVec 64) (n : Nat) :
     Prop where
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
@@ -222,7 +225,7 @@ theorem stpOffHalf {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : WriteHalfGuard s w x.Rn (pairVa x s) (pbytes2 64)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) (pbytes2 64)
-        (KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) := by
+        (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) := by
   obtain ⟨c, a, f, B⟩ := r.start
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H
@@ -230,14 +233,14 @@ theorem stpOffHalf {s : State} {pc : BitVec 64} {w : BitVec 32}
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have h16 : pbytes2 64 = 16 := by decide
   have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (seeReset s).regs + StpOffset.offset x = pairVa x s := by
-    unfold pairVa seeReset; rw [KitLdpPost.baseVal_see]
+    unfold pairVa seeReset; rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
   have site : siteStpOffHalf w x (seeReset s) :=
     siteStpOffHalf_of_view (inv := fullInventory) hCL hS4 w x B.H g.bt g.sep g.sp
       (fun i hi => by rw [hva]; exact g.wr i (by rw [h16]; exact hi))
       (fun i hi => by rw [hva]; exact g.normal i (by rw [h16]; exact hi))
       (by rw [hva]; simpa [h16] using g.al)
       (by rw [hva]; exact h16 ▸ g.low)
-  have arm : CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt Rat fullInventory
+  have arm : IsaWitness.Release.Export.CardCycle.FormRunOkAt Rat fullInventory
       (seeReset s) w := by
     intro sF sX sExec drawn d cs hre hform
     have hshape := fun (d' : DecodedForm fullInventory) (hd' : classify fullInventory w = some d')
@@ -246,34 +249,34 @@ theorem stpOffHalf {s : State} {pc : BitVec 64} {w : BitVec 32}
         rfl w cf x enc
         (fun p => ∃ b : Bool, p = IsaWitness.Forms.Impl.BtiStep.decodePrefix
           Forms.LoadStore.StpOffset.form.seeIndex []
-          (IsaWitness.Forms.Impl.EodCases.eodW b (KitStp.stpOffProg x)))
-        (KitStp.stpOff_shape x sf ov Rat) d' hd' c' hc'
+          (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitStp.stpOffProg x)))
+        (IsaWitness.Release.Export.KitStp.stpOff_shape x sf ov Rat) d' hd' c' hc'
     obtain ⟨hb0, hsp0, hl0, -, hr0⟩ := site sX ⟨sF, drawn, hre⟩
     have runK : ∀ (d' : DecodedForm fullInventory) (hd' : classify fullInventory w = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases),
         ∃ t, (c'.prog Rat d'.fields).run sX = .ok () t ∧ t.regs.PSTATE.EL = 0#2 := by
       intro d' hd' c' hc'
       obtain ⟨st, t1, t, est, -, hPv, hok, -, hr⟩ :=
-        KitStp.stpOff_case_run x _ (hshape d' hd' c' hc') sX hb0 hsp0 hl0
+        IsaWitness.Release.Export.KitStp.stpOff_case_run x _ (hshape d' hd' c' hc') sX hb0 hsp0 hl0
           IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
           (fun st t => t.regs = st.regs)
           (fun st D h1 h2 => by
             obtain ⟨hW, hal2⟩ := hr0 st D h1 h2
-            obtain ⟨t', hrun, hpost⟩ := KitStore.writePCallHalf_post hW rfl rfl hal2
-              (KitStp.stpData x.Rt x.Rt2 st.regs)
+            obtain ⟨t', hrun, hpost⟩ := IsaWitness.Release.Export.KitStore.writePCallHalf_post hW rfl rfl hal2
+              (IsaWitness.Release.Export.KitStp.stpData x.Rt x.Rt2 st.regs)
             refine ⟨t', ?_, (hpost.1 : t'.regs = st.regs)⟩
             rw [← h1]
             exact hrun)
       refine ⟨t, hok, ?_⟩
-      rw [hr, (KitStp.stpRegs_frame _ _ _ _).2.2, hPv, est]
-      exact CardMemArm.reach_el0 hS4 H hre
+      rw [hr, (IsaWitness.Release.Export.KitStp.stpRegs_frame _ _ _ _).2.2, hPv, est]
+      exact IsaWitness.Release.Export.CardMemArm.reach_el0 hS4 H hre
     obtain ⟨hcs, _, harm⟩ := hform
     rcases harm with ⟨hd, rfl⟩ | ⟨d0, c0', e, hd0, hc0', _, herr, _⟩
     · exact runK d hd cs hcs
     · obtain ⟨_, hok, _⟩ := runK d0 hd0 c0' hc0'
       rw [hok] at herr
       cases herr
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -285,14 +288,14 @@ theorem stpOffHalf {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
   obtain ⟨hv, he⟩ := stpOffHalfKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩
 
@@ -304,7 +307,7 @@ theorem stpOffF {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : WriteGuard s w x.Rn (pairVa x s) (pbytes2 64)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) (pbytes2 64)
-        (KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) ∧
+        (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) ∧
       (t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
         t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V) := by
   obtain ⟨c, a, f, B⟩ := r.start
@@ -315,7 +318,7 @@ theorem stpOffF {s : State} {pc : BitVec 64} {w : BitVec 32}
   have site := siteStpOff_of_view fullInventory hCL hS4 w x B.H g.bt g.sep g.sp g.wr g.al g.low
   have arm := LineCert.armStpOff (real := Rat) I₀ rfl fullInventory hS4
     (fun _ _ h => h) H w cf x enc sf ov site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -327,21 +330,21 @@ theorem stpOffF {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
   obtain ⟨hv, he⟩ := stpOffKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpOff w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   have hfl := stpOffFlags I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpOff w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, ⟨cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩, hfl⟩
 
@@ -352,7 +355,7 @@ theorem stpOffWF {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : WriteGuard s w x.Rn (pairVa x s) (pbytes2 32)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) (pbytes2 32)
-        (KitStp.stpLEW (storeData 32 x.Rt s.regs) (storeData 32 x.Rt2 s.regs)) ∧
+        (IsaWitness.Release.Export.KitStp.stpLEW (storeData 32 x.Rt s.regs) (storeData 32 x.Rt2 s.regs)) ∧
       (t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
         t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V) := by
   obtain ⟨c, a, f, B⟩ := r.start
@@ -370,7 +373,7 @@ theorem stpOffWF {s : State} {pc : BitVec 64} {w : BitVec 32}
         hsp, show (seeReset s).regs.SP_EL0 = s.regs.SP_EL0 from rfl, g.sp h31, Bool.and_false]
     · obtain ⟨-, -, hg⟩ := site_view hCL hS4 B.H reach g.sep hr hm
       have hspt : st.regs.SP_EL0 = (seeReset s).regs.SP_EL0 := by rw [hr]; exact hsp
-      rw [KitLdpPost.baseVal_congr x.Rn hg hspt, show pbytes2 32 = 8 by decide]
+      rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hspt, show pbytes2 32 = 8 by decide]
       have al : Mem.Store.isAligned (pairVa x s) 8 = true := g.al
       refine ⟨store_writeReady_af hCL hS4 B.H reach hr hm g.wr al (by decide) (pair := true)
         (fun _ => Or.inl rfl) g.low _ D, ?_, IsaWitness.Std.Mem.Store.inQuantity16_of_aligned (by decide) al⟩
@@ -378,11 +381,11 @@ theorem stpOffWF {s : State} {pc : BitVec 64} {w : BitVec 32}
       unfold Mem.Store.isAligned at al ⊢
       simp only [beq_iff_eq] at al ⊢
       omega
-  have arm := CardMemArm.stpOffWArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w cf x enc sf ov
+  have arm := IsaWitness.Release.Export.CardMemArm.stpOffWArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w cf x enc sf ov
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (fun t h => by
       obtain ⟨hb, hs, hl, _, hw⟩ := site t h
       exact ⟨hb, hs, hl, hw⟩)
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -394,21 +397,21 @@ theorem stpOffWF {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
   obtain ⟨hv, he⟩ := stpOffWKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffW w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   have hfl := stpOffWFlags I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffW w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, ⟨cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩, hfl⟩
 
@@ -419,7 +422,7 @@ theorem stpOffHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : WriteHalfGuard s w x.Rn (pairVa x s) (pbytes2 64)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) (pbytes2 64)
-        (KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) ∧
+        (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) ∧
       (t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
         t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V) := by
   obtain ⟨c, a, f, B⟩ := r.start
@@ -429,14 +432,14 @@ theorem stpOffHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have h16 : pbytes2 64 = 16 := by decide
   have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (seeReset s).regs + StpOffset.offset x = pairVa x s := by
-    unfold pairVa seeReset; rw [KitLdpPost.baseVal_see]
+    unfold pairVa seeReset; rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
   have site : siteStpOffHalf w x (seeReset s) :=
     siteStpOffHalf_of_view (inv := fullInventory) hCL hS4 w x B.H g.bt g.sep g.sp
       (fun i hi => by rw [hva]; exact g.wr i (by rw [h16]; exact hi))
       (fun i hi => by rw [hva]; exact g.normal i (by rw [h16]; exact hi))
       (by rw [hva]; simpa [h16] using g.al)
       (by rw [hva]; exact h16 ▸ g.low)
-  have arm : CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt Rat fullInventory
+  have arm : IsaWitness.Release.Export.CardCycle.FormRunOkAt Rat fullInventory
       (seeReset s) w := by
     intro sF sX sExec drawn d cs hre hform
     have hshape := fun (d' : DecodedForm fullInventory) (hd' : classify fullInventory w = some d')
@@ -445,34 +448,34 @@ theorem stpOffHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
         rfl w cf x enc
         (fun p => ∃ b : Bool, p = IsaWitness.Forms.Impl.BtiStep.decodePrefix
           Forms.LoadStore.StpOffset.form.seeIndex []
-          (IsaWitness.Forms.Impl.EodCases.eodW b (KitStp.stpOffProg x)))
-        (KitStp.stpOff_shape x sf ov Rat) d' hd' c' hc'
+          (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitStp.stpOffProg x)))
+        (IsaWitness.Release.Export.KitStp.stpOff_shape x sf ov Rat) d' hd' c' hc'
     obtain ⟨hb0, hsp0, hl0, -, hr0⟩ := site sX ⟨sF, drawn, hre⟩
     have runK : ∀ (d' : DecodedForm fullInventory) (hd' : classify fullInventory w = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases),
         ∃ t, (c'.prog Rat d'.fields).run sX = .ok () t ∧ t.regs.PSTATE.EL = 0#2 := by
       intro d' hd' c' hc'
       obtain ⟨st, t1, t, est, -, hPv, hok, -, hr⟩ :=
-        KitStp.stpOff_case_run x _ (hshape d' hd' c' hc') sX hb0 hsp0 hl0
+        IsaWitness.Release.Export.KitStp.stpOff_case_run x _ (hshape d' hd' c' hc') sX hb0 hsp0 hl0
           IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
           (fun st t => t.regs = st.regs)
           (fun st D h1 h2 => by
             obtain ⟨hW, hal2⟩ := hr0 st D h1 h2
-            obtain ⟨t', hrun, hpost⟩ := KitStore.writePCallHalf_post hW rfl rfl hal2
-              (KitStp.stpData x.Rt x.Rt2 st.regs)
+            obtain ⟨t', hrun, hpost⟩ := IsaWitness.Release.Export.KitStore.writePCallHalf_post hW rfl rfl hal2
+              (IsaWitness.Release.Export.KitStp.stpData x.Rt x.Rt2 st.regs)
             refine ⟨t', ?_, (hpost.1 : t'.regs = st.regs)⟩
             rw [← h1]
             exact hrun)
       refine ⟨t, hok, ?_⟩
-      rw [hr, (KitStp.stpRegs_frame _ _ _ _).2.2, hPv, est]
-      exact CardMemArm.reach_el0 hS4 H hre
+      rw [hr, (IsaWitness.Release.Export.KitStp.stpRegs_frame _ _ _ _).2.2, hPv, est]
+      exact IsaWitness.Release.Export.CardMemArm.reach_el0 hS4 H hre
     obtain ⟨hcs, _, harm⟩ := hform
     rcases harm with ⟨hd, rfl⟩ | ⟨d0, c0', e, hd0, hc0', _, herr, _⟩
     · exact runK d hd cs hcs
     · obtain ⟨_, hok, _⟩ := runK d0 hd0 c0' hc0'
       rw [hok] at herr
       cases herr
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -484,21 +487,21 @@ theorem stpOffHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
   obtain ⟨hv, he⟩ := stpOffHalfKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   have hfl := stpOffHalfFlags I₀ rfl fullInventory
     (fun _ => w) (fun _ => siteStpOffHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, ⟨cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩, hfl⟩
 
@@ -509,7 +512,7 @@ theorem stpOffWHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     (g : WriteHalfGuard s w x.Rn (pairVa x s) (pbytes2 32)) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) (pbytes2 32)
-        (KitStp.stpLEW (storeData 32 x.Rt s.regs) (storeData 32 x.Rt2 s.regs)) ∧
+        (IsaWitness.Release.Export.KitStp.stpLEW (storeData 32 x.Rt s.regs) (storeData 32 x.Rt2 s.regs)) ∧
       (t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
         t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V) := by
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
@@ -521,7 +524,7 @@ theorem stpOffWHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have h8 : pbytes2 32 = 8 := by decide
   have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (seeReset s).regs + StpOffset.offset x = pairVa x s := by
-    unfold pairVa seeReset; rw [KitLdpPost.baseVal_see]
+    unfold pairVa seeReset; rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
   have site : Pair32.siteStpOffWHalf w x (seeReset s) := by
     rintro s0 ⟨sF, drawn, reach⟩
     have hsp := (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp B.H) reach).2.2.2.1
@@ -532,13 +535,13 @@ theorem stpOffWHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
         hsp, show (seeReset s).regs.SP_EL0 = s.regs.SP_EL0 from rfl, g.sp h31, Bool.and_false]
     · obtain ⟨-, -, hg⟩ := site_view hCL hS4 B.H reach g.sep hr hm
       have hspt : st.regs.SP_EL0 = (seeReset s).regs.SP_EL0 := by rw [hr]; exact hsp
-      rw [KitLdpPost.baseVal_congr x.Rn hg hspt, h8]
+      rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hspt, h8]
       refine ⟨store_writeReady_normal_af hCL hS4 B.H reach hr hm
         (fun i hi => by rw [hva]; exact g.wr i (by rw [h8]; exact hi))
         (fun i hi => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_site hCL hS4 B.H reach hr hm (by rw [hva]; exact g.normal i (by rw [h8]; exact hi)))
         (by decide) (pair := true) (fun _ => Or.inl rfl) (by rw [hva]; exact h8 ▸ g.low) _ D, ?_⟩
       rw [hva]; simpa [h8] using g.al
-  have arm : CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt Rat fullInventory
+  have arm : IsaWitness.Release.Export.CardCycle.FormRunOkAt Rat fullInventory
       (seeReset s) w := by
     intro sF sX sExec drawn d cs hre hform
     have hshape := fun (d' : DecodedForm fullInventory) (hd' : classify fullInventory w = some d')
@@ -547,34 +550,34 @@ theorem stpOffWHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
         rfl w cf x enc
         (fun p => ∃ b : Bool, p = IsaWitness.Forms.Impl.BtiStep.decodePrefix
           Forms.LoadStore.StpOffset.form.seeIndex []
-          (IsaWitness.Forms.Impl.EodCases.eodW b (KitStp.stpOffWProg x)))
-        (KitStp.stpOffW_shape x sf ov Rat) d' hd' c' hc'
+          (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitStp.stpOffWProg x)))
+        (IsaWitness.Release.Export.KitStp.stpOffW_shape x sf ov Rat) d' hd' c' hc'
     obtain ⟨hb0, hsp0, hl0, -, hr0⟩ := site sX ⟨sF, drawn, hre⟩
     have runK : ∀ (d' : DecodedForm fullInventory) (hd' : classify fullInventory w = some d')
         (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases),
         ∃ t, (c'.prog Rat d'.fields).run sX = .ok () t ∧ t.regs.PSTATE.EL = 0#2 := by
       intro d' hd' c' hc'
       obtain ⟨st, t1, t, est, -, hPv, hok, -, hr⟩ :=
-        KitStp.stpOffW_case_run x _ (hshape d' hd' c' hc') sX hb0 hsp0 hl0
+        IsaWitness.Release.Export.KitStp.stpOffW_case_run x _ (hshape d' hd' c' hc') sX hb0 hsp0 hl0
           IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
           (fun st t => t.regs = st.regs)
           (fun st D h1 h2 => by
             obtain ⟨hW, hal2⟩ := hr0 st D h1 h2
-            obtain ⟨t', hrun, hpost⟩ := KitStore.writePCallHalf_post hW rfl rfl hal2
-              (KitStp.stpDataW x.Rt x.Rt2 st.regs)
+            obtain ⟨t', hrun, hpost⟩ := IsaWitness.Release.Export.KitStore.writePCallHalf_post hW rfl rfl hal2
+              (IsaWitness.Release.Export.KitStp.stpDataW x.Rt x.Rt2 st.regs)
             refine ⟨t', ?_, (hpost.1 : t'.regs = st.regs)⟩
             rw [← h1]
             exact hrun)
       refine ⟨t, hok, ?_⟩
-      rw [hr, (KitStp.stpRegs_frame _ _ _ _).2.2, hPv, est]
-      exact CardMemArm.reach_el0 hS4 H hre
+      rw [hr, (IsaWitness.Release.Export.KitStp.stpRegs_frame _ _ _ _).2.2, hPv, est]
+      exact IsaWitness.Release.Export.CardMemArm.reach_el0 hS4 H hre
     obtain ⟨hcs, _, harm⟩ := hform
     rcases harm with ⟨hd, rfl⟩ | ⟨d0, c0', e, hd0, hc0', _, herr, _⟩
     · exact runK d hd cs hcs
     · obtain ⟨_, hok, _⟩ := runK d0 hd0 c0' hc0'
       rw [hok] at herr
       cases herr
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -586,21 +589,21 @@ theorem stpOffWHalfF {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc g.sep g.na cfg
   obtain ⟨hv, he⟩ := Pair32.stpOffWHalfKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => Pair32.siteStpOffWHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   have hfl := Pair32.stpOffWHalfFlags I₀ rfl fullInventory
     (fun _ => w) (fun _ => Pair32.siteStpOffWHalf w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t cf enc sf ov (fun _ h => h) rd cyc
   exact ⟨t, cyc.1, cyc.2.2.2, ⟨cyc, logged cyc.1, hv, he, hp, hg, hs, hf, hb⟩, hfl⟩
 

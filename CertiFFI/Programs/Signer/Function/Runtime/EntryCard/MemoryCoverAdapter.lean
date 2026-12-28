@@ -13,6 +13,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Joint
 - Discharges `little` (`∀ k, runVal (BigEndian k) (seeReset s) = some false`) from `CardEntryS`
   (using `chip`, `run`, `featOff.1`) plus VHE `hostAt` and the 1-bit `SCTLR_EL2.E0E = 0` control.
 - Exhibits concrete entry-card non-vacuity on `entryAccessWitness`. -/
+open IsaWitness.Release.Export.Bridge.Cycle.MemoryCover (littleEndian_of_vhe_e0e tablesProtected_of_readDescDisjoint upper_alts_fault upper_walk_empty)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Deploy
@@ -68,7 +69,7 @@ theorem XL.cfgAt_low_isSome {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : Sta
     (x : XL r e k s) (hpcLow : (seeReset s).regs._PC.getLsbD 55 = false) :
     ∀ va : BitVec 64, va.getLsbD 55 = false → (cfgAt (seeReset s) va).isSome := by
   obtain ⟨_, _, _, hscope, _⟩ := x.system.cfg0
-  exact CertiFFI.Card.Bridge.Cycle.MemoryCover.cfgAt_low_isSome hscope.cfg hpcLow
+  exact IsaWitness.Release.Export.Bridge.Cycle.MemoryCover.cfgAt_low_isSome hscope.cfg hpcLow
 
 /-- Upper-half `walk` and `pages` vacuity for `LessThanBit` directly from `os.software.e0pd1` and
 `chip.nonSecure.1` (`FEAT_RME = false`), with zero extra hypotheses. -/

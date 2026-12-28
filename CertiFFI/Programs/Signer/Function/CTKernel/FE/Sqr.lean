@@ -9,6 +9,9 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Static
 1 `bl` call to `ct_fe_mul`, 16B local stack frame `[sp1, sp1 + 16)`, 80B including callees). Joins generated
 `CtFeSqrWalk.walk_run` with `FE.Spec.{FeMemAt, feSqr}` via an abstract `ct_fe_mul` callee contract. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs formAvoidsOkPL_append_left)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -20,7 +23,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Programs.Signer.Function.CTKernel.FE.Static (StaticAt Frame tlsDest protectedLocs checks staticAt)
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeSqr
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeSqrWalk
@@ -238,9 +241,9 @@ theorem ct_fe_sqr_contract
       fun q hlo hnot => by rw [rt.frame q, el0ReadByte_seeReset, hmem0 q hlo hnot]⟩
     rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
     unfold orrValue
-    change (0#64 ||| (KitL1.rd64G 1 (KitL1.gprVec (projRegs s)) <<< (0 : Nat))) = aPtr
+    change (0#64 ||| (IsaWitness.Release.Export.KitL1.rd64G 1 (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)) <<< (0 : Nat))) = aPtr
     rw [BitVec.shiftLeft_zero, BitVec.zero_or]
-    simp only [KitL1.rd64G, ite_eq_right (by decide : (1 : BitVec 5).toNat ≠ 31),
+    simp only [IsaWitness.Release.Export.KitL1.rd64G, ite_eq_right (by decide : (1 : BitVec 5).toNat ≠ 31),
       Vector.getElem?_eq_getElem (by decide : (1 : BitVec 5).toNat < 31), Option.getD_some]
     rw [gprVec_projRegs_bv s 1 1 (by decide) rfl, hx1]
   | 2, _ => -- mov x29, sp (add x29, sp, #0)

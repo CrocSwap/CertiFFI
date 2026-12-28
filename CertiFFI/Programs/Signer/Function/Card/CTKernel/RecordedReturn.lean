@@ -5,6 +5,7 @@ public import CertiFFI.Card.Entry.FunctionalAdapter
 
 /-! A child result is relative to the actual state before BL. LR is
 changed by BL, so the register frame ends at X29. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone

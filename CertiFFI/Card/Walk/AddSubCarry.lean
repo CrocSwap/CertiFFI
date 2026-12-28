@@ -4,6 +4,8 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! `ADC`, `ADCS`, `SBC`, `SBCS` as walker steps. -/
+open IsaWitness.Release.Export.KitL1 (extraKept_ifNZCV extraKept_writeX64S flagWrite_gpr flagWrite_hW flagWrite_kept flagWrite_set gprVec gprVec_projRegs hWf_keep projRegs_nzcv rd32G rd64G userNZCV writeX64_kept)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept btiCases_shape extraKept_trans)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

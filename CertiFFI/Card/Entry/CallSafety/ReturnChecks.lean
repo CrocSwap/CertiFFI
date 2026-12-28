@@ -5,6 +5,7 @@ public import CertiFFI.Card.Entry.CallSafety.ReturnSite
 /-! Isolate two independent call failures. The BL displacement is fixed
 by the instruction at the same plan slot. At RET X30, changing only LR
 changes the next PC even with an otherwise valid snapshot. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Return
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

@@ -4,6 +4,8 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Indexed
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodePair
 
 /-! Scalar load and store rules with stack or post-index addressing. -/
+open IsaWitness.Release.TwoRun.ScalarIndex (Op Shape addr base n seen word)
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode
 open Sail ArmFull ArmFull.Functions
@@ -28,42 +30,43 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6 (ObsKeep)
-open ScalarIndex hiding Op word
+open CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
+open IsaWitness.Release.TwoRun.ScalarIndex hiding Op word
 open IsaWitness.Forms
 open IsaWitness.Std.Translate (el0ReadByte?)
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
-theorem addrObs {s t : State} (x : ScalarIndex.Op) (o : ObsKeep s t) :
+theorem addrObs {s t : State} (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (o : ObsKeep s t) :
     addr x t = addr x s := by
   unfold addr base seen
-  simp only [KitTwoRunStep.skipState_regs,KitLdpPost.baseVal_see,CT0Pop.baseObs o]
+  simp only [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs,IsaWitness.Release.Export.KitLdpPost.baseVal_see,CT0Pop.baseObs o]
 
-theorem addrEq {s t : State} {f : Mask} (x : ScalarIndex.Op)
+theorem addrEq {s t : State} {f : Mask} (x : IsaWitness.Release.TwoRun.ScalarIndex.Op)
     (vis : visible f x.rn = true) (a : Agree (kernelPub f) s.regs t.regs) :
     addr x s = addr x t := by
   unfold addr base seen
-  simp only [KitTwoRunStep.skipState_regs,KitLdpPost.baseVal_see,baseEq a x.rn (visibleBase vis)]
+  simp only [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs,IsaWitness.Release.Export.KitLdpPost.baseVal_see,baseEq a x.rn (visibleBase vis)]
 
-theorem stack (x : ScalarIndex.Op) (s : State) (h : stackOK s.regs.SP_EL0 x.rn)
+theorem stack (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (s : State) (h : stackOK s.regs.SP_EL0 x.rn)
     (eq : x.rn.toNat = 31) : IsaWitness.Forms.Impl.LdstKit.spBad (seen x s).regs = false := by
   unfold seen
-  rw [KitTwoRunStep.skipState_regs]
+  rw [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs]
   change (_ && (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16)) = false
   simp only [h eq,Bool.and_false]
 
 def Source (s : State) (va : BitVec 64) (len : Nat) :=
-  Read.Mode va len (seeReset s) ∧ va.toNat + len ≤ 2 ^ 55 ∧
+  IsaWitness.Release.TwoRun.ScalarIndex.Read.Mode va len (seeReset s) ∧ va.toNat + len ≤ 2 ^ 55 ∧
     (el0ReadByte? (seeReset s) va).isSome
 
 def Target (allow : BitVec 64 → Prop) (c : Context) (E : Env) (s : State) (va : BitVec 64) (len alignment : Nat) :=
   allow va ∧ isAligned va alignment = true ∧ WriteNormalOK E s va len ∧
     Destination (fun a => ¬ c.sec a) (seeReset s) va len
 
-def ReadExtra (c : Context) (x : ScalarIndex.Op) (s : State) :=
+def ReadExtra (c : Context) (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.rn ∧
-    Read.Facts (fun a => ¬ c.sec a) (addr x s) (n x) s
+    IsaWitness.Release.TwoRun.ScalarIndex.Read.Facts (fun a => ¬ c.sec a) (addr x s) (n x) s
 
-theorem readFrame (c : Context) (x : ScalarIndex.Op) (w : BitVec 32) : Framed w (ReadExtra c x) := by
+theorem readFrame (c : Context) (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (w : BitVec 32) : Framed w (ReadExtra c x) := by
   constructor
   · intro s t h o m e wc
     have ax := extra_reg h.2.1 o m e wc
@@ -78,12 +81,12 @@ theorem readFrame (c : Context) (x : ScalarIndex.Op) (w : BitVec 32) : Framed w 
     rw [addrObs x o]
     exact CT0Indexed.fetch h.2.2.2 o a b m h.1 wc ax.2.2.2.1
 
-def indexedRead (x : ScalarIndex.Op)
+def indexedRead (x : IsaWitness.Release.TwoRun.ScalarIndex.Op)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
-    (hv : FormValid x.data Q V) (shape : Shape x (Read.prog x))
+    (hv : FormValid x.data Q V) (shape : Shape x (IsaWitness.Release.TwoRun.ScalarIndex.Read.prog x))
     (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
     (noSP : x.post = true → x.rn.toNat ≠ 31) (size : n x = 1 ∨ n x = 4 ∨ n x = 8) :
-    Rule (ScalarIndex.word x) where
+    Rule (IsaWitness.Release.TwoRun.ScalarIndex.word x) where
   before := fun f => visible f x.rn
   check := fun f => (visible f x.rn || x.rn == x.rt) && f x.rt.toNat
   view := fun _ _ s => stackOK s.regs.SP_EL0 x.rn ∧
@@ -102,16 +105,16 @@ def indexedRead (x : ScalarIndex.Op)
     obtain ⟨_,_,_,b⟩ := cur.ready.start
     obtain ⟨sp,al,lo,rd⟩ := v
     refine ⟨⟨wc,wb,ex,sp,?_,b.H.hdataBacked,lo,rd,size,al,cur.sep⟩,fr⟩
-    exact TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide)
+    exact IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide)
 
-def WriteFor (dest : Nat → Prop) (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (s : State) :=
+def WriteFor (dest : Nat → Prop) (allow : BitVec 64 → Prop) (c : Context) (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (bytes alignment : Nat) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.rn ∧
-    allow (addr x s) ∧ ScalarStore.Facts (fun a => ¬ c.sec a) (addr x s) bytes s alignment dest
+    allow (addr x s) ∧ IsaWitness.Release.TwoRun.ScalarStore.Facts (fun a => ¬ c.sec a) (addr x s) bytes s alignment dest
 
 abbrev WriteExtra (allow : BitVec 64 → Prop) (c : Context) :=
   WriteFor (fun a => ¬ ¬ c.sec a) allow c
 
-theorem writeFrameFor (dest : Nat → Prop) (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op) (bytes alignment : Nat) (w : BitVec 32) : Framed w (WriteFor dest allow c x bytes alignment) := by
+theorem writeFrameFor (dest : Nat → Prop) (allow : BitVec 64 → Prop) (c : Context) (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (bytes alignment : Nat) (w : BitVec 32) : Framed w (WriteFor dest allow c x bytes alignment) := by
   constructor
   · intro s t h o m e wc
     have ax := extra_reg h.2.1 o m e wc
@@ -128,16 +131,16 @@ theorem writeFrameFor (dest : Nat → Prop) (allow : BitVec 64 → Prop) (c : Co
     refine ⟨h.2.2.2.1,?_⟩
     exact CT0Scalar.fetch h.2.2.2.2 o a b m h.1 wc ax.2.2.2.1
 
-theorem writeFrame (allow : BitVec 64 → Prop) (c : Context) (x : ScalarIndex.Op)
+theorem writeFrame (allow : BitVec 64 → Prop) (c : Context) (x : IsaWitness.Release.TwoRun.ScalarIndex.Op)
     (bytes alignment : Nat) (w : BitVec 32) : Framed w (WriteExtra allow c x bytes alignment) :=
   writeFrameFor _ allow c x bytes alignment w
 
-def writeRule (allow : BitVec 64 → Prop) (x : ScalarIndex.Op) (bytes alignment : Nat)
+def writeRule (allow : BitVec 64 → Prop) (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (bytes alignment : Nat)
     (size : bytes = 1 ∨ bytes = 4 ∨ bytes = 8 ∨ bytes = 16)
     (run : ∀ [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts],
       ∀ (e : Events) (c : Context) (f : Mask), visible f x.rn = true →
-      Dec c f f (ScalarIndex.word x) (WriteExtra allow c x bytes alignment)) :
-    Rule (ScalarIndex.word x) where
+      Dec c f f (IsaWitness.Release.TwoRun.ScalarIndex.word x) (WriteExtra allow c x bytes alignment)) :
+    Rule (IsaWitness.Release.TwoRun.ScalarIndex.word x) where
   check := fun f => visible f x.rn
   view := fun c E s => stackOK s.regs.SP_EL0 x.rn ∧
     Target allow c E s (addr x (seeReset s)) bytes alignment
@@ -149,35 +152,35 @@ def writeRule (allow : BitVec 64 → Prop) (x : ScalarIndex.Op) (bytes alignment
     obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur p
     obtain ⟨_,_,_,b⟩ := cur.ready.start
     obtain ⟨sp,grant,al,wr,dst⟩ := v
-    exact ⟨⟨wc,wb,ex,sp,grant,TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide),
+    exact ⟨⟨wc,wb,ex,sp,grant,IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc 0 (by decide) (by decide),
       b.H.hdataBacked,dst,wr.access.low,wr.normal,by omega,al⟩,fr⟩
 
-def indexedWrite (x : ScalarIndex.Op)
+def indexedWrite (x : IsaWitness.Release.TwoRun.ScalarIndex.Op)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
-    (hv : FormValid x.data Q V) (shape : Shape x (Write.prog x))
+    (hv : FormValid x.data Q V) (shape : Shape x (IsaWitness.Release.TwoRun.ScalarIndex.Write.prog x))
     (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
     (noSP : x.post = true → x.rn.toNat ≠ 31) (size : n x = 1 ∨ n x = 4 ∨ n x = 8) :
-    Rule (ScalarIndex.word x) :=
+    Rule (IsaWitness.Release.TwoRun.ScalarIndex.word x) :=
   writeRule (fun _ => True) x (n x) (n x) (by omega) (by
     intro _ e c f vis
     exact CT0Indexed.pairedWrite e.write x hv shape noSP lt floor f c.sec c.r0
       (WriteExtra (fun _ => True) c x (n x) (n x)) (fun _ h => h.1.2.1) (fun s h => stack x s h.2.1)
       (fun _ h => h.2.2.2) (fun s t h => addrEq x vis h.1.regs))
 
-def indexedPair (x : ScalarIndex.Op) (rt2 : BitVec 5)
+def indexedPair (x : IsaWitness.Release.TwoRun.ScalarIndex.Op) (rt2 : BitVec 5)
     {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
-    (hv : FormValid x.data Q V) (shape : Shape x (PairIndex.prog x rt2))
+    (hv : FormValid x.data Q V) (shape : Shape x (IsaWitness.Release.TwoRun.PairIndex.prog x rt2))
     (lt : -1 < x.form.seeIndex) (floor : x.form.seeFloor = none)
     (noSP : x.post = true → x.rn.toNat ≠ 31)
-    (size : PairIndex.len x = 8 ∨ PairIndex.len x = 16) : Rule (ScalarIndex.word x) :=
-  writeRule (PairIndex.Permission (PairIndex.len x)) x (PairIndex.len x) (PairIndex.len x / 2) (by omega) (by
+    (size : IsaWitness.Release.TwoRun.PairIndex.len x = 8 ∨ IsaWitness.Release.TwoRun.PairIndex.len x = 16) : Rule (IsaWitness.Release.TwoRun.ScalarIndex.word x) :=
+  writeRule (IsaWitness.Release.TwoRun.PairIndex.Permission (IsaWitness.Release.TwoRun.PairIndex.len x)) x (IsaWitness.Release.TwoRun.PairIndex.len x) (IsaWitness.Release.TwoRun.PairIndex.len x / 2) (by omega) (by
     intro _ e c f vis
-    have events : StpWord.EventsAt (PairIndex.len x) := by
+    have events : IsaWitness.Release.TwoRun.StpWord.EventsAt (IsaWitness.Release.TwoRun.PairIndex.len x) := by
       rcases size with w|w
       · rw [w]; exact e.pair8
       rw [w]; exact e.pair
     exact CT0Indexed.pairedStore x rt2 events size hv shape noSP lt floor f c.sec c.r0
-      (WriteExtra (PairIndex.Permission (PairIndex.len x)) c x (PairIndex.len x) (PairIndex.len x / 2)) (fun _ h => h.1.2.1) (fun s h => stack x s h.2.1)
+      (WriteExtra (IsaWitness.Release.TwoRun.PairIndex.Permission (IsaWitness.Release.TwoRun.PairIndex.len x)) c x (IsaWitness.Release.TwoRun.PairIndex.len x) (IsaWitness.Release.TwoRun.PairIndex.len x / 2)) (fun _ h => h.1.2.1) (fun s h => stack x s h.2.1)
       (fun _ h => h.2.2.2) (fun _ h => h.2.2.1) (fun s t h => addrEq x vis h.1.regs))
 
 local notation "I₀" => (IsaWitness.Forms.Export.instance
@@ -185,26 +188,26 @@ local notation "I₀" => (IsaWitness.Forms.Export.instance
 
 def storePair (x : StpOffset.Fields) : Rule (Op.stp x).encode :=
   if h : x.sf = 0#1 ∧ StpOffset.ovST x = false then
-    indexedPair (PairIndex.offset x) x.Rt2
+    indexedPair (IsaWitness.Release.TwoRun.PairIndex.offset x) x.Rt2
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid StpOffset.form StpOffset.data rfl)
-      (PairIndex.offsetShape x h.2) (by change -1 < StpOffset.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.PairIndex.offsetShape x h.2) (by change -1 < StpOffset.form.seeIndex; decide) rfl
       (by intro e; cases e)
-      (by simp [PairIndex.len,PairIndex.offset,StpOffset.dsz,h.1] <;> decide)
+      (by simp [IsaWitness.Release.TwoRun.PairIndex.len,IsaWitness.Release.TwoRun.PairIndex.offset,StpOffset.dsz,h.1] <;> decide)
   else store x
 
 def storePost (x : StpPost.Fields) : Rule (Op.stpPost x).encode :=
   if h : x.sf = 1#1 ∧ StpPost.ovST x = false ∧ x.Rn.toNat ≠ 31 then
-    indexedPair (PairIndex.post x) x.Rt2
+    indexedPair (IsaWitness.Release.TwoRun.PairIndex.post x) x.Rt2
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid StpPost.form StpPost.data rfl)
-      (PairIndex.postShape x h.2.1) (by change -1 < StpPost.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.PairIndex.postShape x h.2.1) (by change -1 < StpPost.form.seeIndex; decide) rfl
       (fun _ => h.2.2)
-      (by simp [PairIndex.len,PairIndex.post,StpPost.dsz,h.1] <;> decide)
+      (by simp [IsaWitness.Release.TwoRun.PairIndex.len,IsaWitness.Release.TwoRun.PairIndex.post,StpPost.dsz,h.1] <;> decide)
   else reject _
 
 def ldur (x : Ldur.Fields) : Rule (Op.ldur x).encode :=
-    indexedRead (Read.ldur x)
+    indexedRead (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldur x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid Ldur.form Ldur.data rfl)
-      (Read.ldurShape x) (by change -1 < Ldur.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldurShape x) (by change -1 < Ldur.form.seeIndex; decide) rfl
       (by intro e; cases e) (Or.inr (by
         let w := IsaWitness.Forms.Impl.LdstKit.dbytes (Ldur.dsz x)
         change w = 4 ∨ w = 8
@@ -212,9 +215,9 @@ def ldur (x : Ldur.Fields) : Rule (Op.ldur x).encode :=
         split <;> decide))
 
 def ldrU (x : LdrImmU.Fields) : Rule (Op.ldrU x).encode :=
-    indexedRead (Read.ldr x)
+    indexedRead (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid LdrImmU.form LdrImmU.data rfl)
-      (Read.ldrShape x) (by change -1 < LdrImmU.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrShape x) (by change -1 < LdrImmU.form.seeIndex; decide) rfl
       (by intro e; cases e) (Or.inr (by
         let w := IsaWitness.Forms.Impl.LdstKit.dbytes (LdrImmU.dsz x)
         change w = 4 ∨ w = 8
@@ -222,9 +225,9 @@ def ldrU (x : LdrImmU.Fields) : Rule (Op.ldrU x).encode :=
         split <;> decide))
 
 def strU (x : StrImmU.Fields) : Rule (Op.strU x).encode :=
-    indexedWrite (Write.str x)
+    indexedWrite (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid StrImmU.form StrImmU.data rfl)
-      (Write.strShape x) (by change -1 < StrImmU.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Write.strShape x) (by change -1 < StrImmU.form.seeIndex; decide) rfl
       (by intro e; cases e) (Or.inr (by
         let w := IsaWitness.Forms.Impl.LdstKit.dbytes (StrImmU.dsz x)
         change w = 4 ∨ w = 8
@@ -233,9 +236,9 @@ def strU (x : StrImmU.Fields) : Rule (Op.strU x).encode :=
 
 def ldrPost (x : LdrImmPost.Fields) : Rule (Op.ldrPost x).encode :=
   if h : LdrImmPost.overlap x = false ∧ x.Rn.toNat ≠ 31 then
-    indexedRead (Read.ldrPost x)
+    indexedRead (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPost x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid LdrImmPost.form LdrImmPost.data rfl)
-      (Read.ldrPostShape x h.1) (by change -1 < LdrImmPost.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPostShape x h.1) (by change -1 < LdrImmPost.form.seeIndex; decide) rfl
       (fun _ => h.2) (Or.inr (by
         let w := IsaWitness.Forms.Impl.LdstKit.dbytes (LdrImmPost.dsz x)
         change w = 4 ∨ w = 8
@@ -245,9 +248,9 @@ def ldrPost (x : LdrImmPost.Fields) : Rule (Op.ldrPost x).encode :=
 
 def strPost (x : StrImmPost.Fields) : Rule (Op.strPost x).encode :=
   if h : StrImmPost.overlap x = false ∧ x.Rn.toNat ≠ 31 then
-    indexedWrite (Write.strPost x)
+    indexedWrite (IsaWitness.Release.TwoRun.ScalarIndex.Write.strPost x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid StrImmPost.form StrImmPost.data rfl)
-      (Write.strPostShape x h.1) (by change -1 < StrImmPost.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Write.strPostShape x h.1) (by change -1 < StrImmPost.form.seeIndex; decide) rfl
       (fun _ => h.2) (Or.inr (by
         let w := IsaWitness.Forms.Impl.LdstKit.dbytes (StrImmPost.dsz x)
         change w = 4 ∨ w = 8
@@ -256,34 +259,34 @@ def strPost (x : StrImmPost.Fields) : Rule (Op.strPost x).encode :=
   else reject _
 
 def ldrbU (x : LdrbImmU.Fields) : Rule (Op.ldrbU x).encode :=
-    indexedRead (Read.ldrbU x)
+    indexedRead (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrbU x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid LdrbImmU.form LdrbImmU.data rfl)
-      (Read.ldrbUShape x) (by change -1 < LdrbImmU.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrbUShape x) (by change -1 < LdrbImmU.form.seeIndex; decide) rfl
       (by intro e; cases e) (Or.inl (by change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide))
 
 def ldrbPost (x : LdrbImmPost.Fields) : Rule (Op.ldrbPost x).encode :=
   if h : LdrbImmPost.overlap x = false ∧ x.Rn.toNat ≠ 31 then
-    indexedRead (Read.ldrb x)
+    indexedRead (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrb x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid LdrbImmPost.form LdrbImmPost.data rfl)
-      (Read.ldrbShape x h.1) (by change -1 < LdrbImmPost.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrbShape x h.1) (by change -1 < LdrbImmPost.form.seeIndex; decide) rfl
       (fun _ => h.2) (Or.inl (by change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide))
   else reject _
 
 def strbPost (x : StrbImmPost.Fields) : Rule (Op.strbPost x).encode :=
   if h : StrbImmPost.overlap x = false ∧ x.Rn.toNat ≠ 31 then
-    indexedWrite (Write.strb x)
+    indexedWrite (IsaWitness.Release.TwoRun.ScalarIndex.Write.strb x)
       ((IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid StrbImmPost.form StrbImmPost.data rfl)
-      (Write.strbShape x h.1) (by change -1 < StrbImmPost.form.seeIndex; decide) rfl
+      (IsaWitness.Release.TwoRun.ScalarIndex.Write.strbShape x h.1) (by change -1 < StrbImmPost.form.seeIndex; decide) rfl
       (fun _ => h.2) (Or.inl (by change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide))
   else reject _
-def strbOp (x : StrbImmU.Fields) : ScalarIndex.Op :=
+def strbOp (x : StrbImmU.Fields) : IsaWitness.Release.TwoRun.ScalarIndex.Op :=
   ⟨StrbImmU.form,StrbImmU.data,x,[4534,4535,4536],StrbImmU.dsz x,x.Rn,x.Rt,
     StrbImmU.offset x,false,32,4463,4464⟩
 
 theorem strbShape (x : StrbImmU.Fields) :
-    ScalarIndex.Shape (strbOp x) (ScalarIndex.Write.prog (strbOp x)) := by
+    IsaWitness.Release.TwoRun.ScalarIndex.Shape (strbOp x) (IsaWitness.Release.TwoRun.ScalarIndex.Write.prog (strbOp x)) := by
   intro c hc
-  have hp := KitLoad.btiCaseProg_cases StrbImmU.execSpec StrbImmU.form.seeIndex
+  have hp := IsaWitness.Release.Export.KitLoad.btiCaseProg_cases StrbImmU.execSpec StrbImmU.form.seeIndex
     [4534,4535,4536] Rat x c hc
   rcases hp with hp | hp
   · exact ⟨false,hp⟩

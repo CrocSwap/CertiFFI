@@ -7,6 +7,7 @@ public import CertiFFI.Card.Entry.Site
 /-! A placed call and its continuation. The caller reaches the BL before
 any child fact is used. A prefix can include system instructions, while
 the call itself supplies an ordinary counted record. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Return
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -38,7 +39,7 @@ theorem CallRow.ofListing {text : Listing.Text} {i d : Nat} {imm : BitVec 26}
   rw [op] at cf enc placed
   change classifyForm (text.words i) = some Branch.BL.form at cf
   refine ⟨_,imm,d,⟨mem,fetch,continues_of_ok ok,cf,enc,?_,?_,address⟩,placed⟩
-  · unfold CardNoRetry.NonRaiserWord
+  · unfold IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
     rw [cf]
     decide +kernel
   · obtain ⟨w,h⟩ := fetch
@@ -111,7 +112,7 @@ theorem enter (good : E.Safe) (det : CodeDet E.code) (row : CallRow plan E pc ta
     simp [link,linked,Vector.setIfInBounds,Array.setIfInBounds]
     <;> rfl
   · intro q hq
-    rw [CertiFFI.Card.Walk.Site.el0ReadByte_seeReset,bp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,bp.frame q]
     exact p.snap.2.2.2.2 q hq
 
 end CertiFFI.Card.Entry.CallSafety.Return

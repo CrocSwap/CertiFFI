@@ -6,7 +6,7 @@ public import CertiFFI.Card.Interrupt.Entry.MakeInput
 public import CertiFFI.Card.Interrupt.Abort
 public import CertiFFI.Card.Interrupt.AbortClass
 public import CertiFFI.Card.Interrupt.SameView
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
+public import IsaWitness.Release.Export.SveV1.V.CycleFacts
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.QuietPoll
 public import OSWitness.Contract.SpaceDefs
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorStep
@@ -14,6 +14,8 @@ public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Comparato
 /-! An `ldp` whose first byte has no readable translation is one whole cycle into the kernel: a
 data abort that reports the address of the load, with the user state and memory unchanged. -/
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0)
+open IsaWitness.Release.Export.SvebM1b (case_transfer ldpProg ldp_shape site_bti)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp site_mem)
@@ -31,7 +33,7 @@ open IsaWitness.Std.Exception (TranslationFaultShape)
 open IsaWitness.Chip IsaWitness.Chip.GB10
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 open IsaWitness.Release.Export.FaultProjection
-open SveV1Closed CertiFFI.Programs.Signer.Function.Card.LessThanBit CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop
+open IsaWitness.Release.Export.SveV1Closed CertiFFI.Programs.Signer.Function.Card.LessThanBit CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -130,7 +132,7 @@ theorem finish {s sF sX st tE t : State} {c d : Cfg} {acc : AccessDescriptor}
     have zero : alt.update = none := by
       have mo : memOf st = memOf s := by unfold memOf; rw [memS]
       rw [mo, show accessOf (access D st.regs) true = ⟨false, true, false, true⟩ from
-        GprLoadAccess.accessOf_load true D st.regs] at chosen
+        IsaWitness.Release.Export.GprLoadAccess.accessOf_load true D st.regs] at chosen
       exact calm.read _ cfgD _ chosen
     rw [zero] at out
     exact out
@@ -158,7 +160,7 @@ theorem load_faults {real : Type} [SailReal real] [SailReal.Laws real] {s sF : S
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s)
     (host : ∀ x c', cfgAt s x = some c' → c'.regime = .Regime_EL20)
     (bt : s.regs.PSTATE.BTYPE = 0#2) (fetch : fetchWord? s s.regs._PC = some w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cls : classifyForm w = some IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.form)
     (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) (enc : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.encode x = w)
     (sf : x.sf = 1#1) (ov : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.ovLDP x = false) (rn : x.Rn.toNat ≠ 31)

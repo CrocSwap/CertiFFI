@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.FetchOnly
+public import IsaWitness.Release.Export.FetchOnly
 public import OSWitness.Deploy.MemLink.Interface
 public section
 namespace CertiFFI.Card.FetchOnly
@@ -16,6 +16,6 @@ set_option autoImplicit false
   HwISA (__TopLevel (real := real) ()) c.trace (resetSeeV42 c.pre) c.trace.mem ∧
   withMem c.post.mem (__TopLevel (real := real) ()
     {resetSeeV42 c.pre with mem := c.trace.mem}) = .ok () c.post ∧
-  ∀ e ∈ c.trace.log, Thread.InRange e ∧ CertiFFI.Card.Rules.Std.MemModel.Bridge.FetchOnly e
+  ∀ e ∈ c.trace.log, Thread.InRange e ∧ IsaWitness.Std.MemModel.Bridge.FetchOnly e
 
 end CertiFFI.Card.FetchOnly

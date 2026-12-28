@@ -29,7 +29,7 @@ theorem indexedAddress {opt : BitVec 3} {sh : Nat}
 /-- An unshifted 64-bit index is the index register itself. -/
 theorem indexedAddressPlain (g : r.gpr = q.gpr) (s : r.SP_EL0 = q.SP_EL0) :
     baseVal rn r + (SingleMode.reg rm (kind 3#3) 0).offset r =
-      baseOf q.gpr q.SP_EL0 rn + KitL1.rd64G rm q.gpr := by
+      baseOf q.gpr q.SP_EL0 rn + IsaWitness.Release.Export.KitL1.rd64G rm q.gpr := by
   rw [← g,← s]
   exact congrArg (baseVal rn r + ·) (CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_lsl0 rm r)
 

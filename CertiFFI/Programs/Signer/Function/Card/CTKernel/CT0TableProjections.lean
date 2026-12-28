@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TableRun
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RecordedPlan
 public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
 
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 open CertiFFI.Card.Interrupt.Entry

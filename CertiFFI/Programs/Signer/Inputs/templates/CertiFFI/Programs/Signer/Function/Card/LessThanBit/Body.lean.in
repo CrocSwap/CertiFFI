@@ -7,7 +7,7 @@ The 34 body steps: PC + 4 and the tracked registers advance. -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option linter.unusedSectionVars false

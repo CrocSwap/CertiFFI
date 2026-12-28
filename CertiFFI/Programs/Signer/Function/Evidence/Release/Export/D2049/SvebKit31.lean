@@ -17,6 +17,7 @@ line word `0`), as `SvebKit30`:
   fetch configuration at the PC; the fetch walk there succeeds (`SvebKit30.fetch0_stR`).
 -/
 
+open IsaWitness.Release.Export.CodeFetchView (fetchWord_of_code)
 @[expose] public section
 set_option autoImplicit false
 
@@ -25,7 +26,7 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 open CertiFFI.Card.Rules.Release.Export.SvebNextR
 
 private theorem rd (i : Nat) (hi : i < 4) :

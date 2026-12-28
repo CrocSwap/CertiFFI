@@ -8,6 +8,7 @@ import IsaWitness.ModelIface.Arch.Export.UserEntryFlags
 import IsaWitness.ModelIface.Step.Export.S3Undef
 
 public noncomputable section
+open IsaWitness.Release.Export.Access (checkedFpCompareSign_actual)
 open IsaWitness.Release.Export.Access (checkedFpNegPrecision fpEntry trapProjection)
 open IsaWitness.Release.Export.Access (CheckedAccess FpEntry)
 open IsaWitness.Release

@@ -72,8 +72,8 @@ theorem savesHere (v : StateSnap) (stack : ByteBudget E s sp 496) :
 attribute [local simp] block0_out b0_g_3 b0_g_5 b0_g_6 b0_g_7 b0_g_9 LogicalShift.Orr.operands
 
 private theorem store (g : Vector (BitVec 64) 31) (i : BitVec 5) (hi : i.toNat < 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (KitL1.onGpr g) = g[i.toNat] := by
-  simp [IsaWitness.Forms.Impl.LdstKit.storeData,KitL1.onGpr,Nat.ne_of_lt hi,hi]
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (IsaWitness.Release.Export.KitL1.onGpr g) = g[i.toNat] := by
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData,IsaWitness.Release.Export.KitL1.onGpr,Nat.ne_of_lt hi,hi]
 
 def first (base : BitVec 64) (v : StateSnap) := block0_out base v.g v.sp v.fl v.V
 
@@ -102,7 +102,7 @@ theorem entry (im : Code E base) (access : VerifyAccess E s v) :
     have bound := outside b 0 496 (by decide)
     simp at bound
     bv_omega
-  · simp [first,KitL1.addSubImmU_val64] <;> rfl
+  · simp [first,IsaWitness.Release.Export.KitL1.addSubImmU_val64] <;> rfl
   · simp (disch := decide) [first,moveX,read64]
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V

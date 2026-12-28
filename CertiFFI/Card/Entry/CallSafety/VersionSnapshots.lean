@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryCallSafetyVersionSnapshots
 public import CertiFFI.Card.Entry.CallSafety.Versions
 public import CertiFFI.Card.Walk.OpStep
 
@@ -17,10 +18,6 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 variable {s₀ s : State} {t : StateSnap} {p : BitVec 64} {n : Nat} {V U : Bytes}
   {f : Nat → BitVec 8} {d : BitVec (n * 8)}
-
-theorem storeReg (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 64 r (KitL1.onGpr g) = g[r.toNat] := by
-  simp [IsaWitness.Forms.Impl.LdstKit.storeData, KitL1.onGpr, Nat.ne_of_lt hr, hr]
 
 /-- The actual entry and return sites can use the same projection. -/
 theorem atSnap_iff (reached : atSnap s₀ t s) (low : p.toNat + n ≤ 2^55) :
@@ -70,8 +67,8 @@ def pairHi (_ : ReadOK s₀ V p 16 x) : BitVec 64 := x.extractLsb' 64 64
 /-- Both lane witnesses come from one load at the specified address.
 The opcode determines whether an alignment obligation is needed. -/
 theorem asPair (h : ReadOK s₀ V p 16 x) :
-    ReadOK s₀ V p 16 (SvebM1b.pair16 (pairLo h) (pairHi h)) := by
-  have eq : SvebM1b.pair16 (pairLo h) (pairHi h) = x :=
+    ReadOK s₀ V p 16 (IsaWitness.Release.Export.SvebM1b.pair16 (pairLo h) (pairHi h)) := by
+  have eq : IsaWitness.Release.Export.SvebM1b.pair16 (pairLo h) (pairHi h) = x :=
     BitVec.extractLsb'_append_extractLsb' (w := 64) (len := 64) (x := x)
   rw [eq]
   exact h

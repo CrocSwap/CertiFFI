@@ -23,8 +23,8 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
 def finish := block3_out base g sp fl dit ssbs V (0#39 +++ old +++ 0#24) fp lr
 
 private theorem cmp (r : Vector (BitVec 64) 31) :
-    (AddSubShift.result true true ⟨1,0,31,0,31,31⟩ (KitL1.onGpr r)).2 = 6#4 := by
-  change (AddSubShift.result true true ⟨1,0,31,0,31,31⟩ (KitL1.onGpr (Vector.replicate 31 0))).2 = _
+    (AddSubShift.result true true ⟨1,0,31,0,31,31⟩ (IsaWitness.Release.Export.KitL1.onGpr r)).2 = 6#4 := by
+  change (AddSubShift.result true true ⟨1,0,31,0,31,31⟩ (IsaWitness.Release.Export.KitL1.onGpr (Vector.replicate 31 0))).2 = _
   decide +kernel
 
 theorem flags : (finish base g sp fl dit ssbs V old fp lr).fl = some 6#4 := by
@@ -33,7 +33,7 @@ theorem flags : (finish base g sp fl dit ssbs V old fp lr).fl = some 6#4 := by
 theorem stack : b3_sp_15 base g sp fl dit ssbs V (0#39 +++ old +++ 0#24) fp lr =
     sp + 4096#64 := by
   unfold b3_sp_15
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
   rfl
 
 theorem popped : (finish base g sp fl dit ssbs V old fp lr).sp = sp + 4128#64 := by
@@ -42,8 +42,8 @@ theorem popped : (finish base g sp fl dit ssbs V old fp lr).sp = sp + 4128#64 :=
   bv_omega
 
 private theorem read16 (r : Vector (BitVec 64) 31) (x : BitVec 64) :
-    KitL1.rd64G 16#5 (r.setIfInBounds 16 x) = x := by
-  simp [KitL1.rd64G]
+    IsaWitness.Release.Export.KitL1.rd64G 16#5 (r.setIfInBounds 16 x) = x := by
+  simp [IsaWitness.Release.Export.KitL1.rd64G]
 
 theorem restored :
     (finish base g sp fl dit ssbs V old fp lr).dit = old ∧
@@ -63,9 +63,9 @@ theorem erased :
   simp [erase]
 
 private theorem clear (r : Vector (BitVec 64) 31) (rd : BitVec 5) :
-    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,rd,31#5,31#5,0#2,0#6⟩ (KitL1.onGpr r)).1 = 0#64 := by
+    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,rd,31#5,31#5,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr r)).1 = 0#64 := by
   change (LogicalShift.result .LogicalOp_ORR false ⟨1,0,31,31,0,0⟩
-    (KitL1.onGpr (Vector.replicate 31 0))).1 = _
+    (IsaWitness.Release.Export.KitL1.onGpr (Vector.replicate 31 0))).1 = _
   decide +kernel
 
 attribute [local simp] finish block3_out b3_g_40 b3_g_37 b3_g_34 b3_g_33

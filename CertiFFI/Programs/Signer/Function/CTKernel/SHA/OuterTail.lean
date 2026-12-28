@@ -33,8 +33,8 @@ theorem args :
     let t := block22_out base g sp fl V
     t.g[0] = sp + 8#64 ∧ t.g[1] = g[29] - 72#64 := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 29#5 (snapRegs (pcAt base 175) r sp 0#4) = r[29] := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get]
+      IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs (pcAt base 175) r sp 0#4) = r[29] := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get]
   <;> exact ⟨rfl,rfl⟩
 
 private theorem off (a r : BitVec 5) :
@@ -78,7 +78,7 @@ theorem stores :
           (fun _ => lowByte (low (b22_g_171 base g sp fl V)[10])) :=
       storeByte V _ (b22_g_171 base g sp fl V) 10#5 (by decide)
     rw [eq]
-    simp (disch := decide) [baseOf,read64,off,KitL1.moveWideG,read,movz,Copy.put]
+    simp (disch := decide) [baseOf,read64,off,IsaWitness.Release.Export.KitL1.moveWideG,read,movz,Copy.put]
     <;> rfl
   have tail : b22_V_183 base g sp fl V =
       Walk.patch (b22_V_182 base g sp fl V) (baseOf (b22_g_182 base g sp fl V) sp 8#5 +
@@ -88,7 +88,7 @@ theorem stores :
     b22_V_174,marker,zeroStore]
   simp (disch := decide) only [storeByte,show (9#5).toNat = 9 from rfl]
   simp (disch := decide) [baseOf,read64,off,inc,BitVec.add_assoc,LengthStore.put,Copy.put,
-    KitL1.moveWideG,read,movz,lengthByte]
+    IsaWitness.Release.Export.KitL1.moveWideG,read,movz,lengthByte]
   <;> rfl
 
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign KernelLayout

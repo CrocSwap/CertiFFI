@@ -62,7 +62,7 @@ theorem pac_launch : let v := launch.regs.bank_BitVec_64 .SCTLR_EL2
     v.getLsbD 31 = true ∧ v.getLsbD 30 = true ∧ v.getLsbD 27 = true ∧ v.getLsbD 13 = true := by
   decide +kernel
 
-theorem x29_launch : (SvebAbiView.abiView launch).gpr 29 = 0#64 := by decide +kernel
+theorem x29_launch : (IsaWitness.Release.Export.SvebAbiView.abiView launch).gpr 29 = 0#64 := by decide +kernel
 
 /-- The leaf `0x207c3`: AP[2] = 1 (read-only), AF = 1, DBM (bit 51) clear. -/
 theorem leaf_rdonly : (0x207c3#64).getLsbD 51 = false ∧ (0x207c3#64).getLsbD 7 = true ∧

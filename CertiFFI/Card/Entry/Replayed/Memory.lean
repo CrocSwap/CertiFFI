@@ -1,9 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryReplayedMemory
 public import CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
 public import CertiFFI.Card.Entry.CallSafety.RetryPlan
 /-! Loads and stores, also pairs and those that advance the pointer: each may be cut off and started again, for any operands. Proved once here,
 so no program needs a retry proof of its own. `CallSafety.RetryLookup` collects them. -/
+open IsaWitness.Release.Export.Entry.Replayed (e1 e2 e4 half n1 n4)
+open IsaWitness.Release.Export.Interrupt.Entry (alignedStack)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Replayed
@@ -39,9 +42,6 @@ theorem loadOne {k : Nat} (e : n = k) (size : ScalarSize n) (span : SpanAt P v k
 theorem storeOne {k : Nat} (e : n = k) (size : ScalarSize n) (span : SpanAt P v k al) (div : n ∣ al) (eq : a = v) (value : BitVec (n * 8)) :
     Allowed P p .MemOp_STORE (fun d => Mem.Call.write a n d value) := by
   subst e; exact writeAt (SpanDvd span div) size eq value
-theorem e1 : dbytes 8 = 1 := by decide +kernel
-theorem e2 : dbytes 16 = 2 := by decide +kernel
-theorem e4 : dbytes 32 = 4 := by decide +kernel
 theorem loadTwo {dsz : Nat} (w : dsz = 64 ∨ dsz = 32) (span : SpanAt P v (2 * dbytes dsz) al) (div : dbytes dsz = 4 → 4 ∣ al)
     (clean : CleanSpan p v (2 * dbytes dsz)) (eq : a = v) :
     Allowed P p .MemOp_LOAD (fun d => Mem.Call.readP a (pbytes2 dsz) d true) := by
@@ -51,8 +51,6 @@ theorem loadTwo {dsz : Nat} (w : dsz = 64 ∨ dsz = 32) (span : SpanAt P v (2 * 
 theorem s1 : ScalarSize (dbytes 8) := .inl rfl
 theorem s2 : ScalarSize (dbytes 16) := .inr (.inl rfl)
 theorem s4 : ScalarSize (dbytes 32) := .inr (.inr (.inl rfl))
-theorem n1 {q : Prop} : dbytes 8 = 2 → q := fun e => absurd e (by decide +kernel)
-theorem n4 {q : Prop} : dbytes 32 = 2 → q := fun e => absurd e (by decide +kernel)
 theorem storeTwoAt {dsz : Nat} (w : dsz = 64 ∨ dsz = 32) (span : SpanAt P v (2 * dbytes dsz) al) (div : dbytes dsz ∣ al) (eq : a = v)
     (value : BitVec (pbytes2 dsz * 8)) : Allowed P p .MemOp_STORE (fun d => Mem.Call.writeP a (pbytes2 dsz) d true value) := by
   rcases w with rfl | rfl
@@ -72,8 +70,6 @@ macro "one_case" : tactic => `(tactic| (
   | tail _ hc => cases hc with
     | head => exact ⟨true, rfl⟩
     | tail _ hc => cases hc))
-theorem half (c : Prop) [Decidable c] {q : Prop} : dbytes (if c then 64 else 32) = 2 → q := by
-  split <;> (intro e; exact absurd e (by decide +kernel))
 theorem ldrU (x : LdrImmU.Fields) {d : Nat} : Replayable (.ldrU x) d := by
   intro E P p rec
   refine ⟨rec.plain, .inl (rec.nr.ordinary (by intro e; cases e)), .inr ?_⟩
@@ -246,7 +242,7 @@ theorem ldrPost (x : LdrImmPost.Fields) {d : Nat} (ov : LdrImmPost.overlap x = f
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4465, 4466, 4467]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrImmPost.dsz x) (LdrImmPost.regsz x) false x.Rn x.Rt (LdrImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4465, 4466, 4467]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrImmPost.dsz x) (LdrImmPost.regsz x) false x.Rn x.Rt (LdrImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrImmPost.D false x) = _; unfold LdrImmPost.D; rw [ov]; rfl⟩
@@ -263,7 +259,7 @@ theorem ldrbPost (x : LdrbImmPost.Fields) {d : Nat} (ov : LdrbImmPost.overlap x 
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrbImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4474, 4475, 4476]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrbImmPost.dsz x) (LdrbImmPost.regsz x) false x.Rn x.Rt (LdrbImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4474, 4475, 4476]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrbImmPost.dsz x) (LdrbImmPost.regsz x) false x.Rn x.Rt (LdrbImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrbImmPost.D false x) = _; unfold LdrbImmPost.D; rw [ov]; rfl⟩
@@ -280,7 +276,7 @@ theorem ldrhPost (x : LdrhImmPost.Fields) {d : Nat} (al : 2 ∣ d) (ov : LdrhImm
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrhImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4483, 4484, 4485]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrhImmPost.dsz x) (LdrhImmPost.regsz x) false x.Rn x.Rt (LdrhImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4483, 4484, 4485]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrhImmPost.dsz x) (LdrhImmPost.regsz x) false x.Rn x.Rt (LdrhImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrhImmPost.D false x) = _; unfold LdrhImmPost.D; rw [ov]; rfl⟩
@@ -297,7 +293,7 @@ theorem ldrsbPost (x : LdrsbImmPost.Fields) {d : Nat} (ov : LdrsbImmPost.overlap
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrsbImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4492, 4493, 4494]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrsbImmPost.dsz x) (LdrsbImmPost.regsz x) true x.Rn x.Rt (LdrsbImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4492, 4493, 4494]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrsbImmPost.dsz x) (LdrsbImmPost.regsz x) true x.Rn x.Rt (LdrsbImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrsbImmPost.D false x) = _; unfold LdrsbImmPost.D; rw [ov]; rfl⟩
@@ -314,7 +310,7 @@ theorem ldrshPost (x : LdrshImmPost.Fields) {d : Nat} (al : 2 ∣ d) (ov : Ldrsh
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrshImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4501, 4502, 4503]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrshImmPost.dsz x) (LdrshImmPost.regsz x) true x.Rn x.Rt (LdrshImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4501, 4502, 4503]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrshImmPost.dsz x) (LdrshImmPost.regsz x) true x.Rn x.Rt (LdrshImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrshImmPost.D false x) = _; unfold LdrshImmPost.D; rw [ov]; rfl⟩
@@ -331,7 +327,7 @@ theorem ldrswPost (x : LdrswImmPost.Fields) {d : Nat} (ov : LdrswImmPost.overlap
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrswImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4510, 4511, 4512]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrswImmPost.dsz x) (LdrswImmPost.regsz x) true x.Rn x.Rt (LdrswImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4510, 4511, 4512]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrswImmPost.dsz x) (LdrswImmPost.regsz x) true x.Rn x.Rt (LdrswImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrswImmPost.D false x) = _; unfold LdrswImmPost.D; rw [ov]; rfl⟩
@@ -348,7 +344,7 @@ theorem strPost (x : StrImmPost.Fields) {d : Nat} (al : dbytes (StrImmPost.dsz x
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle StrImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4519, 4520, 4521]) (q := KitStorePost.storeWbProg 4463 4464 (StrImmPost.dsz x) x.Rn x.Rt (StrImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4519, 4520, 4521]) (q := IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 (StrImmPost.dsz x) x.Rn x.Rt (StrImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrImmPost.D false x) = _; unfold StrImmPost.D; rw [ov]; rfl⟩
@@ -365,7 +361,7 @@ theorem strbPost (x : StrbImmPost.Fields) {d : Nat} (al : dbytes (StrbImmPost.ds
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle StrbImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4528, 4529, 4530]) (q := KitStorePost.storeWbProg 4463 4464 (StrbImmPost.dsz x) x.Rn x.Rt (StrbImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4528, 4529, 4530]) (q := IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 (StrbImmPost.dsz x) x.Rn x.Rt (StrbImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrbImmPost.D false x) = _; unfold StrbImmPost.D; rw [ov]; rfl⟩
@@ -382,7 +378,7 @@ theorem strPre (x : StrImmPre.Fields) {d : Nat} (al : dbytes (StrImmPre.dsz x) �
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle StrImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4522, 4523, 4524]) (q := KitStorePost.storeWbProg 4463 4464 (StrImmPre.dsz x) x.Rn x.Rt (StrImmPre.offset x) false true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4522, 4523, 4524]) (q := IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 (StrImmPre.dsz x) x.Rn x.Rt (StrImmPre.offset x) false true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrImmPre.D false x) = _; unfold StrImmPre.D; rw [ov]; rfl⟩
@@ -725,7 +721,7 @@ theorem strhPost (x : StrhImmPost.Fields) {d : Nat} (al : dbytes (StrhImmPost.ds
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle StrhImmPost.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4537, 4538, 4539]) (q := KitStorePost.storeWbProg 4463 4464 (StrhImmPost.dsz x) x.Rn x.Rt (StrhImmPost.offset x) true true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4537, 4538, 4539]) (q := IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 (StrhImmPost.dsz x) x.Rn x.Rt (StrhImmPost.offset x) true true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrhImmPost.D false x) = _; unfold StrhImmPost.D; rw [ov]; rfl⟩
@@ -742,7 +738,7 @@ theorem strbPre (x : StrbImmPre.Fields) {d : Nat} (al : dbytes (StrbImmPre.dsz x
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle StrbImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4531, 4532, 4533]) (q := KitStorePost.storeWbProg 4463 4464 (StrbImmPre.dsz x) x.Rn x.Rt (StrbImmPre.offset x) false true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4531, 4532, 4533]) (q := IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 (StrbImmPre.dsz x) x.Rn x.Rt (StrbImmPre.offset x) false true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrbImmPre.D false x) = _; unfold StrbImmPre.D; rw [ov]; rfl⟩
@@ -759,7 +755,7 @@ theorem strhPre (x : StrhImmPre.Fields) {d : Nat} (al : dbytes (StrhImmPre.dsz x
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle StrhImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4540, 4541, 4542]) (q := KitStorePost.storeWbProg 4463 4464 (StrhImmPre.dsz x) x.Rn x.Rt (StrhImmPre.offset x) false true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4540, 4541, 4542]) (q := IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 (StrhImmPre.dsz x) x.Rn x.Rt (StrhImmPre.offset x) false true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (StrhImmPre.D false x) = _; unfold StrhImmPre.D; rw [ov]; rfl⟩
@@ -776,7 +772,7 @@ theorem ldrPre (x : LdrImmPre.Fields) {d : Nat} (ov : LdrImmPre.overlap x = fals
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4468, 4469, 4470]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrImmPre.dsz x) (LdrImmPre.regsz x) false x.Rn x.Rt (LdrImmPre.offset x) false true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4468, 4469, 4470]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrImmPre.dsz x) (LdrImmPre.regsz x) false x.Rn x.Rt (LdrImmPre.offset x) false true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrImmPre.D false x) = _; unfold LdrImmPre.D; rw [ov]; rfl⟩
@@ -793,7 +789,7 @@ theorem ldrbPre (x : LdrbImmPre.Fields) {d : Nat} (ov : LdrbImmPre.overlap x = f
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrbImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4477, 4478, 4479]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrbImmPre.dsz x) (LdrbImmPre.regsz x) false x.Rn x.Rt (LdrbImmPre.offset x) false true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4477, 4478, 4479]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrbImmPre.dsz x) (LdrbImmPre.regsz x) false x.Rn x.Rt (LdrbImmPre.offset x) false true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrbImmPre.D false x) = _; unfold LdrbImmPre.D; rw [ov]; rfl⟩
@@ -810,7 +806,7 @@ theorem ldrhPre (x : LdrhImmPre.Fields) {d : Nat} (al : 2 ∣ d) (ov : LdrhImmPr
   have valid := (show Access.Valid E P p _ d from rec.access)
   have span := valid.span
   refine accessSingle LdrhImmPre.data x indexLimits rfl (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
-    h.kit h.ref h.act (by decide +kernel) (ks := [4486, 4487, 4488]) (q := KitLoadPost.loadWbProg 4463 4464 (LdrhImmPre.dsz x) (LdrhImmPre.regsz x) false x.Rn x.Rt (LdrhImmPre.offset x) false true) (by
+    h.kit h.ref h.act (by decide +kernel) (ks := [4486, 4487, 4488]) (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 (LdrhImmPre.dsz x) (LdrhImmPre.regsz x) false x.Rn x.Rt (LdrhImmPre.offset x) false true) (by
       intro c hc
       cases hc with
       | head => exact ⟨false, by change IsaWitness.Forms.Impl.BtiStep.decodePrefix _ _ (LdrhImmPre.D false x) = _; unfold LdrhImmPre.D; rw [ov]; rfl⟩

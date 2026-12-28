@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStr1StartDefs
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynStr1Sys
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+public import CertiFFI.Card.Rules.Release.Export.KitMem
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserTree
 /-!
 # `SynStr1Start`: the cycle start, fetch configuration and EL0 views of `SynStr1`
@@ -20,7 +20,7 @@ open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Tree IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.Waypoint
+open CertiFFI.Card.Rules.Release.Export.Waypoint IsaWitness.Release.Export.Waypoint
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 
@@ -39,7 +39,7 @@ open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Tree IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.Waypoint
+open CertiFFI.Card.Rules.Release.Export.Waypoint IsaWitness.Release.Export.Waypoint
 open Sail ArmFull ArmFull.Functions
 
 /-- `if_pos` / `if_neg` (deprecated; strict builds reject them). -/
@@ -359,7 +359,7 @@ section ClosedForms
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Tree IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.Waypoint
+open CertiFFI.Card.Rules.Release.Export.Waypoint IsaWitness.Release.Export.Waypoint
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std.Cycle.Proof
 

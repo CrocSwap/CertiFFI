@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtSha256CompressBlo
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Frame
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Input
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Native
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Walk.WordResult
 
 /-! Common invariants carried across the three generated compression loops. -/

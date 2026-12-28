@@ -8,6 +8,7 @@ import CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
 import CertiFFI.Card.Bridge.ModelIface.Step.EntryRegime
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
+open IsaWitness.Release.Export.SvebEnvRebuild (kept_of_pend)
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
@@ -16,7 +17,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std.Leak.WalkRegime
-open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (kept_of_pend)
+open IsaWitness.Release.Export.SvebEnvRebuild (kept_of_pend)
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 set_option autoImplicit false
 

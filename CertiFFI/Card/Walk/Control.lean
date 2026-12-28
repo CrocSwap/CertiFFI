@@ -8,6 +8,8 @@ public import CertiFFI.Card.Walk.Decode
 
 public section
 namespace CertiFFI.Card.Walk
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 
 theorem Table.Valid.wordAt {a : Table} (_valid : a.Valid) (i : Nat) (w : BitVec 32)
     (h : a.word i = w) : a.word i = w := h
@@ -17,6 +19,8 @@ end
 
 public meta section
 namespace CertiFFI.Card.Walk.Decode
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open Lean Meta Elab Tactic
 open CertiFFI.Card.Rules.Release.Export
 open KitL1 S3RebuildCfg SvebM1b

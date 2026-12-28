@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.TwoRunWalkUnscaled
+public import IsaWitness.Release.Export.KitBranchFrame
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Card.Walk.Straight
 public import CertiFFI.Card.Walk.Site.Sites2
@@ -11,6 +12,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_see)
+open IsaWitness.Release.Export.KitLoad (extraKept_loadRegs loadRegs loadRegs_frame loadRegs_gpr userKept_loadRegs)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 btiShape_run extraKept_see gpr_of_endAgree gpr_of_projRegs userKeptV1_trans userKept_see)
+open IsaWitness.Release.Export.Walk (BranchOk loadRegs_all loadRunWithTag)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
@@ -75,7 +80,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open Forms.LoadStore KitLoad KitLdpPost
+open Forms.LoadStore KitLoad IsaWitness.Release.Export.KitLdpPost
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal)
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Card.Walk.Site
@@ -91,7 +96,7 @@ theorem Loaded.finish {s t a b : State} {w : BitVec 32} {rt : BitVec 5} {val : B
     (l : Loaded s rt val a b) (f : Frame s t w a b)
     (cyc : UserCycle Rat fullInventory s t) (el : s.regs.PSTATE.EL = 0#2) :
     LoadPost s t rt val := by
-  have hk := KitBranch.userKeptV1_cycle f.proj f.ps el l.kept f.agree
+  have hk := IsaWitness.Release.Export.KitBranch.userKeptV1_cycle f.proj f.ps el l.kept f.agree
   have hg : a.regs.gpr = s.regs.gpr := gpr_of_projRegs f.proj
   refine ⟨cyc, logged cyc.1, hk, f.pc, ?_, ?_, ?_⟩
   · rw [gpr_of_endAgree f.agree, l.gpr, hg]
@@ -101,80 +106,6 @@ theorem Loaded.finish {s t a b : State} {w : BitVec 32} {rt : BitVec 5} {val : B
     rw [IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg
       (fun q => (f.cfg q).trans (cfg q).symm) (f.mem.trans hm) q]
     exact fr q hq
-
-theorem loadRunWithTag (site₁ site₂ : Nat) (tc : Bool) (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec 64)
-    (s : State) (hsp : Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad s.regs = false)
-    (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
-    (P : BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8) → State → State → Prop)
-    (hcall : ∀ (st : State) (Dc : AccessDescriptor), st.regs = s.regs → st.mem = s.mem →
-      ∃ v t, (Call.mem (Mem.Call.read (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s.regs +
-          off) (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
-          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc Dc
-              s.regs))).run st =
-          .ok v t ∧ P v st t) :
-    ∃ st v t1 t, st.regs = s.regs ∧ st.mem = s.mem ∧ P v st t1 ∧
-      (IsaWitness.Forms.Impl.LdstKit.loadProg site₁ site₂ dsz regsz sg Rn Rt off false false false tc).run s = .ok () t ∧
-      t.mem = t1.mem ∧
-      t.regs = loadRegs Rt (IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg
-        (Sail.BitVec.castWidth v)) t1.regs := by
-  obtain ⟨s1, h1, r1, m1⟩ := run_bump site₁ s
-  obtain ⟨s2, h2, r2, m2⟩ := run_bump site₂ s1
-  obtain ⟨D, s3, h3, r3, m3⟩ := run_choose 769 _ hpure s2
-  obtain ⟨s4, h4, r4, m4⟩ := run_skip IsaWitness.Forms.Impl.Mem.accSites s3
-  have e4 : s4.regs = s.regs := by rw [r4, r3, r2, r1]
-  have f4 : s4.mem = s.mem := by rw [m4, m3, m2, m1]
-  obtain ⟨s5, h5, r5, m5⟩ := IsaWitness.Release.Export.KitLdpPost.run_baseProg Rn s4 (fun h => by rw [e4]; exact hsp h)
-  obtain ⟨v, t1, hc, hP⟩ := hcall s5 D (r5.trans e4) (m5.trans f4)
-  refine ⟨s5, v, t1, { t1 with regs := loadRegs Rt (IsaWitness.Forms.Impl.LdstKit.loadVal dsz
-    regsz sg (Sail.BitVec.castWidth v)) t1.regs }, r5.trans e4, m5.trans f4, hP, ?_, rfl, rfl⟩
-  unfold IsaWitness.Forms.Impl.LdstKit.loadProg
-  rw [h1, h2]
-  unfold IsaWitness.Forms.Impl.Mem.accGPRProg
-  rw [h3, h4, run_peek]
-  rw [h5]
-  rw [run_call _ _ _ v t1 (by rw [e4]; exact hc)]
-  simp only [IsaWitness.Forms.Impl.LdstKit.wbTail, Bool.false_eq_true, ↓reduceIte]
-  unfold IsaWitness.Forms.Impl.LdstKit.setX IsaWitness.Forms.Impl.LdstKit.speTail
-  rw [run_setRegs, run_test]
-  split
-  · rename_i hs
-    rw [run_setRegs]
-    simp only [loadRegs] at hs ⊢
-    simp only [hs, ↓reduceIte]
-    rfl
-  · rename_i hs
-    simp only [loadRegs] at hs ⊢
-    simp only [Bool.not_eq_true] at hs
-    simp only [hs, Bool.false_eq_true, ↓reduceIte]
-    rfl
-
-theorem unscaledRun (dsz regsz : Nat) (sg : Bool) (Rn Rt : BitVec 5) (off : BitVec 64)
-    (s : State) (hsp : Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad s.regs = false)
-    (hpure : (Undef.model ModelGen.AccessDescriptor).Pure)
-    (P : BitVec (IsaWitness.Forms.Impl.LdstKit.dbytes dsz * 8) → State → State → Prop)
-    (hcall : ∀ (st : State) (Dc : AccessDescriptor), st.regs = s.regs → st.mem = s.mem →
-      ∃ v t, (Call.mem (Mem.Call.read (IsaWitness.Release.Export.KitLdpPost.baseVal Rn s.regs +
-          off) (IsaWitness.Forms.Impl.LdstKit.dbytes dsz)
-          (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false (Rn.toNat != 31) Dc
-              s.regs))).run st =
-          .ok v t ∧ P v st t) :
-    ∃ st v t1 t, st.regs = s.regs ∧ st.mem = s.mem ∧ P v st t1 ∧
-      (IsaWitness.Forms.Impl.LdstKit.loadProg 4614 4615 dsz regsz sg Rn Rt off false false false (Rn.toNat != 31)).run s = .ok () t ∧
-      t.mem = t1.mem ∧
-      t.regs = loadRegs Rt (IsaWitness.Forms.Impl.LdstKit.loadVal dsz regsz sg
-        (Sail.BitVec.castWidth v)) t1.regs :=
-  loadRunWithTag 4614 4615 (Rn.toNat != 31) dsz regsz sg Rn Rt off s hsp hpure P hcall
-
-theorem loadRegs_all (rt : BitVec 5) (v : BitVec 64) (r : Regs) :
-    (loadRegs rt v r).gpr = r.gpr.setIfInBounds rt.toNat v := by
-  by_cases h : rt.toNat = 31
-  · have hw : (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 rt v r).gpr = r.gpr := by
-      simp [IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64, h]
-    have hs : ∀ q : Regs, (IsaWitness.Forms.Impl.LdstKit.speGPR q).gpr = q.gpr := fun _ => rfl
-    unfold loadRegs
-    dsimp only
-    split <;> simp [hs, hw, h, Vector.setIfInBounds, Array.setIfInBounds]
-  · exact loadRegs_gpr rt v r h
 
 /-- A scalar read at an immediate offset without writeback. The tag check
 depends on the base register. The result may be discarded at Rt = 31. -/

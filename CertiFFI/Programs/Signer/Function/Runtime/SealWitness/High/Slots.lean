@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.High.Ram
 import CertiFFI.Card.Rules.Release.TwoRun.TranslatePres
 
+open IsaWitness.Release.TwoRun (testBit_readDesc_applyUpdate_hit)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.HighWitness
 open ArchWitness

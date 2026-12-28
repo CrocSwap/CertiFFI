@@ -78,7 +78,7 @@ theorem ldpWord_spairNs
     (fun s h => IsaWitness.ModelIface.Step.Export.TwoRunHaltedOff.haltedAt_false_of_debugOff
       (Inv.debugOff s h)) hready
     (fun pc s e t hI hR herr => ?_)
-  obtain ⟨t', hok⟩ := LdpDecodeOk.ldp_decode_ok (real := real) x hsf hne hRn31 pc
+  obtain ⟨t', hok⟩ := IsaWitness.Release.TwoRun.LdpDecodeOk.ldp_decode_ok (real := real) x hsf hne hRn31 pc
     (hready s hI hR) (hbti s hI hR) (hlse s hI hR) (hcall s hI hR)
   rw [hok] at herr
   cases herr

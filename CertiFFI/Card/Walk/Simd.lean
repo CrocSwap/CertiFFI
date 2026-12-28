@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Walk.OpStep
 public import CertiFFI.Card.Walk.SimdFrame
 
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept)
 open IsaWitness.Release.Export.KitMem (Untagged)
 open IsaWitness.Std.Simd (Bank Enabled bank)
 @[expose] public noncomputable section

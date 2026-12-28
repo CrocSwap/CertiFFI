@@ -2,7 +2,7 @@
 module
 import OSWitness.Linux.LaunchWitness
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CloneNext
-public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
+public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 public import OSWitness.Standard.V1SingleThreadCycle
 public import OSWitness.Standard.V1RowPolicy
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SignerProcessFrame
@@ -68,7 +68,7 @@ theorem cyclesAtFork (real : Type) [SailReal real] [SailReal.Laws real] :
   obtain ⟨s1, cyc⟩ := movCycle real
   obtain ⟨hp, hx, _⟩ := step B cyc
   obtain ⟨host, bt, reg, q, N⟩ := second B cyc
-  have av := SvebM1b.formAvoidsOkPL_append_left avoids
+  have av := IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_append_left avoids
   obtain ⟨c1, a1, f1, C⟩ := S3RebuildMem.s3RebuildFull B av cyc N
   have H := C.H
   have ready := H.ready
@@ -79,8 +79,8 @@ theorem cyclesAtFork (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep, H.hnoReset, H.hnoIllegal, H.syncCfg,
       H.nonSecure, H.hdataBacked⟩
   obtain ⟨req, p, draw, poll, _⟩ :=
-    CardProgress.quiet_cycleTakePending user (CardProgress.noNmi_of_intCfg H.intCfg) q
-  have installed := CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code N.hcode
+    IsaWitness.Release.Export.CardProgress.quiet_cycleTakePending user (IsaWitness.Release.Export.CardProgress.noNmi_of_intCfg H.intCfg) q
+  have installed := IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code N.hcode
   have obs := (IsaWitness.Std.SveV1.observedView FH draw poll N.hal).mpr installed
   have svc : Boundary.cycleSvcWord (seeReset s1) ≠ none := by
     unfold Boundary.cycleSvcWord

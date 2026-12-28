@@ -9,8 +9,8 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWc
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArm
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.CardMemArm
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
@@ -341,7 +341,7 @@ theorem stpOffArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWa.stS c acc
         @site{pairOff}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarWa.stS @site{pairOff}#32 := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -360,7 +360,7 @@ theorem stpOffArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     { sf := 1#1, imm7 := 0x28#7, Rt2 := 9#5, Rn := 0#5, Rt := 8#5 }
   have hoff : Forms.LoadStore.StpOffset.offset x = 0x140#64 := by decide +kernel
   have hd : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := rfl
-  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.stpOffArm
+  exact IsaWitness.Release.Export.CardMemArm.stpOffArm
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
     (fun _ _ h => h) hS4 H @site{pairOff}#32 clsWa x (by decide +kernel) rfl (by decide +kernel)
@@ -368,7 +368,7 @@ theorem stpOffArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     (fun s0 ⟨sF, drawn, reach⟩ => by
       obtain ⟨-, -, -, -, hlse⟩ :=
         IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
-      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWa.btype, fun h => absurd h (by decide),
+      refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti hS4 _ H reach IscVarWa.btype, fun h => absurd h (by decide),
         hlse, ?_⟩
       intro st D hr hm
       obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWa.readDescDisjoint hr hm
@@ -392,7 +392,7 @@ theorem stpPreArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWb.stS c acc
         @site{pairPre}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarWb.stS @site{pairPre}#32 := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -411,7 +411,7 @@ theorem stpPreArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     { sf := 1#1, imm7 := 0x28#7, Rt2 := 9#5, Rn := 0#5, Rt := 8#5 }
   have hoff : Forms.LoadStore.StpPre.offset x = 0x140#64 := by decide +kernel
   have hd : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := rfl
-  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.stpPreArm
+  exact IsaWitness.Release.Export.CardMemArm.stpPreArm
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
     (fun _ _ h => h) hS4 H @site{pairPre}#32 clsWb x (by decide +kernel) rfl (by decide +kernel)
@@ -419,7 +419,7 @@ theorem stpPreArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     (fun s0 ⟨sF, drawn, reach⟩ => by
       obtain ⟨-, -, -, -, hlse⟩ :=
         IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
-      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWb.btype, fun h => absurd h (by decide),
+      refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti hS4 _ H reach IscVarWb.btype, fun h => absurd h (by decide),
         hlse, ?_⟩
       intro st D hr hm
       obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWb.readDescDisjoint hr hm
@@ -442,7 +442,7 @@ theorem stpOffWArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWc.stS c acc
         @site{pairNarrow}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarWc.stS @site{pairNarrow}#32 := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -461,7 +461,7 @@ theorem stpOffWArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     { sf := 0#1, imm7 := 8#7, Rt2 := 9#5, Rn := 0#5, Rt := 8#5 }
   have hoff : Forms.LoadStore.StpOffset.offset x = 0x20#64 := by decide +kernel
   have hd : IsaWitness.Forms.Impl.LdstKit.pbytes2 32 = 8 := rfl
-  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.stpOffWArm
+  exact IsaWitness.Release.Export.CardMemArm.stpOffWArm
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
     (fun _ _ h => h) hS4 H @site{pairNarrow}#32 clsWc x (by decide +kernel) rfl (by decide +kernel)
@@ -469,7 +469,7 @@ theorem stpOffWArm_w (real : Type) [SailReal real] [SailReal.Laws real] :
     (fun s0 ⟨sF, drawn, reach⟩ => by
       obtain ⟨-, -, -, -, hlse⟩ :=
         IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpOffset.form.seeIndex H reach
-      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWc.btype, fun h => absurd h (by decide),
+      refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti hS4 _ H reach IscVarWc.btype, fun h => absurd h (by decide),
         hlse, ?_⟩
       intro st D hr hm
       obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarWc.readDescDisjoint hr hm

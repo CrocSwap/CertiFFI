@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public meta import Lean
-public import CertiFFI.Card.Interrupt.Entry.IndexedSites
+public import IsaWitness.Release.Export.TwoRunInterruptEntryIndexedSites
 public import CertiFFI.Card.Interrupt.Entry.MemorySites
 public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
 
@@ -10,6 +10,7 @@ public import CertiFFI.Card.Interrupt.Entry.RecordedReplay
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
+open IsaWitness.Release.Export.Interrupt.Entry (alignedStack)
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Forms.Impl.LdstKit
 open CertiFFI.Card.Rules.Release.Export
@@ -24,7 +25,7 @@ theorem AccessProgram.writePre
     (mem : ∀ r, R r → ∀ v : BitVec (dbytes dsz * 8),
       allow (fun a => Mem.Call.write (baseVal n r + off) (dbytes dsz) a v)) :
     AccessProgram R @allow .MemOp_STORE
-      (KitStorePost.storeWbProg l₁ l₂ dsz n t off false tc) := by
+      (IsaWitness.Release.Export.KitStorePost.storeWbProg l₁ l₂ dsz n t off false tc) := by
   refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
     .peek (fun _ _ h => ShortReads.data _ _ h.same) fun _ =>
       .call (fun _ _ _ => rfl) fun _ => ShortReads.writeback _ _ _))
@@ -35,7 +36,7 @@ theorem AccessProgram.readPre {regsize : Nat} {signed : Bool}
     (sp : n.toNat = 31 → ∀ r, R r → spBad r = false)
     (mem : ∀ r, R r → allow (fun a => Mem.Call.read (baseVal n r + off) (dbytes dsz) a)) :
     AccessProgram R @allow .MemOp_LOAD
-      (KitLoadPost.loadWbProg l₁ l₂ dsz regsize signed n t off false tc) := by
+      (IsaWitness.Release.Export.KitLoadPost.loadWbProg l₁ l₂ dsz regsize signed n t off false tc) := by
   refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
     .call (fun _ _ _ => rfl) fun _ => ShortReads.setX _ _ (ShortReads.writeback _ _ _)))
   intro r hr
@@ -46,9 +47,10 @@ end
 
 public meta section
 namespace CertiFFI.Card.Interrupt.Entry
+open IsaWitness.Release.Export.Interrupt.Entry (alignedStack)
 open CertiFFI.Card.Walk CertiFFI.Card.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay
-open CertiFFI.Card.Rules.Release.Export (KitStorePost.storeWbProg KitLoadPost.loadWbProg)
+open IsaWitness.Release.Export (KitStorePost.storeWbProg KitLoadPost.loadWbProg)
 open IsaWitness.Std IsaWitness.Forms.Impl.Forms.LoadStore
 open Lean Meta Elab Tactic
 
@@ -65,7 +67,7 @@ elab "str_pre_row " form:ident ks:term:max x:term:max : tactic => withMainContex
     refine accessSingle $data ($x : $ty) indexLimits rfl
       (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
       h.kit h.ref h.act (by decide +kernel) (ks := $ks)
-      (q := KitStorePost.storeWbProg 4463 4464 ($dsz $x) ($x : $ty).Rn
+      (q := IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 ($dsz $x) ($x : $ty).Rn
         ($x : $ty).Rt ($offset $x) false true) (by
           intro c hc
           cases hc with
@@ -99,7 +101,7 @@ elab "ldr_pre_row " form:ident ks:term:max x:term:max : tactic => withMainContex
     refine accessSingle $data ($x : $ty) indexLimits rfl
       (Limits.ofTest (by decide +kernel)) h.short (by decide +kernel) (by decide +kernel)
       h.kit h.ref h.act (by decide +kernel) (ks := $ks)
-      (q := KitLoadPost.loadWbProg 4463 4464 ($dsz $x) ($regsz $x) false ($x : $ty).Rn
+      (q := IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 ($dsz $x) ($regsz $x) false ($x : $ty).Rn
         ($x : $ty).Rt ($offset $x) false true) (by
           intro c hc
           cases hc with

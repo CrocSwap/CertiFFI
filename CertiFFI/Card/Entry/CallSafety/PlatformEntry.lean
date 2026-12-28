@@ -8,6 +8,7 @@ import IsaWitness.Base.Tools.InputDecide
 /-! A shared read-only image with possibly disjoint code extents. An entry
 is a byte address in the checked instruction list. Caller registers can
 vary without changing the text or its static checks. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Platform.Linked

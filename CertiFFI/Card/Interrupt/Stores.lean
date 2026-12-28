@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptStores
 public import CertiFFI.Card.Interrupt.Mirrors
 public import CertiFFI.Card.Interrupt.Lanes
 
@@ -49,11 +50,6 @@ theorem Written.mirror (left : Written s m m' v n bytes)
     have := sp.low
     omega
   · rw [eq i hi]; exact b'
-
-theorem pairOfScalar {x : BitVec (8 * n)} {res : Result} {ee : Bool}
-    (h : StorePost s res ee n x t) : PairPost s res ee n x t := by
-  obtain ⟨alt,mem,p,a,g,b,ok,regs,bytes,_,_,tail⟩ := h
-  exact ⟨alt,mem,p,a,g,b,ok,regs,bytes,tail⟩
 
 private theorem insertsPresent (xs : List Nat) (pa : Nat) (value : Nat → BitVec 8)
     (m : Memory) (q : Nat) (h : (m.get? q).isSome) :

@@ -107,14 +107,14 @@ def _arm(p, path, kind, pointers, length, result):
             flags = ("hit", j)
             roles[rd] = "difference"
             update = (f"{g}.setIfInBounds {rd} (AddSubShift.result true true "
-                      f"⟨0,0,{rm},0,{rn},{rd}⟩ (KitL1.onGpr {g})).1")
+                      f"⟨0,0,{rm},0,{rn},{rd}⟩ (IsaWitness.Release.Export.KitL1.onGpr {g})).1")
         elif tag == "subsImm":
             _, rd, rn, _, _ = f
             need(body and f == (1, rd, rn, 1, 0) and rd < 31 and roles.get(rn) == "count",
                  "expected decrement of remaining length")
             lines += [f"let x{j} : AddSubImm.Fields := ⟨1,{rd},{rn},1,0⟩",
                       f"let regs{j} := snapRegs (site img {j}) {g} {prev}.sp 0#4",
-                      f"have cnt{j} : (KitL1.op64U x{j}.Rn regs{j}).toNat = xs.length - i := by",
+                      f"have cnt{j} : (IsaWitness.Release.Export.KitL1.op64U x{j}.Rn regs{j}).toNat = xs.length - i := by",
                       f"  change {g}[{rn}].toNat = _",
                       f"  simpa [{simp}] using count",
                       f"obtain ⟨dec{j},test{j}⟩ := Loop.countdown64 x{j} regs{j} bound rfl rfl cnt{j}"]
@@ -131,7 +131,7 @@ def _arm(p, path, kind, pointers, length, result):
                 proof = f"congrArg (fun z => {g}.setIfInBounds {rd} z) (Scalar.zeroOrr {g} 0 {rd})"
             else:
                 rhs = (f"(LogicalShift.result .LogicalOp_ORR false "
-                       f"(LogicalShift.Orr.operands ⟨0,0,{rm},0,31,{rd}⟩) (KitL1.onGpr {g})).1")
+                       f"(LogicalShift.Orr.operands ⟨0,0,{rm},0,31,{rd}⟩) (IsaWitness.Release.Export.KitL1.onGpr {g})).1")
                 update = f"{g}.setIfInBounds {rd} {rhs}"
                 lines += [f"have mov{j} : WordResult.low {rhs} = WordResult.low {g}[{rm}] :=",
                           f"  (WordResult.mov {g} {rd} {rm}).trans (WordResult.read {g} {rm} (by decide))"]

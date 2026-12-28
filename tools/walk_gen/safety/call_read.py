@@ -64,7 +64,7 @@ def Observed (c : {context}) (P : VA → Prop) (a : Standalone.{owner}.Args)
       ByteReads.Reads src z.p1 bs ∧ src.regs.gpr[1].toNat % 8 = r ∧
       Run env (cost z - 1) src mid ∧ At env (Standalone.{child}.Live.loc (cost z - 1)) mid ∧
       Standalone.{child}.Result z src bs mid ∧
-      (Run env 1 mid dst ∧ RetPost mid dst CalleeFrame.retX30Fields) ∧
+      (Run env 1 mid dst ∧ RetPost mid dst IsaWitness.Release.Export.Walk.CalleeFrame.retX30Fields) ∧
       Standalone.Returns env P z.p0 z.stack 0 u dst
 
 theorem project {{c : {context}}} {{P : VA → Prop}} {{a : Standalone.{owner}.Args}}

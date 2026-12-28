@@ -12,6 +12,7 @@ public import CertiFFI.Card.Interrupt.Entry.StorePreRow
 and clean spans come from the very step that is being replayed. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
+open IsaWitness.Release.Export.Interrupt.Entry (alignedStack)
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Entry
 open IsaWitness.Std OSWitness.Machine
@@ -59,7 +60,7 @@ theorem conditionalBlind (op : Operation) (x : Operands) : BtypeFree (execProg o
 /-- Ordinary plans check the original form-wide condition at each
 concrete word, independently of visit-specific retry evidence. -/
 theorem Replayable.ofWord {op : Listing.Op} {d : Nat}
-    (nr : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
     (route : ∀ {E : Env} {P : VA → Prop} {p : RunStep}, Retired E P p op d →
       BranchWord op.encode ∨ SiteProof P p op.encode) : Replayable op d :=
   fun r => ⟨r.plain, .inl nr, route r⟩
@@ -105,6 +106,7 @@ end
 
 public meta section
 namespace CertiFFI.Card.Interrupt.Entry.CT0ReplayPlan
+open IsaWitness.Release.Export.Interrupt.Entry (alignedStack)
 open CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Decode CertiFFI.Card.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay

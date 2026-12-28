@@ -34,7 +34,7 @@ def entrySnap (s : State) : SysSnap :=
   ⟨s.regs.gpr, s.regs.SP_EL0, none, s.regs.PSTATE.DIT, s.regs.PSTATE.SSBS, el0ReadByte? s⟩
 
 theorem entrySnap_at (s : State) : atSysSnap s (entrySnap s) s :=
-  ⟨⟨.refl _,rfl,rfl,True.intro,fun q _ => Site.el0ReadByte_seeReset s q⟩,rfl,rfl,rfl⟩
+  ⟨⟨.refl _,rfl,rfl,True.intro,fun q _ => IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset s q⟩,rfl,rfl,rfl⟩
 
 theorem cardByte {n : Nat} (b : Bytes n) (i : Fin n) :
     BitVec.ofNat 8 (b.val.get! i.val).toNat = (byte b i).toBitVec := by
@@ -45,7 +45,7 @@ private theorem logicalByte {v : VA} {b : BitVec 8} {t : State} {u : SysSnap}
     (snap : atSysSnap s u t) (low : v.toNat < 2^48) (read : u.V v = some b) :
     r.os.space.content k (userSide t) v = some b := by
   have h := snap.1.2.2.2.2 v (show v.toNat < 2^55 by omega)
-  rw [Site.el0ReadByte_seeReset,read] at h
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,read] at h
   change (el0ReadByte? t v <|> r.os.space.stored k v) = some b
   rw [h]
   rfl

@@ -222,14 +222,14 @@ def _emit_step_info(
         if rd < 31:
             g_rhs = (
                 f"{g_expr}.setIfInBounds {rd} "
-                f"(KitL1.addSubImmU false ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
+                f"(IsaWitness.Release.Export.KitL1.addSubImmU false ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
             )
             step = lambda _ok, nxt: (
                 f"stepAddGpr good det ({ctor}) {code_i()} {code_nxt(nxt)} "
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
             )
         else:
-            sp_rhs = f"(KitL1.addSubImmU false ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
+            sp_rhs = f"(IsaWitness.Release.Export.KitL1.addSubImmU false ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
             step = lambda _ok, nxt: (
                 f"stepAddSp good det ({ctor}) {code_i()} {code_nxt(nxt)} "
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
@@ -239,14 +239,14 @@ def _emit_step_info(
         if rd < 31:
             g_rhs = (
                 f"{g_expr}.setIfInBounds {rd} "
-                f"(KitL1.addSubImmU true ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
+                f"(IsaWitness.Release.Export.KitL1.addSubImmU true ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
             )
             step = lambda _ok, nxt: (
                 f"stepSubGpr good det ({ctor}) {code_i()} {code_nxt(nxt)} "
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
             )
         else:
-            sp_rhs = f"(KitL1.addSubImmU true ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
+            sp_rhs = f"(IsaWitness.Release.Export.KitL1.addSubImmU true ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
             step = lambda _ok, nxt: (
                 f"stepSubSp good det ({ctor}) {code_i()} {code_nxt(nxt)} "
                 f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
@@ -257,9 +257,9 @@ def _emit_step_info(
         rd = f[1]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(KitL1.addSubImmU {is_sub} ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
+            f"(IsaWitness.Release.Export.KitL1.addSubImmU {is_sub} ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).1"
         )
-        fl_rhs = f"(KitL1.addSubImmU {is_sub} ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).2"
+        fl_rhs = f"(IsaWitness.Release.Export.KitL1.addSubImmU {is_sub} ({ctor} : AddSubImm.Fields) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4)).2"
         fl_some_out = True
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
@@ -271,7 +271,7 @@ def _emit_step_info(
         rd = f[5]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(AddSubShift.result false {is_sub} ({ctor} : AddSubShift.Fields) (KitL1.onGpr {g_expr})).1"
+            f"(AddSubShift.result false {is_sub} ({ctor} : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr {g_expr})).1"
         )
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
@@ -283,9 +283,9 @@ def _emit_step_info(
         rd = f[5]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(AddSubShift.result true {is_sub} ({ctor} : AddSubShift.Fields) (KitL1.onGpr {g_expr})).1"
+            f"(AddSubShift.result true {is_sub} ({ctor} : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr {g_expr})).1"
         )
-        fl_rhs = f"(AddSubShift.result true {is_sub} ({ctor} : AddSubShift.Fields) (KitL1.onGpr {g_expr})).2"
+        fl_rhs = f"(AddSubShift.result true {is_sub} ({ctor} : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr {g_expr})).2"
         fl_some_out = True
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
@@ -303,7 +303,7 @@ def _emit_step_info(
         fn_name, mod_name, lop, inv = cfg_map[tag]
         g_rhs = (
             f"{g_expr}.setIfInBounds ({mod_name}.operands ({ctor})).Rd.toNat "
-            f"(LogicalShift.result {lop} {inv} ({mod_name}.operands ({ctor})) (KitL1.onGpr {g_expr})).1"
+            f"(LogicalShift.result {lop} {inv} ({mod_name}.operands ({ctor})) (IsaWitness.Release.Export.KitL1.onGpr {g_expr})).1"
         )
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
@@ -312,7 +312,7 @@ def _emit_step_info(
     elif placed and tag == "rbit":
         rd = f[-1]
         g_rhs = (f"{g_expr}.setIfInBounds {rd} "
-                 f"(Reversal.Bit.result (Reversal.Rbit.operands {ctor}) (KitL1.onGpr {g_expr}))")
+                 f"(Reversal.Bit.result (Reversal.Rbit.operands {ctor}) (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))")
         step = lambda _ok, nxt: (
             f"stepRbit good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk}"
@@ -320,14 +320,14 @@ def _emit_step_info(
     elif placed and tag == "rev16":
         sf, rn, rd = f
         shape = ".X16" if sf else ".W16"
-        g_rhs = f"{g_expr}.setIfInBounds {rd} (Reversal.Byte.value {shape} {_bv(rn, 5)} (KitL1.onGpr {g_expr}))"
+        g_rhs = f"{g_expr}.setIfInBounds {rd} (Reversal.Byte.value {shape} {_bv(rn, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))"
         step = lambda _ok, nxt, _sh=shape: (
             f"stepRev16 good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {_sh} rfl"
         )
     elif placed and tag == "andsImm":
         rn, rd = f[-2:]
-        result = (f"(KitL1.logicalImmG .LogicalOp_AND {_bv(rn, 5)} "
+        result = (f"(IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND {_bv(rn, 5)} "
                   f"((LogicalImm.masks ({ctor} : MaskImmediate.Fields)).get {dk}).1 {g_expr})")
         g_rhs = f"{g_expr}.setIfInBounds {rd} (Sail.BitVec.zeroExtend {result} 64)"
         fl_rhs = f"LogicalImm.flags {result}"
@@ -340,7 +340,7 @@ def _emit_step_info(
         rn, rd = f[4], f[5]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND {_bv(rn, 5)} "
+            f"(Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND {_bv(rn, 5)} "
             f"((LogicalImm.masks ({ctor} : MaskImmediate.Fields)).get {dk}).1 {g_expr}) 64)"
         )
         step = lambda _ok, nxt: (
@@ -351,7 +351,7 @@ def _emit_step_info(
         fn_name = "stepMovz" if tag == "movz" else "stepMovk"
         op_kind = ".MoveWideOp_Z" if tag == "movz" else ".MoveWideOp_K"
         rd = f[3]
-        g_rhs = f"{g_expr}.setIfInBounds {rd} (KitL1.moveWideG {op_kind} ({ctor} : MoveWide.Fields) {g_expr})"
+        g_rhs = f"{g_expr}.setIfInBounds {rd} (IsaWitness.Release.Export.KitL1.moveWideG {op_kind} ({ctor} : MoveWide.Fields) {g_expr})"
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
@@ -381,7 +381,7 @@ def _emit_step_info(
         page = "true" if tag == "adrp" else "false"
         g_rhs = (
             f"{g_expr}.setIfInBounds (AddressRelative.{rel}.operands ({ctor})).Rd.toNat "
-            f"(KitL1.addrRelU {page} (AddressRelative.{rel}.operands ({ctor})) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4))"
+            f"(IsaWitness.Release.Export.KitL1.addrRelU {page} (AddressRelative.{rel}.operands ({ctor})) (snapRegs {pc_i()} {g_expr} {sp_expr} 0#4))"
         )
         step = lambda _ok, nxt: (
             f"step{rel} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
@@ -397,7 +397,7 @@ def _emit_step_info(
     elif tag == "rev":
         sf, opc0, rn, rd = f
         shape = ".W32" if (sf == 0 and opc0 == 0) else (".X64" if (sf == 1 and opc0 == 1) else ".W16")
-        g_rhs = f"{g_expr}.setIfInBounds {rd} (Reversal.Byte.value {shape} {_bv(rn, 5)} (KitL1.onGpr {g_expr}))"
+        g_rhs = f"{g_expr}.setIfInBounds {rd} (Reversal.Byte.value {shape} {_bv(rn, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))"
         step = lambda _ok, nxt, _sh=shape: (
             f"stepRev good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {_sh} rfl"
@@ -425,7 +425,7 @@ def _emit_step_info(
         rd = f[5]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(KitL1.bitfieldG {b1} {b2} ({ctor} : MaskImmediate.Fields) "
+            f"(IsaWitness.Release.Export.KitL1.bitfieldG {b1} {b2} ({ctor} : MaskImmediate.Fields) "
             f"((Bitfield.masks ({ctor} : MaskImmediate.Fields)).get {dk}).1 "
             f"((Bitfield.masks ({ctor} : MaskImmediate.Fields)).get {dk}).2 {g_expr})"
         )
@@ -489,7 +489,7 @@ def _emit_step_info(
         fn_name, mod_name, inc, invt = cfg_map[tag]
         g_rhs = (
             f"{g_expr}.setIfInBounds ({mod_name}.operands ({ctor})).Rd.toNat "
-            f"(KitL1.selectU {inc} {invt} ({mod_name}.operands ({ctor})) (snapRegs {pc_i()} {g_expr} {sp_expr} {fl_expr}))"
+            f"(IsaWitness.Release.Export.KitL1.selectU {inc} {invt} ({mod_name}.operands ({ctor})) (snapRegs {pc_i()} {g_expr} {sp_expr} {fl_expr}))"
         )
         step = lambda _ok, nxt, _fn=fn_name: (
             f"{_fn} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
@@ -501,7 +501,7 @@ def _emit_step_info(
             lo_v, hi_v = f"lo_{i}", f"hi_{i}"
             mem_params.extend([(lo_v, "BitVec 64"), (hi_v, "BitVec 64")])
             va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + LoadStore.LdpOffset.offset ({ctor}))"
-            ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {va_expr} 16 (SvebM1b.pair16 {lo_v} {hi_v})"))
+            ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {va_expr} 16 (IsaWitness.Release.Export.SvebM1b.pair16 {lo_v} {hi_v})"))
             if rn == 31:
                 ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} 31#5"))
             g_rhs = f"({g_expr}.setIfInBounds {rt} {lo_v}).setIfInBounds {rt2} {hi_v}"
@@ -537,7 +537,7 @@ def _emit_step_info(
         nbytes = 16 if sf == 1 else 8
         al_bytes = 8 if sf == 1 else 4
         fn_name = "stepStpXHalf" if sf == 1 else "stepStpWHalf"
-        le_fn = "KitStp.stpLE" if sf == 1 else "KitStp.stpLEW"
+        le_fn = "IsaWitness.Release.Export.KitStp.stpLE" if sf == 1 else "IsaWitness.Release.Export.KitStp.stpLEW"
         bits = 64 if sf == 1 else 32
         va_expr = f"(baseOf {g_expr} {sp_expr} {_bv(rn, 5)} + LoadStore.StpOffset.offset ({ctor}))"
         ok_fields.append((f"hWr_{i}", f"WriteNormalOK E s₀ {va_expr} {nbytes}"))
@@ -546,8 +546,8 @@ def _emit_step_info(
             ok_fields.append((f"hSp_{i}", f"stackOK {sp_expr} 31#5"))
         V_rhs = (
             f"patch {V_expr} {va_expr} {nbytes} (fun j => "
-            f"({le_fn} (IsaWitness.Forms.Impl.LdstKit.storeData {bits} {_bv(rt, 5)} (KitL1.onGpr {g_expr})) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData {bits} {_bv(rt2, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"({le_fn} (IsaWitness.Forms.Impl.LdstKit.storeData {bits} {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr})) "
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData {bits} {_bv(rt2, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         def _step_stp(ok_acc, nxt, _rn=rn, _ctor=ctor, _fn=fn_name):
             sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
@@ -567,8 +567,8 @@ def _emit_step_info(
         sp_rhs = va_expr
         V_rhs = (
             f"patch {V_expr} {va_expr} 16 (fun j => "
-            f"(KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt, 5)} (KitL1.onGpr {g_expr})) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt2, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"(IsaWitness.Release.Export.KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr})) "
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt2, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         fl_rhs = "none"
         fl_some_out = False
@@ -590,8 +590,8 @@ def _emit_step_info(
         ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} 8 = true"))
         V_rhs = (
             f"patch {V_expr} {va_expr} 16 (fun j => "
-            f"(KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt, 5)} (KitL1.onGpr {g_expr})) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt2, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"(IsaWitness.Release.Export.KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr})) "
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData 64 {_bv(rt2, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         step = lambda ok_acc, nxt, _ctor=ctor, _rn=rn: (
             f"stepStpPost good det ({_ctor}) {code_i()} {code_nxt(nxt)} "
@@ -644,7 +644,7 @@ def _emit_step_info(
         o0, op1, crn, crm, op2, rt = f
         assert (o0, op1, crn, crm, op2) == (1, 3, 4, 2, 5)
         is_sys_step = True
-        dit_rhs = f"BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access (KitL1.rd64G {_bv(rt, 5)} {g_expr}) 24])"
+        dit_rhs = f"BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access (IsaWitness.Release.Export.KitL1.rd64G {_bv(rt, 5)} {g_expr}) 24])"
         step = lambda ok_acc, nxt, _rt=rt: (
             f"stepMsrDitSys good det {_bv(_rt, 5)} {code_i()} {code_nxt(nxt)} (by decide) {hnext_pf()} {dk} {dk}"
         )
@@ -654,7 +654,7 @@ def _emit_step_info(
         lo_v, hi_v = f"lo_{i}", f"hi_{i}"
         mem_params.extend([(lo_v, "BitVec 64"), (hi_v, "BitVec 64")])
         ok_fields.append((f"hSp_{i}", f"({sp_expr} != ArmFull.Functions.Align_bits {sp_expr} 16) = false"))
-        ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {sp_expr} 16 (SvebM1b.pair16 {lo_v} {hi_v})"))
+        ok_fields.append((f"hRead_{i}", f"ReadOK s₀ {V_expr} {sp_expr} 16 (IsaWitness.Release.Export.SvebM1b.pair16 {lo_v} {hi_v})"))
         g_rhs = f"({g_expr}.setIfInBounds {rt} {lo_v}).setIfInBounds {rt2} {hi_v}"
         sp_rhs = f"{sp_expr} + LoadStore.LdpPost.offset ({ctor})"
         # A system epilogue can expose the final NZCV through the register restore.
@@ -725,7 +725,7 @@ def _emit_step_info(
         V_rhs = (
             f"patch {V_expr} {va_expr} {n_expr} (fun j => "
             f"(Sail.BitVec.castWidth (m := {n_expr} * 8) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData ({mod_name}.dsz ({ctor})) {_bv(rt, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData ({mod_name}.dsz ({ctor})) {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         def _step_str(ok_acc, nxt, _rn=rn, _ctor=ctor, _fn=fn_name):
             sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
@@ -779,7 +779,7 @@ def _emit_step_info(
         V_rhs = (
             f"patch {V_expr} {va_expr} {n_expr} (fun j => "
             f"(Sail.BitVec.castWidth (m := {n_expr} * 8) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmPost.dsz ({ctor})) {_bv(rt, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmPost.dsz ({ctor})) {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         def _step_strpost(ok_acc, nxt, _rn=rn, _ctor=ctor):
             sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
@@ -791,7 +791,7 @@ def _emit_step_info(
         step = _step_strpost
     elif tag == "movn":
         rd = f[3]
-        g_rhs = f"{g_expr}.setIfInBounds {rd} (KitL1.moveWideG .MoveWideOp_N ({ctor}) {g_expr})"
+        g_rhs = f"{g_expr}.setIfInBounds {rd} (IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_N ({ctor}) {g_expr})"
         step = lambda ok_acc, nxt: (
             f"stepMovn good det ({ctor}) {code_i()} {code_nxt(nxt)} "
             f"{cont_i()} {nr_i()} {hnext_pf()} {dk} {dk} {dk}"
@@ -800,7 +800,7 @@ def _emit_step_info(
         rd = f[5]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(KitL1.bitfieldG false true ({ctor}) "
+            f"(IsaWitness.Release.Export.KitL1.bitfieldG false true ({ctor}) "
             f"((Bitfield.masks ({ctor})).get (by decide +kernel)).1 "
             f"((Bitfield.masks ({ctor})).get (by decide +kernel)).2 {g_expr})"
         )
@@ -814,7 +814,7 @@ def _emit_step_info(
         fn_name = "stepOrrImm" if tag == "orrImm" else "stepEorImm"
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(Sail.BitVec.zeroExtend (KitL1.logicalImmG {op_kind} {_bv(rn, 5)} "
+            f"(Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG {op_kind} {_bv(rn, 5)} "
             f"((LogicalImm.masks ({ctor})).get (by decide +kernel)).1 {g_expr}) 64)"
         )
         step = lambda ok_acc, nxt, _fn=fn_name: (
@@ -824,7 +824,7 @@ def _emit_step_info(
     elif tag in ("andsShift", "bicsShift"):
         form, inv = ("Bics", "true") if tag == "bicsShift" else ("Ands", "false")
         rd = f[5]
-        res_expr = f"(LogicalShift.result .LogicalOp_AND {inv} (LogicalShift.{form}.operands ({ctor})) (KitL1.onGpr {g_expr}))"
+        res_expr = f"(LogicalShift.result .LogicalOp_AND {inv} (LogicalShift.{form}.operands ({ctor})) (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))"
         g_rhs = f"{g_expr}.setIfInBounds {rd} {res_expr}.1"
         fl_rhs = f"{res_expr}.2"
         fl_some_out = True
@@ -838,7 +838,7 @@ def _emit_step_info(
         rd = f[3]
         g_rhs = (
             f"{g_expr}.setIfInBounds {rd} "
-            f"(VariableShift.result .ShiftType_{shift} (VariableShift.{form}.operands ({ctor})) (KitL1.onGpr {g_expr}))"
+            f"(VariableShift.result .ShiftType_{shift} (VariableShift.{form}.operands ({ctor})) (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))"
         )
         step = lambda ok_acc, nxt: (
             f"step{form} good det ({ctor}) {code_i()} {code_nxt(nxt)} "
@@ -866,7 +866,7 @@ def _emit_step_info(
             ok_fields.append((f"hWr_{i}", f"WriteOK E s₀ {va} {size}"))
             V_rhs = (
                 f"patch {V_expr} {va} {size} (fun j => (Sail.BitVec.castWidth (m := {size} * 8) "
-                f"(IsaWitness.Forms.Impl.LdstKit.storeData {dsz} {_bv(rt, 5)} (KitL1.onGpr {g_expr})))"
+                f"(IsaWitness.Forms.Impl.LdstKit.storeData {dsz} {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr})))"
                 f".extractLsb' (8 * j) 8)"
             )
         if rn == 31:
@@ -929,7 +929,7 @@ def _emit_step_info(
         V_rhs = (
             f"patch {V_expr} {va_expr} {n_expr} (fun j => "
             f"(Sail.BitVec.castWidth (m := {n_expr} * 8) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.{form}.dsz ({ctor})) {_bv(rt, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.{form}.dsz ({ctor})) {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         if half:
             ok_fields.append((f"hAl_{i}", f"Mem.Store.isAligned {va_expr} {n_expr} = true"))
@@ -989,7 +989,7 @@ def _emit_step_info(
         V_rhs = (
             f"patch {V_expr} {va_expr} {n_expr} (fun j => "
             f"(Sail.BitVec.castWidth (m := {n_expr} * 8) "
-            f"(IsaWitness.Forms.Impl.LdstKit.storeData 8 {_bv(rt, 5)} (KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
+            f"(IsaWitness.Forms.Impl.LdstKit.storeData 8 {_bv(rt, 5)} (IsaWitness.Release.Export.KitL1.onGpr {g_expr}))).extractLsb' (8 * j) 8)"
         )
         def _step_strbpost(ok_acc, nxt, _rn=rn, _ctor=ctor):
             sp_arg = f"{ok_acc}.hSp_{i}" if _rn == 31 else "(fun h => by simp at h)"
@@ -1069,14 +1069,14 @@ def render_blocks(cfg: EmitConfig, span: Span, pc: int, rows, *, segments=None, 
             [
                 f"abbrev nonSysIndices : List Nat := {non_sys_idxs}",
                 "private theorem all_word_ok :",
-                "    nonSysIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by",
+                "    nonSysIndices.all (fun i => wordContinuesOk (words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (words i)) = true := by",
                 "  decide +kernel",
                 "",
             ]
             if len(non_sys_idxs) != len(all_idxs)
             else [
                 "private theorem all_word_ok :",
-                "    blockIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by",
+                "    blockIndices.all (fun i => wordContinuesOk (words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (words i)) = true := by",
                 "  decide +kernel",
                 "",
             ]

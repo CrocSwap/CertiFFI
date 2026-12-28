@@ -1,6 +1,6 @@
 module
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Oblig
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Card
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
@@ -15,14 +15,13 @@ locations of `Mem_read`'s OK frame (`GICC_CTLR`, `SPESampleCounterPending/Valid`
 `__GIC_Active`), and leaves `__GIC_Pending` unchanged or `none` from a `QuietPend` start
 (`GicPendingMono`). -/
 
+open IsaWitness.Release.Export.TwoRunRegAgree (agree_bank128 agree_bank32 agree_bank64 agree_bankBool agree_bankOptIrq agree_bankSignal agree_bankVecBool32)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Scope
-open CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank128 agree_bank32
-  agree_bankSignal
-  agree_bankBool agree_bankVecBool32 agree_bankOptIrq)
+open IsaWitness.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank128 agree_bank32 agree_bankSignal agree_bankBool agree_bankVecBool32 agree_bankOptIrq)
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle.InstrFrame
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit CT0CenLocs
@@ -41,7 +40,7 @@ theorem pinPS_of_agree {r r' : Regs} (h : Agree walkLocs r r') :
     have hm : Loc.pstate f ∈ walkLocs := by
       simp only [walkLocs, List.mem_append, List.mem_map]
       exact .inr ⟨f, hf, rfl⟩
-    exact (CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.agree_pstate h f hm).symm
+    exact (IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h f hm).symm
   generalize r.PSTATE = p at hf ⊢
   generalize r'.PSTATE = p' at hf ⊢
   cases p
@@ -144,7 +143,7 @@ theorem walk_agree {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inv
     (hsubA : ∀ l ∈ avoidLocs, l ∈ als) (hsubW : ∀ l ∈ walkLocs, l ∈ als)
     (hav : FormAvoidsOkPL @scallPT userPcall inv als w) (hcyc : UserCycle real inv s t) :
     Agree walkLocs (seeReset s).regs t.regs :=
-  CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
+  IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
       walkLocs_reach walkLocs_end B hsubA hsubW hav hcyc
 
 end Census

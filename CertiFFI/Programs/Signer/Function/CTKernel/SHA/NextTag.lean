@@ -38,11 +38,11 @@ theorem tagArgs :
     t.g[0] = g[19] + 32#64 ∧ t.g[1] = g[19] + 32#64 ∧ t.g[2] = sp + 15#64 ∧
       (low t.g[3]).toNat = 33 := by
   have get (p : BitVec 64) (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 19#5 (snapRegs p r sp 0#4) = r[19] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs p r sp 0#4) = r[19] := rfl
   have movz (x : BitVec 32) :
       MoveWide.moveResult .MoveWideOp_Z 0#2 33#16 x =
       MoveWide.moveResult .MoveWideOp_Z 0#2 33#16 0#32 := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get,KitL1.moveWideG,read,movz]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
   <;> repeat' first | apply And.intro | rfl | decide +kernel
 
 theorem tagSaved (i : Fin 31) (lo : 19 ≤ i.val) :

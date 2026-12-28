@@ -4,10 +4,12 @@ public import CertiFFI.Card.Walk.AddSub
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.KitL1Sp
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitL1Sp
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.KitL1 (extraKept_setNZCV extraKept_writeDst gprVec gprVec_projRegs hWf_keep onGpr regForm_sp userNZCV writeDst_gpr writeDst_hW writeDst_kept)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept RegShape btiCases_shape extraKept_trans hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
@@ -70,7 +72,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 open KitL1
 open IsaWitness.Forms.Impl.Forms.AddSubExtend
-open CertiFFI.Card.Execution.Proof CertiFFI.Card.Rules.Std.Cycle
+open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 
@@ -260,10 +262,10 @@ theorem addExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
     have h := site_bti IsaWitness.Export.S4.s4_fetchInstr idx B.H hr g.bt
     unfold btiFault at h ⊢
     rw [hy]; exact h
-  have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
+  have arm := IsaWitness.Release.Export.CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
     Add.form Add.data rfl (seeReset s) w cf Add.form.seeIndex [] sites wr (footprint false o) x enc prog (fun m => (hw m).2.2)
     (fun f m d hr => site Add.form.seeIndex m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -274,7 +276,7 @@ theorem addExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w (hfw_of_fetch B.hfetch) Add.form Add.data rfl cf Add.form.seeIndex [] sites wr (footprint false o) x enc prog (site Add.form.seeIndex)
     hw (fun u => (extendedValue false o (gprVec u) u.sp).1)
     hsp hkeep hend
@@ -320,10 +322,10 @@ theorem subExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
     have h := site_bti IsaWitness.Export.S4.s4_fetchInstr idx B.H hr g.bt
     unfold btiFault at h ⊢
     rw [hy]; exact h
-  have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
+  have arm := IsaWitness.Release.Export.CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
     Sub.form Sub.data rfl (seeReset s) w cf Sub.form.seeIndex [] sites wr (footprint false o) x enc prog (fun m => (hw m).2.2)
     (fun f m d hr => site Sub.form.seeIndex m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -334,7 +336,7 @@ theorem subExtendSp {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w (hfw_of_fetch B.hfetch) Sub.form Sub.data rfl cf Sub.form.seeIndex [] sites wr (footprint false o) x enc prog (site Sub.form.seeIndex)
     hw (fun u => (extendedValue true o (gprVec u) u.sp).1)
     hsp hkeep hend

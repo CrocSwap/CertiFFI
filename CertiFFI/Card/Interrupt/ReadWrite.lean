@@ -5,6 +5,7 @@ public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal
 
 /-! Feed the paired replay nodes from the actual memory relation.
 The access descriptors are independent on the two sides. -/
+open IsaWitness.Release.Export.Interrupt (halfBounds pairOfScalar)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.RetDecodeRun
+public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrRetWitness
 
 /-!
@@ -11,6 +11,7 @@ returns normally (`ret_decode_ok_ready`) and `ret_decode_run`'s premises hold
 (`retDecodeNoErr_nonvacuous`, `btiFault_of_btype`), so its conclusion is reached by a real run.
 -/
 
+open IsaWitness.Release.TwoRun (ret_decode_ok_ready ret_decode_run)
 public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun
 open IsaWitness.Release.TwoRun

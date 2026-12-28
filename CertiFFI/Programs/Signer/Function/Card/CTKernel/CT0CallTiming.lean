@@ -34,7 +34,7 @@ theorem call {E : Env} (good : E.Safe) (det : CodeDet E.code)
     rfl
   · rw [bp.sp,hs.2.2.1]; rfl
   intro b hb
-  rw [Site.el0ReadByte_seeReset, bp.frame b]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, bp.frame b]
   exact hs.2.2.2.2 b hb
 
 theorem ret {E : Env} (good : E.Safe) (det : CodeDet E.code)

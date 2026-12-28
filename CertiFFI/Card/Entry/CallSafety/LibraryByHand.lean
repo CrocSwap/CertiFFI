@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryCallSafetyLibraryByHand
 public import CertiFFI.Card.Entry.CallSafety.LibraryCalls
 public import CertiFFI.Card.Entry.CallSafety.Return
 public import CertiFFI.Card.Entry.CallSafety.LayoutEdge
@@ -16,6 +17,7 @@ the registers and the memory are those of `out`. Four steps:
   `Reached.memcpy / memset / memcmp` over a BL; `Reached.call` for any other contract
   `Reached.finish`                   the return; gives `EndedLibrary`
 Behind a call you know x19 to x29, the stack pointer, the memory and what the contract gives. x1 to x18 and the flags are NOT known. -/
+open IsaWitness.Release.Export.KitMem (InFootX)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Library
@@ -23,7 +25,7 @@ open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 open CertiFFI.Card.Rules.Release.Export
-open KitMem (InFootX)
+open IsaWitness.Release.Export.KitMem (InFootX)
 open IsaWitness.Release.Export.KitMem (Untagged)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
 open OSWitness.Linux (LinuxK)
@@ -271,9 +273,6 @@ Your claim has the premise `StackGiven (F + room) E s`. At the BL the stack poin
 section
 variable {F : Nat}
 
-/-- The caller's frame. -/
-abbrev Frame (F : Nat) (s : State) : BitVec 64 → Prop := InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 F) F
-
 theorem StackGiven.small (stack : StackGiven (F + room) E s) : F + room ≤ 2^55 := Nat.le_trans stack.room stack.low
 
 /-- The frame may be read and written: this is the `grant` of the lemmas in `FrameSlots`. -/
@@ -295,7 +294,7 @@ theorem lower_lent (x : BitVec 64) (a b j : Nat) :
     x - BitVec.ofNat 64 a - BitVec.ofNat 64 b + BitVec.ofNat 64 j = x - BitVec.ofNat 64 (a + b) + BitVec.ofNat 64 j := by
   rw [BitVec.ofNat_add, ← BitVec.sub_sub]
 
-theorem frame_stack {q : BitVec 64} (h : Frame F s q) : Stack (F + room) s q := by
+theorem frame_stack {q : BitVec 64} (h : IsaWitness.Release.Export.Entry.CallSafety.Claim.Library.Frame F s q) : Stack (F + room) s q := by
   obtain ⟨j, hj, e⟩ := h
   exact ⟨room + j, Nat.add_comm F room ▸ Nat.add_lt_add_left hj room, e.trans (lower_frame _ F room j)⟩
 
@@ -304,7 +303,7 @@ theorem lent_in (sp : out.sp = s.regs.SP_EL0 - BitVec.ofNat 64 F) {q : BitVec 64
   rw [sp] at e
   exact ⟨j, Nat.lt_of_lt_of_le hj (Nat.le_add_left ..), e.trans (lower_lent _ F room j)⟩
 
-theorem frame_apart (sp : out.sp = s.regs.SP_EL0 - BitVec.ofNat 64 F) (small : F + room ≤ 2^55) {q : BitVec 64} (h : Frame F s q) : ¬ Lent room out q := by
+theorem frame_apart (sp : out.sp = s.regs.SP_EL0 - BitVec.ofNat 64 F) (small : F + room ≤ 2^55) {q : BitVec 64} (h : IsaWitness.Release.Export.Entry.CallSafety.Claim.Library.Frame F s q) : ¬ Lent room out q := by
   obtain ⟨j, hj, rfl⟩ := h
   rintro ⟨i, hi, e⟩
   rw [sp] at e
@@ -367,11 +366,11 @@ theorem Target.ofEntry {p : BitVec 64} {n : Nat} (h : Space (F + room) E s p n) 
 
 /-- A saved register in the frame is still there behind the call. `apart`: the callee does not change the frame. -/
 theorem Behind.slot {Changes : BitVec 64 → Prop} {w : StateSnap} {k : Nat} {x : BitVec 64} (h : Behind room out Changes w) (sp : out.sp = s.regs.SP_EL0 - BitVec.ofNat 64 F)
-    (small : F + room ≤ 2^55) (apart : ∀ q, Changes q → ¬ Frame F s q) (fit : k + 8 ≤ F)
+    (small : F + room ≤ 2^55) (apart : ∀ q, Changes q → ¬ IsaWitness.Release.Export.Entry.CallSafety.Claim.Library.Frame F s q) (fit : k + 8 ≤ F)
     (slot : Saved.Spill out.V (s.regs.SP_EL0 - BitVec.ofNat 64 F + BitVec.ofNat 64 k) 8 x) :
     Saved.Spill w.V (s.regs.SP_EL0 - BitVec.ofNat 64 F + BitVec.ofNat 64 k) 8 x := by
   intro i hi
-  have inside : Frame F s (s.regs.SP_EL0 - BitVec.ofNat 64 F + BitVec.ofNat 64 k + BitVec.ofNat 64 i) :=
+  have inside : IsaWitness.Release.Export.Entry.CallSafety.Claim.Library.Frame F s (s.regs.SP_EL0 - BitVec.ofNat 64 F + BitVec.ofNat 64 k + BitVec.ofNat 64 i) :=
     ⟨k + i, by omega, by rw [BitVec.add_assoc, BitVec.ofNat_add]⟩
   exact (h.same _ (fun c => apart _ c inside) (frame_apart sp small inside)).trans (slot i hi)
 end

@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.ByteBudget
 public import CertiFFI.Card.Walk.DirectReady
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
@@ -48,7 +49,7 @@ theorem CtSignX.fetch (x : CtSignX L a img F sk msg nd r k s) (text : EntryText 
     rw [BitVec.add_assoc,← BitVec.ofNat_add]
     have code : ctCodeScope L (L.textBase + BitVec.ofNat 64 (i+j)) := ⟨_,by omega,rfl⟩
     refine ⟨?_,?_,x.system.walks _ code⟩
-    · rw [Site.el0ReadByte_seeReset]
+    · rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
       exact x.user.codeBytes _ (by omega)
     · exact (WalkFrame.reset s).fetch _ ▸ x.resident.fetch _ code
 
@@ -114,7 +115,7 @@ open S3Rebuild IsaWitness.Release.Export.S3RebuildCfg.CfgCarry CycleKeepsUser Cy
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Release IsaWitness.Release.Export IsaWitness.Std.Regime
 open CertiFFI.Card.Rules.Std.Cycle
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 open S3RebuildMem

@@ -1,9 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptEntryInterruptedReturnList
 public import CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 
 /-! From the list of registers that a return cycle writes to what the state after it keeps. -/
 
+open IsaWitness.Release.Export.Interrupt.Entry.Interrupted.AfterReturn (b10 b11 b12 b13 b14 b15 b16 b6 b7 b8 b9 e10 e11 e12 e13 e14 e15 e16 e4 e5 e6 e7 e8 e9 edscr_set setBack)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
@@ -22,10 +25,6 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpe
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
-
-theorem setBack {K V : Type} [DecidableEq K] (m : RegMap K V) (k : K) (v : V) :
-    (m.set k v).set k (m k) = m := by
-  funext j; by_cases h : j = k <;> simp [RegMap.set, h]
 
 theorem one {l : Loc} {g : Regs → Regs} (fr : Footprint.Frames [l] g)
     (free : ∀ x ∈ kept, l.overlaps x = false) (r : Regs) : Agree kept r (g r) := fun x hx =>
@@ -97,9 +96,6 @@ theorem written_agree (r : Regs) (elr spsr sp : BitVec 64) (ed : BitVec 32) :
   refine agree_comp ?_ (w1 _ _)
   exact w0 _ _
 
-theorem setSame {K V : Type} [DecidableEq K] (m : RegMap K V) (k : K) (v : V) : m.set k v k = v := by
-  simp [RegMap.set]
-
 /-- What a program sees of the registers, and the three hidden values `Returned` reads. -/
 structure Sees (r q : Regs) : Prop where
   ps : q.PSTATE = r.PSTATE
@@ -154,30 +150,6 @@ theorem s15 (v : Bool) (r : Regs) : Sees r (Register.ShouldAdvanceSS.set v r) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ _ => rfl⟩
 theorem s16 (v : BitVec 2) (r : Regs) : Sees r (Register.BTypeNext.set v r) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ _ => rfl⟩
-theorem e4 (v : Bool) (r : Regs) : Register._EDSCR.get (Register.__BranchTaken.set v r) = Register._EDSCR.get r := rfl
-theorem e5 (v : BranchType) (r : Regs) : Register._EDSCR.get (Register.Branchtypetaken.set v r) = Register._EDSCR.get r := rfl
-theorem e6 (v : BitVec 1) (r : Regs) : Register._EDSCR.get (Register.EventRegister.set v r) = Register._EDSCR.get r := rfl
-theorem b6 (v : BitVec 1) (r : Regs) : (Register.EventRegister.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e7 (v : BitVec 32) (r : Regs) : Register._EDSCR.get (Register.__ThisInstr.set v r) = Register._EDSCR.get r := rfl
-theorem b7 (v : BitVec 32) (r : Regs) : (Register.__ThisInstr.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e8 (v : __InstrEnc) (r : Regs) : Register._EDSCR.get (Register.__ThisInstrEnc.set v r) = Register._EDSCR.get r := rfl
-theorem b8 (v : __InstrEnc) (r : Regs) : (Register.__ThisInstrEnc.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e9 (v : BitVec 4) (r : Regs) : Register._EDSCR.get (Register.__currentCond.set v r) = Register._EDSCR.get r := rfl
-theorem b9 (v : BitVec 4) (r : Regs) : (Register.__currentCond.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e10 (v : Int) (r : Regs) : Register._EDSCR.get (Register.SEE.set v r) = Register._EDSCR.get r := rfl
-theorem b10 (v : Int) (r : Regs) : (Register.SEE.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e11 (v : Bool) (r : Regs) : Register._EDSCR.get (Register.InGuardedPage.set v r) = Register._EDSCR.get r := rfl
-theorem b11 (v : Bool) (r : Regs) : (Register.InGuardedPage.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e12 (v : Bool) (r : Regs) : Register._EDSCR.get (Register.__InstructionStep.set v r) = Register._EDSCR.get r := rfl
-theorem b12 (v : Bool) (r : Regs) : (Register.__InstructionStep.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e13 (v : Bool) (r : Regs) : Register._EDSCR.get (Register.__ExclusiveMonitorSet.set v r) = Register._EDSCR.get r := rfl
-theorem b13 (v : Bool) (r : Regs) : (Register.__ExclusiveMonitorSet.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e14 (v : Bool) (r : Regs) : Register._EDSCR.get (Register.ShouldAdvanceIT.set v r) = Register._EDSCR.get r := rfl
-theorem b14 (v : Bool) (r : Regs) : (Register.ShouldAdvanceIT.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e15 (v : Bool) (r : Regs) : Register._EDSCR.get (Register.ShouldAdvanceSS.set v r) = Register._EDSCR.get r := rfl
-theorem b15 (v : Bool) (r : Regs) : (Register.ShouldAdvanceSS.set v r).Branchtypetaken = r.Branchtypetaken := rfl
-theorem e16 (v : BitVec 2) (r : Regs) : Register._EDSCR.get (Register.BTypeNext.set v r) = Register._EDSCR.get r := rfl
-theorem b16 (v : BitVec 2) (r : Regs) : (Register.BTypeNext.set v r).Branchtypetaken = r.Branchtypetaken := rfl
 
 theorem written_sees (r : Regs) (elr spsr sp : BitVec 64) (ed : BitVec 32) :
     Sees r (written r elr spsr sp ed) := by
@@ -199,11 +171,6 @@ theorem written_sees (r : Regs) (elr spsr sp : BitVec 64) (ed : BitVec 32) :
   refine Sees.trans ?_ (s2 _ _)
   refine Sees.trans ?_ (s1 _ _)
   exact s0 _ _
-
-theorem edscr_set (ed : BitVec 32) (q : Regs) :
-    Register._EDSCR.get (Register._EDSCR.set ed q) = ed := by
-  change (q.bank_BitVec_32.set ._EDSCR ed) ._EDSCR = ed
-  exact setSame q.bank_BitVec_32 ._EDSCR ed
 
 theorem written_ed (r : Regs) (elr spsr sp : BitVec 64) (ed : BitVec 32) :
     Register._EDSCR.get (written r elr spsr sp ed) = ed := by

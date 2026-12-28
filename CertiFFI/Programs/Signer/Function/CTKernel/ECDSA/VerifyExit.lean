@@ -20,10 +20,10 @@ set_option maxHeartbeats 1600000
 
 structure Saves (s : State) (v : Walk.Bytes) (sp : BitVec 64)
     (r : Vector (BitVec 64) 31) : Prop where
-  fp : ReadOK s v (sp + 432#64) 16 (SvebM1b.pair16 r[29] r[30])
-  high : ReadOK s v (sp + 448#64) 16 (SvebM1b.pair16 r[28] r[23])
-  mid : ReadOK s v (sp + 464#64) 16 (SvebM1b.pair16 r[22] r[21])
-  low : ReadOK s v (sp + 480#64) 16 (SvebM1b.pair16 r[20] r[19])
+  fp : ReadOK s v (sp + 432#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[29] r[30])
+  high : ReadOK s v (sp + 448#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[28] r[23])
+  mid : ReadOK s v (sp + 464#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[22] r[21])
+  low : ReadOK s v (sp + 480#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[20] r[19])
 
 structure Code (E : Env) (base : BitVec 64) : Prop where
   good : E.Safe
@@ -88,7 +88,7 @@ theorem epilogue {c : Call} {sig : CertiFFI.Programs.Signer.Function.Card.EcdsaS
   refine ⟨restoredSnap base v t inf,⟨restoredRegs h base inf 30 (by decide),
     ⟨⟨?_,fun i lo _ => restoredRegs h base inf i lo⟩,h.frame,
       (restoredValue base inf v t).trans value⟩⟩,hz⟩
-  simp [b20_sp_100,KitL1.addSubImmU_val64]
+  simp [b20_sp_100,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   change t.sp + 496#64 = v.sp
   rw [h.sp]
   bv_omega

@@ -91,7 +91,7 @@ theorem reached (r : SysRun signer m (start i) x) (profile : MachineProfile (sta
   have a := r.agree
   rw [start_reset] at a
   exact ⟨IsaWitness.Release.Export.CycleKeepsUser.agree_comp a
-    (flip (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (ls := S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile, r.extra, r.vec, at_, dit, ssbs, btype,
+    (flip (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (ls := IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile, r.extra, r.vec, at_, dit, ssbs, btype,
     flags.1, flags.2.1, flags.2.2.1, flags.2.2.2⟩
 
 /-- A real return instruction goes back to this state, and leaves what a program can see. -/
@@ -101,7 +101,7 @@ theorem goesBack (runs : Runs f pc) (r : SysRun signer m (start i) x) (h : Reach
     have low : Apart (eretVA + BitVec.ofNat 64 j) := by
       have c : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 := by omega
       rcases c with rfl | rfl | rfl | rfl <;> decide +kernel
-    exact (Site.el0ReadByte_seeReset x _).trans (byteStill i r low))
+    exact (IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset x _).trans (byteStill i r low))
   obtain ⟨t, res, regs, mem⟩ := Returned.comes runs
     (Fetch.fetchOk (g := x.regs.gpr) (sp := x.regs.SP_EL0) (fs := x.regs.FPSR) hyp)
   obtain ⟨back, see, idle, _⟩ := h.landing i regs mem

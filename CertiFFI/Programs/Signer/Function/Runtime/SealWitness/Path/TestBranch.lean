@@ -5,10 +5,12 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Progress
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.KitBranch (ProfKeeps branchProg_run_K notTaken_run_K operand_congr pc_bt_of_ambient pc_of_projRegs userKeptV1_cycle)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 btiShape_run case_transfer extraKept_of_ambient gpr_of_ambient gpr_of_endAgree gpr_of_projRegs normAddr_id retWrite userKeptV1_trans userKept_of_ambient)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs run_peek run_test site_mem)
 @[expose] public noncomputable section
@@ -30,9 +32,9 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 3500000
 open IsaWitness.Forms IsaWitness.Forms.Impl
 open IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.ExcCallOk
-open KitBranch
+open IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.ExcCallOk
+open IsaWitness.Release.Export.KitBranch
 
 local macro "uk_rfl" : tactic =>
   `(tactic| exact
@@ -111,7 +113,7 @@ theorem testArm {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → 
     (hbti : ∀ sF sX drawn, ReachExec s sF sX drawn w →
       ∀ s' : State, s'.regs = Register.SEE.set f.seeIndex sX.regs →
         btiFault s' = false) :
-    CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real inv s w := by
+    IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv s w := by
   intro sF sX sExec drawn d cs hre hform
   have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w = some d')
       (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.KitPieDefs
 public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
 
+open IsaWitness.Release.Export.KitPie (Aligned)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Pie
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Cycle.Proof

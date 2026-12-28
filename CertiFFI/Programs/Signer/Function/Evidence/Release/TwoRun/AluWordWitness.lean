@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Bridge.Release.TwoRun.AluWord
-public import CertiFFI.Card.Rules.Release.TwoRun.PubFilter
+public import IsaWitness.Release.Export.TwoRunPubFilter
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrWitness
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrRetWitness
 
@@ -37,7 +37,7 @@ theorem see_st0 (k : Bool) : Register.SEE.get (st0 k).regs = -1 := by
 
 /-- E-pub at the identity filter, a real public set. -/
 theorem pub_ok : CyclePubOK ((cyclePubE ++ [Loc.bBool .InGuardedPage]).filter (fun _ => true)) :=
-  PubFilter.cyclePubOK_filterE _ (fun _ h => by cases h)
+  IsaWitness.Release.TwoRun.PubFilter.cyclePubOK_filterE _ (fun _ h => by cases h)
 
 /-- All of `aluWord_orn`'s binders at once: the card word, the field check, a real public set
 containing `FeatureImpl` and `PC`, the record at the base, and a start state satisfying `I ∧ R`. -/

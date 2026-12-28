@@ -11,11 +11,11 @@ keeps every EL0 byte. `bytes_of_store`: a planned store (`PlannedWritePost` at t
 `st`, as the kit `_mem` lemmas give it) keeps every low byte outside the footprint and reads the
 stored data inside it, from `ReadDescDisjoint s` and `WriteNoAlias s` (`st_view`).
 -/
+open IsaWitness.Release.Export.KitMem (PlannedWritePost)
 open IsaWitness.Release.Export.KitMem (InFoot WriteNoAlias)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.KitMem IsaWitness.Release.Export

@@ -15,7 +15,7 @@ local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.st
 set_option autoImplicit false
 set_option maxRecDepth 20000
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 
 private theorem atByte {s : State} (p : Page s) (i : Nat) (hi : @@within0@@ ≤ i ∧ i < @@within0@@ + 0x10) :
     el0ReadByte? s (BitVec.ofNat 64 (@@page@@ + i)) = some (pageByte i) ∧

@@ -3,7 +3,7 @@ module
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CoreFrame
 public import IsaWitness.Release.Export.TwoRunWord
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.ReadyCfgFrame
-public import CertiFFI.Card.Rules.Release.TwoRun.CardFrameSame
+public import IsaWitness.Release.Export.TwoRunCardFrameSame
 
 /-!
 # [X] `Release.Export.CT0Frame`: per-write-kind frames of the card scope's facts (D2122 E-frame)
@@ -17,7 +17,8 @@ unchanged-registers change such as a choice-occurrence update): `cfgAt` (`cfgAt_
 assembly. Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (debugOff_same userCtx_same)
 public section
-open CertiFFI.Card.Rules.Release.TwoRun
+open IsaWitness.Release.TwoRun
 export IsaWitness.Release.TwoRun (cfgAt_seeSet cfgAt_writeX64' cfgAt_sameRegs writeX64_eq featureAt_seeSet featureAt_writeX64 bttNotReset_seeSet bttNotReset_writeX64 edesrZero_seeSet edesrZero_writeX64 quietPend_seeSet quietPend_writeX64 profInv_seeSet profInv_writeX64 userCtx_seeSet userCtx_writeX64 debugOff_seeSet' debugOff_writeX64' fetchReady_seeSet fetchReady_writeX64 implParams_seeSet census_seeSet implParams_writeX64 census_writeX64)
-export CertiFFI.Card.Rules.Release.TwoRun (userCtx_same debugOff_same)
+export IsaWitness.Release.TwoRun (userCtx_same debugOff_same)

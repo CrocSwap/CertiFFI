@@ -5,6 +5,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept RegShape site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -67,13 +70,13 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open CertiFFI.Card.Execution.Proof CertiFFI.Card.Rules.Std.Cycle
+open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 
 structure RegGuard (s : State) (w : BitVec 32) : Prop where
   small : Small s
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
@@ -108,7 +111,7 @@ theorem regForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     (hK : ∀ r : Regs, (Wr r).SP_EL0 = r.SP_EL0 ∧ (Wr r)._Z = r._Z ∧ (Wr r).FPCR = r.FPCR ∧
       (Wr r).FPSR = r.FPSR ∧ (Wr r).bank_BitVec_64 .TPIDR_EL0 = r.bank_BitVec_64 .TPIDR_EL0 ∧
       (Wr r).bank_BitVec_64 .TPIDRRO_EL0 = r.bank_BitVec_64 .TPIDRRO_EL0)
-    (hWx : ∀ r : Regs, SvebM1b.ExtraKept r (Wr r))
+    (hWx : ∀ r : Regs, IsaWitness.Release.Export.SvebM1b.ExtraKept r (Wr r))
     : ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       RegPost s t w d (F (projRegs s)) (G (projRegs s)) := by
   obtain ⟨c, a, q, B⟩ := r.start
@@ -119,10 +122,10 @@ theorem regForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     have h := site_bti IsaWitness.Export.S4.s4_fetchInstr idx B.H hr g.bt
     unfold btiFault at h ⊢
     rw [hy]; exact h
-  have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
+  have arm := IsaWitness.Release.Export.CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
     f D hdata (seeReset s) w hcf see ks sites Wr fp x hx hprog (fun r => (hW r).2.2)
     (fun f m d hr => site see m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -133,13 +136,13 @@ theorem regForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 f D hdata hcf see ks sites Wr fp x hx hprog hW d F hWg G hWf hK (fun _ h => h) s t rd cyc
   obtain ⟨hv, he⟩ := Step.regKeep I₀ rfl fullInventory (fun _ => w) (fun _ => LineCert.siteReg w)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 f D hdata hcf see ks sites Wr fp x hx hprog hW d F hWg G hWf hK hWx (fun _ h => h) s t rd cyc
   refine ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hv, he, out, ?_⟩
   obtain ⟨_, _, _, _, _, _, m, ⟨_, _, reach⟩, hm⟩ := out

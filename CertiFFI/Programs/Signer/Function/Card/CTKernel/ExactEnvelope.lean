@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.ExactLoop
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.EnvelopeContract
 
 /-! The envelope around the loop: the call, the scrub of the stack, the epilogue and the return keep x0 and the 65 bytes. -/
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Envelope
 open CertiFFI.Card Walk.OpStep Walk.WordResult

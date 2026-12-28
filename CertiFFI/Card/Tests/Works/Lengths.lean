@@ -180,7 +180,7 @@ def codeOf (count : Nat) (ops : Nat → Listing.Op) : Code :=
   ⟨0x600000, ⟨0, count, fun i => (ops i).encode, ops, fun i => (ops i).indices i⟩, fun _ => 1⟩
 theorem addr_eq {a b x y : BitVec 64} (base : a = b) (offset : x = y) : a + x = b + y := by rw [base, offset]
 theorem base_of {s : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64} (h : g[0] = s.regs.gpr[0]) : baseOf g sp 0 = arg 64 s 0 := by
-  show KitL1.rd64G 0 g = s.regs.gpr[0]
+  show IsaWitness.Release.Export.KitL1.rd64G 0 g = s.regs.gpr[0]
   exact (WordResult.read64 g 0 (by decide)).trans h
 
 /-- The bytes of a number, lowest first. -/
@@ -217,7 +217,7 @@ abbrev value : State → Ins [] → Rows arrays → (Answer.bits 0 0 64).Value �
 theorem sound : Works.headerSound [] arrays [] [] 1 (.bits 0 0 64) [] 0 = true := by decide +kernel
 
 def after (s : State) : StateSnap :=
-  ⟨s.regs.gpr.setIfInBounds 0 (AddSubShift.result false true (⟨1, 0, 0, 0, 1, 0⟩ : AddSubShift.Fields) (KitL1.onGpr s.regs.gpr)).1,
+  ⟨s.regs.gpr.setIfInBounds 0 (AddSubShift.result false true (⟨1, 0, 0, 0, 1, 0⟩ : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr s.regs.gpr)).1,
     s.regs.SP_EL0, none, memory s⟩
 theorem runs {plan : AccessPlan} {E : Env} {s : State} (P : BitVec 64 → Prop) (l : Layout.Placed plan E code.pc code.text code.width) (good : E.Safe)
     (det : CodeDet E.code) (start : At E (Layout.pc code.pc code.text 0) s) (low : E.ret.toNat < 2^55) (link : s.regs.gpr[30] = E.ret) :
@@ -234,7 +234,7 @@ theorem runs {plan : AccessPlan} {E : Env} {s : State} (P : BitVec 64 → Prop) 
     show (s.regs.gpr.setIfInBounds 0 _)[j] = _
     simp (disch := omega) only [Vector.getElem_setIfInBounds_ne]
   have value : (after s).g[0] = s.regs.gpr[1] - s.regs.gpr[0] := by
-    show (s.regs.gpr.setIfInBounds 0 (AddSubShift.result false true (⟨1, 0, 0, 0, 1, 0⟩ : AddSubShift.Fields) (KitL1.onGpr s.regs.gpr)).1)[0] = _
+    show (s.regs.gpr.setIfInBounds 0 (AddSubShift.result false true (⟨1, 0, 0, 0, 1, 0⟩ : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr s.regs.gpr)).1)[0] = _
     simp (disch := decide) only [Vector.getElem_setIfInBounds_self]
     exact Scalar.subRegX s.regs.gpr 0 1 0 (by decide) (by decide)
   have snap : atSnap s (after s) u := snap
@@ -412,7 +412,7 @@ open IsaWitness.Forms.Impl.LdstKit in
 def after1 (t : StateSnap) (d0 d1 : BitVec 64) : StateSnap :=
   ⟨(after0 t d0).g.setIfInBounds 9 (loadVal 64 64 false (Sail.BitVec.castWidth d1)), t.sp, t.fl, t.V⟩
 def after2 (t : StateSnap) (d0 d1 : BitVec 64) : StateSnap :=
-  ⟨(after1 t d0 d1).g.setIfInBounds 0 (AddSubShift.result false false (⟨1, 0, 9, 0, 8, 0⟩ : AddSubShift.Fields) (KitL1.onGpr (after1 t d0 d1).g)).1, t.sp, t.fl, t.V⟩
+  ⟨(after1 t d0 d1).g.setIfInBounds 0 (AddSubShift.result false false (⟨1, 0, 9, 0, 8, 0⟩ : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr (after1 t d0 d1).g)).1, t.sp, t.fl, t.V⟩
 
 theorem body {plan : AccessPlan} {E : Env} (l : Layout.Placed plan E code.pc code.text code.width) (good : E.Safe) (det : CodeDet E.code) (s : State)
     (P : BitVec 64 → Prop) (t : StateSnap) (p d0 d1 : BitVec 64) (base0 : baseOf t.g t.sp 0 = p) (base1 : baseOf (after0 t d0).g (after0 t d0).sp 0 = p)

@@ -14,7 +14,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
 
 variable [IsaWitness.ModelIface.ModelFacts.ForArch]

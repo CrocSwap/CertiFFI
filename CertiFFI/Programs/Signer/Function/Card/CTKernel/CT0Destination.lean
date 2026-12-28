@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryCT0
 public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 
 /-! Physical secrecy of writable bytes under the signer exit label. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination Private)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Destination
 open IsaWitness.Std IsaWitness.Std.Leak IsaWitness.Std.Translate IsaWitness.Std.UserView

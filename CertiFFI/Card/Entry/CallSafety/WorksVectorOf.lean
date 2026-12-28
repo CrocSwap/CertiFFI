@@ -2,13 +2,14 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.WorksVector
 public import CertiFFI.Card.Entry.CallSafety.SimdScalar
-import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+import IsaWitness.Release.Export.TwoRunCardJoinKit
 import OSWitness.Standard.V1CallLinuxDefs
 import CertiFFI.Card.Entry.NopRetry
-import CertiFFI.Card.Rules.Release.Export.Nop
+import IsaWitness.Release.Export.TwoRunNop
 
 /-! Every function with `Works` also has `WorksVector`, if one computed check says yes: no instruction of it, or of
 what it calls, can switch vector instructions off (`keepsVectors`). Then a caller that uses vector registers needs only one form of its callees. -/
+open IsaWitness.Release.Export.SvebM1b (btiShape_run hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.SimdRecord
@@ -65,7 +66,7 @@ private theorem nopEnabled {E : Env} {s t : State} {pc : VA}
     have bt := site_bti IsaWitness.Export.S4.s4_fetchInstr Forms.System.Hint.form.seeIndex
       B.H reach cur.bt
     have ok := fun d hd cs hc => btiShape_run _ _ _ _
-      (Nop.nop_case (real := Rat) d hd cs hc) sX (fun q eq => by
+      (IsaWitness.Release.Export.Nop.nop_case (real := Rat) d hd cs hc) sX (fun q eq => by
         unfold btiFault at bt ⊢
         rw [eq]
         exact bt)
@@ -88,7 +89,7 @@ private theorem nopEnabled {E : Env} {s t : State} {pc : VA}
 /-- One step of a recorded run. The proof is the second half of `scalarSnap`, without a snapshot. -/
 theorem enabledStep {E : Env} {main : Nat} {p : RunStep} {k l : LinuxK} {o : OSWitness.Standard.V1ProcessFrame.Source} {w : BitVec 32}
     (edge : cycleEdge main k p o l) (cur : Cursor E.code p.pre p.pre.regs._PC w)
-    (guard : (CardNoRetry.NonRaiserWord w = true ∧ IsaWitness.Std.Simd.KeepsControls w) ∨ w = Listing.Op.nop.encode) (en : IsaWitness.Std.Simd.Enabled p.pre) :
+    (guard : (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true ∧ IsaWitness.Std.Simd.KeepsControls w) ∨ w = Listing.Op.nop.encode) (en : IsaWitness.Std.Simd.Enabled p.pre) :
     IsaWitness.Std.Simd.Enabled p.post := by
   have r := cur.ready
   obtain ⟨c, acc, f, B⟩ := r.start
@@ -103,7 +104,7 @@ theorem enabledStep {E : Env} {main : Nat} {p : RunStep} {k l : LinuxK} {o : OSW
     have actual := top.symm.trans edge.2.2.2.2.2.1
     cases actual
     apply nopEnabled cur en
-    exact CardCycle.userCycle_of_el0 top (outcome.resolve_right (nopNoRetry cur _)) edge.2.2.2.2.2.2.2
+    exact IsaWitness.Release.Export.CardCycle.userCycle_of_el0 top (outcome.resolve_right (nopNoRetry cur _)) edge.2.2.2.2.2.2.2
   refine en.next cur.ready.start hc ?_
   have hIn : InScope (seeReset p.pre) (seeReset p.pre).regs._PC acc c := by
     cases H.tr <;> assumption
@@ -113,12 +114,12 @@ theorem enabledStep {E : Env} {main : Nat} {p : RunStep} {k l : LinuxK} {o : OSW
   have fw : fetchWord? (seeReset p.pre) (seeReset p.pre).regs._PC = some w := by
     change fetchWord? (seeReset p.pre) p.pre.regs._PC = some w
     rw [← enc]
-    exact CodeFetchView.fetchWord_of_code bytes
-  exact CardJoinKit.userCycle_of_run I₀ rfl H B.hcs B.hWR B.hRS w fw sc nr edge.2.2.2.2.2.1 edge.2.2.2.2.2.2.2
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code bytes
+  exact IsaWitness.Release.Export.CardJoinKit.userCycle_of_run I₀ rfl H B.hcs B.hWR B.hRS w fw sc nr edge.2.2.2.2.2.1 edge.2.2.2.2.2.2.2
 
 /-- The kernel computes it for each instruction of a listing. NOP has a proof of its own. -/
 def keepsVectors (op : Listing.Op) : Bool :=
-  decide (op.encode = Listing.Op.nop.encode) || (CardNoRetry.NonRaiserWord op.encode && IsaWitness.Std.Simd.checkControls op.encode)
+  decide (op.encode = Listing.Op.nop.encode) || (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode && IsaWitness.Std.Simd.checkControls op.encode)
 
 theorem enabledPath {E : Env} {main : Nat} : ∀ {k l : LinuxK} {s t : State} {xs : List RunStep} {ks : List LinuxK}
     {os : List OSWitness.Standard.V1ProcessFrame.Source}, PathOf (cycleEdge main) k s xs ks os l t →

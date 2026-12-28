@@ -2,9 +2,11 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScCmov
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Walk.Checks
+public import CertiFFI.Card.Interrupt.FetchAt
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (calls_of_btiL formAvoidsOkPL_mem)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL)

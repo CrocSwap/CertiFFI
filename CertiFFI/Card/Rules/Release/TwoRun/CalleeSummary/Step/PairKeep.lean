@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.KitStpGpr
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPostGpr
-public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1
+public import IsaWitness.Release.Export.KitLdpPostGpr
+public import IsaWitness.Release.Export.SvebUserFrameV1
 /-!
 # `Release.TwoRun.CalleeSummary.Step.PairKeep`: the SP-writing pair forms keep the vector/extra
     frame (D2309)
@@ -11,11 +11,12 @@ public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1
 and the SPE sample only: `V0`-`V31` and `ExtraKept` (`FPCR`, `DIT`, `SSBS`, `TPIDR_EL0`,
 `TPIDRRO_EL0`) are unchanged. Additions only.
 -/
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl extraKept_trans extraKept_writeX64)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release.Export
-open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.ModelIface.Model
+open IsaWitness.Release.Export IsaWitness.Release.Export.SvebM1b IsaWitness.ModelIface.Model
 set_option autoImplicit false
 
 theorem wx_Z (d : BitVec 5) (v : BitVec 64) (r : ArmFull.Regs) :
@@ -35,7 +36,7 @@ theorem spe_keep (r r3 : ArmFull.Regs) (h : r3._Z = r._Z ∧ ExtraKept r r3) :
 
 /-- **`stpRegs` keeps the vector registers and `ExtraKept`.** -/
 theorem stpRegs_keep (Rn : BitVec 5) (wb : Bool) (a : BitVec 64) (r : ArmFull.Regs) :
-    (KitStp.stpRegs Rn wb a r)._Z = r._Z ∧ ExtraKept r (KitStp.stpRegs Rn wb a r) := by
+    (IsaWitness.Release.Export.KitStp.stpRegs Rn wb a r)._Z = r._Z ∧ ExtraKept r (IsaWitness.Release.Export.KitStp.stpRegs Rn wb a r) := by
   have h3 : (if wb then (if Rn.toNat = 31 then { r with SP_EL0 := a }
       else IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rn a r) else r)._Z = r._Z ∧
       ExtraKept r (if wb then (if Rn.toNat = 31 then { r with SP_EL0 := a }
@@ -52,8 +53,8 @@ theorem stpRegs_keep (Rn : BitVec 5) (wb : Bool) (a : BitVec 64) (r : ArmFull.Re
 /-- **`postRegs` keeps the vector registers and `ExtraKept`.** -/
 theorem postRegs_keep (Rt Rt2 Rn : BitVec 5) (a : BitVec 64)
     (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)) (r : ArmFull.Regs) :
-    (KitLdpPost.postRegs Rt Rt2 Rn a v r)._Z = r._Z ∧
-      ExtraKept r (KitLdpPost.postRegs Rt Rt2 Rn a v r) := by
+    (IsaWitness.Release.Export.KitLdpPost.postRegs Rt Rt2 Rn a v r)._Z = r._Z ∧
+      ExtraKept r (IsaWitness.Release.Export.KitLdpPost.postRegs Rt Rt2 Rn a v r) := by
   have key : ∀ r2 : ArmFull.Regs, r2._Z = r._Z → ExtraKept r r2 →
       (if Rn.toNat = 31 then { r2 with SP_EL0 := a }
         else IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rn a r2)._Z = r._Z ∧

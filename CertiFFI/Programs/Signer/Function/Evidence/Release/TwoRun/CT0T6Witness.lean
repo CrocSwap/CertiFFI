@@ -198,20 +198,20 @@ section w2b
 open IsaWitness.Std.Translate IsaWitness.ModelIface.Step.TwoRun
 
 theorem rebuild_bookFree :
-    ∀ l ∈ CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs, CT0T6.BookFree l = true := by
+    ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs, CT0T6.BookFree l = true := by
   decide +kernel
 
 theorem agree_of_obsKeep {s t : State} (hk : CT0T6.ObsKeep s t) :
-    Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs :=
+    Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs :=
   fun l hl => hk.out l (rebuild_bookFree l hl)
 
 theorem ldpVA_obsKeep {s t : State} (hk : CT0T6.ObsKeep s t) :
-    CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA CT0LdpCard.x0F t.regs =
-      CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA CT0LdpCard.x0F s.regs := by
+    IsaWitness.Release.TwoRun.LdpReadOk.ldpVA CT0LdpCard.x0F t.regs =
+      IsaWitness.Release.TwoRun.LdpReadOk.ldpVA CT0LdpCard.x0F s.regs := by
   have hg : t.regs.gpr = s.regs.gpr := Vector.ext fun i hi => hk.gpr ⟨i, hi⟩
   show IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 _ t.regs + _ =
     IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 _ s.regs + _
-  rw [CertiFFI.Card.Rules.Release.Export.KitL1.rd64_G, CertiFFI.Card.Rules.Release.Export.KitL1.rd64_G, hg]
+  rw [IsaWitness.Release.Export.KitL1.rd64_G, IsaWitness.Release.Export.KitL1.rd64_G, hg]
 
 private theorem stepReady_of_core {s : State} (hc : WordCore wW s) : StepReady s :=
   ⟨hc.off, hc.user, ⟨hc.emu, hc.edesr⟩, hc.btt⟩
@@ -228,7 +228,7 @@ theorem hfrRW {pub : List Loc} {pubMem : Nat → Prop}
     · rw [e]; exact fun h => by cases h
   exact LdpReadFactsAgree.ldpReadFacts_of_agree (agree_of_obsKeep hk) hm hk.view
     (ldpVA_obsKeep hk) (stepReady_of_core hc) hc.ns h16
-    (CertiFFI.Card.Rules.Release.TwoRun.edscr_hde_zero_of_debugOff_closed hc.off) hs.1.2
+    (IsaWitness.Release.TwoRun.edscr_hde_zero_of_debugOff_closed hc.off) hs.1.2
 
 theorem hfrFW {pub : List Loc} {pubMem : Nat → Prop}
     (hJ : ∀ s t, JX s → CT0T6.ObsKeep s t → WordCore wW t → JX t)
@@ -251,7 +251,7 @@ theorem hfrFW {pub : List Loc} {pubMem : Nat → Prop}
     rw [htr, e]; exact hs.1.2.1.1.abortReady.notT16
   exact LdpReadFactsAgree.ldpReadFacts_fetch hcs hok htm (agree_of_obsKeep hk) hk.view.cfg
     (ldpVA_obsKeep hk) (stepReady_of_core hc) hc.ns h16
-    (CertiFFI.Card.Rules.Release.TwoRun.edscr_hde_zero_of_debugOff_closed hc.off) hs.1.2
+    (IsaWitness.Release.TwoRun.edscr_hde_zero_of_debugOff_closed hc.off) hs.1.2
 
 end w2b
 

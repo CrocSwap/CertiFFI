@@ -58,7 +58,7 @@ theorem obsKeep_fetchInstr (s : State) (gp : Option Bool) :
     fk.featureImpl (by decide +kernel), ?_, ?_⟩
   · have := List.all_eq_true.1 hl w (fetchInstrFp_sub w hw)
     simpa using this
-  · exact (CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank64
+  · exact (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64
       (fk.agree (ls := [.bBitVec_64 .SCR_EL3]) (by decide +kernel)) (by simp)).symm
   · exact fun h => CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0RetCard.brbeOffR_iff.2
       (brbeOffR_agreeV (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0RetCard.brbeOffR_iff.1 h)

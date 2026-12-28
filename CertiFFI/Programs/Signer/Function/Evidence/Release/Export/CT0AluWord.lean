@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Bridge.Release.TwoRun.AluWord
-public import CertiFFI.Card.Rules.Release.TwoRun.PubFilter
+public import IsaWitness.Release.Export.TwoRunPubFilter
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness
 
 /-!
@@ -16,8 +16,9 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordW
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun.PubFilter (cyclePubOK_filterE)
 public section
 export IsaWitness.Release.TwoRun.AluWord (AluStepInv AluBase aluBase_stepInv AluStepInv.and
   aluWord_add aluWord_sub aluWord_and aluWord_bic aluWord_orn aluWord_orr aluWord_ubfm)
-export CertiFFI.Card.Rules.Release.TwoRun.PubFilter (cyclePubOK_filterE)
+export IsaWitness.Release.TwoRun.PubFilter (cyclePubOK_filterE)
 export CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness (aluBase_stK aluWord_orn_nonvacuous pub_ok)

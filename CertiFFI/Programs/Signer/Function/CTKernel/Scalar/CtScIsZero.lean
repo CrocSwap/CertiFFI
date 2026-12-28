@@ -8,6 +8,7 @@ connects the D2907-generated `CtScIsZeroWalk.walk_run` directly to the pure
 math specification (`a.val = 0 ↔ x0 = 1#64`, else `0#64`) with full AAPCS64
 callee-saved register and stack preservation. -/
 
+open IsaWitness.Release.Export.KitL1 (selectU)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScIsZero
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy

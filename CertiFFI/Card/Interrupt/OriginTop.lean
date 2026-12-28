@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.OriginInput
 public import CertiFFI.Card.Interrupt.FetchOffGICDefs
 public import IsaWitness.Release.Export.OriginsTop
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import IsaWitness.Release.Export.SveV1ClosedFacts
 
 /-! D2842 (H1). The event origins of the top-level instruction from EL0, with no
 `Orig` premise: IsaWitness `OriginsTop.machineTop_hwISA_origins` with its three

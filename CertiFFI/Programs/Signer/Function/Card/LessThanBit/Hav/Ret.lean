@@ -1,9 +1,11 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
-public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
+public import CertiFFI.Card.Walk.CallFrames
 
 /-! **`hav` at the return word** (index 34): `SvebM1b.formAvoidsOkPL_ret`. Split from `Hav` (Doug D2451: every module under C-time 60 s). -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_ret)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section

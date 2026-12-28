@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (btiShape_run extraKept_of_endAgree extraKept_of_prefix extraKept_trans gpr_of_endAgree site_bti userKept_of_proj)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reach_regs)
@@ -113,7 +114,7 @@ theorem vectorForm {s : State} {pc : BitVec 64} {w : BitVec 32}
       l, mem.trans mz, reg⟩
   obtain ⟨t, cyc, a, b, f, l, mem, reg⟩ := straight r g.nr g.av D hdata cf x enc _ shape eff go
   obtain ⟨sf, draw, reach⟩ := f.reach
-  have kept := KitL1.kept_of_endAgree f.agree
+  have kept := IsaWitness.Release.Export.KitL1.kept_of_endAgree f.agree
   have pre := userKept_of_proj f.proj r.el (by rw [f.ps]; exact r.el)
   refine ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, ?_, ?_, f.pc, ?_, ?_, f.flags,
     Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal hS4 H reach g.sep (f.mem.trans mem) f.cfg⟩

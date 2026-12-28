@@ -21,12 +21,12 @@ private theorem compareU_of_atState {imm sub : Bool} {o : Conditional.Operands}
     {fl : BitVec 4} {V : Bytes} {s : State} (hel : s.regs.PSTATE.EL = 0#2)
     (h : atState s₀ g sp (some fl) V s) :
     compareU imm sub o (projRegs s) = compareU imm sub o (snapRegs pc g sp fl) := by
-  have hgv : KitL1.gprVec (projRegs s) = KitL1.gprVec (snapRegs pc g sp fl) := by
-    ext i hi; simp [KitL1.gprVec, projRegs, snapRegs, h.2.1]
-  have hhd : KitL1.holdsU o.condition (projRegs s) = KitL1.holdsU o.condition (snapRegs pc g sp fl) := by
+  have hgv : IsaWitness.Release.Export.KitL1.gprVec (projRegs s) = IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl) := by
+    ext i hi; simp [IsaWitness.Release.Export.KitL1.gprVec, projRegs, snapRegs, h.2.1]
+  have hhd : IsaWitness.Release.Export.KitL1.holdsU o.condition (projRegs s) = IsaWitness.Release.Export.KitL1.holdsU o.condition (snapRegs pc g sp fl) := by
     have hf := h.2.2.2.1
     simp only [flagsMatch] at hf
-    simp only [KitL1.holdsU, projRegs, snapRegs, hel, beq_self_eq_true, ↓reduceIte,
+    simp only [IsaWitness.Release.Export.KitL1.holdsU, projRegs, snapRegs, hel, beq_self_eq_true, ↓reduceIte,
       hf.1, hf.2.1, hf.2.2.1, hf.2.2.2]
   simp only [compareU, hgv, hhd]
 
@@ -35,7 +35,7 @@ theorem stepCcmpRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : BitVec 4} {V : Bytes} (x : Conditional.CcmpReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Conditional.CcmpReg.form)
     (enc : Conditional.CcmpReg.encode x = w) :
@@ -59,7 +59,7 @@ theorem stepCcmpReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : BitVec 4} {V : Bytes} (x : Conditional.CcmpReg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Conditional.CcmpReg.form)
     (enc : Conditional.CcmpReg.encode x = w) :
@@ -73,7 +73,7 @@ theorem stepCcmpImmTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : BitVec 4} {V : Bytes} (x : Conditional.CcmpImm.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Conditional.CcmpImm.form)
     (enc : Conditional.CcmpImm.encode x = w) :
@@ -97,7 +97,7 @@ theorem stepCcmpImm {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : BitVec 4} {V : Bytes} (x : Conditional.CcmpImm.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Conditional.CcmpImm.form)
     (enc : Conditional.CcmpImm.encode x = w) :
@@ -111,7 +111,7 @@ theorem stepCcmnImmTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : BitVec 4} {V : Bytes} (x : Conditional.CcmnImm.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Conditional.CcmnImm.form)
     (enc : Conditional.CcmnImm.encode x = w) :
@@ -135,7 +135,7 @@ theorem stepCcmnImm {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
     {fl : BitVec 4} {V : Bytes} (x : Conditional.CcmnImm.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Conditional.CcmnImm.form)
     (enc : Conditional.CcmnImm.encode x = w) :

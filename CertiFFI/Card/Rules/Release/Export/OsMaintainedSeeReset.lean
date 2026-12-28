@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunOsMaintainedSeeReset
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Release.Export.TwoRunSeeReset
 public import IsaWitness.Cycle.Interface.StateFacts
 /-!
@@ -17,11 +18,13 @@ registers (as `SvebEnvRebuild.kept_of_regs`); the walk facts by `cfgAt_seeReset`
 unchanged); alignment and endianness by `noAlignCheck_of_agree` / `littleEndian_of_agree`.
 Instances: the closed `SveV1Closed` ones.
 -/
+open IsaWitness.Release.Export.OsMaintainedSeeReset (agree_rebuild_seeReset)
+open IsaWitness.Release.Export.S3RebuildCfg (noAlignCheck_of_agree)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_seeReset answers_unique kmc_of_agree)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 namespace CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
@@ -35,10 +38,6 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Mode
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-
-/-- `SEE` overlaps none of the rebuild locations. -/
-theorem agree_rebuild_seeReset (s : State) : Agree rebuildLocs s.regs (seeReset s).regs :=
-  agree_seeReset (by decide +kernel) s
 
 /-- **C5.** The OS-maintained premises at an EL0 AArch64 user state hold at its cycle start. -/
 theorem osMaintained_seeReset {s : State} (h : OsMaintainedPremises s)
@@ -79,7 +78,7 @@ theorem osMaintained_seeReset {s : State} (h : OsMaintainedPremises s)
       fun va c hcfg a hf hwr alt halt pa at' nG gp hout va' c' hcfg' =>
         ht va c (by rwa [IsaWitness.Release.TwoRun.cfgAt_seeReset] at hcfg) a hf hwr alt halt pa
           at' nG gp hout va' c' (by rwa [IsaWitness.Release.TwoRun.cfgAt_seeReset] at hcfg'),
-      CertiFFI.Card.Rules.Release.Export.S3RebuildMem.littleEndian_of_agree hA hbe hbe hle⟩
+      IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree hA hbe hbe hle⟩
   exact ⟨kmcB, hOff, h.catchQuiet, ⟨h.cycleReady.emulatorOff, h.cycleReady.edesrZero⟩,
     h.syncCfg, hMem, h.pmuUserOff, h.noStep, hDB⟩
 end

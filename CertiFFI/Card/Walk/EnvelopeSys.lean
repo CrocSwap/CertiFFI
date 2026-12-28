@@ -3,9 +3,9 @@ module
 public import CertiFFI.Card.Walk.RegionTemplates
 public import CertiFFI.Card.Walk.Mrs
 public import CertiFFI.Card.Rules.Release.Export.KitEnvelopeSys
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+public import IsaWitness.Release.Export.TwoRunCardNoRetryG
 import IsaWitness.Release.Export.UserSveReached
-import CertiFFI.Card.Rules.Release.Export.Nop
+import IsaWitness.Release.Export.TwoRunNop
 
 /-!
 # `CertiFFI.Card.Walk.EnvelopeSys`: `SB`, `MRS DIT`, `MSR DIT, #imm`, `MSR SSBS, #imm`, `MSR DIT, Xt`
@@ -17,6 +17,15 @@ instruction's concrete execution (without requiring `FormAvoidsOkPL` / `Continue
 Also defines `Region.SysRun` (`ExtraKeptNoDitSsbs`) with lossless `Run.toSysRun` and `SysRun.toRun`.
 -/
 
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt userCycle_of_el0)
+open IsaWitness.Release.Export.CardProgress (noNmi_of_intCfg quiet_cycleTakePending)
+open IsaWitness.Release.Export.CycleKeepsUser (agree_emu mid_facts)
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3Rebuild (next_noReset see_rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree cfgCarry_of_agree cfgCarry_of_hyp noAlignCheck_of_agree pstate_IL_of_agree pstate_SS_of_agree rLocs rLocs_sub rebuildLocs rebuildLocs_end rebuildLocs_reach tc_sub)
+open IsaWitness.Release.Export.S3RebuildMem (dataBacked_of_taken littleEndian_of_agree)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept btiShape_run case_transfer eretTop extraKept_of_endAgree extraKept_of_prefix fetchScopeAt gpr_of_endAgree gpr_of_projRegs hfw_of_fetch hti_of_s3 kit_hend_of next_btypeNext site_bti userKept_of_endAgree)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.Walk (Ready)
@@ -36,7 +45,7 @@ open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Cycle.Proof.S3V2
 open IsaWitness.Std.TwoRun
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
@@ -50,9 +59,9 @@ open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardNoRetryG
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -210,7 +219,7 @@ private theorem kept_of_agree {s t : State} {c : Translate.Cfg} {acc : AccessDes
     (hcyc : UserCycle Rat fullInventory s t) :
     CycleReadyKept (seeReset t) ∧ userP (seeReset t) := by
   have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => hAg l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
+    fun l hl => hAg l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have hP' : userP (seeReset t) := userP_det _ _ hS B.hP
   obtain ⟨hrun, hout, hnoexc, htEL0⟩ := hcyc
   have H := B.H
@@ -250,9 +259,9 @@ private theorem kept_of_agree {s t : State} {c : Translate.Cfg} {acc : AccessDes
     have eB : Exception.edscrB u.regs = Exception.edscrB sMid.regs := by
       unfold Exception.edscrB
       simp only [Register._EDSCR, Register.MDCCSR_EL0, Regs.ref_BitVec_32, Regs.ref_BitVec_64,
-        hED, ← TwoRunRegAgree.agree_bank64 hM (reg := .MDCCSR_EL0) (by decide)]
+        hED, ← IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 hM (reg := .MDCCSR_EL0) (by decide)]
     have e0 := answers_unique hOff.noHalt.edeccr (IsaWitness.Std.Debug.edeccr_answers sMid)
-    have eO := TwoRunRegAgree.agree_bank64 hM (reg := .OSECCR_EL1) (by decide)
+    have eO := IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 hM (reg := .OSECCR_EL1) (by decide)
     have hecc := IsaWitness.Std.Debug.edeccr_answers u
     rw [show BitVec.slice (Register.OSECCR_EL1.get u.regs) 0 32 = 0#32 by
       show BitVec.slice (u.regs.bank_BitVec_64 .OSECCR_EL1) 0 32 = 0#32
@@ -263,7 +272,7 @@ private theorem kept_of_agree {s t : State} {c : Translate.Cfg} {acc : AccessDes
       hKMCt⟩
     · show _get_MDSCR_EL1_Type_SS (u.regs.bank_BitVec_64 .MDSCR_EL1) = 0#1 ∧
         _get_MDSCR_EL1_Type_MDE (u.regs.bank_BitVec_64 .MDSCR_EL1) = 0#1
-      rw [← TwoRunRegAgree.agree_bank64 hM (reg := .MDSCR_EL1) (by decide)]; exact hOff.mdscr
+      rw [← IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 hM (reg := .MDSCR_EL1) (by decide)]; exact hOff.mdscr
     · rw [eB, ← ew]; exact hde
     · rw [eB, ← ew]; exact tda
     · rw [eB, ← ew]; exact st
@@ -271,9 +280,9 @@ private theorem kept_of_agree {s t : State} {c : Translate.Cfg} {acc : AccessDes
         _get_EDECR_Type_OSUCE (u.regs.bank_BitVec_32 .EDECR) = 0#1 ∧
         _get_EDECR_Type_SS (u.regs.bank_BitVec_32 .EDECR) = 0#1 ∧
         _get_EDECR_Type_PME (u.regs.bank_BitVec_32 .EDECR) = 0#1
-      rw [← TwoRunRegAgree.agree_bank32 hM (reg := .EDECR) (by decide)]; exact hOff.noHalt.edecr
+      rw [← IsaWitness.Release.Export.TwoRunRegAgree.agree_bank32 hM (reg := .EDECR) (by decide)]; exact hOff.noHalt.edecr
     · show u.regs.bank_Bool .SPESampleInFlight = false
-      rw [← TwoRunRegAgree.agree_bankBool hM (reg := .SPESampleInFlight) (by decide)]; exact hOff.speIdle
+      rw [← IsaWitness.Release.Export.TwoRunRegAgree.agree_bankBool hM (reg := .SPESampleInFlight) (by decide)]; exact hOff.speIdle
   obtain ⟨⟨-, -, -, -, -, -, -, -, hpar⟩, -, -⟩ := hsync
   obtain ⟨sa, sb, sc, sd, se⟩ := hScope
   refine ⟨⟨htEL, hnRW, (eF _).symm.trans hU.aa64el0, hNA, hpar, hUserT.securityEncoding, hcensus,
@@ -284,11 +293,11 @@ private theorem kept_of_agree {s t : State} {c : Translate.Cfg} {acc : AccessDes
     · exact .inl ((eF _).symm.trans h)
     · exact .inr (by rw [← agree_tstate hS (by decide)]; exact h)
   · show (u.regs.bank_BitVec_64 .OSECCR_EL1).extractLsb' 0 32 = 0#32
-    rw [← TwoRunRegAgree.agree_bank64 hS (reg := .OSECCR_EL1) (by decide)]; exact hU.cfg.catchQuiet
+    rw [← IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 hS (reg := .OSECCR_EL1) (by decide)]; exact hU.cfg.catchQuiet
   · show u.regs.«__emulator_termination_opcode» = none
     rw [← agree_emu hS (by decide)]; exact hU.cfg.cycleReady.emulatorOff
   · show u.regs.bank_BitVec_32 .EDESR = 0#32
-    rw [← TwoRunRegAgree.agree_bank32 hM (reg := .EDESR) (by decide)]; exact hCyc.edesrZero
+    rw [← IsaWitness.Release.Export.TwoRunRegAgree.agree_bank32 hM (reg := .EDESR) (by decide)]; exact hCyc.edesrZero
   · exact (Atom.holds_of_agree hS _ (l := .bBitVec_64 .MDSCR_EL1) rfl (by decide)).symm.trans sa
   · exact (Atom.holds_of_agree hS _ (l := .bBitVec_64 .PMUSERENR_EL0) rfl (by decide)).symm.trans sb
   · exact (Atom.holds_of_agree hS _ (l := .bBitVec_64 .MDSCR_EL1) rfl (by decide)).symm.trans se
@@ -377,12 +386,12 @@ theorem Region.stepSysNoWriteOfPost {E : Env} (good : E.Safe) {pc nextPC : BitVe
     obtain ⟨img0, hi, hw0⟩ := (cur.image q b hb).image
     refine ⟨(cur.image q b hb).aligned, (cur.image q b hb).static, img0,
       Step.CodeImg.keep h1 h2 (fun i hi' => ?_) hi, hw0⟩
-    rw [Site.el0ReadByte_seeReset]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
     exact post.frame _ (good.codeByteLow hb hi')
   have ft := img nextPC nextW nextMem
   have hin : InScope (seeReset s) (seeReset s).regs._PC a c := by cases B.H.tr <;> assumption
   have cfg := hin.cfg
-  obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg hAg
+  obtain ⟨_, hh, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree cfg hAg
 
   have half : nextPC.getLsbD 55 = pc.getLsbD 55 := by rw [good.half nextMem, good.half mem]
   have half' : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by
@@ -417,14 +426,14 @@ theorem Region.stepSysNoWriteOfPost {E : Env} (good : E.Safe) {pc nextPC : BitVe
   rw [← eqN] at stF
   obtain ⟨cls, l, i, e, k, retry, _, _⟩ := stF
   have hdb : DataMemoryBacked (seeReset t) := dataBacked_of_agree B hAg hK cyc
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
   have eF := featureAt_of_agree hAg (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, IsaWitness.Std.Cycle.InstrFrame.cfgLocs]))
   have halN : (seeReset t).regs._PC.toNat % 4 = 0 := by rw [pt]; exact ft.aligned
   have hcodeN := pt.symm ▸ codeN
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := fullInventory) hacc' hIn' hM halN hpa hcodeN cls l i e k
     (fun h => B.H.ls64Out (by rw [eF]; exact h)) B.H.invCanon
-  obtain ⟨-, -, hrd⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.fetchRun_of_code
+  obtain ⟨-, -, hrd⟩ := IsaWitness.Release.Export.WordRunOfCode.fetchRun_of_code
     hacc' hIn' hM halN hpa hcodeN
   have startT : L1CycleStartPremises357S fullInventory fullInventory (seeReset t) c acc' :=
     { chip := ⟨hK.ready.aa64el0, hK.ready.noAArch32Above, hK.ready.implementationParameters,
@@ -445,15 +454,15 @@ theorem Region.stepSysNoWriteOfPost {E : Env} (good : E.Safe) {pc nextPC : BitVe
     ⟨hK.ready.el0, hK.ready.aarch64, hnoIllegal, halN,
       hK.ready.cfg.debugOff.mdscr.1, ⟨acc', c, hacc', hIn'⟩⟩
   obtain ⟨sF', hrunF⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
-    (seeReset t) scope0 _ (CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code hcodeN)
+    (seeReset t) scope0 _ (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code hcodeN)
   have hStart : ∃ c' acc'' sF'', Start Rat fullInventory t c' acc'' nextW sF'' := by
     rw [← eqN]
     exact ⟨c, acc', sF', H', hK.scope, hWR,
-      CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S Rat fullInventory _ H'.invCanon hword,
-      CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357.retryScope_of_word357S Rat fullInventory _ H'.invCanon hword,
+      IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S Rat fullInventory _ H'.invCanon hword,
+      IsaWitness.Release.Instruction.Translation.Scope357.retryScope_of_word357S Rat fullInventory _ H'.invCanon hword,
       hrunF, hK, hP⟩
   have r' : Ready t nextPC nextW :=
-    ⟨hp, cyc.2.2.2, ⟨by rcases GicPendingMono.instrCycle_gicPendingMono cyc with h | h; exact h; exact h.trans cur.ready.quiet.1, by have hreg : Register.HCR_EL2.get t.regs = Register.HCR_EL2.get s.regs := hh; rw [hreg]; exact cur.ready.quiet.2⟩, next_btypeNext cyc, ft.aligned, ⟨_, _, _, _, eqN, codeN⟩,
+    ⟨hp, cyc.2.2.2, ⟨by rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono cyc with h | h; exact h; exact h.trans cur.ready.quiet.1, by have hreg : Register.HCR_EL2.get t.regs = Register.HCR_EL2.get s.regs := hh; rw [hreg]; exact cur.ready.quiet.2⟩, next_btypeNext cyc, ft.aligned, ⟨_, _, _, _, eqN, codeN⟩,
       fun j hj => hiN.backed hj, hStart⟩
   have sm' : Small t := by
     intro d hd
@@ -463,7 +472,7 @@ theorem Region.stepSysNoWriteOfPost {E : Env} (good : E.Safe) {pc nextPC : BitVe
     ⟨r', sm', post.btype, h2.rdd (h1.rdd cur.sep), img⟩
   have walk : Walks (seeReset s) (seeReset t) := .snoc (.snoc (.refl _) h1) h2
   have hfr : OwnWritesView s t (TagClosed E.writes) := fun q lo _ => by
-    rw [← Site.el0ReadByte_seeReset s]; exact post.frame q lo
+    rw [← IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset s]; exact post.frame q lo
   exact ⟨Region.SysRun.ofStep good mem atPC cur cyc walk hAg post.extra post.vec hfr (fun _ => post.btype),
     hp, nextW, nextMem, cur'⟩
 
@@ -552,7 +561,7 @@ private theorem sysNoMemCycle {s : State} {pc : BitVec 64} {w : BitVec 32}
   have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
     change fetchWord? (seeReset s) s.regs._PC = some w
     rw [r.atPC, ← eq]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
   have fetchOk := fun s4 drawn (hr : ReachFetch (seeReset s) s4 drawn) =>
     IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H hr fw sc
   have hw0 : ∀ sF sX drawn w', ReachExec (seeReset s) sF sX drawn w' → w' = w := by
@@ -708,7 +717,7 @@ theorem nopStep {s : State} {pc : BitVec 64} {w : BitVec 32}
     (fun _ hp _ => gpr_of_projRegs hp)
     (fun _ _ hP => congrArg (fun p => p.DIT) hP)
     (fun _ _ hP => congrArg (fun p => p.SSBS) hP)
-  have shape := CertiFFI.Card.Rules.Release.Export.Nop.nop_case (real := Rat) d hcl cs hcs
+  have shape := IsaWitness.Release.Export.Nop.nop_case (real := Rat) d hcl cs hcs
   have hb := site_bti hS4 IsaWitness.Forms.Impl.Forms.System.Hint.form.seeIndex B.H hre bt
   obtain ⟨t, run, regs, mem⟩ := btiShape_run _ _ _ _ shape sX (fun q e => by
     unfold btiFault at hb ⊢
@@ -783,7 +792,7 @@ theorem mrsDitStep {s : State} {pc : BitVec 64} {w : BitVec 32} (rt : BitVec 5)
     (fun q _ => by unfold IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64; split <;> rfl)
     (fun q => by unfold IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64; split <;> exact ⟨rfl, rfl, rfl⟩)
     (fun q => agree_comp (agree_see_rebuild _ q) (fun l hl =>
-      SvebM1b.agree_writeX64 (no_gpr_rebuild l hl) rt _ _ l (by simp)))
+      IsaWitness.Release.Export.SvebM1b.agree_writeX64 (no_gpr_rebuild l hl) rt _ _ l (by simp)))
     (fun q => by unfold IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64; split <;> rfl)
     (fun q => by unfold IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64; split <;> rfl)
     (if rt.toNat < 31 then s.regs.gpr.setIfInBounds rt.toNat (0#39 +++ s.regs.PSTATE.DIT +++ 0#24) else s.regs.gpr)

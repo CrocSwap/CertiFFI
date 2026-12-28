@@ -1,19 +1,19 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBlStart
-public import CertiFFI.Card.Rules.Release.Export.CardBlArm
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Progress
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 
 /-!
-# Joint non-vacuity of `KitBranch.blArm` (D2049, Cards 2 Plan 2)
+# Joint non-vacuity of `IsaWitness.Release.Export.KitBranch.blArm` (D2049, Cards 2 Plan 2)
 
 At `IscVarBl.stS` (the isCanonical entry with word 0 `bl #+8`, `@site{branchLink}`):
 * `startBl`: `IsaWitness.Release.Export.S3Rebuild.Start` there;
-* `bl_arm`: `blArm` applies with every hypothesis discharged (BTI from `SvebM1b.site_bti`).
+* `bl_arm`: `blArm` applies with every hypothesis discharged (BTI from `IsaWitness.Release.Export.SvebM1b.site_bti`).
 -/
 
 @[expose] public noncomputable section
@@ -96,12 +96,12 @@ theorem startBl (real : Type) [SailReal real] [SailReal.Laws real] :
 
 /-! ## The arm -/
 
-/-- **Joint non-vacuity of `KitBranch.blArm`** at `IscVarBl.stS` (`bl #+8`). -/
+/-- **Joint non-vacuity of `IsaWitness.Release.Export.KitBranch.blArm`** at `IscVarBl.stS` (`bl #+8`). -/
 theorem bl_arm (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS c acc
         @site{branchLink}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS @site{branchLink}#32 := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -113,12 +113,12 @@ theorem bl_arm (real : Type) [SailReal real] [SailReal.Laws real] :
   have H := B.H
   rw [IscVarBl.seeReset_stS] at H
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
-  exact CertiFFI.Card.Rules.Release.Export.KitBranch.blArm
+  exact IsaWitness.Release.Export.KitBranch.blArm
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
     (fun _ _ h => h) hS4 H @site{branchLink}#32 clsBl 2#26 (by decide +kernel)
     (fun sF sX drawn reach s' hs' => by
-      have h := SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
+      have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
       unfold btiFault at h ⊢
       rw [hs']
       exact h)

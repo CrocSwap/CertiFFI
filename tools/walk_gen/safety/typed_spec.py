@@ -464,7 +464,7 @@ def emit(rows, interface: Interface, *, steps=None, keep=None):
         # The caller lends exactly this span. Nothing is assumed about its contents.
         frame = f"""abbrev bottom (s : State) : BitVec 64 := s.regs.SP_EL0 - BitVec.ofNat 64 abi.frame
 
-abbrev stackScope (s : State) : BitVec 64 → Prop := KitMem.InFootX (bottom s) abi.frame
+abbrev stackScope (s : State) : BitVec 64 → Prop := IsaWitness.Release.Export.KitMem.InFootX (bottom s) abi.frame
 
 """
         scope = "(stackScope s)"

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6W3
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 
@@ -14,6 +14,11 @@ word 0 (whose 16-byte pair at VA `0x48` is `(lo0 k, 0)`, the secret limb byte), 
 claim.
 -/
 
+open IsaWitness.Release.Export.CardNoRetry (NonRaiserWord)
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SveV1Closed (hI0)
+open IsaWitness.Release.Export.SvebM1b (btLocs cfg_of_seeAgree el0_seeReset formAvoidsOkPL_mem ldp_gprR)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -24,13 +29,13 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regsK)
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteReg siteLdp LdpView Ready)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (cb word0 static0 x0F hout1 s4F cclF pnsF regs1
   word1 static1)
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardNoRetry
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6W3
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
@@ -109,7 +114,7 @@ theorem view0K : LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x0F.Rn
   have key : ∀ i < 16, (0x48#64 : BitVec 64) + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x48 + i) := by
     decide
   have hb : ∀ i < 16, LtbCt0Witness.secByte k (0x48 + i) =
-      (CertiFFI.Card.Rules.Release.Export.SvebM1b.pair16 (lo0 k) 0).extractLsb' (8 * i) 8 := by
+      (IsaWitness.Release.Export.SvebM1b.pair16 (lo0 k) 0).extractLsb' (8 * i) 8 := by
     cases k <;> decide +kernel
   refine ⟨LtbCt0Witness.readDescDisjoint_stK k, fun i hi => ?_, fun i hi => ?_, by decide⟩
   · rw [key i hi, LtbCt0Witness.readByte_stK k _ (by omega), hb i hi]
@@ -140,8 +145,8 @@ theorem hypK : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
       IsaWitness.Release.Export.FormInventory.fullInventory (seeReset (stK k)) c acc := by
   have N := next0K k
   obtain ⟨c, acc, hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset (stK k)) hoa
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset (stK k)) hoa
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn (osK k).memCfg N.hal hpa
     N.hcode N.hcls N.hldxp N.himp N.hesb N.h357
     (fun h => absurd h (by rw [ls64K]; decide)) (fun _ _ h => h)
@@ -164,7 +169,7 @@ theorem hav0K : FormAvoidsOkPL @scallPT userPcall
 theorem hav0RK : FormAvoidsOkPL @scallPT userPcall
     IsaWitness.Release.Export.FormInventory.fullInventory rebuildAvoid
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) :=
-  CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop hav0K
+  IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop hav0K
 
 /-- **The line invariant at index 0 at `stK k`.** -/
 theorem invK {real : Type} [SailReal real] [SailReal.Laws real] :
@@ -185,7 +190,7 @@ theorem harmK {real : Type} [SailReal real] [SailReal.Laws real] :
       S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
         IsaWitness.Release.Export.FormInventory.fullInventory u c0 acc →
       siteK k j u →
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory u
         (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord j) := by
   intro j hj u c0 acc H hs
@@ -206,8 +211,8 @@ theorem pc1K {real : Type} [SailReal real] [SailReal.Laws real] (t : State)
     (hc : UserCycle real IsaWitness.Release.Export.FormInventory.fullInventory (stK k) t) :
     t.regs._PC = (stK k).regs._PC + 4#64 :=
   (LineCert.ldpStep I0 hI0 _ _ (siteK k) cclF s4F pnsF
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real) 0 x0F (lo0 k) 0 (stK k) t
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real) 0 x0F (lo0 k) 0 (stK k) t
     (by decide +kernel) (by decide +kernel) (by decide) (by decide +kernel) (by decide)
     (by decide) (by decide) (fun _ h => h rfl) (invK k).2 hc).1
 
@@ -219,15 +224,15 @@ theorem frameK {real : Type} [SailReal real] [SailReal.Laws real] (t : State)
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
     IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
   obtain ⟨-, c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := invK k (real := real)
-  have hend := CertiFFI.Card.Rules.Release.Export.SvebM1b.kit_hend_of
+  have hend := IsaWitness.Release.Export.SvebM1b.kit_hend_of
     (w := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) H hcs hWR hRS hc.1
   obtain ⟨c, acc', sF, B⟩ := LineCert.start_of_ready I0 hI0 _ _ (siteK k) 0 (stK k) (invK k).2
   have hcfg := cfg_of_seeAgree (next_agree B (hav0RK) hc)
   have sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset (stK k)) := by
     rw [LtbCt0Witness.seeReset_stK]; exact LtbCt0Witness.readDescDisjoint_stK k
   obtain ⟨_, _, _, _, _, _, _, hfr⟩ := ldp_gprR I0 hI0 cclF s4F pnsF
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real) H hc hel _ hf
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real) H hc hel _ hf
     (by decide +kernel) x0F (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by decide +kernel) IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (by decide +kernel) (by decide +kernel) (lo0 k) 0 (hsite rfl) hend sep hcfg
@@ -257,7 +262,7 @@ theorem after0K {real : Type} [SailReal real] [SailReal.Laws real] (t : State)
   have hr : (seeReset t).regs._PC.getLsbD 55 = (seeReset (stK k)).regs._PC.getLsbD 55 := by
     rw [hpt, hps, lo55K _ (by omega), lo55K _ (by omega)]
   obtain ⟨c, acc, sF, B⟩ := LineCert.start_of_ready I0 hI0 _ _ (siteK k) 0 (stK k) (invK k).2
-  obtain ⟨sX, t1, c1, t2, c2⟩ := CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.cycle_taken B (hav0RK) hc
+  obtain ⟨sX, t1, c1, t2, c2⟩ := IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B (hav0RK) hc
   have c2' : ∀ va, Translate.cfgAt (seeReset t) va = Translate.cfgAt sX va :=
     fun va => (c2 va).trans (c1 va).symm
   have fr := frameK k t hc
@@ -272,8 +277,8 @@ theorem after0K {real : Type} [SailReal real] [SailReal.Laws real] (t : State)
     intro i h0 hi
     have h : (Translate.el0FetchPA? (seeReset (stK k)) (BitVec.ofNat 64 i)).isSome := by
       rw [LtbCt0Witness.seeReset_stK]; exact (LtbCt0Witness.codeByte_stK k i h0 hi).2
-    exact CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.fetchPA_of_taken t2 c2'
-      (CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.fetchPA_of_taken t1 c1 h)
+    exact IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken t1 c1 h)
   refine ⟨hr, ?_, ?_⟩
   · unfold CodeFetchView.CodeAtPC
     rw [hpt]
@@ -291,8 +296,8 @@ theorem after0K {real : Type} [SailReal real] [SailReal.Laws real] (t : State)
         (seeReset (stK k)).regs._PC hr]
       exact hc'
     have hcx : Translate.cfgAt sX (seeReset t).regs._PC = some c' := (c1 _).trans hcs
-    rw [CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t2 hcx,
-      CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t1 hcs] at ha
+    rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t2 hcx,
+      IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t1 hcs] at ha
     rw [LtbCt0Witness.seeReset_stK] at hcs ha
     obtain ⟨h1, h2⟩ := LtbCt0Witness.readsBacked_stK k _ c' hcs _ a ha i hi
     have h1' : ((seeReset (stK k)).mem.get? (a + i)).isSome := by

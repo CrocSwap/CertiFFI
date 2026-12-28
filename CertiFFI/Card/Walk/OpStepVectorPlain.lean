@@ -6,6 +6,7 @@ public import CertiFFI.Card.Walk.VectorLoad
 
 /-! The plain loads and stores of one vector register (B, H, S, D, Q): at a fixed offset (LDR, STR), unscaled
 (LDUR, STUR), and with the base register changed before the access (LDR, STR with `!`). One theorem for the load body and one for the store body. -/
+open IsaWitness.Release.Export.SvebM1b (run_call)
 open IsaWitness.Release.Export.Walk.Simd (twoCases)
 open IsaWitness.Release.Export.SvebM1b (run_peek)
 open IsaWitness.Std.Simd (KeepsControls readElement singlePrefixRun writeMem writeThen)
@@ -74,7 +75,7 @@ theorem TransferSite.save (site : TransferSite s₀ x s a u pc w see) (sz : Vect
 /-! ## LDR and STR at a fixed offset -/
 /-- `d` is loaded from the address in x`rn` (or SP) plus the offset. Upper bits of the register become 0. -/
 theorem stepLdrVU (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : SimdFpUnsigned.Ldr.Fields) (cf : classifyForm w = some SimdFpUnsigned.Ldr.form)
     (enc : SimdFpUnsigned.Ldr.encode f = w) (sz : VectorTransferSize) (size : SimdFpUnsigned.transferSize f.high f.size = some sz)
     (stack : OpStep.stackOK x.core.sp f.rn) (d : BitVec (sz.bytes * 8))
@@ -90,7 +91,7 @@ theorem stepLdrVU (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc
   exact site.load sz f.rn f.rt (fun b => b + SimdFpUnsigned.offset sz f.imm) .offset 0#64 4460 4461 _ stack d grant
 
 theorem stepStrVU (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : SimdFpUnsigned.Str.Fields) (cf : classifyForm w = some SimdFpUnsigned.Str.form)
     (enc : SimdFpUnsigned.Str.encode f = w) (sz : VectorTransferSize) (size : SimdFpUnsigned.transferSize f.high f.size = some sz)
     (stack : OpStep.stackOK x.core.sp f.rn)
@@ -107,7 +108,7 @@ theorem stepStrVU (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc
 
 /-! ## LDUR, STUR, and the base register changed first -/
 theorem stepLdurV (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : SimdFpImmediate.Ldur.Fields) (cf : classifyForm w = some SimdFpImmediate.Ldur.form)
     (enc : SimdFpImmediate.Ldur.encode f = w) (sz : VectorTransferSize) (size : SimdFpUnsigned.transferSize f.high f.size = some sz)
     (stack : OpStep.stackOK x.core.sp f.rn) (d : BitVec (sz.bytes * 8))
@@ -123,7 +124,7 @@ theorem stepLdurV (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc
   exact site.load sz f.rn f.rt (fun b => b + sign_extend f.imm 64) .offset (sign_extend f.imm 64) 4612 4613 _ stack d grant
 
 theorem stepSturV (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : SimdFpImmediate.Stur.Fields) (cf : classifyForm w = some SimdFpImmediate.Stur.form)
     (enc : SimdFpImmediate.Stur.encode f = w) (sz : VectorTransferSize) (size : SimdFpUnsigned.transferSize f.high f.size = some sz)
     (stack : OpStep.stackOK x.core.sp f.rn) (grant : WriteGrant E s₀ (address x f.rn + sign_extend f.imm 64) sz.bytes) :

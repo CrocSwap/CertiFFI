@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAFState
 public import OSWitness.Chip.El0Profile
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWStart
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserFetchDraw
 public import CertiFFI.Card.Tests.State.W11.Debug
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
@@ -27,7 +27,7 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Forms.Impl
 open IsaWitness.Release.Export.CodeFetchView

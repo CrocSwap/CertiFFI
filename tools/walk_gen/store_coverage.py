@@ -66,7 +66,7 @@ def _grant(row, d, i, ok, frame, block=None, rows=None):
         return arg, [(f"span{i}", f"read{i}")]
     require(off == 0 and size == d == 1, "expected byte cursor")
     defs = list(dict.fromkeys(re.findall(r"\bb\d+_g_\d+\b", ok[f"hRead_{i}"])))
-    facts = ", ".join(["baseOf", "CertiFFI.Card.Rules.Release.Export.KitL1.rd64G", *defs])
+    facts = ", ".join(["baseOf", "IsaWitness.Release.Export.KitL1.rd64G", *defs])
     proof = f"by change SpanAt P _ 1 1; simpa (disch := decide) [{facts}] using read{i}"
     return f"(read{i} : SpanAt P g[{reg}] 1 1)", [(f"span{i}", proof)]
 

@@ -89,7 +89,7 @@ theorem inv_ldp {base pa pb : BitVec 64} {sec : Nat → Prop} {k : Nat} {u : Sta
     (hT16 : (seeReset u).regs.«__ThisInstrEnc» ≠ .__T16)
     (x : Impl.Forms.LoadStore.LdpOffset.Fields) (y : BitVec 64) (off : Nat)
     (hy : y = pa ∨ y = pb) (hoff : off = 8 ∨ off = 24) (hal : y.toNat % 8 = 0)
-    (hva : CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA x (seeReset u).regs = y + BitVec.ofNat 64 off) :
+    (hva : IsaWitness.Release.TwoRun.LdpReadOk.ldpVA x (seeReset u).regs = y + BitVec.ofNat 64 off) :
     LdpX sec x (seeReset u) := by
   obtain ⟨a0, a1, a2, a3, b0, b1, b2, b3, g0, -, -, -, -, hI', hX⟩ := hC
   obtain ⟨c0, acc, H, -⟩ := hI'.2
@@ -118,36 +118,36 @@ theorem inv_ldp {base pa pb : BitVec 64} {sec : Nat → Prop} {k : Nat} {u : Sta
     · obtain ⟨e1, hn⟩ := hB (off - 8 + i) (by rcases hoff with rfl | rfl <;> omega)
       exact ⟨by rw [e1]; rfl, hn⟩
   unfold LdpX CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard.LdpReadFacts
-    CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.LdpReadFacts
+    IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts
   refine ⟨?_, H.hdataBacked, hRD, H.memCfg.lse2, ?_, fun i hi => ?_, fun i hi => ?_⟩
   · rw [hva]
-    exact CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H hT16 _
+    exact IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H hT16 _
       (by rw [e]; rcases hoff with rfl | rfl <;> omega)
       (by rw [e]; rcases hoff with rfl | rfl <;> omega)
   · rw [hva, e]; rcases hoff with rfl | rfl <;> omega
   · rw [hva]; exact (hr i hi).1
   · rw [hva]; exact (hr i hi).2
 
-theorem va_0 {pb : BitVec 64} (r : Regs) (h : r.gpr[1] = pb) : CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA x0w r = pb + BitVec.ofNat 64 8 := by
-  simp [CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA, x0w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
+theorem va_0 {pb : BitVec 64} (r : Regs) (h : r.gpr[1] = pb) : IsaWitness.Release.TwoRun.LdpReadOk.ldpVA x0w r = pb + BitVec.ofNat 64 8 := by
+  simp [IsaWitness.Release.TwoRun.LdpReadOk.ldpVA, x0w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
     IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset, h]
   decide
 
 theorem va_1 {pa : BitVec 64} (r : Regs) (h : r.gpr[0] = pa) :
-    CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA x1w r = pa + BitVec.ofNat 64 8 := by
-  simp [CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA, x1w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
+    IsaWitness.Release.TwoRun.LdpReadOk.ldpVA x1w r = pa + BitVec.ofNat 64 8 := by
+  simp [IsaWitness.Release.TwoRun.LdpReadOk.ldpVA, x1w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
     IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset, h]
   decide
 
 theorem va_12 {pa : BitVec 64} (r : Regs) (h : r.gpr[0] = pa) :
-    CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA x12w r = pa + BitVec.ofNat 64 24 := by
-  simp [CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA, x12w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
+    IsaWitness.Release.TwoRun.LdpReadOk.ldpVA x12w r = pa + BitVec.ofNat 64 24 := by
+  simp [IsaWitness.Release.TwoRun.LdpReadOk.ldpVA, x12w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
     IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset, h]
   decide
 
 theorem va_15 {pb : BitVec 64} (r : Regs) (h : r.gpr[1] = pb) :
-    CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA x15w r = pb + BitVec.ofNat 64 24 := by
-  simp [CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA, x15w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
+    IsaWitness.Release.TwoRun.LdpReadOk.ldpVA x15w r = pb + BitVec.ofNat 64 24 := by
+  simp [IsaWitness.Release.TwoRun.LdpReadOk.ldpVA, x15w, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
     IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset, h]
   decide
 

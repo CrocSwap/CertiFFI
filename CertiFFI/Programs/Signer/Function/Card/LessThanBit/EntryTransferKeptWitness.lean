@@ -3,11 +3,12 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferKept
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCT
 
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 missingSysValid)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.Std.Cycle
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK)
 open OSWitness.Machine OSWitness.Contract OSWitness.Standard OSWitness.Deploy
 set_option autoImplicit false

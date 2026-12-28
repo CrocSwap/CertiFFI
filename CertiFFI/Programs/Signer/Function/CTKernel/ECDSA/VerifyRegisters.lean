@@ -22,26 +22,26 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
   (fl : Option (BitVec 4)) (V : Walk.Bytes)
 
 theorem delta (d n m : BitVec 5) :
-    (AddSubShift.result false true ⟨1#1,0#2,m,0#6,n,d⟩ (KitL1.onGpr g)).1 =
-      KitL1.rd64G n g - KitL1.rd64G m g := by
-  change (ArmFull.Functions.AddWithCarry (KitL1.rd64G n g)
-    (AddSubImm.opnd2 true (KitL1.rd64G m g <<< (0 : Nat))) (AddSubImm.cin true)).1 = _
-  rw [KitL1.awc_sub64, BitVec.shiftLeft_zero]
+    (AddSubShift.result false true ⟨1#1,0#2,m,0#6,n,d⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
+      IsaWitness.Release.Export.KitL1.rd64G n g - IsaWitness.Release.Export.KitL1.rd64G m g := by
+  change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G n g)
+    (AddSubImm.opnd2 true (IsaWitness.Release.Export.KitL1.rd64G m g <<< (0 : Nat))) (AddSubImm.cin true)).1 = _
+  rw [IsaWitness.Release.Export.KitL1.awc_sub64, BitVec.shiftLeft_zero]
 
-private theorem one : KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,1#16,21#5⟩ g = 1#64 := by
-  change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,1,21⟩ (Vector.replicate 31 0) = _
+private theorem one : IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,1#16,21#5⟩ g = 1#64 := by
+  change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,1,21⟩ (Vector.replicate 31 0) = _
   decide +kernel
 
 private theorem read29 (pc : BitVec 64) :
-    KitL1.op64U 29#5 (snapRegs pc g sp 0#4) = g[29] := rfl
+    IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g sp 0#4) = g[29] := rfl
 
 private theorem read20 (pc : BitVec 64) :
-    KitL1.op64U 20#5 (snapRegs pc g sp 0#4) = g[20] := rfl
+    IsaWitness.Release.Export.KitL1.op64U 20#5 (snapRegs pc g sp 0#4) = g[20] := rfl
 
 theorem band (d n m : BitVec 5) :
-    (LogicalShift.result .LogicalOp_AND false ⟨1#1,d,n,m,0#2,0#6⟩ (KitL1.onGpr g)).1 =
-      KitL1.rd64G n g &&& KitL1.rd64G m g := by
-  change KitL1.rd64G n g &&& (KitL1.rd64G m g <<< (0 : Nat)) = _
+    (LogicalShift.result .LogicalOp_AND false ⟨1#1,d,n,m,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
+      IsaWitness.Release.Export.KitL1.rd64G n g &&& IsaWitness.Release.Export.KitL1.rd64G m g := by
+  change IsaWitness.Release.Export.KitL1.rd64G n g &&& (IsaWitness.Release.Export.KitL1.rd64G m g <<< (0 : Nat)) = _
   rw [BitVec.shiftLeft_zero]
 
 attribute [local simp] LogicalShift.And.operands LogicalShift.Orr.operands
@@ -73,7 +73,7 @@ theorem args1 (fp : g[29] = sp + 432#64) :
     v.g[0] = sp + 400#64 ∧
     v.g[21] = 1#64 ∧
     v.g[22] = 1#64 - g[0] := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,delta,read64,one,offset32] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,delta,read64,one,offset32] <;>
     repeat' first | rfl | constructor
 
 theorem keep1 (i : Fin 31) (lo : 19 ≤ i.val) (h21 : i.val ≠ 21) (h22 : i.val ≠ 22) :
@@ -87,7 +87,7 @@ theorem args2 (fp : g[29] = sp + 432#64) :
     v.g[0] = sp + 336#64 ∧
     v.g[1] = g[20] ∧
     v.g[22] = (g[21] - g[0]) &&& g[22] := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,delta,read64,band,moveX,offset96] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,delta,read64,band,moveX,offset96] <;>
     repeat' first | rfl | constructor
 
 theorem keep2 (i : Fin 31) (lo : 19 ≤ i.val) (h22 : i.val ≠ 22) :
@@ -100,7 +100,7 @@ theorem args3 (fp : g[29] = sp + 432#64) :
     let v := block3_out base g sp fl V
     v.g[0] = sp + 336#64 ∧
     v.g[23] = g[21] - g[0] := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,delta,read64,offset96] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,delta,read64,offset96] <;>
     repeat' first | rfl | constructor
 
 theorem keep3 (i : Fin 31) (lo : 19 ≤ i.val) (h23 : i.val ≠ 23) :
@@ -114,7 +114,7 @@ theorem args4 (fp : g[29] = sp + 432#64) :
     v.g[0] = sp + 304#64 ∧
     v.g[1] = g[20] + 32#64 ∧
     v.g[22] = g[22] &&& (g[23] &&& (g[21] - g[0])) := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,read20,delta,read64,band,offset128] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,read20,delta,read64,band,offset128] <;>
     repeat' first | rfl | constructor
 
 theorem keep4 (i : Fin 31) (lo : 19 ≤ i.val) (h22 : i.val ≠ 22) :
@@ -127,7 +127,7 @@ theorem args5 (fp : g[29] = sp + 432#64) :
     let v := block5_out base g sp fl V
     v.g[0] = sp + 304#64 ∧
     v.g[20] = g[21] - g[0] := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,delta,read64,offset128] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,delta,read64,offset128] <;>
     repeat' first | rfl | constructor
 
 theorem keep5 (i : Fin 31) (lo : 19 ≤ i.val) (h20 : i.val ≠ 20) :
@@ -140,7 +140,7 @@ theorem args6 (fp : g[29] = sp + 432#64) :
     let v := block6_out base g sp fl V
     v.g[0] = sp + 304#64 ∧
     v.g[20] = g[20] &&& (g[21] - g[0]) := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,delta,read64,band,offset128] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,delta,read64,band,offset128] <;>
     repeat' first | rfl | constructor
 
 theorem keep6 (i : Fin 31) (lo : 19 ≤ i.val) (h20 : i.val ≠ 20) :
@@ -154,7 +154,7 @@ theorem args7 (fp : g[29] = sp + 432#64) :
     v.g[0] = sp + 368#64 ∧
     v.g[1] = g[19] ∧
     v.g[20] = g[22] &&& (g[20] &&& (g[21] - g[0])) := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,delta,read64,band,moveX,offset64] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,delta,read64,band,moveX,offset64] <;>
     repeat' first | rfl | constructor
 
 theorem keep7 (i : Fin 31) (lo : 19 ≤ i.val) (h20 : i.val ≠ 20) :
@@ -167,7 +167,7 @@ theorem args8 (fp : g[29] = sp + 432#64) :
     let v := block8_out base g sp fl V
     v.g[0] = sp + 208#64 ∧
     v.g[1] = sp + 400#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,offset32] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,offset32] <;>
     repeat' first | rfl | constructor
 
 theorem keep8 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -180,7 +180,7 @@ theorem args9 :
     let v := block9_out base g sp fl V
     v.g[0] = sp + 40#64 ∧
     v.g[1] = sp + 208#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64] <;>
     repeat' first | rfl | constructor
 
 theorem keep9 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -193,7 +193,7 @@ theorem args10 (fp : g[29] = sp + 432#64) :
     let v := block10_out base g sp fl V
     v.g[0] = sp + 304#64 ∧
     v.g[1] = sp + 304#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,offset128] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,offset128] <;>
     repeat' first | rfl | constructor
 
 theorem keep10 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -207,7 +207,7 @@ theorem args11 (fp : g[29] = sp + 432#64) :
     v.g[0] = sp + 368#64 ∧
     v.g[1] = sp + 368#64 ∧
     v.g[2] = sp + 304#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,offset64,offset128] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,offset64,offset128] <;>
     repeat' first | rfl | constructor
 
 theorem keep11 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -221,7 +221,7 @@ theorem args12 (fp : g[29] = sp + 432#64) :
     v.g[0] = sp + 400#64 ∧
     v.g[1] = sp + 336#64 ∧
     v.g[2] = sp + 304#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,offset32,offset96,offset128] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,offset32,offset96,offset128] <;>
     repeat' first | rfl | constructor
 
 theorem keep12 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -234,7 +234,7 @@ theorem args13 (fp : g[29] = sp + 432#64) :
     let v := block13_out base g sp fl V
     v.g[0] = sp + 208#64 ∧
     v.g[1] = sp + 368#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,offset64] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,offset64] <;>
     repeat' first | rfl | constructor
 
 theorem keep13 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -248,7 +248,7 @@ theorem args14 (fp : g[29] = sp + 432#64) :
     v.g[0] = sp + 112#64 ∧
     v.g[1] = sp + 40#64 ∧
     v.g[2] = sp + 400#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,offset32] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,offset32] <;>
     repeat' first | rfl | constructor
 
 theorem keep14 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -262,7 +262,7 @@ theorem args15 :
     v.g[0] = sp + 208#64 ∧
     v.g[1] = sp + 208#64 ∧
     v.g[2] = sp + 112#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64] <;>
     repeat' first | rfl | constructor
 
 theorem keep15 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -275,7 +275,7 @@ theorem args16 :
     let v := block16_out base g sp fl V
     v.g[0] = sp + 40#64 ∧
     v.g[1] = sp + 208#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64] <;>
     repeat' first | rfl | constructor
 
 theorem keep16 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -288,7 +288,7 @@ theorem args17 :
     let v := block17_out base g sp fl V
     v.g[0] = sp + 8#64 ∧
     v.g[1] = sp + 40#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64] <;>
     repeat' first | rfl | constructor
 
 theorem keep17 (i : Fin 31) (lo : 19 ≤ i.val) :
@@ -301,7 +301,7 @@ theorem args18 (fp : g[29] = sp + 432#64) :
     let v := block18_out base g sp fl V
     v.g[0] = sp + 304#64 ∧
     v.g[1] = sp + 8#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64,read29,fp,offset128] <;>
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp,offset128] <;>
     repeat' first | rfl | constructor
 
 theorem keep18 (i : Fin 31) (lo : 19 ≤ i.val) :

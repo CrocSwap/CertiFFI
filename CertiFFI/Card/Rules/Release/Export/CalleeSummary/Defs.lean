@@ -4,8 +4,8 @@ public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.NextDefs
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfgDefs
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
+public import IsaWitness.Release.Export.S3RebuildCfgDefsFacts
+public import IsaWitness.Release.Export.S3RebuildDefsFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
 public import IsaWitness.Cycle.Interface.UserMemFetch
 public import IsaWitness.ModelIface.Arch.Export.QuietPoll
@@ -30,12 +30,13 @@ Imports: besides the kit, `Defs` imports one library module,
 `Release.TwoRun.CalleeSummary.Step.CodeImage`, for the def `Step.FetchBacked` used in `Resumes`.
 No library theorem is re-exported.
 -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.Export.LineCert
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open IsaWitness.Release.Export.S3Rebuild
+open IsaWitness.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
@@ -76,7 +77,7 @@ def AbiFrame (s t : State) : Prop :=
 /-- The system locations every in-scope user cycle keeps (`S3Rebuild.next_agree`'s
 `rebuildLocs`: configuration, translation control, EL, SS, IL) and the thread pointers. -/
 def sysLocs : List Loc :=
-  CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs ++
+  IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs ++
     [.bBitVec_64 .TPIDR_EL0, .bBitVec_64 .TPIDRRO_EL0]
 
 /-- The system frame: the cycle-start views agree on `sysLocs`. (Draft v1 asked for every
@@ -88,7 +89,7 @@ def SysFrame (s t : State) : Prop := Agree sysLocs (seeReset s).regs (seeReset t
 that is no tagged twin of a footprint byte (`KitMem.TagClosed`, D2473: under `TBI0 = 1` a twin
 reads the written PA) reads the same at `t` as at `s`. -/
 def MemFrame (C : Summary) (s t : State) : Prop :=
-  KitMem.OwnWritesView s t (KitMem.TagClosed (C.Footprint s))
+  IsaWitness.Release.Export.KitMem.OwnWritesView s t (KitMem.TagClosed (C.Footprint s))
 
 /-- What a call entered at `s` promises at its return state `t`. -/
 def Returns (C : Summary) (s t : State) : Prop :=

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.ScalarStore
+public import CertiFFI.Card.Rules.Release.TwoRun.MemoryEvents
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Caller
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RegLogic
 
@@ -30,10 +30,10 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 
 structure Events : Prop where
-  pair : StpWord.WriteEvents
-  pair8 : StpWord.EventsAt 8
-  read : ScalarLoad.ReadEvents
-  write : ScalarStore.WriteEvents
+  pair : IsaWitness.Release.TwoRun.StpWord.WriteEvents
+  pair8 : IsaWitness.Release.TwoRun.StpWord.EventsAt 8
+  read : IsaWitness.Release.TwoRun.ScalarLoad.ReadEvents
+  write : IsaWitness.Release.TwoRun.ScalarStore.WriteEvents
 
 abbrev Mask := Nat → Bool
 

@@ -69,13 +69,13 @@ theorem TransferSite.result (site : TransferSite s₀ x s a u pc w see) {n : Nat
   obtain ⟨_, _, reach⟩ := site.exec
   have eq := Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr B.H reach site.sep
     (hm.trans ((writeMem _ _ _).trans (em.trans site.mem))) hc
-  refine ⟨fun q _ _ => (eq q).trans (Site.el0ReadByte_seeReset s q), ?_⟩
+  refine ⟨fun q _ _ => (eq q).trans (IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset s q), ?_⟩
   intro q hq
-  rw [Site.el0ReadByte_seeReset, eq q]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, eq q]
   exact site.pre.1.2.2.2.2 q hq
 
 theorem stepMovi (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : Movi.Fields) (cf : classifyForm w = some Movi.form) (enc : Movi.encode f = w)
     (op : Movi.option f = some .ImmediateOp_MOVI) :
     Timed 1 E pc nextPC (atSnap s₀ x) (atSnap s₀ (withLoad x f.val.rd (Imm.repeatImm (Movi.wide f) (Movi.immediate f)))) := by

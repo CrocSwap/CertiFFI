@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ViewBytes
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.View
@@ -13,12 +13,14 @@ holds, every A64 fetch at the PC `start + 4k` returns `words k` (`fetch_of_view`
 conjunct of `Ready k u`). The fetch scope `FetchScopeF u` (EL0, AArch64, PC aligned, no single
 step, the fetch descriptor in scope) is a hypothesis: it belongs to the S3 bundle.
 -/
+open IsaWitness.Release.Export.CodeFetchView (hfw_of_codeAt)
+open IsaWitness.Release.Export.SvebAbiView (abiView abiView_exec abiView_mem)
 open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi
-open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebAbiView
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebAbiView
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option autoImplicit false

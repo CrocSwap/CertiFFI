@@ -21,7 +21,7 @@ set_option autoImplicit false
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.ModelIface.Arch.L3A.Chain
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness (stC)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness (stF)
 

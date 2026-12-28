@@ -31,7 +31,7 @@ theorem restored (saved : ∀ i : Fin 31, 22 ≤ i.val → i.val < 29 → g[i.va
   <;> rfl
 
 theorem stack : (out base g sp fl V r).sp = sp + 96#64 := by
-  simp [out,block8_out,b8_sp_44,KitL1.addSubImmU_val64]
+  simp [out,block8_out,b8_sp_44,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   <;> rfl
 
 theorem flag :
@@ -43,7 +43,7 @@ theorem flag :
       MoveWide.moveResult .MoveWideOp_Z 0#2 1#16 v =
       MoveWide.moveResult .MoveWideOp_Z 0#2 1#16 0#32 := rfl
   rw [store]
-  simp (disch := decide) [x,KitL1.moveWideG,Walk.WordResult.read,movz,Retry.setFlag]
+  simp (disch := decide) [x,IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz,Retry.setFlag]
   <;> rfl
 
 theorem away (q : BitVec 64) (far : 4 ≤ (q - (g[19] + 64#64)).toNat) :

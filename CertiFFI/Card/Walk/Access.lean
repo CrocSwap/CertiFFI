@@ -4,6 +4,9 @@ public import CertiFFI.Card.Walk.Scalar
 public import CertiFFI.Card.Walk.Memory
 public import CertiFFI.Card.Walk.LoadImm
 public import CertiFFI.Card.Walk.WriteU
+open IsaWitness.Release.Export.KitL1 (onGpr rd64G)
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left site_bti)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -64,7 +67,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrup
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
-open KitMem KitL1 KitLdpPost KitStore Site
+open KitMem KitL1 IsaWitness.Release.Export.KitLdpPost IsaWitness.Release.Export.KitStore Site
 open IsaWitness.Release.Export
 open IsaWitness.Forms.Impl.LdstKit (dbytes storeData)
 namespace Table

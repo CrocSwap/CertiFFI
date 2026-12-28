@@ -6,6 +6,7 @@ public import CertiFFI.Card.Interrupt.BranchPrefix
 public import CertiFFI.Card.Interrupt.Direct
 public import CertiFFI.Card.Interrupt.IdleSample
 
+open IsaWitness.Release.Export.Interrupt.Replay (bindEq occRegs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model

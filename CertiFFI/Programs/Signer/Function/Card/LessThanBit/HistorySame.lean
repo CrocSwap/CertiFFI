@@ -11,7 +11,7 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open CertiFFI.Programs.Signer.Function.Card.ContractRepack
 open OSWitness.Contract OSWitness.Standard OSWitness.Deploy OSWitness.Machine OSWitness.Linux
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 attribute [local instance] step_StepFacts step_S3ExecSet modelFacts_ForArch modelFacts_Add_PairReads
 

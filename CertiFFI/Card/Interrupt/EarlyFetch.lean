@@ -31,7 +31,7 @@ theorem fetchAt {s : State} {P : VA → Prop} {l : LinuxK}
   have fa := IsaWitness.ModelIface.Arch.S3Fetch.Facts.ifetchAcc_access got
   have res := clean c sc.cfg
   refine h.fetch backed got ?_ (by rw [fa]; exact res) (host _ _ sc.cfg)
-  rcases S3RebuildR.fetch_alts_cases c (memOf s) _ res with ⟨pa,up,ok⟩ | ⟨k,lvl,fault⟩
+  rcases IsaWitness.Release.Export.S3RebuildR.fetch_alts_cases c (memOf s) _ res with ⟨pa,up,ok⟩ | ⟨k,lvl,fault⟩
   · have lane (i : Nat) (hi : i < 4) : BackedRam s (pa + i) := by
       obtain ⟨cfg,walk⟩ :=
         IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts.fetchWord_translateLane
@@ -41,13 +41,13 @@ theorem fetchAt {s : State} {P : VA → Prop} {l : LinuxK}
         unfold fetchAccess at walk
         simp only [cfg,Option.bind_eq_bind,Option.bind_some,walk,pure]
       exact (access.ram _ _ ⟨_,code i hi,rfl⟩ (.inr (.inr tr))).1
-    obtain ⟨attrs,n,g,alts⟩ := S3RebuildR.okResult_alts ok
+    obtain ⟨attrs,n,g,alts⟩ := IsaWitness.Release.Export.S3RebuildR.okResult_alts ok
     refine .mapped sc mem ?_
     intro alt ha
     rw [fa,alts,List.mem_singleton] at ha
     subst alt
     refine ⟨pa,attrs,n,g,rfl,fun i hi => (lane i hi).2,
-      WordRunOfCode.hpa_of_oa (u := s) oa pa up ok,?_⟩
+      IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := s) oa pa up ok,?_⟩
     intro i hi
     exact IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts.applyUpdate_isSome
       (hMF := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch) _ _ _ _ (lane i hi).1

@@ -17,6 +17,7 @@ classification at an `L₀ i` state).
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (hpoll_of_quiet topLevel_spair_nsR)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

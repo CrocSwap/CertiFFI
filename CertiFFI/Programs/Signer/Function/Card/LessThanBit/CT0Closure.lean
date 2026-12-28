@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame
-public import CertiFFI.Card.Rules.Release.TwoRun.CardFrameSame
+public import CertiFFI.Card.Rules.Release.Export.CT0Frame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WAluX
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCard
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0NsCard
@@ -40,7 +40,7 @@ theorem ltbCoreM_seeSet {s : State} (v : Int) (h : LtbCoreM base pa pb sec r0 s)
   have hv := viewKeep_seeSet s v
   obtain ⟨hcode, hwb, hla, hlb, hoff, huser, hnmi, hqp, htme, hbtt, hed, hprof, hicnt, hemu⟩ := h
   exact ⟨codeImage_keep hv hcode, hwb, limbPAs_keep hv rfl hla, limbPAs_keep hv rfl hlb,
-    CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame.debugOff_seeSet' v hoff, (userCtx_seeSet s v).2 huser, hnmi, hqp, htme, hbtt, hed, hprof,
+    CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame.debugOff_seeSet' v hoff, (_root_.CertiFFI.Card.Rules.Release.Export.CT0AluCard.userCtx_seeSet s v).2 huser, hnmi, hqp, htme, hbtt, hed, hprof,
     hicnt, hemu⟩
 
 theorem ltbCoreM_writeX64 {s : State} (d : BitVec 5) (x : BitVec 64)
@@ -52,9 +52,9 @@ theorem ltbCoreM_writeX64 {s : State} (d : BitVec 5) (x : BitVec 64)
   have hla := limbPAs_keep hv rfl h.2.2.1
   have hlb := limbPAs_keep hv rfl h.2.2.2.1
   have hoff := CertiFFI.Card.Bridge.Release.Export.InstructionFacts.TwoRun.FetchReadyFrame.debugOff_writeX64' d x h.2.2.2.2.1
-  have huser := (userCtx_writeX64 s d x).2 h.2.2.2.2.2.1
+  have huser := (_root_.CertiFFI.Card.Rules.Release.Export.CT0AluCard.userCtx_writeX64 s d x).2 h.2.2.2.2.2.1
   obtain ⟨-, hwb, -, -, -, -, hnmi, hqp, htme, hbtt, hed, hprof, hicnt, hemu⟩ := h
-  obtain ⟨g, hg⟩ := writeX64_eq d x s.regs
+  obtain ⟨g, hg⟩ := _root_.CertiFFI.Card.Rules.Release.Export.CT0AluCard.writeX64_eq d x s.regs
   rw [hg] at hcode hla hlb hoff huser ⊢
   exact ⟨hcode, hwb, hla, hlb, hoff, huser, hnmi, hqp, htme, hbtt, hed, hprof, hicnt, hemu⟩
 
@@ -63,17 +63,17 @@ theorem ltbCoreM_occ : SInvOccIndep (LtbCoreM base pa pb sec r0) := by
   have hv := viewKeep_sameRegs (s := s) (t := { s with choiceOcc := f s.choiceOcc }) rfl rfl
   obtain ⟨hcode, hwb, hla, hlb, hoff, huser, hnmi, hqp, htme, hbtt, hed, hprof, hicnt, hemu⟩ := h
   exact ⟨codeImage_keep hv hcode, hwb, limbPAs_keep hv rfl hla, limbPAs_keep hv rfl hlb,
-    CertiFFI.Card.Rules.Release.TwoRun.debugOff_same (s := s) rfl rfl rfl rfl hoff, CertiFFI.Card.Rules.Release.TwoRun.userCtx_same (s := s) rfl huser, hnmi, hqp, htme, hbtt, hed, hprof,
+    IsaWitness.Release.TwoRun.debugOff_same (s := s) rfl rfl rfl rfl hoff, IsaWitness.Release.TwoRun.userCtx_same (s := s) rfl huser, hnmi, hqp, htme, hbtt, hed, hprof,
     hicnt, hemu⟩
 
 theorem readyCfg_seeSet {s : State} (v : Int) (h : ReadyCfg s) :
     ReadyCfg { s with regs := Register.SEE.set v s.regs } :=
-  ⟨(implParams_seeSet v s.regs).2 h.1, (census_seeSet v s.regs).2 h.2.1,
+  ⟨(_root_.CertiFFI.Card.Rules.Release.Export.CT0AluCard.implParams_seeSet v s.regs).2 h.1, (_root_.CertiFFI.Card.Rules.Release.Export.CT0AluCard.census_seeSet v s.regs).2 h.2.1,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0NsCard.nonSecure_seeSet v h.2.2⟩
 
 theorem readyCfg_writeX64 {s : State} (d : BitVec 5) (x : BitVec 64) (h : ReadyCfg s) :
     ReadyCfg { s with regs := Impl.Forms.AddSubShift.writeX64 d x s.regs } :=
-  ⟨(implParams_writeX64 d x s.regs).2 h.1, (census_writeX64 d x s.regs).2 h.2.1,
+  ⟨(_root_.CertiFFI.Card.Rules.Release.Export.CT0AluCard.implParams_writeX64 d x s.regs).2 h.1, (_root_.CertiFFI.Card.Rules.Release.Export.CT0AluCard.census_writeX64 d x s.regs).2 h.2.1,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0NsCard.nonSecure_writeX64 d x h.2.2⟩
 
 /-- Word `k`'s start-label `I` part is an ALU closure record for destination `d` (which must not

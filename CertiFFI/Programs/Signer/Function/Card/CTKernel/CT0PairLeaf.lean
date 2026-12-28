@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RegMore
 
 
 /-! Decode and observation frames for leaves using register operations and paired memory accesses. -/
+open IsaWitness.Release.TwoRun.StpWord (Facts WriteEvents addr)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PairLeaf
 open Sail ArmFull ArmFull.Functions
@@ -19,7 +20,7 @@ open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open CertiFFI.Card.Rules.Release.TwoRun.StpWord
-open CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
+open IsaWitness.Release.TwoRun.StoreFrame
 open CT0KernelEnv CT0ScIsZero
 open CertiFFI.Card.Walk.Listing
 open IsaWitness.Forms.Impl IsaWitness.Release.TwoRun
@@ -31,7 +32,7 @@ set_option maxHeartbeats 5000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 structure Shape where

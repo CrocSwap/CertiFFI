@@ -349,7 +349,7 @@ class Walk:
             other = self.fact(rm)
             root = f"(base{arr} s)"
             if row.tag in ("ldrbReg",):
-                offset = (f"KitL1.rd64G {rm} {prev}.g", f"(WordResult.read64 {prev}.g {rm} (by decide)).trans {other}")
+                offset = (f"IsaWitness.Release.Export.KitL1.rd64G {rm} {prev}.g", f"(WordResult.read64 {prev}.g {rm} (by decide)).trans {other}")
                 close = f"exact Exit.elem_plain {root} i"
             else:
                 offset = (f"regOffsetG {rm} {opt} {shift} {prev}.g",
@@ -384,7 +384,7 @@ class Walk:
         self.args += f" {item}"
         self.values[f"d{i}"] = item
         self.enter(i)
-        lemma = f"Transfer.loadX {item}" if size == 8 else f"Transfer.loadW {item} (by decide)"
+        lemma = f"Transfer.loadX {item}" if size == 8 else f"IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW {item} (by decide)"
         if row.tag in SIGNED and (size == 4 or row.fields[0] == 0):
             value = Val(f"(BitVec.signExtend 64 {item})", selem=(item, 8*size, 64))
             lemma = f"Transfer.loadSX {item} (by decide)"

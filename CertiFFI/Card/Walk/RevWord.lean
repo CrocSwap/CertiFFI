@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.ExtrRev
 
 /-! Data result of a word-sized byte reversal, in load order. -/
+open IsaWitness.Release.Export.KitL1 (onGpr rd32G)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Forms.Impl.Forms.Reversal

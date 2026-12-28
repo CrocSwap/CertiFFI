@@ -1,14 +1,19 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkPair32LdpW
 public import CertiFFI.Card.Walk.Straight
 public import CertiFFI.Card.Walk.PairOff
 public import CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
-public import CertiFFI.Card.Rules.Release.Export.KitLoadFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
+public import IsaWitness.Release.Export.KitLoadFrame
 
 /-! 32-bit signed-offset load pair (`LDP Wt, Wt2, [Xn|SP, #imm]`, `sf = 0#1`), zero-extending
 each 32-bit word into `X[Rt]` and `X[Rt2]` (D2936 Step 1). -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept UserKept UserKeptV1 btiShape_run extraKept_see gpr_of_endAgree gpr_of_projRegs plannedRead_run run_call site_bti userKeptV1_trans userKept_see)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Pair32 (ldpW_readReady)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
@@ -26,9 +31,9 @@ open CertiFFI.Card.Rules.Release.Export.SvebM1b.P
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.KitLoad
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Release.Export.ReadReadyView
 open CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -168,7 +173,7 @@ structure PairWGuard (s : State) (w : BitVec 32) (x : LdpOffset.Fields) (lo hi :
   ov : LdpOffset.ovLDP x = false
   rt : x.Rt.toNat ≠ 31
   rt2 : x.Rt2.toNat ≠ 31
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   sp : x.Rn.toNat = 31 → (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
@@ -186,7 +191,7 @@ private theorem PairWLoaded.finish {s t a b : State} {w : BitVec 32} {x : LdpOff
     {lo hi : BitVec 32} (l : PairWLoaded s x lo hi a b) (f : Frame s t w a b)
     (cyc : UserCycle Rat fullInventory s t) (el : s.regs.PSTATE.EL = 0#2) :
     PairResult s t x (Sail.BitVec.zeroExtend lo 64) (Sail.BitVec.zeroExtend hi 64) := by
-  have hk := KitBranch.userKeptV1_cycle f.proj f.ps el l.kept f.agree
+  have hk := IsaWitness.Release.Export.KitBranch.userKeptV1_cycle f.proj f.ps el l.kept f.agree
   have hg : a.regs.gpr = s.regs.gpr := gpr_of_projRegs f.proj
   refine ⟨cyc, logged cyc.1, hk.1.2.2.2.2.2.2, hk.2, f.pc, ?_, hk.1.1, f.flags, ?_⟩
   · rw [gpr_of_endAgree f.agree, l.gpr, hg]
@@ -254,62 +259,6 @@ private theorem pairLoadW_run (Rn Rt Rt2 : BitVec 5) (off : BitVec 64) (tc : Boo
     simp only [hs, Bool.false_eq_true, ↓reduceIte]
     rfl
 
-theorem ldpW_readReady
-    (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
-    (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
-    {canon inv : InventoryWitnesses} {s sF s0 st : State} {c : Translate.Cfg}
-    {acc : AccessDescriptor} {drawn : ArmFull.__InstrEnc × BitVec 32} {w : BitVec 32} {see : Int}
-    (H : S3HypFullG canon inv s c acc) (reach : ReachExec s sF s0 drawn w)
-    (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s)
-    (hr : st.regs = Register.SEE.set see s0.regs) (hm : st.mem = s0.mem)
-    {va : BitVec 64} (hb : ∀ i < 8, (el0ReadByte? s (va + BitVec.ofNat 64 i)).isSome)
-    (hn : ∀ i < 8, IsaWitness.Release.Export.ReadReadyView.NormalLeaf st (va + BitVec.ofNat 64 i))
-    (hlow : va.toNat + 8 ≤ 2 ^ 55) (tc : Bool) (D : AccessDescriptor) :
-    IsaWitness.Std.Leak.ReadReady st va
-      (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc D
-        (Register.SEE.set see s0.regs)) 8 true := by
-  let U : State := { s0 with regs := Register.SEE.set see s0.regs }
-  have hrU : st.regs = U.regs := hr
-  have hmU : st.mem = U.mem := hm
-  obtain ⟨bu, mu, eu, -, -⟩ := site_mem see H reach
-  obtain ⟨rd, dis, -⟩ := site_view hCL hS4 H reach sep hr hm
-  have cst : ∀ x, cfgAt st x = cfgAt U x := fun x =>
-    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchTransport.Facts.cfgAt_regs_only U st x hrU
-  have mo : memOf st = memOf U := by unfold memOf; rw [hmU]
-  have rdU : ∀ x, el0ReadByte? U x = el0ReadByte? st x := fun x =>
-    (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg cst hmU x).symm
-  have disU : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint U :=
-    (IsaWitness.Memory.Translation.read_frame (fun x => (cst x).symm) hmU.symm).1 dis
-  have hbU : ∀ i < 8, (el0ReadByte? U (va + BitVec.ofNat 64 i)).isSome := fun i hi => by
-    rw [rdU, rd]; exact hb i hi
-  have hnU : ∀ i < 8, IsaWitness.Release.Export.ReadReadyView.NormalLeaf U (va + BitVec.ofNat 64 i) :=
-    fun i hi c' hc' => by
-      rw [← cst] at hc'
-      have := hn i hi c' hc'
-      rwa [mo] at this
-  have hNonSec : IsaWitness.Std.UserView.NonSecureCycle U.regs := eu.1.1.1.2
-  have hTme : featureAt U.regs .FEAT_TME = false := eu.1.1.2.1.1.2.1
-  have hss : IsaWitness.Std.Mem.security0 U.regs = SecurityState.SS_NonSecure := by
-    have h1 := hNonSec.1; have h2 := hNonSec.2.1; have h3 := hNonSec.2.2
-    unfold IsaWitness.Std.Mem.security0; rw [h1, h2, h3]; rfl
-  have htme : IsaWitness.Std.Mem.tmeFlag U.regs = false := by
-    simp [IsaWitness.Std.Mem.tmeFlag, hTme]
-  have A := dataLoadAcc_accGPR0T tc D U.regs
-  have S := accScope_accGPR0T tc D U.regs hss htme
-  have M : MachineScope U (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc D U.regs) := by
-    obtain ⟨c1, sc⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu va _
-      S.el0 S.nonsecure S.kind S.plain
-    refine ⟨?_, sc.execEL0, sc.aarch64, sc.aa64el0, sc.noA32, sc.curSS, sc.noSPE, sc.debugQuiet⟩
-    intro x c' hc'
-    obtain ⟨c2, sc2⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bu eu x _
-      S.el0 S.nonsecure S.kind S.plain
-    rw [sc2.cfg] at hc'; cases hc'; exact sc2.s1on
-  have R := readReady_of_view U va _ 8 true bu mu disU A S M hbU
-    (fun _ i hi => unalignedReadOk_of_normal (hbU i hi) (hnU i hi)) (by decide) (by decide)
-    (by intro h; cases tc <;> simp [IsaWitness.Std.Mem.accGPR0, IsaWitness.Std.Mem.accGPR] at h)
-    hlow
-  exact readReady_congr hrU hmU R
-
 theorem pairOffW {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fields}
     {lo hi : BitVec 32} (r : Ready s pc w) (g : PairWGuard s w x lo hi) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
@@ -353,10 +302,10 @@ theorem pairOffW {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fie
       have hg : a.regs.gpr = (seeReset s).regs.gpr :=
         (site_view hCL hS4 H reach sep (st := { a with regs := Register.SEE.set see a.regs }) rfl rfl).2.2
       have hsp := (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp H) reach).2.2.2.1
-      exact KitLdpPost.baseVal_congr x.Rn hg hsp
+      exact IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hsp
     have hbase_s : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn a.regs + LdpOffset.offset x =
         IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x := by
-      rw [hbase]; unfold seeReset; rw [KitLdpPost.baseVal_see]
+      rw [hbase]; unfold seeReset; rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
     obtain ⟨st, v, u, b, est, mst, ⟨hv, hveq⟩, hok, hmem, hreg⟩ :=
       pairLoadW_run x.Rn x.Rt x.Rt2 (LdpOffset.offset x) (LdpOffset.tc x) z
         (fun h => by rw [ez]; exact hspA h) (by rw [ez]; exact hlse)
@@ -373,7 +322,7 @@ theorem pairOffW {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fie
             hlow (LdpOffset.tc x) D
           have hva_z : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn z.regs + LdpOffset.offset x =
               IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x := by
-            rw [ez, KitLdpPost.baseVal_see, hbase_s]
+            rw [ez, IsaWitness.Release.Export.KitLdpPost.baseVal_see, hbase_s]
           rw [hva_z]
           have hrr' : IsaWitness.Std.Leak.ReadReady st
               (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + LdpOffset.offset x)

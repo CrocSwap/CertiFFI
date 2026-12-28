@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScCmovDecode
 
 /-! Memory views at the four loads and two stores of the scalar conditional move. -/
 
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScCmov
 open Sail ArmFull ArmFull.Functions
@@ -21,7 +22,7 @@ open CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CtScCmovBlocks
 open CT0ScIsZero (Setup extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 set_option autoImplicit false
 
 

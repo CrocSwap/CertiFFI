@@ -168,7 +168,7 @@ theorem little (el : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s.regs) (k : ∀ k 
     ∀ k : AccessType, runVal (BigEndian k) t = some false := by
   haveI := IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
   haveI := SveV1.stepSupplier
-  exact S3RebuildMem.littleEndian_of_agree
+  exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree
     (by rw [h.regs]; exact fun l _ => LocAlg.copy_self l _) el (by rw [h.regs]; exact el) k
 theorem data (el : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s.regs) (d : DataMemoryBacked s) :
     DataMemoryBacked t := by

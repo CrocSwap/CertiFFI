@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Interrupt.ReadDispatch
 
+open IsaWitness.Release.Export.Interrupt (abortedLate)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open Sail ArmFull ArmFull.Functions

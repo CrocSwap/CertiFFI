@@ -7,6 +7,7 @@ public import CertiFFI.Card.Interrupt.RegPair
 /-! Exclude an early end at EL0 on the reference side. Until the memory
 call only the occurrence counters change. There is no equality between
 the memories or choices of the two runs. -/
+open IsaWitness.Release.Export.Interrupt.Replay (skipMem)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model

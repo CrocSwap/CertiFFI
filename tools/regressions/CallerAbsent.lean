@@ -21,7 +21,7 @@ noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller.Absent
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Card.Interrupt.Entry
 open OSWitness.Machine OSWitness.Linux

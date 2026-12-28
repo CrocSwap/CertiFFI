@@ -3,10 +3,15 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.WriteUnscaled
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.VecCheck
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 public import CertiFFI.Card.Rules.Release.Export.KitStoreVec
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr)
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.KitStoreVec (Ok15Agree VecWriteCallPost ok15_branchTakenBit ok15_gpr ok15_pc ok15_userKeptV1 readV_eq_of_Z storeVectorRun sturVec_shape vecWriteCall_post)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 btiShape_run extraKept_see gpr_of_endAgree gpr_of_projRegs site_bti userKeptV1_trans userKept_see)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall userPcall_at_exec)
@@ -72,7 +77,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open KitStore KitMem KitLdpPost KitStoreVec
+open IsaWitness.Release.Export.KitStore KitMem IsaWitness.Release.Export.KitLdpPost KitStoreVec
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.ModelIface.ModelFacts
 local instance : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal.Facts :=
@@ -84,7 +89,7 @@ local instance : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.
 covering 8-byte aligned 16-byte `STUR Q` as well as 16-byte aligned `STR Q` and `STP Q`). -/
 structure VecWriteGuard (s : State) (w : BitVec 32) (rn : BitVec 5) (va : BitVec 64) (n : Nat) :
     Prop where
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : s.regs.PSTATE.BTYPE = 0#2
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
@@ -123,7 +128,7 @@ theorem finishVecWritten {s a b t : State} {pc : BitVec 64} {w : BitVec 32}
   obtain ⟨fr, rb⟩ := pw.2.2.2 sepSt (wna va n g.na)
   have kept : UserKeptV1 a.regs b.regs :=
     userKeptV1_trans ⟨userKept_see _ _, extraKept_see _ _⟩ (ok15_userKeptV1 hok15 hpstB)
-  refine ⟨cyc, logged cyc.1, KitBranch.userKeptV1_cycle f.proj f.ps r.el kept f.agree, f.pc,
+  refine ⟨cyc, logged cyc.1, IsaWitness.Release.Export.KitBranch.userKeptV1_cycle f.proj f.ps r.el kept f.agree, f.pc,
     ?_, fun x hx hf => (tt x).trans ((fr x hx hf).trans (rd x)), fun j hj => (tt _).trans (rb j hj)⟩
   rw [gpr_of_endAgree f.agree, ok15_gpr hok15]
   exact gpr_of_projRegs f.proj

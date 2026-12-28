@@ -11,6 +11,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -74,14 +78,14 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open Forms.LoadStore KitStore KitMem
+open Forms.LoadStore IsaWitness.Release.Export.KitStore KitMem
 open CertiFFI.Card.Walk.Site
 open IsaWitness.Forms.Impl.LdstKit (dbytes storeData)
 local instance : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StoreLocal.Facts :=
   IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StoreLocal_Facts
 
 structure WriteGuard (s : State) (w : BitVec 32) (rn : BitVec 5) (va : BitVec 64) (n : Nat) : Prop where
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
@@ -123,7 +127,7 @@ theorem storeU {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     (hS4 := IsaWitness.Export.S4.s4_fetchInstr) w see sz rn off B.H g.bt g.sep g.sp g.wr g.al g.size g.low
   have arm := LineCert.armStoreUB (real := Rat) I₀ rfl fullInventory
     IsaWitness.Export.S4.s4_fetchInstr (fun _ _ h => h) H w D hdata cf E see ks hc x enc sz rn rt off he site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -135,7 +139,7 @@ theorem storeU {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 D hdata cf E see ks hc x enc sz rn rt off he (fun _ h => h) s t rd cyc g.sep g.na cfg
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hk, hp, hg, hf, hb⟩
 

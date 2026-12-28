@@ -9,6 +9,9 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScalarFrame
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0DecodeVisit
 
 /-! Read the memory views for CT0 directly from the retired instruction. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (pair16)
+open IsaWitness.Release.TwoRun.ScalarIndex (Op addr base n seen word)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -36,7 +39,8 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Mode
 
 
 open CertiFFI.Card.Entry OSWitness.Machine
-open ScalarIndex hiding Op word
+open CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
+open IsaWitness.Release.TwoRun.ScalarIndex hiding Op word
 
 variable {E : Env} {P : BitVec 64 → Prop} {p : RunStep} {c : Context}
   {align : Nat}
@@ -86,7 +90,7 @@ theorem setupLdp {x : LdpOffset.Fields} {r0 : Regs}
     (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
     (cf : classifyForm (LdpOffset.encode x) = some LdpOffset.form)
     (rt : x.Rt.toNat ≠ 31) (rt2 : x.Rt2.toNat ≠ 31)
-    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdpOffset.encode x))
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (LdpOffset.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
     (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
@@ -98,7 +102,7 @@ theorem setupLdp {x : LdpOffset.Fields} {r0 : Regs}
   have normal := b.normalAt (atRetirement h) rfl rfl
   obtain ⟨lo,hi,data⟩ := pairBytes (f := fun i =>
     el0ReadByte? (seeReset p.pre) (d.addr p.pre + BitVec.ofNat 64 i)) (fun i hi => perm.readable i hi)
-  have drop := CardJoinKit.formAvoidsOkPL_append_drop av
+  have drop := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av
   have guard : PairGuard p.pre (LdpOffset.encode x) x lo hi :=
     ⟨cf,rfl,sf,ov,rt,rt2,h.nr,drop,h.cursor.bt,b.stack,
       h.cursor.sep,data,fun i hi => normal.2 i hi,b.span.low⟩
@@ -111,11 +115,11 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_
 theorem setupLdr {x : LdrImmU.Fields} {r0 : Regs}
     (h : Retired E P p (.ldrU x) align) (v : x.v = 1#1)
     (cf : classifyForm (LdrImmU.encode x) = some LdrImmU.form)
-    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdrImmU.encode x))
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (LdrImmU.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
     (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (Read.ldr x),false,none⟩
+  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x),false,none⟩
   have a : d.Valid E P p align := h.access
   have perm : Access.Read p (d.addr p.pre) d.size := a.permission
   have normal := a.normalAt (atRetirement h) rfl rfl
@@ -133,17 +137,17 @@ theorem setupLdr {x : LdrImmU.Fields} {r0 : Regs}
       change IsaWitness.Forms.Impl.LdstKit.loadUProg _ (LdrImmU.regsz x) _ _ _ _ = _
       rw [show LdrImmU.regsz x = 64 by simp [LdrImmU.regsz,v]])
     h.cursor.ready cf rfl rfl site cyc
-  exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step h.cursor.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem setupStr {x : StrImmU.Fields} {r0 : Regs}
-    (h : Retired E P p (.strU x) (n (Write.str x)))
+    (h : Retired E P p (.strU x) (n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x)))
     (cf : classifyForm (StrImmU.encode x) = some StrImmU.form)
-    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StrImmU.encode x))
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (StrImmU.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup r0 (seeReset p.pre))
     (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset p.post) := by
-  let d : Access := ⟨x.Rn,StrImmU.offset x,n (Write.str x),true,none⟩
+  let d : Access := ⟨x.Rn,StrImmU.offset x,n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x),true,none⟩
   have a : d.Valid E P p d.size := h.access
   have ok : WriteNormalOK E p.pre (d.addr p.pre) d.size := a.permission
   obtain ⟨_,_,_,b⟩ := h.cursor.ready.start
@@ -158,33 +162,33 @@ theorem setupStr {x : StrImmU.Fields} {r0 : Regs}
     split <;> decide +kernel
   have ag := CT0ScalarFrame.storeAgreeBase StrImmU.data x StrImmU.execSpec (StrImmU.dsz x)
     x.Rn x.Rt (StrImmU.offset x) [4525,4526,4527] rfl rfl h.cursor.ready cf rfl rfl site cyc
-  exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step h.cursor.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem retiredLdr {x : LdrImmU.Fields}
     (h : Retired E P p (.ldrU x) align)
-    (mode : align = n (Read.ldr x) ∨ (n (Read.ldr x) = 4 ∧ Read.NormalEvents)) :
+    (mode : align = n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) ∨ (n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) = 4 ∧ IsaWitness.Release.TwoRun.ScalarIndex.Read.NormalEvents)) :
     (ldrU x).view c E p.pre := by
-  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (Read.ldr x),false,none⟩
+  let d : Access := ⟨x.Rn,LdrImmU.offset x,n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x),false,none⟩
   have a : d.Valid E P p align := h.access
   have perm : Access.Read p (d.addr p.pre) d.size := a.permission
   have normal := a.normalAt (atRetirement h) rfl rfl
-  have eq : addr (Read.ldr x) (seeReset p.pre) = d.addr p.pre := by
+  have eq : addr (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) (seeReset p.pre) = d.addr p.pre := by
     unfold addr base seen
-    simp only [KitTwoRunStep.skipState_regs,KitLdpPost.baseVal_see]
+    simp only [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs,IsaWitness.Release.Export.KitLdpPost.baseVal_see]
     rfl
   refine ⟨a.stack,?_⟩
-  change Source p.pre (addr (Read.ldr x) (seeReset p.pre)) _
+  change Source p.pre (addr (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) (seeReset p.pre)) _
   rw [eq]
-  have pos : 0 < n (Read.ldr x) := by
+  have pos : 0 < n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) := by
     rcases mode with e|⟨e,_⟩
     · exact e ▸ a.positive
     rw [e]; decide
   refine ⟨?_,a.span.low,by simpa only [BitVec.add_zero] using perm.readable 0 pos⟩
   rcases mode with e|⟨e,events⟩
   · exact .inl (by simp [isAligned,← e,a.span.aligned])
-  exact .inr ⟨e,events,fun i hi => perm.readable i (by change i < n (Read.ldr x); omega),
-    fun i hi => normal.2 i (by change i < n (Read.ldr x); omega)⟩
+  exact .inr ⟨e,events,fun i hi => perm.readable i (by change i < n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x); omega),
+    fun i hi => normal.2 i (by change i < n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x); omega)⟩
 
 theorem retiredLdp {x : LdpOffset.Fields}
     (h : Retired E P p (.ldp x) align)
@@ -198,12 +202,12 @@ theorem retiredLdp {x : LdpOffset.Fields}
   have normal := b.normalAt (atRetirement h) rfl rfl
   unfold load
   rw [dite_eq_left ⟨sf,ov⟩]
-  have eq : LdpExact.addr (LdpExact.offset x sf ov) (seeReset p.pre) = d.addr p.pre := by
-    unfold LdpExact.addr KitLdpExact.address LdpExact.seen
-    simp only [KitLdpPost.baseVal_see]
+  have eq : IsaWitness.Release.TwoRun.LdpExact.addr (IsaWitness.Release.TwoRun.LdpExact.offset x sf ov) (seeReset p.pre) = d.addr p.pre := by
+    unfold IsaWitness.Release.TwoRun.LdpExact.addr IsaWitness.Release.Export.KitLdpExact.address IsaWitness.Release.TwoRun.LdpExact.seen
+    simp only [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
     rfl
   refine ⟨b.stack,?_⟩
-  change WideView _ (LdpExact.addr (LdpExact.offset x sf ov) (seeReset p.pre))
+  change WideView _ (IsaWitness.Release.TwoRun.LdpExact.addr (IsaWitness.Release.TwoRun.LdpExact.offset x sf ov) (seeReset p.pre))
   rw [eq]
   refine ⟨?_,b.span.low,fun i hi => perm.readable i hi,fun i hi => normal.2 i hi⟩
   rcases mode with rfl|e
@@ -211,20 +215,20 @@ theorem retiredLdp {x : LdpOffset.Fields}
   exact .inr e
 
 theorem retiredStr {x : StrImmU.Fields}
-    (h : Retired E P p (.strU x) (n (Write.str x)))
-    (privatePA : ∀ i < n (Write.str x), let q := addr (Write.str x) (seeReset p.pre) + BitVec.ofNat 64 i
+    (h : Retired E P p (.strU x) (n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x)))
+    (privatePA : ∀ i < n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x), let q := addr (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x) (seeReset p.pre) + BitVec.ofNat 64 i
       P q → ∀ pa upd, IsaWitness.Std.Translate.el0Write? (seeReset p.pre) q =
       some (pa,upd) → c.sec pa) :
     (strU x).view c E p.pre := by
-  let d : Access := ⟨x.Rn,StrImmU.offset x,n (Write.str x),true,none⟩
+  let d : Access := ⟨x.Rn,StrImmU.offset x,n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x),true,none⟩
   have a : d.Valid E P p d.size := h.access
   have ok : WriteNormalOK E p.pre (d.addr p.pre) d.size := a.permission
-  have eq : addr (Write.str x) (seeReset p.pre) = d.addr p.pre := by
+  have eq : addr (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x) (seeReset p.pre) = d.addr p.pre := by
     unfold addr base seen
-    simp only [KitTwoRunStep.skipState_regs,KitLdpPost.baseVal_see]
+    simp only [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs,IsaWitness.Release.Export.KitLdpPost.baseVal_see]
     rfl
   refine ⟨a.stack,?_⟩
-  change Target (fun _ => True) c E p.pre (addr (Write.str x) (seeReset p.pre)) d.size d.size
+  change Target (fun _ => True) c E p.pre (addr (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x) (seeReset p.pre)) d.size d.size
   rw [eq]
   refine ⟨trivial,by simp [isAligned,a.span.aligned],ok,?_⟩
   rw [eq] at privatePA
@@ -253,8 +257,8 @@ def pilotCheck : Listing.Op → Bool
 
 def pilotAlign : Listing.Op → Nat
   | .stp _ | .ldp _ | .stpPre _ | .ldpPost _ => 8
-  | .ldrU x => n (Read.ldr x)
-  | .strU x => n (Write.str x)
+  | .ldrU x => n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x)
+  | .strU x => n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x)
   | _ => 1
 
 def StorePrivate (c : Context) (P : BitVec 64 → Prop) (s : State) (op : Listing.Op) :=
@@ -274,7 +278,7 @@ theorem retiredStp {x : StpOffset.Fields} (point : Point) (h : Retired E P p (.s
     (priv : StorePrivate c P p.pre (.stp x))
     (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
     (cf : classifyForm (StpOffset.encode x) = some StpOffset.form)
-    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StpOffset.encode x))
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (StpOffset.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
     (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point (.stp x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
@@ -293,10 +297,10 @@ theorem retiredStp {x : StpOffset.Fields} (point : Point) (h : Retired E P p (.s
     unfold store
     rw [dite_eq_left ⟨sf,ov⟩]
     refine ⟨b.stack,?_⟩
-    change WriteView c E p.pre (StpWord.addr x (seeReset p.pre))
-    have eq : StpWord.addr x (seeReset p.pre) = d.addr p.pre := by
-      unfold StpWord.addr StpWord.seen
-      rw [KitLdpPost.baseVal_see]
+    change WriteView c E p.pre (IsaWitness.Release.TwoRun.StpWord.addr x (seeReset p.pre))
+    have eq : IsaWitness.Release.TwoRun.StpWord.addr x (seeReset p.pre) = d.addr p.pre := by
+      unfold IsaWitness.Release.TwoRun.StpWord.addr IsaWitness.Release.TwoRun.StpWord.seen
+      rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
       rfl
     rw [eq]
     refine ⟨ok,al,?_⟩
@@ -309,7 +313,7 @@ theorem retiredStp {x : StpOffset.Fields} (point : Point) (h : Retired E P p (.s
     (StpOffset.encode x) x start.H h.cursor.bt h.cursor.sep b.stack
     ok.access.wr (b.normalAt (atRetirement h) rfl rfl).2 al b.span.low
   have ag := CT0Frames.storeAgree h.cursor.ready cf rfl sf ov site cyc
-  exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step h.cursor.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.stpPre x) 8)
@@ -317,7 +321,7 @@ theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.s
     (sf : x.sf = 1#1) (ov : StpPre.ovST x = false)
     (sp : x.Rn.toNat = 31) (off : (StpPre.offset x).toNat % 16 = 0)
     (cf : classifyForm (StpPre.encode x) = some StpPre.form)
-    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (StpPre.encode x))
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (StpPre.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
     (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point (.stpPre x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
@@ -335,10 +339,10 @@ theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.s
     unfold push
     rw [dite_eq_left ⟨sf,ov,sp⟩]
     refine ⟨b.stack,?_⟩
-    change WriteView c E p.pre (StpPreWord.addr x (seeReset p.pre))
-    have eq : StpPreWord.addr x (seeReset p.pre) = d.addr p.pre := by
-      unfold StpPreWord.addr StpPreWord.seen
-      rw [KitLdpPost.baseVal_see]
+    change WriteView c E p.pre (IsaWitness.Release.TwoRun.StpPreWord.addr x (seeReset p.pre))
+    have eq : IsaWitness.Release.TwoRun.StpPreWord.addr x (seeReset p.pre) = d.addr p.pre := by
+      unfold IsaWitness.Release.TwoRun.StpPreWord.addr IsaWitness.Release.TwoRun.StpPreWord.seen
+      rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
       rfl
     rw [eq]
     refine ⟨ok,al,?_⟩
@@ -360,13 +364,13 @@ theorem retiredStpPre {x : StpPre.Fields} (point : Point) (h : Retired E P p (.s
     (StpPre.encode x) x start.H h.cursor.bt h.cursor.sep b.stack
     ok.access.wr full b.span.low
   have ag := CT0Frames.pushAgree h.cursor.ready cf rfl sf ov sp site cyc
-  exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step h.cursor.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem retiredLdpPost {x : LdpPost.Fields} (point : Point) (h : Retired E P p (.ldpPost x) 8)
     (sf : x.sf = 1#1) (wb : LdpPost.ovWB x = false) (ov : LdpPost.ovLDP x = false)
     (sp : x.Rn.toNat = 31) (cf : classifyForm (LdpPost.encode x) = some LdpPost.form)
-    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (LdpPost.encode x))
+    (av : FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (LdpPost.encode x))
     (cyc : UserCycle Rat fullInventory p.pre p.post) (init : Setup c.r0 (seeReset p.pre))
     (zero : p.post.regs.PSTATE.BTYPE = 0#2) :
     (rule point (.ldpPost x)).view c E p.pre ∧ Setup c.r0 (seeReset p.post) := by
@@ -385,14 +389,14 @@ theorem retiredLdpPost {x : LdpPost.Fields} (point : Point) (h : Retired E P p (
     unfold pop
     erw [dite_eq_left (show x.sf = 1#1 ∧ LdpPost.ovWB x = false ∧ LdpPost.ovLDP x = false ∧
       x.Rn.toNat = 31 from ⟨sf,wb,ov,sp⟩)]
-    let z := LdpExact.postIndex x sf wb ov
-    have eq : LdpExact.addr z (seeReset p.pre) = d.addr p.pre := by
-      unfold LdpExact.addr KitLdpExact.address LdpExact.seen
-      rw [base,KitLdpPost.baseVal_see]
+    let z := IsaWitness.Release.TwoRun.LdpExact.postIndex x sf wb ov
+    have eq : IsaWitness.Release.TwoRun.LdpExact.addr z (seeReset p.pre) = d.addr p.pre := by
+      unfold IsaWitness.Release.TwoRun.LdpExact.addr IsaWitness.Release.Export.KitLdpExact.address IsaWitness.Release.TwoRun.LdpExact.seen
+      rw [base,IsaWitness.Release.Export.KitLdpPost.baseVal_see]
       rfl
     refine ⟨b.stack,?_⟩
-    have sz : LdpExact.len z = 16 := by
-      unfold LdpExact.len
+    have sz : IsaWitness.Release.TwoRun.LdpExact.len z = 16 := by
+      unfold IsaWitness.Release.TwoRun.LdpExact.len
       rw [show z.width = 64 from rfl]
       exact (rfl : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16)
     erw [sz,eq]
@@ -404,7 +408,7 @@ theorem retiredLdpPost {x : LdpPost.Fields} (point : Point) (h : Retired E P p (
     IsaWitness.Export.S4.s4_fetchInstr x lo hi (LdpPost.encode x) start.H h.cursor.bt b.stack
     (by rw [← base]; exact ⟨h.cursor.sep,data,fun i hi => normal.2 i hi,b.span.low⟩)
   have ag := CT0Frames.popAgree h.cursor.ready cf rfl sf wb ov sp site cyc
-  exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step h.cursor.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem pilotStep {op : Listing.Op} (point : Point) (ok : pilotCheck op = true)
@@ -439,7 +443,7 @@ theorem pilotStep {op : Listing.Op} (point : Point) (ok : pilotCheck op = true)
   · rename_i noStore noPair noRead noWrite noPush noPop
     obtain ⟨plain,reg⟩ := Bool.and_eq_true_iff.mp ok
     have av := regAvoidOfCheck (w := op.encode) reg rfl
-    refine ⟨?_,init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+    refine ⟨?_,init.step h.cursor.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
       (CT0Frames.walkRegStep h.cursor.ready av cyc init.walk) zero⟩
     cases op <;> first
       | exact True.intro

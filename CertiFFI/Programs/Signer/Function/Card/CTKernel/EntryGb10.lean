@@ -34,7 +34,7 @@ theorem CtSignX.backedOfGb10 (x : CtSignX L a img F sk msg nd r k s)
     change s.regs._PC.getLsbD 55 = false
     rw [x.user.pc]
     exact sys.disjoint.env_pc_low
-  exact (Gb10Memory.ofLinuxMapAll inside present (fun v _ => sys.cfgAt_total low v)
+  exact (CertiFFI.Card.Bridge.Cycle.Gb10Memory.ofLinuxMapAll inside present (fun v _ => sys.cfgAt_total low v)
     sys.cfgUpper walk pages sys.rdd sys.os.software.e0pd1 sys.chip.nonSecure.1
     ⟨sys.run.el0,sys.run.aarch64,sys.chip.noAArch32Above,sys.chip.aa64el0⟩
     sys.featOff.1 sys.hostVhe sys.e0eZero).backed

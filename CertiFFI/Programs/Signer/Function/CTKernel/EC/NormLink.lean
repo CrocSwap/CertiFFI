@@ -4,10 +4,11 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.EC.CmovLink
 public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Norm
 public import CertiFFI.Card.Walk.CalleeFrame
 
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open OSWitness.Machine

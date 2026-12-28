@@ -12,7 +12,7 @@ from `Inv k` keeps `RegFrame`. -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 set_option linter.unusedSectionVars false

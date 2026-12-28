@@ -1,5 +1,5 @@
 module
-public import CertiFFI.Card.Rules.Release.Export.EntryFetchCfg
+public import IsaWitness.Release.Export.EntryFetchCfg
 
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import IsaWitness.ModelIface.Step.Export.UserFetchPayload
@@ -15,6 +15,9 @@ in-scope fetch access descriptor, given only that the next PC's fetch walk reads
 non-MMIO memory (`hdesc`, with the model's `isMMIO`; carried by the caller's code image).
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree next_cfgCarry next_noReset)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)

@@ -5,6 +5,10 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Destination
 
 
 /-! Carry the initial walk environment along an exact straight-line execution. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
+open IsaWitness.Release.TwoRun.StpWord (WriteEvents)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -33,13 +37,13 @@ set_option maxHeartbeats 5000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 
 namespace Shape
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 open CycleKeepsUserSplitPT CycleKeepsUserSplitPL S3RebuildCfg SvebM1b
 open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Forms.Impl.Forms.LoadStore
@@ -48,15 +52,15 @@ variable (p : Shape)
 
 structure Safe : Prop where
   mem : ∀ k, p.load k ∨ p.store k →
-    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (p.txt.words k)
+    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (p.txt.words k)
   reg : ∀ k, k < p.last → ¬ p.load k → ¬ p.store k →
-    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ (walkLocs ++ g4Locs))
+    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ (_root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs ++ g4Locs))
       (p.txt.words k)
   read : ∀ k, p.load k →
     classifyForm (p.txt.words k) = some LdpOffset.form ∧
     LdpOffset.encode (p.ld k) = p.txt.words k ∧ (p.ld k).sf = 1#1 ∧
     LdpOffset.ovLDP (p.ld k) = false ∧ (p.ld k).Rt.toNat ≠ 31 ∧ (p.ld k).Rt2.toNat ≠ 31 ∧
-    CardNoRetry.NonRaiserWord (p.txt.words k) = true ∧ (p.ld k).Rn.toNat ≠ 31 ∧
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (p.txt.words k) = true ∧ (p.ld k).Rn.toNat ≠ 31 ∧
     LdpOffset.tc (p.ld k) = true
   write : ∀ k, p.store k → classifyForm (p.txt.words k) = some StpOffset.form
   /-- No instruction before the return changes the branch type. -/
@@ -81,7 +85,7 @@ theorem step {Source : State → BitVec 64 → Prop} (check : p.Checked) (safe :
   · obtain ⟨_,lo,hi,view⟩ := v.read hl
     obtain ⟨cf,enc,sf,ov,rt,rt2,nr,rn,tc⟩ := safe.read k hl
     have av := safe.mem k (.inl hl)
-    have drop := CardJoinKit.formAvoidsOkPL_append_drop av
+    have drop := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av
     have ag : Agree g4Locs (seeReset s).regs t.regs := by
       refine pairAgree (x := p.ld k) (lo := lo) (hi := hi) cur.ready
         ⟨cf,enc,sf,ov,rt,rt2,nr,drop,cur.bt,fun e => False.elim (rn e),?_⟩ rn tc last
@@ -96,11 +100,11 @@ theorem step {Source : State → BitVec 64 → Prop} (check : p.Checked) (safe :
     obtain ⟨enc,sf,ov,rn,_⟩ := check.write k hs
     have site := CT0ScCmov.storeSite cur rn wr al
     have ag := storeAgree cur.ready (safe.write k hs) enc sf ov site last
-    exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+    exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
       (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   have av := safe.reg k hk hl hs
-  exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+  exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
     (walkRegStep cur.ready av last hu.walk)
       (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
 
@@ -148,7 +152,7 @@ def ofSubset [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
   obtain ⟨wr,al,d,same⟩ := v.write hs
   obtain ⟨_,_,_,b⟩ := cur.ready.start
   rw [CT0Stp.addrReset]
-  exact ⟨⟨TwoRunLdpScope.ldpScope_of_ready fr b.H setup.enc _ (beq_iff_eq.mp al) wr.access.low,
+  exact ⟨⟨IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H setup.enc _ (beq_iff_eq.mp al) wr.access.low,
     b.H.hdataBacked,d,wr.access.low,wr.normal,al⟩,same⟩
 
 def ofViews [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]

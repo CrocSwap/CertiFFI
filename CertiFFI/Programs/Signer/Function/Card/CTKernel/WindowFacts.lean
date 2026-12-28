@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedWindows
 
 /-! Access facts at the current entry. The byte view changes after a store. -/
+open IsaWitness.Release.Export.SvebM1b (pair16)
 open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone

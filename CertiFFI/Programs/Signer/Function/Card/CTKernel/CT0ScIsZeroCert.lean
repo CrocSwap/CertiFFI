@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 caller’s return site. Each run has its own scalar words and register snapshot.
 The cursor supplies the interrupt configuration, including absent BRBE. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -52,7 +53,7 @@ theorem zeroStep {s t : State} {w : BitVec 32} {pc : BitVec 64}
     (r : IsaWitness.Release.Export.Walk.Ready s pc w) (hw : CertiFFI.Card.Walk.Continues w)
     (cyc : UserCycle Rat fullInventory s t) : t.regs.PSTATE.BTYPE = 0#2 := by
   obtain ⟨_, _, _, B⟩ := r.start
-  exact (SvebM1b.next_btype_s3 B hw.av hw.ne cyc).trans r.next
+  exact (IsaWitness.Release.Export.SvebM1b.next_btype_s3 B hw.av hw.ne cyc).trans r.next
 
 theorem Setup.step {s t : State} {r0 : Regs} {w : BitVec 32} {pc : BitVec 64}
     (h : Setup r0 (seeReset s)) (r : IsaWitness.Release.Export.Walk.Ready s pc w)
@@ -61,10 +62,10 @@ theorem Setup.step {s t : State} {r0 : Regs} {w : BitVec 32} {pc : BitVec 64}
     (zero : t.regs.PSTATE.BTYPE = 0#2) :
     Setup r0 (seeReset t) := by
   obtain ⟨c, a, f, B⟩ := r.start
-  have feat := TwoRunCycleKeep.feat_keep B av cyc
+  have feat := IsaWitness.Release.Export.TwoRunCycleKeep.feat_keep B av cyc
   refine ⟨wb, (feat _).trans h.ic, (feat _).trans h.gcs, ?_, zero⟩
   change t.regs.«__ThisInstrEnc» ≠ .__T16
-  rw [TwoRunCycleKeep.enc_a64 B av cyc]
+  rw [IsaWitness.Release.Export.TwoRunCycleKeep.enc_a64 B av cyc]
   intro he; cases he
 
 theorem unsnoc {k : Nat} {a s : State}
@@ -101,7 +102,7 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
     by_cases hl : k < 2
     · obtain ⟨_, lo, hi, view⟩ := pairs hl
       have av := loadAvoid k hl
-      have drop := CardJoinKit.formAvoidsOkPL_append_drop av
+      have drop := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av
       have cases01 : k = 0 ∨ k = 1 := by omega
       have ag : Agree g4Locs (seeReset u).regs s.regs := by
         apply pairAgree (x := pairFields k) (lo := lo) (hi := hi) cur.ready _ _ _ last
@@ -112,7 +113,7 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
       exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
         (zeroStep cur.ready (continuesAt k (by omega)) last)
     · have av := regAvoid k (by omega) (by omega)
-      exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+      exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkRegStep cur.ready av last hu.walk)
         (zeroStep cur.ready (continuesAt k (by omega)) last)
 

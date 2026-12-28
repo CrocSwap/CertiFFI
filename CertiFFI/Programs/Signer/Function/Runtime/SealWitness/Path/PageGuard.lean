@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Point
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Sites2

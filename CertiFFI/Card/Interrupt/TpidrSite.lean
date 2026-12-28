@@ -54,7 +54,7 @@ theorem ReadyAt.tpidr {S : List Loc} (kit : Kit Rel Stop S replayWrites @okCall)
   have runAt : ∀ u : State, TpidrProfile u.regs →
       (Mrs.body false (tpidrFields rt)).run u = .ok () (Tpidr.put rt (Tpidr.counted u)) := by
     intro u p
-    rw [mrsTpidr_body_run, SvebM1b.run_call _ _ u () _
+    rw [mrsTpidr_body_run, IsaWitness.Release.Export.SvebM1b.run_call _ _ u () _
       (Tpidr.run rt u p.tme p.el p.no32 p.aa64 p.fgt)]
     rfl
   constructor

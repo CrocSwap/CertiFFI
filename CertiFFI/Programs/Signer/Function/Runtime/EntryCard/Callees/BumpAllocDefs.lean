@@ -36,6 +36,11 @@ The 21-instruction fast path (`0..20`):
 - bridges the machine post-state directly to `BumpArena.allocStep` and `ArenaInv`
   from Piece 1 (`BumpArenaProofs.lean`). -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl)
+open IsaWitness.Release.Export.Walk (copyW maskX)
+open IsaWitness.Release.Export.Walk.Region (ownWrites_of_noWrite)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.KitMem (Untagged)
@@ -54,7 +59,7 @@ open IsaWitness.Release.Export.KitMem (Untagged)
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
-open CertiFFI.Card.Rules.Release.Export.SvebM1b (ExtraKept extraKept_refl)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl)
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region
@@ -137,7 +142,7 @@ theorem s1RegKeep {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (hnext : pc + 4#64 = nextPC)
     (hstep : ∀ (s : State), s.regs._PC = pc → Cursor E.code s pc w → atState s₀ g sp fl V s →
       ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
-        RegPost s t w rd val (KitL1.userNZCV (projRegs s))) :
+        RegPost s t w rd val (IsaWitness.Release.Export.KitL1.userNZCV (projRegs s))) :
     StepContract E 1 pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds rd val) sp fl V) := by
   intro s hAt hSt
@@ -153,7 +158,7 @@ theorem s1RegKeep {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · exact flagsMatch_of_userNZCV cur'.ready.el hSt.2.2.2.1
       rp.out.2.2.1.1 rp.out.2.2.1.2.1 rp.out.2.2.1.2.2.1 rp.out.2.2.1.2.2.2
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, rp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, rp.frame q]
     exact hSt.2.2.2.2 q hq
 
 theorem s1RegFlags {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -179,7 +184,7 @@ theorem s1RegFlags {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [rp.out.2.2.2.1, hSt.2.2.1]
   · exact ⟨rp.out.2.2.1.1, rp.out.2.2.1.2.1, rp.out.2.2.1.2.2.1, rp.out.2.2.1.2.2.2⟩
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, rp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, rp.frame q]
     exact hSt.2.2.2.2 q hq
 
 theorem s1Load {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -206,7 +211,7 @@ theorem s1Load {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · exact flagsMatch_of_eq hSt.2.2.2.1
       lp.flags.1 lp.flags.2.1 lp.flags.2.2.1 lp.flags.2.2.2
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, lp.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, lp.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 theorem s1Store {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -235,7 +240,7 @@ theorem s1Store {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · exact flagsMatch_of_eq hSt.2.2.2.1
       wp.kept.1.2.2.1 wp.kept.1.2.2.2.1 wp.kept.1.2.2.2.2.1 wp.kept.1.2.2.2.2.2.1
   · intro q hq
-    rw [Site.el0ReadByte_seeReset]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
     unfold patch
     by_cases hIn : (q - va).toNat < n
     · rw [ite_eq_left_iff.mpr (fun h => absurd hIn h)]
@@ -269,7 +274,7 @@ theorem s1LdrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrImmU.Fields) (d : BitVec (dbytes (LdrImmU.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : CertiFFI.Card.Walk.Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrImmU.form)
     (enc : LdrImmU.encode x = w)
@@ -291,7 +296,7 @@ theorem s1StrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrImmU.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : CertiFFI.Card.Walk.Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrImmU.form)
     (enc : StrImmU.encode x = w)
@@ -303,9 +308,9 @@ theorem s1StrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     StepContract E 1 pc nextPC (atState s₀ g sp fl V)
       (atState s₀ g sp fl (patch V b (dbytes (StrImmU.dsz x))
         (fun j => (Sail.BitVec.castWidth (m := dbytes (StrImmU.dsz x) * 8)
-          (storeData (StrImmU.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (storeData (StrImmU.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   s1Store good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
-    have hva : KitStore.storeVAB x.Rn (StrImmU.offset x) s.regs = b := by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (StrImmU.offset x) s.regs = b := by
       change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrImmU.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := strU cur.ready x cf enc
@@ -319,7 +324,7 @@ theorem s1Bcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : BitVec 4} {V : Bytes}
     (x : Branch.BCond.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : CertiFFI.Card.Walk.Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.BCond.form)
     (enc : Branch.BCond.encode x = w)
     (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
@@ -339,7 +344,7 @@ theorem s1Bcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
     have hf := hSt.2.2.2.1
     simp only [flagsMatch] at hf
     have hc : Conditional.holds x.cond s.regs.PSTATE = condHolds x.cond fl := by
-      simp only [Conditional.holds, condHolds, KitL1.holdsU, snapRegs,
+      simp only [Conditional.holds, condHolds, IsaWitness.Release.Export.KitL1.holdsU, snapRegs,
         hf.1, hf.2.1, hf.2.2.1, hf.2.2.2]
     rw [hc, hfall]
   have hp : t.regs._PC = nextPC := by
@@ -351,7 +356,7 @@ theorem s1Bcond {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · exact flagsMatch_of_eq hSt.2.2.2.1
       bk.kept.1.2.2.1 bk.kept.1.2.2.2.1 bk.kept.1.2.2.2.2.1 bk.kept.1.2.2.2.2.2.1
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, bk.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, bk.frame q]
     exact hSt.2.2.2.2 q hq
 
 theorem s1CbzFall {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -360,11 +365,11 @@ theorem s1CbzFall {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {V : Bytes}
     (x : Branch.CBZ.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : CertiFFI.Card.Walk.Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.CBZ.form)
     (enc : Branch.CBZ.encode x = w)
     (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
-    (hfall : IsZero (Branch.Compare.operand x.sf x.Rt.toNat (KitL1.onGpr g)) = false)
+    (hfall : IsZero (Branch.Compare.operand x.sf x.Rt.toNat (IsaWitness.Release.Export.KitL1.onGpr g)) = false)
     (hnext : pc + 4#64 = nextPC) :
     StepContract E 1 pc nextPC (atState s₀ g sp none V) (atState s₀ g sp none V) := by
   intro s hAt hSt
@@ -377,8 +382,8 @@ theorem s1CbzFall {E : Env} (good : E.Safe) (det : CodeDet E.code)
       low := by simp only [Branch.Compare.target, Table.destination, atPC] at hlow ⊢; exact hlow }
   obtain ⟨t, _, _, cp⟩ := cbz cur'.ready cg
   have hop : Branch.Compare.operand x.sf x.Rt.toNat s.regs =
-      Branch.Compare.operand x.sf x.Rt.toNat (KitL1.onGpr g) := by
-    unfold Branch.Compare.operand Branch.Compare.gprValue KitL1.onGpr
+      Branch.Compare.operand x.sf x.Rt.toNat (IsaWitness.Release.Export.KitL1.onGpr g) := by
+    unfold Branch.Compare.operand Branch.Compare.gprValue IsaWitness.Release.Export.KitL1.onGpr
     rw [hSt.2.1]
   have hp : t.regs._PC = nextPC := by
     have hpc := cp.pc
@@ -390,7 +395,7 @@ theorem s1CbzFall {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [cp.gpr, hSt.2.1]
   · rw [cp.sp, hSt.2.2.1]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, cp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, cp.frame q]
     exact hSt.2.2.2.2 q hq
 
 theorem agreeBank {A B : Regs} (k : Bank_BitVec_64)
@@ -453,7 +458,7 @@ theorem finishRetLR {E : Env} (good : E.Safe) (det : CodeDet E.code)
     ⟨by decide +kernel, by decide +kernel⟩
   have av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid bumpRetWord :=
     ck.indirect (w := bumpRetWord) rfl
-  have nr : CardNoRetry.NonRaiserWord bumpRetWord = true := by decide +kernel
+  have nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord bumpRetWord = true := by decide +kernel
   have cf : classifyForm bumpRetWord = some Branch.RET.form := by decide +kernel
   have enc : Branch.RET.encode ⟨30⟩ = bumpRetWord := by decide +kernel
   have ne : bumpRetWord.extractLsb' 12 20 ≠ 0b11010110100111110000#20 := by decide +kernel
@@ -475,18 +480,18 @@ theorem finishRetLR {E : Env} (good : E.Safe) (det : CodeDet E.code)
   have run : Region.Run E (n + 1) s₀ t := prev.append one
   have hbt : t.regs.PSTATE.BTYPE = 0#2 := retClear cur.ready guard ne r.cycle
   have hq : QuietPend t.regs := by
-    obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
+    obtain ⟨_, hh, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree cfg ag
     have hreg : Register.HCR_EL2.get t.regs = Register.HCR_EL2.get s.regs := hh
     refine ⟨?_, by rw [hreg]; exact cur.ready.quiet.2⟩
-    rcases GicPendingMono.instrCycle_gicPendingMono r.cycle with hq | hq
+    rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono r.cycle with hq | hq
     · exact hq
     · exact hq.trans cur.ready.quiet.1
   have hres : Resumes Rat fullInventory s₀ t := by
-    refine ⟨SvebM1b.next_btypeNext r.cycle, ?_⟩
+    refine ⟨IsaWitness.Release.Export.SvebM1b.next_btypeNext r.cycle, ?_⟩
     intro e0 e1 e2 e3 st code back
     rw [← site.lr] at code back
     have img := Step.CodeImg.keepK run.walk.keeps (fun j hj => by
-      rw [Site.el0ReadByte_seeReset, Site.el0ReadByte_seeReset]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
       refine run.frame _ (IsaWitness.Release.Export.KitMem.Untagged.low (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt ?_)) (site.clear j hj)
       rw [BitVec.toNat_add, BitVec.toNat_ofNat]
       omega) (Step.codeImg4 code back)
@@ -513,7 +518,7 @@ theorem finishRetLR {E : Env} (good : E.Safe) (det : CodeDet E.code)
   refine ⟨t, ⟨run, hp, r.cycle.2.2.2, hbt, hq, hres⟩,
     r.gpr.trans hSt.2.1, r.sp.trans hSt.2.2.1, ?_⟩
   intro q hq'
-  rw [Site.el0ReadByte_seeReset, r.frame q, hSt.2.2.2.2 q hq']
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q, hSt.2.2.2.2 q hq']
 
 /-! ### 2. Relocation parameters and 21-instruction fast-path listing -/
 
@@ -529,20 +534,20 @@ structure BumpAllocReloc where
   arenaRd   : (AddressRelative.Adrp.operands arenaAdrp).Rd = 1#5
   w1_cf  : classifyForm (AddressRelative.Adrp.data.encode bumpAdrp) = some AddressRelative.Adrp.form
   w1_ok  : wordContinuesOk (AddressRelative.Adrp.data.encode bumpAdrp) = true
-  w1_nr  : CardNoRetry.NonRaiserWord (AddressRelative.Adrp.data.encode bumpAdrp) = true
+  w1_nr  : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (AddressRelative.Adrp.data.encode bumpAdrp) = true
   w5_cf  : classifyForm (LdrImmU.encode ⟨1#1, bumpOff, 5#5, 4#5⟩) = some LdrImmU.form
   w5_ok  : wordContinuesOk (LdrImmU.encode ⟨1#1, bumpOff, 5#5, 4#5⟩) = true
-  w5_nr  : CardNoRetry.NonRaiserWord (LdrImmU.encode ⟨1#1, bumpOff, 5#5, 4#5⟩) = true
+  w5_nr  : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (LdrImmU.encode ⟨1#1, bumpOff, 5#5, 4#5⟩) = true
   w13_cf : classifyForm (AddressRelative.Adrp.data.encode arenaAdrp) = some AddressRelative.Adrp.form
   w13_ok : wordContinuesOk (AddressRelative.Adrp.data.encode arenaAdrp) = true
-  w13_nr : CardNoRetry.NonRaiserWord (AddressRelative.Adrp.data.encode arenaAdrp) = true
+  w13_nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (AddressRelative.Adrp.data.encode arenaAdrp) = true
   w14_cf : classifyForm (AddSubImm.Add.data.encode ⟨1#1, 1#5, 1#5, arenaOff, 0#1⟩) =
              some AddSubImm.Add.form
   w14_ok : wordContinuesOk (AddSubImm.Add.data.encode ⟨1#1, 1#5, 1#5, arenaOff, 0#1⟩) = true
-  w14_nr : CardNoRetry.NonRaiserWord (AddSubImm.Add.data.encode ⟨1#1, 1#5, 1#5, arenaOff, 0#1⟩) = true
+  w14_nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (AddSubImm.Add.data.encode ⟨1#1, 1#5, 1#5, arenaOff, 0#1⟩) = true
   w17_cf : classifyForm (StrImmU.encode ⟨1#1, bumpOff, 5#5, 2#5⟩) = some StrImmU.form
   w17_ok : wordContinuesOk (StrImmU.encode ⟨1#1, bumpOff, 5#5, 2#5⟩) = true
-  w17_nr : CardNoRetry.NonRaiserWord (StrImmU.encode ⟨1#1, bumpOff, 5#5, 2#5⟩) = true
+  w17_nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (StrImmU.encode ⟨1#1, bumpOff, 5#5, 2#5⟩) = true
 
 theorem exampleReloc_ok :
     ([AddressRelative.Adrp.data.encode ⟨0#2, 0#19, 5#5⟩,
@@ -550,7 +555,7 @@ theorem exampleReloc_ok :
       AddressRelative.Adrp.data.encode ⟨0#2, 0#19, 1#5⟩,
       AddSubImm.Add.data.encode ⟨1#1, 1#5, 1#5, 0#12, 0#1⟩,
       StrImmU.encode ⟨1#1, 0#12, 5#5, 2#5⟩] : List (BitVec 32)).all
-      (fun w => wordContinuesOk w && CardNoRetry.NonRaiserWord w) = true := by
+      (fun w => wordContinuesOk w && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w) = true := by
   decide +kernel
 
 /-- Concrete non-vacuity witness using the unlinked `.o` zero-immediate encodings. -/
@@ -628,7 +633,7 @@ def bumpAllocMem (V : Bytes) (bumpAddr va newBump hdr : BitVec 64) : Bytes :=
 
 /-- Resolved page address of `signer_bump` from `entry` and `rel`. -/
 def bumpPageAddr (rel : BumpAllocReloc) (entry : VA) : VA :=
-  KitL1.addrRelU true (AddressRelative.Adrp.operands rel.bumpAdrp)
+  IsaWitness.Release.Export.KitL1.addrRelU true (AddressRelative.Adrp.operands rel.bumpAdrp)
     (snapRegs (bumpAllocPC entry 1) (Vector.replicate 31 0#64) 0#64 0#4)
 
 /-- Resolved VA of `signer_bump`. -/
@@ -637,7 +642,7 @@ def bumpVarAddr (rel : BumpAllocReloc) (entry : VA) : VA :=
 
 /-- Resolved page address of `signer_arena` from `entry` and `rel`. -/
 def arenaPageAddr (rel : BumpAllocReloc) (entry : VA) : VA :=
-  KitL1.addrRelU true (AddressRelative.Adrp.operands rel.arenaAdrp)
+  IsaWitness.Release.Export.KitL1.addrRelU true (AddressRelative.Adrp.operands rel.arenaAdrp)
     (snapRegs (bumpAllocPC entry 13) (Vector.replicate 31 0#64) 0#64 0#4)
 
 /-- Resolved base VA of `signer_arena`. -/
@@ -672,7 +677,7 @@ def fixedWordSpecs : List (Nat × BitVec 32 × IsaWitness.Std.Form) :=
 theorem fixedSpecs_ok :
     fixedWordSpecs.all (fun p =>
       wordContinuesOk p.2.1 &&
-      CardNoRetry.NonRaiserWord p.2.1 &&
+      IsaWitness.Release.Export.CardNoRetry.NonRaiserWord p.2.1 &&
       (classifyForm p.2.1 == some p.2.2)) = true := by
   decide +kernel
 
@@ -683,7 +688,7 @@ theorem fixed_cont (i : Nat) (w : BitVec 32)
   exact continues_of_ok h.1.1
 
 theorem fixed_nr (i : Nat) (w : BitVec 32)
-    (f : IsaWitness.Std.Form) (hmem : (i, w, f) ∈ fixedWordSpecs) : CardNoRetry.NonRaiserWord w = true := by
+    (f : IsaWitness.Std.Form) (hmem : (i, w, f) ∈ fixedWordSpecs) : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true := by
   have h := List.all_eq_true.mp fixedSpecs_ok (i, w, f) hmem
   simp only [Bool.and_eq_true] at h
   exact h.1.2
@@ -697,7 +702,7 @@ theorem fixed_cf (i : Nat) (w : BitVec 32)
 theorem bumpAlloc_fixed_ok :
     ([0, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 15, 16, 18, 19] : List Nat).all
       (fun i => wordContinuesOk (bumpAllocWord exampleBumpAllocReloc i) &&
-                CardNoRetry.NonRaiserWord (bumpAllocWord exampleBumpAllocReloc i)) = true := by
+                IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (bumpAllocWord exampleBumpAllocReloc i)) = true := by
   have h := List.all_eq_true.mp fixedSpecs_ok
   simp only [List.all_eq_true, List.mem_cons, List.not_mem_nil, or_false]
   rintro i (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
@@ -783,29 +788,29 @@ theorem bumpAllocCode_det (rel : BumpAllocReloc) (entry : VA)
 
 theorem addrRelU_indep (o : AddressRelative.Operands) (pc : BitVec 64)
     (g₁ g₂ : Vector (BitVec 64) 31) (sp₁ sp₂ : BitVec 64) :
-    KitL1.addrRelU true o (snapRegs pc g₁ sp₁ 0#4) =
-      KitL1.addrRelU true o (snapRegs pc g₂ sp₂ 0#4) :=
+    IsaWitness.Release.Export.KitL1.addrRelU true o (snapRegs pc g₁ sp₁ 0#4) =
+      IsaWitness.Release.Export.KitL1.addrRelU true o (snapRegs pc g₂ sp₂ 0#4) :=
   rfl
 
 theorem cbz_w0_fall (g : Vector (BitVec 64) 31)
     (hw0 : g[0].extractLsb' 0 32 ≠ 0#32) :
-    IsZero (Branch.Compare.operand 0#1 0 (KitL1.onGpr g)) = false := by
+    IsZero (Branch.Compare.operand 0#1 0 (IsaWitness.Release.Export.KitL1.onGpr g)) = false := by
   change (g[0].setWidth 32 == 0#32) = false
   exact beq_false_of_ne (by simpa [BitVec.extractLsb'] using hw0)
 
 theorem orr_wzr_w0_val (g : Vector (BitVec 64) 31) (rd : BitVec 5) :
     (LogicalShift.result .LogicalOp_ORR false
-      (LogicalShift.Orr.operands ⟨0#1, 0#2, 0#5, 0#6, 31#5, rd⟩) (KitL1.onGpr g)).1 =
+      (LogicalShift.Orr.operands ⟨0#1, 0#2, 0#5, 0#6, 31#5, rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       (g[0].extractLsb' 0 32).zeroExtend 64 := by
   have h := copyW g 0#5 rd (by decide)
   simpa [BitVec.extractLsb', BitVec.setWidth_eq] using h
 
 theorem addImm_gpr_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (rn rd : BitVec 5) (imm : BitVec 12) (hrn : rn.toNat < 31) :
-    (KitL1.addSubImmU false ⟨1#1, rd, rn, imm, 0#1⟩ (snapRegs pc g sp 0#4)).1 =
+    (IsaWitness.Release.Export.KitL1.addSubImmU false ⟨1#1, rd, rn, imm, 0#1⟩ (snapRegs pc g sp 0#4)).1 =
       g[rn.toNat] + imm.zeroExtend 64 := by
-  unfold KitL1.addSubImmU
-  simp only [↓reduceIte, KitL1.awc_add64, KitL1.op64U, AddSubImm.immOf, snapRegs,
+  unfold IsaWitness.Release.Export.KitL1.addSubImmU
+  simp only [↓reduceIte, IsaWitness.Release.Export.KitL1.awc_add64, IsaWitness.Release.Export.KitL1.op64U, AddSubImm.immOf, snapRegs,
     hrn, ↓reduceDIte, Sail.BitVec.zeroExtend]
   rfl
 
@@ -818,7 +823,7 @@ theorem andImm_masks_fst :
 
 theorem andImm_x2_neg16_val (g : Vector (BitVec 64) 31) :
     Sail.BitVec.zeroExtend
-      (KitL1.logicalImmG .LogicalOp_AND 2#5
+      (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND 2#5
         ((LogicalImm.masks ⟨1#1, 1#1, 60#6, 59#6, 2#5, 2#5⟩).get w6_hm).1 g) 64 =
       g[2] &&& 0xfffffffffffffff0#64 := by
   rw [andImm_masks_fst]
@@ -827,49 +832,49 @@ theorem andImm_x2_neg16_val (g : Vector (BitVec 64) 31) :
 theorem condHolds_bhi_of_zc (fl : BitVec 4)
     (h : Sail.BitVec.extractLsb fl 2 2 = 1#1 ∨ Sail.BitVec.extractLsb fl 1 1 = 0#1) :
     condHolds 8#4 fl = false := by
-  unfold condHolds KitL1.holdsU
+  unfold condHolds IsaWitness.Release.Export.KitL1.holdsU
   simp only [snapRegs]
-  rw [KitL1.holds_nzcv]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
   rcases h with hz | hc
   · rw [hz]
-    rcases Lower.bit1 (Sail.BitVec.extractLsb fl 3 3) with hn | hn <;>
-    rcases Lower.bit1 (Sail.BitVec.extractLsb fl 1 1) with hc' | hc' <;>
-    rcases Lower.bit1 (Sail.BitVec.extractLsb fl 0 0) with hv | hv <;>
+    rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 3 3) with hn | hn <;>
+    rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 1 1) with hc' | hc' <;>
+    rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 0 0) with hv | hv <;>
       rw [hn, hc', hv] <;> decide
   · rw [hc]
-    rcases Lower.bit1 (Sail.BitVec.extractLsb fl 3 3) with hn | hn <;>
-    rcases Lower.bit1 (Sail.BitVec.extractLsb fl 2 2) with hz' | hz' <;>
-    rcases Lower.bit1 (Sail.BitVec.extractLsb fl 0 0) with hv | hv <;>
+    rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 3 3) with hn | hn <;>
+    rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 2 2) with hz' | hz' <;>
+    rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 0 0) with hv | hv <;>
       rw [hn, hz', hv] <;> decide
 
 theorem condHolds_bcc_of_c (fl : BitVec 4)
     (h : Sail.BitVec.extractLsb fl 1 1 = 1#1) :
     condHolds 3#4 fl = false := by
-  unfold condHolds KitL1.holdsU
+  unfold condHolds IsaWitness.Release.Export.KitL1.holdsU
   simp only [snapRegs]
-  rw [KitL1.holds_nzcv, h]
-  rcases Lower.bit1 (Sail.BitVec.extractLsb fl 3 3) with hn | hn <;>
-  rcases Lower.bit1 (Sail.BitVec.extractLsb fl 2 2) with hz | hz <;>
-  rcases Lower.bit1 (Sail.BitVec.extractLsb fl 0 0) with hv | hv <;>
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv, h]
+  rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 3 3) with hn | hn <;>
+  rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 2 2) with hz | hz <;>
+  rcases IsaWitness.Release.Export.Walk.Lower.bit1 (Sail.BitVec.extractLsb fl 0 0) with hv | hv <;>
     rw [hn, hz, hv] <;> decide
 
 theorem condHolds_bhi_of_le (x y : BitVec 64) (hle : x.toNat ≤ y.toNat) :
     condHolds 8#4 (AddWithCarry x (~~~y) 1#1).2 = false := by
   apply condHolds_bhi_of_zc
   rcases Nat.lt_or_eq_of_le hle with hlt | heq
-  · exact Or.inr (Lower.subs x y hlt).2
+  · exact Or.inr (IsaWitness.Release.Export.Walk.Lower.subs x y hlt).2
   · have hxy : x = y := BitVec.eq_of_toNat_eq heq
     subst hxy
-    exact Or.inl (Lower.subsSame x)
+    exact Or.inl (IsaWitness.Release.Export.Walk.Lower.subsSame x)
 
 theorem condHolds_bcc_of_ge (x y : BitVec 64) (hge : y.toNat ≤ x.toNat) :
     condHolds 3#4 (AddWithCarry x (~~~y) 1#1).2 = false := by
   apply condHolds_bcc_of_c
   rcases Nat.lt_or_eq_of_le hge with hlt | heq
-  · exact (Lower.subsHigher x y hlt).2
+  · exact (IsaWitness.Release.Export.Walk.Lower.subsHigher x y hlt).2
   · have hxy : y = x := BitVec.eq_of_toNat_eq heq
     subst hxy
-    rw [IsaWitness.ModelIface.KitL1BitsM.awc64_snd, Lower.flagC]
+    rw [IsaWitness.ModelIface.KitL1BitsM.awc64_snd, IsaWitness.Release.Export.Walk.Lower.flagC]
     have e : ¬ ((y + ~~~y + (1#1).setWidth 64).toNat : Int) =
         (y.toNat : Int) + (~~~y).toNat + (1#1).toNat := by
       have hy := y.isLt
@@ -879,34 +884,34 @@ theorem condHolds_bcc_of_ge (x y : BitVec 64) (hge : y.toNat ≤ x.toNat) :
 
 theorem subsImm_bhi_false (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (hcur : g[4].toNat ≤ BumpArena.defaultCap) :
-    condHolds 8#4 (KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
+    condHolds 8#4 (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
       (snapRegs pc g sp 0#4)).2 = false := by
-  have h : (KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
+  have h : (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
       (snapRegs pc g sp 0#4)).2 = (AddWithCarry g[4] (~~~arenaSizeBV) 1#1).2 := by
     rfl
   rw [h]
   exact condHolds_bhi_of_le g[4] arenaSizeBV hcur
 
 theorem movz_4m_val (g : Vector (BitVec 64) 31) :
-    KitL1.moveWideG .MoveWideOp_Z ⟨1#1, 1#2, 64#16, 0#5⟩ g = arenaSizeBV := by
-  unfold KitL1.moveWideG MoveWide.moveResult
+    IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨1#1, 1#2, 64#16, 0#5⟩ g = arenaSizeBV := by
+  unfold IsaWitness.Release.Export.KitL1.moveWideG MoveWide.moveResult
   simp only [show (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_N) = false by decide,
     show (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_K) = false by decide,
     Bool.false_eq_true, ↓reduceIte]
   decide
 
 theorem subShift_x0_x4_val (g : Vector (BitVec 64) 31) :
-    (AddSubShift.result false true ⟨1#1, 0#2, 4#5, 0#6, 0#5, 0#5⟩ (KitL1.onGpr g)).1 =
+    (AddSubShift.result false true ⟨1#1, 0#2, 4#5, 0#6, 0#5, 0#5⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[0] - g[4] := by
   change (AddWithCarry g[0] (AddSubImm.opnd2 true (g[4] <<< (0 : Nat))) (AddSubImm.cin true)).1 = _
-  rw [BitVec.shiftLeft_zero, KitL1.awc_sub64]
+  rw [BitVec.shiftLeft_zero, IsaWitness.Release.Export.KitL1.awc_sub64]
 
 theorem subsShift_bcc_false (g : Vector (BitVec 64) 31)
     (hfit : g[2].toNat ≤ g[0].toNat) :
     condHolds 3#4 (AddSubShift.result true true ⟨1#1, 0#2, 2#5, 0#6, 0#5, 31#5⟩
-      (KitL1.onGpr g)).2 = false := by
+      (IsaWitness.Release.Export.KitL1.onGpr g)).2 = false := by
   have h : (AddSubShift.result true true ⟨1#1, 0#2, 2#5, 0#6, 0#5, 31#5⟩
-      (KitL1.onGpr g)).2 = (AddWithCarry g[0] (~~~g[2]) 1#1).2 := by
+      (IsaWitness.Release.Export.KitL1.onGpr g)).2 = (AddWithCarry g[0] (~~~g[2]) 1#1).2 := by
     change (AddWithCarry g[0] (~~~(g[2] <<< (0 : Nat))) 1#1).2 = _
     rw [BitVec.shiftLeft_zero]
   rw [h]
@@ -959,12 +964,12 @@ theorem ror32_header (w0 : BitVec 32) :
 
 theorem ubfm_header_val (g : Vector (BitVec 64) 31) (w0 : BitVec 32)
     (hg3 : g[3] = w0.zeroExtend 64) :
-    KitL1.bitfieldG false true ⟨1#1, 1#1, 32#6, 15#6, 3#5, 3#5⟩
+    IsaWitness.Release.Export.KitL1.bitfieldG false true ⟨1#1, 1#1, 32#6, 15#6, 3#5, 3#5⟩
       ((Bitfield.masks ⟨1#1, 1#1, 32#6, 15#6, 3#5, 3#5⟩).get w18_hm).1
       ((Bitfield.masks ⟨1#1, 1#1, 32#6, 15#6, 3#5, 3#5⟩).get w18_hm).2 g =
       BumpArena.leanHeaderWord w0 := by
-  have hop : KitL1.operandG 64 3#5 g = w0.zeroExtend 64 := by
-    unfold KitL1.operandG LogicalImm.operand AddSubShift.rd64 KitL1.onGpr
+  have hop : IsaWitness.Release.Export.KitL1.operandG 64 3#5 g = w0.zeroExtend 64 := by
+    unfold IsaWitness.Release.Export.KitL1.operandG LogicalImm.operand AddSubShift.rd64 IsaWitness.Release.Export.KitL1.onGpr
     simp [hg3]
   have h1 : Bitfield.result false true (w0.zeroExtend 64) (w0.zeroExtend 64)
       32 15 0x0000ffff00000000#64 0x0000ffffffffffff#64 = BumpArena.leanHeaderWord w0 := by
@@ -974,10 +979,10 @@ theorem ubfm_header_val (g : Vector (BitVec 64) 31) (w0 : BitVec 32)
     have hz : (0 : BitVec 64) = 0#64 := rfl
     rw [hz, BitVec.zero_and, BitVec.zero_or, BitVec.zero_and, BitVec.zero_or]
     exact ror32_header w0
-  unfold KitL1.bitfieldG
+  unfold IsaWitness.Release.Export.KitL1.bitfieldG
   rw [ubfm_masks_fst, ubfm_masks_snd]
   have h2 : BitVec.setWidth 64
-      (Bitfield.result false true (KitL1.operandG 64 3#5 g) (KitL1.operandG 64 3#5 g)
+      (Bitfield.result false true (IsaWitness.Release.Export.KitL1.operandG 64 3#5 g) (IsaWitness.Release.Export.KitL1.operandG 64 3#5 g)
         32 15 0x0000ffff00000000#64 0x0000ffffffffffff#64) = BumpArena.leanHeaderWord w0 := by
     rw [BitVec.setWidth_eq, hop]
     exact h1
@@ -1064,7 +1069,7 @@ theorem ba_oom_low {entry : VA} (hlow : entry.toNat + 84 < 2 ^ 55) :
 
 theorem baseOf_lt (g : Vector (BitVec 64) 31) (sp : BitVec 64) (r : BitVec 5)
     (h : r.toNat < 31) : baseOf g sp r = g[r.toNat] := by
-  unfold baseOf KitL1.rd64G
+  unfold baseOf IsaWitness.Release.Export.KitL1.rd64G
   simp only [Nat.ne_of_lt h, ↓reduceIte, Vector.getElem?_eq_getElem h, Option.getD_some]
 
 

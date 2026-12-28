@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScNeg
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptScalar
 
 /-! Restrict the write footprint to the two destination pairs at SP+200. -/
+open IsaWitness.Release.Export.KitMem (InFootX)
 open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A.Neg
@@ -105,7 +106,7 @@ theorem body (base : BitVec 64) (t : StateSnap) (a : Limbs4) (ha : a.val < scN)
     · rename_i lo
       have miss : ¬ TagClosed (narrow E t.g[0]).writes q :=
         fun m => (range m).elim (outside low o.lo.access.low lo) (outside low o.hi.access.low hi)
-      rw [Walk.Site.el0ReadByte_seeReset,r.frame q low.low miss,← Walk.Site.el0ReadByte_seeReset]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,r.frame q low.low miss,← IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
       exact hs.2.2.2.2 q low
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A.Neg

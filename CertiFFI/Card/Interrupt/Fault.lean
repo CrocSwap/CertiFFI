@@ -6,6 +6,7 @@ public import IsaWitness.ModelIface.Arch.Export.S3Straddle
 
 /-! Retain the pre-abort state. The low half of a crossing store is
 compared to the final reference decoder memory, never a fresh value. -/
+open IsaWitness.Release.Export.Interrupt (halfBounds pairOfScalar)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux

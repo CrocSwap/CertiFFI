@@ -2,7 +2,7 @@
 module
 public import IsaWitness.UserView.Interface.Abi
 public import OSWitness.Contract.Effects
-public import CertiFFI.Card.Rules.Release.Export.AbiProjection
+public import IsaWitness.Release.Export.AbiProjection
 public import IsaWitness.ModelIface.Core.Interface.ModelDefs.Kit.LoadStore.BigEndian.Defs
 /-!
 # The EL0 ABI view of a user side (Doug D1743; not spine: a `Standard/V1*` file)

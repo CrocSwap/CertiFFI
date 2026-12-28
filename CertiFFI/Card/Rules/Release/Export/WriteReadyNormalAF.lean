@@ -2,11 +2,13 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormal
 /-! Write readiness across a fetch access-flag update for a Normal-memory pair store. -/
+open IsaWitness.Release.Export.WriteReadyView (accScope_accGPR0 dataStoreAcc_accGPR0 writeReady_congr)
+open IsaWitness.Release.Export.WriteReadyViewAF (el0Write?_of_afOnly_fetch)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Release.Export.ReadReadyView
 open IsaWitness.Release.Export.ReadReadyView.AccScope
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.WriteReadyView
 namespace CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF
 open Sail ArmFull

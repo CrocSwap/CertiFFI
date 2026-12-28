@@ -94,7 +94,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 /-- What the evaluation of the ERET cycle has to deliver for page one: a kernel state whose ERET
 leads to `t`, and `t` = the start registers with PC and general registers of `s`, plus the listed

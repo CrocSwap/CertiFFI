@@ -4,6 +4,8 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! `EXTR`, `RBIT`, and `REV` (byte reversal) as walker steps. -/
+open IsaWitness.Release.Export.KitL1 (extraKept_writeX64S flagWrite_hW gprVec gprVec_projRegs hWf_keep hWg_of_gpr onGpr rd32G rd64G userNZCV writeX64_gprA writeX64_kept)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

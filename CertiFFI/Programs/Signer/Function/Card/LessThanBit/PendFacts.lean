@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCard
-public import CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import CertiFFI.Card.Rules.Release.Export.CT0LdpHcall
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import OSWitness.Deploy.ArrivalView
 import CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WF
@@ -15,6 +15,8 @@ An environment chain keeps every register except the model's pending interrupt (
 pending interrupt is not a translation control and no premise reads it. So the program's view, the
 memory backing, the chip premises and the kernel-maintained premises carry over.
 -/
+open IsaWitness.Release.Export.S3RebuildCfg (noAlignCheck_of_agree rebuildLocs)
+open IsaWitness.Release.Export.SvebEnvRebuild (kept_of_pend)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.CycleKeepsUser (census_of_agree)
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
@@ -23,9 +25,9 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.PendFacts
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
 open IsaWitness.Std.UserView IsaWitness.Std.Release IsaWitness.ModelIface.Model
 open OSWitness.Machine OSWitness.Contract
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.CT0AluCard
-open CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild (kept_of_pend)
+open IsaWitness.Release.Export.SvebEnvRebuild (kept_of_pend)
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 set_option autoImplicit false
@@ -46,8 +48,8 @@ theorem dataBacked_of_pend [IsaWitness.ModelIface.Step.S3Straddle.Facts]
     DataMemoryBacked t := by
   have cfg := cfgAt_of_pend h
   obtain ⟨x, regs⟩ := h
-  exact CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame.dataMemoryBacked_of_cfg_mem cfg mem
-    (CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame.littleEndian_of_eqs be
+  exact IsaWitness.Release.TwoRun.DataBackedFrame.dataMemoryBacked_of_cfg_mem cfg mem
+    (IsaWitness.Release.TwoRun.DataBackedFrame.littleEndian_of_eqs be
       (by rw [regs]; exact be) (by rw [regs]; rfl) (by rw [regs]; rfl) (by rw [regs]; rfl)
       (by rw [regs]; rfl) (by rw [regs]; rfl) ram.littleEndian) ram
 

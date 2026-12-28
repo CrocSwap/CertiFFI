@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs rebuildLocs_reach)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 open IsaWitness.Release.Export.Walk (AtExec)
@@ -83,11 +84,11 @@ private theorem fixed (r : Regs) (ag : Agree rebuildLocs (seeReset state).regs r
   have feat (f : Feature) : featureAt r f = featureAt state.regs f :=
     (featureAt_of_agree ag (by decide +kernel) f).symm
   have hcr : Register.HCR_EL2.get r = Register.HCR_EL2.get state.regs :=
-    (TwoRunRegAgree.agree_bank64 ag (reg := .HCR_EL2) (by decide +kernel)).symm
+    (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 ag (reg := .HCR_EL2) (by decide +kernel)).symm
   have scr : Register.SCR_EL3.get r = Register.SCR_EL3.get state.regs :=
-    (TwoRunRegAgree.agree_bank64 ag (reg := .SCR_EL3) (by decide +kernel)).symm
+    (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 ag (reg := .SCR_EL3) (by decide +kernel)).symm
   have cp3 : Register.CPTR_EL3.get r = Register.CPTR_EL3.get state.regs :=
-    (TwoRunRegAgree.agree_bank64 ag (reg := .CPTR_EL3) (by decide +kernel)).symm
+    (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 ag (reg := .CPTR_EL3) (by decide +kernel)).symm
   have mx : Register.__max_implemented_sveveclen.get r = 128 := by
     have h := congrArg Register.__max_implemented_sveveclen.get
       (ag (.bInt .__max_implemented_sveveclen) (by decide +kernel))
@@ -130,6 +131,6 @@ theorem Visit.simd {L : Layout} {s : State} {p : Point} {m : Bytes}
   have cp : Agree [.bBitVec_64 .CPTR_EL2] (seeReset s).regs a.regs :=
     reachExec_agree (by decide +kernel) IsaWitness.Export.S4.s4_fetchInstr (reachFetchHyp B.H) reach
   exact fixed a.regs (agree_comp h.track.controls ag)
-    ((TwoRunRegAgree.agree_bank64 cp (reg := .CPTR_EL2) (by decide)).symm.trans (h.fp .CPTR_EL2 (by decide)))
+    ((IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 cp (reg := .CPTR_EL2) (by decide)).symm.trans (h.fp .CPTR_EL2 (by decide)))
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

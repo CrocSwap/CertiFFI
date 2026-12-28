@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
+public import IsaWitness.Release.Export.S3Rebuild
+public import IsaWitness.Release.Export.S3RebuildDefsFacts
 public import IsaWitness.Release.Export.FormInventory
 public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
@@ -9,9 +10,9 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.E
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Fetch
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Proof.SveV1.C.Retire
 public import IsaWitness.Release.Export.UserSveMatched
-public import CertiFFI.Card.Rules.Release.Export.WordRunOfCode
-public import CertiFFI.Card.Rules.Release.Export.RetryScope357
-public import CertiFFI.Card.Execution.Release.Export.WordScope357
+public import IsaWitness.Release.Export.WordRunOfCode
+public import IsaWitness.Release.Export.RetryScope357
+public import IsaWitness.Release.Export.WordScope357Facts
 public import IsaWitness.ModelIface.Arch.Export.S3Fetch
 /-!
 # S3Rebuild R5: the cycle-start bundle at the next cycle (Doug D1746)
@@ -36,6 +37,8 @@ OPEN (named hypotheses of `s3Rebuild`, none a model or chip premise):
 the cycle kept its code bytes (the A-F7 footprint and code outside the store footprint; for
 store-free cycles this is immediate).
 -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_agree next_cfgCarry next_mem next_noIllegal next_noReset next_noStep)
+open IsaWitness.Release.Export.S3RebuildCfg (avoidLocs_sub formAvoidsOkPL_locs_anti rLocs rLocs_sub rebuildAvoid)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
@@ -54,60 +57,20 @@ set_option autoImplicit false
 
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
 
-/-- **An `.instr` user cycle keeps `BttNotReset`** (the S3 bundle at `s` includes
-`BttNotReset s.regs`). -/
-theorem instrCycle_bttKeep {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-    (H : S3HypFullG fullInventory inv s c acc)
-    (hcs : CfgScope s) (hWR : WitnessedRetry inv s c acc)
-    (hRS : S3RunScope real @LandScopeQ357S inv s) (hcyc : InstrCycle real inv s t) :
-    BttNotReset t.regs := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := IsaWitness.Release.s3V2Leaves_of_remaining
-  haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
-    IsaWitness.Release.s3V2Facts_of_remaining fullInstance rfl
-  obtain ⟨hrun, hout, hnoexc, _⟩ := hcyc
-  cases hout with
-  | exc cls h => exact absurd h (hnoexc cls)
-  | instr w' sFetch sX sExec sMid d cs hform _ hexec hmid _ _ =>
-    obtain ⟨_, _, hreach⟩ := hexec
-    rcases hmid with h | ⟨h, hel⟩
-    · obtain ⟨hW, sP, hP, hU⟩ := instrOk_phases H hcs hWR hRS hrun hreach hform h
-      obtain ⟨⟨hSR, hNS⟩, -⟩ := hW
-      obtain ⟨u, t', ev, done, kept, -⟩ := IsaWitness.Std.SveV1.finishRetired ⟨hSR, hNS⟩
-      have e1 : EStateM.Result.ok () u = .ok () sP := ev.symm.trans hP
-      cases e1
-      have e2 : EStateM.Result.ok () t' = .ok () t := done.symm.trans hU
-      cases e2
-      exact kept
-    · obtain ⟨hW, hU⟩ := instrTaken_phases H hcs hWR hRS hrun hreach hform h hel
-      obtain ⟨⟨hSR, hNS⟩, -⟩ := hW
-      have ep : StepInt.CycleEpilogueReady sMid := by
-        refine (cycleEpilogueReady_iff sMid).2 ⟨hSR.off.speIdle, fun _ =>
-          (cycleEndRouting_iff sMid).2 ?_⟩
-        refine ⟨hNS.1, hNS.2.1, hNS.2.2, hSR.user.noAArch32Above, hSR.user.aa64el0,
-          ?_, hSR.off.mdscr.1⟩
-        rw [hSR.user.el0]
-        exact fun disabled => False.elim ((by decide : _ ≠ _) disabled)
-      obtain ⟨t', done, kept, -⟩ :=
-        IsaWitness.Std.SveV1.finishTaken ep hSR.btt
-      have e2 : EStateM.Result.ok () t' = .ok () t := done.symm.trans hU
-      cases e2
-      exact kept
-
 end CertiFFI.Card.Rules.Release.Export.BttKeep
 
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.WordPremises357S
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.Memory.Translation.Scope357
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
-open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
-open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
+open IsaWitness.Release.Export.WordRunOfCode
+open IsaWitness.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open IsaWitness.Release.Export.CodeFetchView
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -117,66 +80,18 @@ open IsaWitness.Std.Regime IsaWitness.Std.Cycle.InstrFrame IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Std.Release IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
-
-/-- `SEE` is not in the rebuild list. -/
-theorem see_rebuildLocs : ∀ l ∈ rebuildLocs, (Loc.bInt .SEE).overlaps l = false := by
-  intro l hl
-  have h : (rebuildLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by decide +kernel
-  simpa using List.all_eq_true.1 h l hl
 
 section
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
   {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor} {w : BitVec 32} {sF : State}
-
-/-- The rebuild frame from `seeReset s` to `seeReset t`. -/
-theorem next_agree (B : Start real inv s c acc w sF)
-    (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w) (hcyc : UserCycle real inv s t) :
-    Agree rebuildLocs (seeReset s).regs (seeReset t).regs := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := s3V2Leaves_of_remaining
-  haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
-    s3V2Facts_of_remaining fullInstance rfl
-  exact agree_comp (rebuild_agree IsaWitness.Export.S4.s4_fetchInstr B.H B.hcs B.hWR B.hRS
-    (runScopePT B.H B.hRS) (retryScopePT B.H B.hRT) B.hfetch hav B.hK B.hP hcyc)
-    (agree_seeReset see_rebuildLocs t)
-
-theorem next_cfgCarry (B : Start real inv s c acc w sF)
-    (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w) (hcyc : UserCycle real inv s t) :
-    CfgCarry (seeReset t) :=
-  cfgCarry_of_agree (next_agree B hav hcyc) (cfgCarry_of_hyp B.H)
 
 theorem next_kept (B : Start real inv s c acc w sF)
     (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w) (hcyc : UserCycle real inv s t) :
     CycleReadyKept (seeReset t) ∧ userP (seeReset t) :=
   cycleKeepsUserSplitPT real inv s c acc t w sF B.H B.hcs B.hWR B.hRS B.hRT B.hfetch
     (formAvoidsOkPL_locs_anti avoidLocs_sub hav) B.hK B.hP hcyc
-
-theorem next_noStep (B : Start real inv s c acc w sF)
-    (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w) (hcyc : UserCycle real inv s t) :
-    (seeReset t).regs.PSTATE.SS = 0#1 :=
-  (pstate_SS_of_agree (next_agree B hav hcyc)).symm.trans B.H.noStep
-
-theorem next_noIllegal (B : Start real inv s c acc w sF)
-    (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w) (hcyc : UserCycle real inv s t) :
-    (seeReset t).regs.PSTATE.IL = 0#1 :=
-  (pstate_IL_of_agree (next_agree B hav hcyc)).symm.trans B.H.hnoIllegal
-
-theorem next_mem (B : Start real inv s c acc w sF)
-    (hav : FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid w) (hcyc : UserCycle real inv s t) :
-    Mem.Store.MemPremises (seeReset t) := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  have hC := next_cfgCarry B hav hcyc
-  exact ⟨hC.lse2, hC.noMTE2, noAlignCheck_of_agree (next_agree B hav hcyc) B.H.ready.el0
-    B.H.ready.noAArch32Above ⟨0, B.H.hdataBacked.cfg 0⟩ B.H.memCfg.noAlignCheck⟩
-
-theorem next_noReset (B : Start real inv s c acc w sF)
-    (hcyc : UserCycle real inv s t) :
-    BttNotReset (seeReset t).regs := by
-  have h := CertiFFI.Card.Rules.Release.Export.BttKeep.instrCycle_bttKeep (t := t)
-    B.H B.hcs B.hWR B.hRS hcyc
-  exact h
 
 end
 
@@ -222,13 +137,13 @@ theorem s3Rebuild {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inve
   obtain ⟨hK, hP⟩ := next_kept B hav hcyc
   have hAg := next_agree B hav hcyc
   obtain ⟨c', acc', hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
   have eF := featureAt_of_agree hAg (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, cfgLocs]))
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := fullInventory) hacc hIn hM N.hal hpa N.hcode
     N.hcls N.hldxp N.himp N.hesb N.h357
     (fun h => B.H.ls64Out (by rw [eF]; exact h)) B.H.invCanon
-  obtain ⟨-, -, hrd⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn hM
+  obtain ⟨-, -, hrd⟩ := IsaWitness.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn hM
     N.hal hpa N.hcode
   have start : L1CycleStartPremises357S fullInventory inv
       (seeReset t) c' acc' :=
@@ -250,12 +165,12 @@ theorem s3Rebuild {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inve
     ⟨hK.ready.el0, hK.ready.aarch64, next_noIllegal B hav hcyc, N.hal,
       hK.ready.cfg.debugOff.mdscr.1, ⟨acc', c', hacc, hIn⟩⟩
   obtain ⟨sF', hrun⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
-    (seeReset t) scope0 _ (CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code N.hcode)
+    (seeReset t) scope0 _ (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code N.hcode)
   refine ⟨c', acc', sF', ?_⟩
   exact ⟨H', hK.scope, hWR,
-    CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon
+    IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon
       hword,
-    CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon
+    IsaWitness.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon
       hword, hrun, hK, hP⟩
 
 /-- **Iteration (reviewer-2 Note-3).** `s3Rebuild`'s output feeds the next M1a step directly: two

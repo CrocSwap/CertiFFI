@@ -46,8 +46,8 @@ theorem fetchRam {s : State} {P : VA → Prop} {l : LinuxK}
       ∀ alt ∈ (translate c (memOf s) fetchAccess s.regs._PC).alts,
         ∀ pa attrs nG gp, alt.outcome = .ok pa attrs nG gp → BackedRam s pa := by
   intro c hc alt ha pa attrs nG gp out
-  rcases S3RebuildR.fetch_alts_cases c (memOf s) _ (clean c hc) with ⟨p,up,ok⟩ | ⟨k,lvl,fault⟩
-  · obtain ⟨a,n,g,alts⟩ := S3RebuildR.okResult_alts ok
+  rcases IsaWitness.Release.Export.S3RebuildR.fetch_alts_cases c (memOf s) _ (clean c hc) with ⟨p,up,ok⟩ | ⟨k,lvl,fault⟩
+  · obtain ⟨a,n,g,alts⟩ := IsaWitness.Release.Export.S3RebuildR.okResult_alts ok
     rw [alts,List.mem_singleton] at ha
     subst alt
     cases out

@@ -54,7 +54,7 @@ example {main : Nat} {x : RealRun} {tidOf : Nat → Nat}
   simp only [start, Option.map_some, Option.some.injEq] at ht
   subst t
   have el := launch_el0 init start
-  have hpc := CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init} el
+  have hpc := IsaWitness.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init} el
   exact wrong (hpc.symm.trans pc)
 
 end CertiFFI.Programs.Signer.Function.Deploy.HistoryLaunchChecks

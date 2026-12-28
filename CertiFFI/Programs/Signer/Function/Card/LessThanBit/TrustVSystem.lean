@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
-open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Release.Export.Assumptions
 set_option autoImplicit false
 
 /-- The system-side entry facts of a view state (ranges from the user side: `base`, `pa`, `pb`). -/

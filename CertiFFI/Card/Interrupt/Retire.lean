@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptRetire
 public import CertiFFI.Card.Interrupt.Agreement
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.InstrFrame.Phases
 
 /-! The user registers after two instruction ends are equal when the two
 states before the ends agree on the user locations and on what the end
 reads. -/
+open IsaWitness.Release.Export.Interrupt.Retire (low)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Retire
 open OSWitness.Machine
@@ -33,18 +35,6 @@ inductive Kept : Loc → Prop where
 theorem Kept.off {l : Loc} (k : Kept l) :
     ∀ y ∈ IsaWitness.Std.Cycle.InstrFrame.endFp, y.overlaps l = false := by
   cases k <;> first | decide +kernel | (rename_i i; revert i; decide +kernel)
-
-theorem low (d s : BitVec 2048) :
-    ((d &&& ~~~vlowMask) ||| (s &&& vlowMask)).extractLsb' 0 128 = s.extractLsb' 0 128 := by
-  ext j hj
-  have lt : j < 2048 := by omega
-  have m : vlowMask.getLsbD j = true := by
-    show ((BitVec.allOnes 128).setWidth 2048).getLsbD j = true
-    rw [BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes]
-    simp [hj, lt]
-  simp only [BitVec.getElem_extractLsb', Nat.zero_add, BitVec.getLsbD_or, BitVec.getLsbD_and,
-    BitVec.getLsbD_not, m]
-  simp
 
 theorem sameUser {r v : State} (el : r.regs.PSTATE.EL = 0#2) (el' : v.regs.PSTATE.EL = 0#2)
     (kept : ∀ l, Kept l → Agree [l] r.regs v.regs)

@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6Witness
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
 
 /-!
 # `CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6W2J`: the closure part `JX` across an `ObsKeep` step (T6 (3))
@@ -16,6 +16,7 @@ state with the word's core facts (`WordCore wW`). The registers the frame needs 
 claim.
 -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
 @[expose] public section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
@@ -66,29 +67,29 @@ theorem agree_of_free {ls : List Loc} {s t : State} (hf : ∀ l ∈ ls, BookFree
 /-- `walkNonPubPS` from agreement on the kept `PSTATE` fields. -/
 theorem walkNonPubPS_of_agree {r r' : Regs} (h : Agree wLocs r r') :
     CT0LdpCard.walkNonPubPS r.PSTATE = CT0LdpCard.walkNonPubPS r'.PSTATE := by
-  have gD := TwoRunCycleKeep.agree_pstate h .D (by decide +kernel)
-  have gA := TwoRunCycleKeep.agree_pstate h .A (by decide +kernel)
-  have gI := TwoRunCycleKeep.agree_pstate h .I (by decide +kernel)
-  have gF := TwoRunCycleKeep.agree_pstate h .F (by decide +kernel)
-  have gEXLOCK := TwoRunCycleKeep.agree_pstate h .EXLOCK (by decide +kernel)
-  have gPAN := TwoRunCycleKeep.agree_pstate h .PAN (by decide +kernel)
-  have gUAO := TwoRunCycleKeep.agree_pstate h .UAO (by decide +kernel)
-  have gDIT := TwoRunCycleKeep.agree_pstate h .DIT (by decide +kernel)
-  have gTCO := TwoRunCycleKeep.agree_pstate h .TCO (by decide +kernel)
-  have gPM := TwoRunCycleKeep.agree_pstate h .PM (by decide +kernel)
-  have gPPEND := TwoRunCycleKeep.agree_pstate h .PPEND (by decide +kernel)
-  have gZA := TwoRunCycleKeep.agree_pstate h .ZA (by decide +kernel)
-  have gSM := TwoRunCycleKeep.agree_pstate h .SM (by decide +kernel)
-  have gALLINT := TwoRunCycleKeep.agree_pstate h .ALLINT (by decide +kernel)
-  have gIL := TwoRunCycleKeep.agree_pstate h .IL (by decide +kernel)
-  have gSP := TwoRunCycleKeep.agree_pstate h .SP (by decide +kernel)
-  have gQ := TwoRunCycleKeep.agree_pstate h .Q (by decide +kernel)
-  have gGE := TwoRunCycleKeep.agree_pstate h .GE (by decide +kernel)
-  have gSSBS := TwoRunCycleKeep.agree_pstate h .SSBS (by decide +kernel)
-  have gJ := TwoRunCycleKeep.agree_pstate h .J (by decide +kernel)
-  have gT := TwoRunCycleKeep.agree_pstate h .T (by decide +kernel)
-  have gE := TwoRunCycleKeep.agree_pstate h .E (by decide +kernel)
-  have gM := TwoRunCycleKeep.agree_pstate h .M (by decide +kernel)
+  have gD := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .D (by decide +kernel)
+  have gA := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .A (by decide +kernel)
+  have gI := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .I (by decide +kernel)
+  have gF := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .F (by decide +kernel)
+  have gEXLOCK := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .EXLOCK (by decide +kernel)
+  have gPAN := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .PAN (by decide +kernel)
+  have gUAO := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .UAO (by decide +kernel)
+  have gDIT := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .DIT (by decide +kernel)
+  have gTCO := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .TCO (by decide +kernel)
+  have gPM := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .PM (by decide +kernel)
+  have gPPEND := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .PPEND (by decide +kernel)
+  have gZA := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .ZA (by decide +kernel)
+  have gSM := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .SM (by decide +kernel)
+  have gALLINT := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .ALLINT (by decide +kernel)
+  have gIL := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .IL (by decide +kernel)
+  have gSP := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .SP (by decide +kernel)
+  have gQ := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .Q (by decide +kernel)
+  have gGE := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .GE (by decide +kernel)
+  have gSSBS := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .SSBS (by decide +kernel)
+  have gJ := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .J (by decide +kernel)
+  have gT := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .T (by decide +kernel)
+  have gE := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .E (by decide +kernel)
+  have gM := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .M (by decide +kernel)
   unfold CT0LdpCard.walkNonPubPS CertiFFI.Card.Rules.Release.TwoRun.walkNonPubPS
   revert gD gA gI gF gEXLOCK gPAN gUAO gDIT gTCO gPM gPPEND gZA gSM gALLINT gIL gSP gQ gGE
     gSSBS gJ gT gE gM
@@ -157,6 +158,6 @@ theorem jX_obsKeep {s t : State} (h : JX s) (hk : ObsKeep s t) (hc : WordCore wW
   · exact IsaWitness.Std.Cycle.InstrFrame.params_of_agree hR (by decide +kernel)
       (by decide +kernel) (by decide +kernel) hp
   · exact IsaWitness.Release.Export.CycleKeepsUser.census_of_agree
-      (fun l hl => hR l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)) hcen
+      (fun l hl => hR l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)) hcen
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6W2J

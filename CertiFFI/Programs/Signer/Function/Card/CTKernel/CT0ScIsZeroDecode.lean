@@ -16,6 +16,10 @@ instruction. In particular, an executable code image alone does not establish
 which physical addresses are public or that the page tables are public.
 -/
 
+open IsaWitness.Release.Export.KitL1 (addSubImm_prog logical_cases selShape_cases)
+open IsaWitness.Release.Export.KitTwoRunStep (regShape_run_exact selExecRegs selShape_run_exact)
+open IsaWitness.Release.Export.SvebM1b (RegShape btiCases_shape regProg)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZero
 open Sail ArmFull ArmFull.Functions
@@ -127,7 +131,7 @@ theorem orr_pair [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
   · intro s hs
     exact haltedAt_false_of_debugOff hs.1.off
   · intro s hs
-    exact btiFault_of_btype hs.1.btype _ (KitTwoRunStep.skipState_regs _ _)
+    exact btiFault_of_btype hs.1.btype _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _)
   · intro s hs
     have w := hs.1
     have h : LoadInv r0 s := ⟨⟨w.off, w.user, ⟨w.emu, w.edesr⟩, w.btt⟩,
@@ -147,7 +151,7 @@ theorem load_of_core {r0 : Regs} {s : State} {w : BitVec 32}
     (a : AluExtra s) : LoadInv r0 s :=
   ⟨⟨h.off, h.user, ⟨h.emu, h.edesr⟩, h.btt⟩, walk, a.1, h.icntr, h.ns⟩
 
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 theorem agreeReset {s t : State} {pub : List Loc} (h : Agree pub s.regs t.regs) :
     Agree pub (seeReset s).regs (seeReset t).regs := by
   intro l hl
@@ -315,7 +319,7 @@ theorem paired_all (sec : Nat → Prop) (r0 : Regs) (k : Nat) (hk : k < 8) :
     exact orr_pair word4Fields (by decide) _ _ sec r0 _ (callerGpr_mono hidden 4 (by decide))
       rfl (fun _ a => a.2.1)
   · refine word5_decodeExecute_spair hidden sec r0 _ _ ?_ (fun _ x => haltedAt_false_of_debugOff x.1.off)
-      (fun _ x => btiFault_of_btype x.1.btype _ (KitTwoRunStep.skipState_regs _ _)) word5_frames
+      (fun _ x => btiFault_of_btype x.1.btype _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _)) word5_frames
       (fun _ x => ⟨end5 x.2.2.1, trivial⟩)
     intro s hs
     have u := hs.1.user
@@ -323,7 +327,7 @@ theorem paired_all (sec : Nat → Prop) (r0 : Regs) (k : Nat) (hk : k < 8) :
     exact ⟨u.el0, u.aarch64, u.aa64el0, see ▸ (by decide), (fun k hk => nomatch hk),
       u.noAArch32Above, impl, u.securityEncoding, census⟩
   · refine word6_decodeExecute_spair hidden sec r0 _ _ ?_ (fun _ x => haltedAt_false_of_debugOff x.1.off)
-      (fun _ x => btiFault_of_btype x.1.btype _ (KitTwoRunStep.skipState_regs _ _))
+      (fun _ x => btiFault_of_btype x.1.btype _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _))
       (fun _ x => ⟨end6 x.2.2.1 x.1.off.speIdle, trivial⟩)
     intro s hs
     have u := hs.1.user
@@ -359,7 +363,7 @@ private theorem orr_ok (x : Orr.Fields) (good : bad (Orr.operands x) = false)
   · intro c hc
     exact ⟨_, regShape_run_exact (sites := [3957])
       (logical_cases .LogicalOp_ORR false false Orr.operands x _ _ good Rat c hc) s
-      (btiFault_of_btype a.1.1 _ (KitTwoRunStep.skipState_regs _ _))⟩
+      (btiFault_of_btype a.1.1 _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _))⟩
 
 theorem ok_all (sec : Nat → Prop) (r0 : Regs) (k : Nat) (hk : k < 8) (s : State)
     (hs : (kernelDLab (callerGpr hidden k) sec (CtScIsZero.words k) r0 (extraAt r0 sec k)).sinv s) :
@@ -387,7 +391,7 @@ theorem ok_all (sec : Nat → Prop) (r0 : Regs) (k : Nat) (hk : k < 8) (s : Stat
     · intro c hc
       exact ⟨_, regShape_run_exact (sites := [3921,3922,3923])
         (btiCases_shape _ _ _ word5Fields _ _ _ (addSubImm_prog true true word5Fields) Rat c hc) s
-        (btiFault_of_btype prof.1 _ (KitTwoRunStep.skipState_regs _ _))⟩
+        (btiFault_of_btype prof.1 _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _))⟩
   · rw [← word6_encode]
     have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
       Impl.Forms.Conditional.Csinc.form Impl.Forms.Conditional.Csinc.data rfl
@@ -398,12 +402,12 @@ theorem ok_all (sec : Nat → Prop) (r0 : Regs) (k : Nat) (hk : k < 8) (s : Stat
       exact ⟨_, selShape_run_exact
         (selShape_cases true false Impl.Forms.Conditional.Csinc.operands
           Impl.Forms.Conditional.Csinc.form.seeIndex [] word6Fields Rat c hc) s
-        (btiFault_of_btype prof.1 _ (KitTwoRunStep.skipState_regs _ _))⟩
+        (btiFault_of_btype prof.1 _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _))⟩
   · have enc : Impl.Forms.Branch.RET.data.encode retFields = CtScIsZero.words 7 := by decide +kernel
     rw [← enc]
     apply decodeExecute_ok off
     intro pc
-    refine CertiFFI.Card.Rules.Release.TwoRun.ret_decode_ok_ready retFields pc ?_
+    refine IsaWitness.Release.TwoRun.ret_decode_ok_ready retFields pc ?_
       (btiFault_of_btype prof.1) hs.2.2.1.ready prof.2
     exact ⟨u.el0, u.aarch64, u.aa64el0, see ▸ (by decide), (fun k hk => nomatch hk),
       u.noAArch32Above, impl, u.securityEncoding, census⟩
@@ -537,7 +541,7 @@ def certOfAuthority (E : Env) (good : E.Safe) (det : CodeDet E.code)
   rintro k hk s ⟨a, ha, run⟩
   exact scIsZero_progress E good det code back k hk s ⟨a, start a ha, run⟩
 
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit (WalkBaseM)
 
 structure Physical (sec : Nat → Prop) (r0 : Regs) (u : State) : Prop where
@@ -572,7 +576,7 @@ theorem authorityFor_cursor {sec : Nat → Prop} {r0 : Regs} {x : Forms.LoadStor
   rw [← pcEq] at code
   have fr : FetchReady (fun x => ¬ sec x) (seeReset s) := by
     refine LineCert.FetchReadyOfReady.fetchReady_of_s3 _ H
-      (CodeFetchView.fetchWord_of_code code) ?_ p.tab p.code p.regime
+      (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code) ?_ p.tab p.code p.regime
     rw [pcEq]; exact cur.ready.aligned
   have w : WordCore w (seeReset s) :=
     ⟨⟨b0,b1,b2,b3,code,eq⟩, H.ready.cfg.debugOff, ⟨H.ready.el0, H.ready.aarch64,
@@ -585,7 +589,7 @@ theorem authorityFor_cursor {sec : Nat → Prop} {r0 : Regs} {x : Forms.LoadStor
     fun _ => H.intCfg.1.2.2.2.2.2.2.1⟩, fr⟩
   intro h
   have src := ld h
-  exact ⟨TwoRunLdpScope.ldpScope_of_ready fr H p.enc _ src.aligned src.low, H.hdataBacked,
+  exact ⟨IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr H p.enc _ src.aligned src.low, H.hdataBacked,
     cur.sep, H.memCfg.lse2, src.low, src.bytes, src.normal⟩
 
 theorem authority_of_cursor {sec : Nat → Prop} {r0 : Regs} {k : Nat} {s : State}
@@ -681,11 +685,11 @@ theorem ImageAt.transport {sec : Nat → Prop} {addr : Nat → BitVec 64} {count
     constructor
     · intro va c acc hc p hp i hi
       rw [hop.2] at hc
-      rw [SvebCycleTaken.reads_of_taken hop.1 hc acc] at hp
+      rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken hop.1 hc acc] at hp
       exact ih.tables va c acc hc p hp i hi
     · intro k hk
       obtain ⟨c, pa, upd, cfg, reg, ok, pub⟩ := ih.image k hk
-      have succ := SvebCycleTaken.fetch_ok_step c (memOf b) (memOf d) (addr k)
+      have succ := IsaWitness.Release.Export.SvebCycleTaken.fetch_ok_step c (memOf b) (memOf d) (addr k)
         (hop.1.2.2.1 _ _ fetchAccess cfg) (Option.isSome_iff_exists.mpr ⟨_, ok⟩)
       obtain ⟨⟨p, u⟩, ok'⟩ := Option.isSome_iff_exists.mp succ
       have eq := CertiFFI.Card.Rules.Release.TwoRun.okResult_pa_eq_of_taken2

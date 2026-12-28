@@ -11,6 +11,7 @@ bundle (`bttBundle_witness`) and a user cycle (`CardW11.userCycle_w11`). So its 
 reached at a real cycle.
 -/
 
+open IsaWitness.Release.Export.BttKeep (BttBundle)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardW11
 namespace CertiFFI.Card.Rules.Release.Export.BttKeep

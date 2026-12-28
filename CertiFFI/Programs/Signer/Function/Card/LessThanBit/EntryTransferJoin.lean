@@ -5,14 +5,14 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferEn
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 
 open IsaWitness.Release.Export.SveV1Closed (modelFacts_Add_PairReads modelFacts_ForArch step_S3ExecSet step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 attribute [local instance] step_StepFacts step_S3ExecSet modelFacts_ForArch modelFacts_Add_PairReads
 

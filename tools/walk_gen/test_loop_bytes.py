@@ -43,7 +43,7 @@ class ByteLoops(unittest.TestCase):
         self.assertIn("s.regs.gpr[2] 1 d", text)
         self.assertIn("WriteNormalOK env s s.regs.gpr[5] 1", text)
         self.assertIn("t.regs.gpr[5] = g[5] + 1#64", text)
-        self.assertIn("Counter.countdown", text)
+        self.assertIn("IsaWitness.Release.Export.Walk.Counter.countdown", text)
         xor = step("eorShift", (0,0,6,0,3,3), 4)
         rows = self.rows[2:4] + [xor, self.rows[4]]
         self.assertEqual(post_pair(rows, 0, 4), (2,5))

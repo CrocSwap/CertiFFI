@@ -15,11 +15,11 @@ set_option autoImplicit false
 theorem cmpZero (g : Vector (BitVec 64) 31) (rm rn : BitVec 5)
     (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     Sail.BitVec.extractLsb
-      (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (KitL1.onGpr g)).2 2 2 =
+      (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).2 2 2 =
       BitVec.ofBool (g[rn.toNat] == g[rm.toNat]) := by
   change Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry
-    (KitL1.rd64G rn g) (~~~(KitL1.rd64G rm g <<< (0 : Nat))) 1#1).2 2 2 = _
-  rw [BitVec.shiftLeft_zero, Counter.sub64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+    (IsaWitness.Release.Export.KitL1.rd64G rn g) (~~~(IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat))) 1#1).2 2 2 = _
+  rw [BitVec.shiftLeft_zero, IsaWitness.Release.Export.Walk.Counter.sub64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
 
 theorem eqFlag {fl : BitVec 4} {b : Bool}
     (h : Sail.BitVec.extractLsb fl 2 2 = BitVec.ofBool b) :
@@ -43,10 +43,10 @@ theorem orderedCarry (a b : BitVec 64) (ordered : a.toNat ≤ b.toNat) :
   rcases Nat.lt_or_eq_of_le ordered with lt | eq
   · have ne : a ≠ b := by intro h; rw [h] at lt; exact Nat.lt_irrefl _ lt
     rw [beq_false_of_ne ne]
-    exact (Lower.subs a b lt).2
+    exact (IsaWitness.Release.Export.Walk.Lower.subs a b lt).2
   · have same : a = b := BitVec.eq_of_toNat_eq eq
     subst b
-    rw [beq_iff_eq.mpr (rfl : a = a), IsaWitness.ModelIface.KitL1BitsM.awc64_snd, Lower.flagC]
+    rw [beq_iff_eq.mpr (rfl : a = a), IsaWitness.ModelIface.KitL1BitsM.awc64_snd, IsaWitness.Release.Export.Walk.Lower.flagC]
     have carry : ((a + ~~~a + (1#1).setWidth 64).toNat : Int) ≠
         (a.toNat : Int) + (~~~a).toNat + (1#1).toNat := by
       have := a.isLt
@@ -59,10 +59,10 @@ theorem cmpOrdered (g : Vector (BitVec 64) 31) (rm rn : BitVec 5)
     (hm : rm.toNat < 31) (hn : rn.toNat < 31)
     (ordered : g[rn.toNat].toNat ≤ g[rm.toNat].toNat) :
     Sail.BitVec.extractLsb
-      (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (KitL1.onGpr g)).2 1 1 =
+      (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).2 1 1 =
       BitVec.ofBool (g[rn.toNat] == g[rm.toNat]) := by
   change Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry
-    (KitL1.rd64G rn g) (~~~(KitL1.rd64G rm g <<< (0 : Nat))) 1#1).2 1 1 = _
+    (IsaWitness.Release.Export.KitL1.rd64G rn g) (~~~(IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat))) 1#1).2 1 1 = _
   rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
   exact orderedCarry _ _ ordered
 
@@ -71,10 +71,10 @@ comes from the no-wrap span at the comparison, including the last visit. -/
 theorem cmpHigher (g : Vector (BitVec 64) 31) (rm rn : BitVec 5)
     (hm : rm.toNat < 31) (hn : rn.toNat < 31)
     (ordered : g[rm.toNat].toNat ≤ g[rn.toNat].toNat) :
-    condHolds 8#4 (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (KitL1.onGpr g)).2 =
+    condHolds 8#4 (AddSubShift.result true true ⟨1,0,rm,0,rn,31⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).2 =
       !(g[rn.toNat] == g[rm.toNat]) := by
-  change condHolds 8#4 (FlagValue.arithmetic true (KitL1.rd64G rn g)
-    (KitL1.rd64G rm g <<< (0 : Nat))) = _
+  change condHolds 8#4 (FlagValue.arithmetic true (IsaWitness.Release.Export.KitL1.rd64G rn g)
+    (IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat))) = _
   rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm,
     FlagValue.hi64]
   apply Bool.eq_iff_iff.mpr

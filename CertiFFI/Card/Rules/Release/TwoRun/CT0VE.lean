@@ -16,6 +16,7 @@ For a card whose per-step labels are not one label throughout:
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (hpoll_of_quiet topHandler_spair_ns userBody_eq)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun
@@ -51,7 +52,7 @@ theorem topLevel_spair_nsRE [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.
     IsaWitness.Export.S3V2Surge.topLevel_eq real s' (hoff s' hs.2.2)]
   have hd := cycleDraws_run s
   have hd' := cycleDraws_run s'
-  refine SPairAt.bind_ok (cycleDraws_spair s s' hs) hd hd' ?_
+  refine IsaWitness.Release.TwoRun.SPairAt.bind_ok (cycleDraws_spair s s' hs) hd hd' ?_
   intro ht
   have hreq : cycleReq s.choiceState = cycleReq s'.choiceState := by
     rw [hs.1.choice]
@@ -66,9 +67,9 @@ theorem topLevel_spair_nsRE [IsaWitness.ModelIface.ModelFacts.Model.EndOfDecode.
     exact q.2.2.2.1
   rw [← hreq]
   unfold interruptCatch
-  refine SPairAt.tryCatch_ns (SLab.Le.refl Se) ?_ ?_
+  refine IsaWitness.Release.TwoRun.SPairAt.tryCatch_ns (SLab.Le.refl Se) ?_ ?_
     (fun e u u' he h => topHandler_spair_ns hle e he h)
-  · refine SPairAt.bind_ok hp hu hu' ?_
+  · refine IsaWitness.Release.TwoRun.SPairAt.bind_ok hp hu hu' ?_
     intro hl
     simp only [Bool.not_false, ↓reduceIte]
     refine SPairAt.bind (resetCheck_spair hbtt u u' hl) ?_

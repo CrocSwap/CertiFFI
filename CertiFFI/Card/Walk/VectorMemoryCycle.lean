@@ -14,6 +14,8 @@ public import CertiFFI.Card.Walk.OpStepMem
 /-! The execution site for a vector transfer and its continuation at PC + 4.
 The body proves the actual memory action and its architectural register effects.
 The common straight-line rule handles fetch, decode, BTI and instruction end. -/
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept btiShape_run extraKept_of_endAgree extraKept_of_prefix extraKept_trans gpr_of_endAgree site_bti)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
@@ -127,7 +129,7 @@ structure TransferEnd (E : Env) (s a b : State) (y : Snap) : Prop where
 theorem memoryTimed (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
     (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     {f : Form} (D : FormData f) (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
     (cf : classifyForm w = some f) (fields : D.Fields) (enc : D.encode fields = w)
     (see : Int) (ks : List Nat) (body : Prog)
@@ -165,7 +167,7 @@ theorem memoryTimed (good : E.Safe) (det : OpStep.CodeDet E.code)
       rfl
   obtain ⟨t, cyc, a, b, fr, out⟩ := straight cur.ready nr g.av D hdata cf fields enc
     (BtiShape see ks body) shape (fun a b => TransferEnd E s a b y) casesRun
-  have kept := KitL1.kept_of_endAgree fr.agree
+  have kept := IsaWitness.Release.Export.KitL1.kept_of_endAgree fr.agree
   obtain ⟨frame, bytes⟩ := out.bytes t fr.mem fr.cfg
   refine ⟨t, cyc, fr.pc, extraKept_trans (extraKept_of_prefix fr.proj fr.ps)
     (extraKept_trans out.extra (extraKept_of_endAgree fr.agree)), frame,

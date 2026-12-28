@@ -5,7 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Sc
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Entry
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 
 /-!
 # `CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6W3`: the boundary labels of the `N = 1` witness (T6 (3), W3)
@@ -93,7 +93,7 @@ theorem dsinv_stK (k : Bool) : DX.sinv (stK k) :=
 
 /-- The two entry states are `DX`-low (same registers and draws, memory off `secK`). -/
 theorem low_stK (k k' : Bool) : Low DX.lab (stK k) (stK k') :=
-  ⟨TwoRunRegAgree.agree_refl _ regsK, LtbCt0Witness.stK_choice k k', LtbCt0Witness.stK_occ k k',
+  ⟨IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ regsK, LtbCt0Witness.stK_choice k k', LtbCt0Witness.stK_occ k k',
     fun pa h => LtbCt0Witness.mem_stK_low k k' pa h,
     CT0T6Witness.hDinvW _ (LtbCt0Witness.scope_stK k).2.2.2.2.2.2.2.2.2.2.2.2.1,
     CT0T6Witness.hDinvW _ (LtbCt0Witness.scope_stK k').2.2.2.2.2.2.2.2.2.2.2.2.1⟩

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.KernelClaim
 
 /-! The first system instruction of the signer, `mrs x16, DIT`: its fetch has no open choice. -/
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.SystemFetch
 open CertiFFI.Card.Interrupt.Entry

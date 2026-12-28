@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Run
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Witness
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
 
+open IsaWitness.Release.Export.SvebAbiView (abiView abiView_exec abiView_pc)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model

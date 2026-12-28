@@ -4,11 +4,12 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Co
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Physical
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Process
-public import CertiFFI.Card.Rules.Release.Export.AbiBytes
+public import IsaWitness.Release.Export.AbiBytes
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
 
 /-! The start state of the comparator with the return page in memory. -/
 
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 @[expose] public noncomputable section
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -260,8 +261,8 @@ theorem entryKeeps {a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb : BitVec 64}
       IsaWitness.Std.UserView.Abi.read64 (CertiFFI.Card.OS.Standard.abiView { u with mem := m })
         (IsaWitness.Std.UserView.Abi.addr p (8 + 8 * i)) = some w := by
     intro p hp i hi w old
-    have b := AbiBytes.read64_bytes old
-    have := SvebAbiView.read64_of_bytes w (CertiFFI.Card.OS.Standard.abiView { u with mem := m }) 0
+    have b := IsaWitness.Release.Export.AbiBytes.read64_bytes old
+    have := IsaWitness.Release.Export.SvebAbiView.read64_of_bytes w (CertiFFI.Card.OS.Standard.abiView { u with mem := m }) 0
       (IsaWitness.Std.UserView.Abi.addr p (8 + 8 * i))
       (fun j hj => by rw [Nat.zero_add]; exact (objs p hp i hi j hj).trans (b j hj))
     simpa using this

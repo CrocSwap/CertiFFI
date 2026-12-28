@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Tests.TwoRun.CycleFetchPairWitness
 
+open IsaWitness.Release.TwoRun (sFetchPairAt_walkPairHDE)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

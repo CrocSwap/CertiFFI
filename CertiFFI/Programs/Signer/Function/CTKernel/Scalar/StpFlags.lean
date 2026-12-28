@@ -16,8 +16,9 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
 public import CertiFFI.Card.Walk.WritePair
-public import CertiFFI.Card.Rules.Release.Export.KitStoreFrame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.UFrame
 
+open IsaWitness.Release.Export.SvebM1b (kit_hend_of userKept_of_endAgree)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
@@ -114,7 +115,7 @@ theorem stpOff_flags {s t : State} {pc : BitVec 64} {w : BitVec 32}
     CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.stpOff_memF I₀ rfl hCL hS4
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H post.cycle w hf cf x enc sf ov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => by
@@ -124,7 +125,7 @@ theorem stpOff_flags {s t : State} {pc : BitVec 64} {w : BitVec 32}
   have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := (reach_regs hS4 H reach).2.2
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   rw [hsm] at hU
-  have hk := KitStp.stpRegs_keep x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
+  have hk := IsaWitness.Release.Export.KitStp.stpRegs_keep x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
     (Register.SEE.set StpOffset.form.seeIndex sExec.regs) + StpOffset.offset x) t1.regs
   have hpst : t1.regs.PSTATE = s.regs.PSTATE := by
     rw [hPW.1, est]; exact hPx

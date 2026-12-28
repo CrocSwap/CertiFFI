@@ -4,7 +4,7 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Base.Tools.InputDecide
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import IsaWitness.Release.Export.SveV1.Step
@@ -20,6 +20,7 @@ public import CertiFFI.Card.Walk.Pac.Steps
 public import IsaWitness.ModelIface.Step.Export.Pac.Wrong
 
 /-! PACIASP and AUTIASP in the form of the walk rules, and the empty signed function. -/
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildLocs)
 open IsaWitness.ModelIface.Step.Pac (Gives NotTrapped Signs auth_only_signed gives_run keyA layout layout_same signedAt switchedOn)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
@@ -41,7 +42,7 @@ open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Cycle.Proof.S3V2
 open IsaWitness.Std.TwoRun
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
@@ -55,9 +56,9 @@ open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardNoRetryG
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -137,7 +138,7 @@ theorem here_next {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w nextW : B
     flagsMatch_of_eq h.1.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩,
     agree_comp h.2.1 post.agree, agree_comp h.2.2 ker⟩
   intro q hu
-  rw [Site.el0ReadByte_seeReset, post.frame q hu.low, h.1.2.2.2.2 q hu]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, h.1.2.2.2.2 q hu]
 
 theorem stepPaciasp {E : Env} (good : E.Safe) (det : CodeDet E.code) {pc nextPC : BitVec 64} {nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}

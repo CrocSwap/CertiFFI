@@ -16,6 +16,7 @@ index 34) computes the affine point `r : GeVal` with `r.toAffPt = a.toJacPt.toAf
 Standard 3 axioms only.
 -/
 
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
@@ -27,7 +28,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Math.Limbs4
 open CertiFFI.Math.WeierstrassJac
 open CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -57,9 +58,9 @@ structure GejToAffineSites (E : Env) (base : BitVec 64) (addrs : FeAddrs) where
 `[sp0 - 32, sp0 - 16)` holds `(x29, x30)` and `[sp0 - 16, sp0)` holds `(x20, x19)`. -/
 def AffFrame128Saved (s : State) (sp0 x29 x30 x20 x19 : BitVec 64) : Prop :=
   (∀ j < 16, el0ReadByte? s (sp0 - 32#64 + BitVec.ofNat 64 j) =
-    some ((SvebM1b.pair16 x29 x30).extractLsb' (8 * j) 8)) ∧
+    some ((IsaWitness.Release.Export.SvebM1b.pair16 x29 x30).extractLsb' (8 * j) 8)) ∧
   (∀ j < 16, el0ReadByte? s (sp0 - 16#64 + BitVec.ofNat 64 j) =
-    some ((SvebM1b.pair16 x20 x19).extractLsb' (8 * j) 8))
+    some ((IsaWitness.Release.Export.SvebM1b.pair16 x20 x19).extractLsb' (8 * j) 8))
 
 /-- Maximum FE callee stack depth across the 5 FE callees called by `ct_gej_to_affine`. -/
 def gejToAffineFeStack (stacks : FeStacks) : Nat :=
@@ -285,7 +286,7 @@ private theorem aff_b1_summary {E : Env} (good : E.Safe) (det : CodeDet E.code)
     have hu : Untagged (rPtr + 64#64 + BitVec.ofNat 64 j) := untagged_of_inRange hR64Low ⟨j, hj, rfl⟩
     rw [el0ReadByte_of_atState hSt3 hu]
     unfold b1_V_9; rw [hbase20, aff_strU_off_64, aff_strU_dbytes_8, patch_inside hj (by decide)]
-    change some ((Sail.BitVec.castWidth (m := 64) (IsaWitness.Forms.Impl.LdstKit.storeData 64 0#5 (KitL1.onGpr g2))).extractLsb' (8 * j) 8) = _
+    change some ((Sail.BitVec.castWidth (m := 64) (IsaWitness.Forms.Impl.LdstKit.storeData 64 0#5 (IsaWitness.Release.Export.KitL1.onGpr g2))).extractLsb' (8 * j) 8) = _
     rw [storeData_64_onGpr g2 0#5 (by decide)]
     have hg0' : g2[(0#5).toNat] = infVal := hg0
     rw [hg0']; rfl
@@ -537,11 +538,11 @@ private theorem aff_b8_ret_summary {E : Env} (good : E.Safe) (det : CodeDet E.co
   have hOk8 : Block8Ok E s₀ base g16 (sp0 - 128#64) none V16 g0[20] g0[19] g0[29] g0[30] := by
     have hsp_al : ((sp0 - 128#64) != ArmFull.Functions.Align_bits (sp0 - 128#64) 16) = false := hPre.sp128Align
     have hFr1' : ∀ j < 16, el0ReadByte? s16 (sp0 - 32#64 + BitVec.ofNat 64 j) =
-        some ((SvebM1b.pair16 g0[29] g0[30]).extractLsb' (8 * j) 8) := by
+        some ((IsaWitness.Release.Export.SvebM1b.pair16 g0[29] g0[30]).extractLsb' (8 * j) 8) := by
       intro j hj; have h := hFrame.1 j hj
       rw [gprAt_eq_getElem (by decide), gprAt_eq_getElem (by decide)] at h; exact h
     have hFr2' : ∀ j < 16, el0ReadByte? s16 (sp0 - 16#64 + BitVec.ofNat 64 j) =
-        some ((SvebM1b.pair16 g0[20] g0[19]).extractLsb' (8 * j) 8) := by
+        some ((IsaWitness.Release.Export.SvebM1b.pair16 g0[20] g0[19]).extractLsb' (8 * j) 8) := by
       intro j hj; have h := hFrame.2 j hj
       rw [gprAt_eq_getElem (by decide), gprAt_eq_getElem (by decide)] at h; exact h
     refine ⟨?_, fun _ => hsp_al, ?_, fun _ => hsp_al⟩

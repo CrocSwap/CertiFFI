@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 public import CertiFFI.Card.Walk.LoadReg
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtSha256CompressBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Output
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Native
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Walk.WordResult
 
 /-! Stack allocation and register saves in the generated compression block. -/
@@ -31,7 +31,7 @@ def push (v : Walk.Bytes) (p : BitVec 64) (i : Nat) (d : BitVec 128) :=
 theorem allocated :
     b0_sp_1 base g sp fl V = sp - 304#64 := by
   unfold b0_sp_1
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
   rfl
 
 theorem untouched (i : Fin 31) (h8 : i.val ≠ 8) (h9 : i.val ≠ 9) :
@@ -40,12 +40,12 @@ theorem untouched (i : Fin 31) (h8 : i.val ≠ 8) (h9 : i.val ≠ 9) :
 
 theorem stores :
     let p := sp - 304#64
-    let v := push V p 256 (SvebM1b.pair16 g[29] g[23])
-    let w := push v p 272 (SvebM1b.pair16 g[22] g[21])
-    (block0_out base g sp fl V).V = push w p 288 (SvebM1b.pair16 g[20] g[19]) := by
+    let v := push V p 256 (IsaWitness.Release.Export.SvebM1b.pair16 g[29] g[23])
+    let w := push v p 272 (IsaWitness.Release.Export.SvebM1b.pair16 g[22] g[21])
+    (block0_out base g sp fl V).V = push w p 288 (IsaWitness.Release.Export.SvebM1b.pair16 g[20] g[19]) := by
   have store (u : Vector (BitVec 64) 31) (a : BitVec 5) (ha : a.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (KitL1.onGpr u) = u[a.toNat] := by
-    change KitL1.rd64G a u = _
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (IsaWitness.Release.Export.KitL1.onGpr u) = u[a.toNat] := by
+    change IsaWitness.Release.Export.KitL1.rd64G a u = _
     exact read64 u a ha
   simp (disch := decide) [block0_out, b0_V_6, b0_V_5, b0_V_4, b0_g_3, b0_g_2,
     baseOf, allocated, store]

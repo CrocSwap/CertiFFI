@@ -27,6 +27,7 @@ the generated block predicate covers the body but leaves the final word unspecif
 Their code premises therefore include the RET word. Callers that use these blocks
 frame untagged addresses, matching the generated memory view. -/
 
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot TagEq Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -37,7 +38,7 @@ open CertiFFI.Card.Walk.OpStep
 open CertiFFI.Math.PseudoMersenne256
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open Sail ArmFull
 set_option autoImplicit false
@@ -56,7 +57,7 @@ private theorem low_offset {va : BitVec 64} {n j : Nat} (h : va.toNat + n ≤ 2 
 
 private theorem feMemAt_of_ret {s t : State} {ptr : BitVec 64} {x : Limbs4}
     (hlow : ptr.toNat + 32 ≤ 2 ^ 55)
-    (hrp : RetPost s t CalleeFrame.retX30Fields)
+    (hrp : RetPost s t IsaWitness.Release.Export.Walk.CalleeFrame.retX30Fields)
     (h : FeMemAt s ptr x) : FeMemAt t ptr x :=
   ⟨word64At_frame_of_noWrite (fun q _ => hrp.frame q) (by omega) h.1,
    word64At_frame_of_noWrite (fun q _ => hrp.frame q) (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega) h.2.1,

@@ -16,6 +16,7 @@ registers). The baseline is shared because the entries differ only in user conte
 user-content `PSTATE` bits that the baseline pins (`DIT`, `TCO`, `SSBS`) are equal.
 -/
 
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public section
 
@@ -140,7 +141,7 @@ open IsaWitness.Std.Cycle (UserCycle)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 attribute [local instance] missingSysValid s3V2Top_Facts
 attribute [local instance] modelFacts_ForArch modelFacts_Kit_Memory_Security
 attribute [local instance] arch_ArchFacts_Translate arch_ArchFacts_Translate_PropsWalk
@@ -195,7 +196,7 @@ theorem hypOf {k : LinuxK} {s : State} {e : LArgs} (x : XL r e k s) :
   simp only at entry al
   rw [← lr] at entry al
   exact Comparator.hyp_of_pre ⟨entry, sys, al⟩
-    ((SvebAbiView.abiView_pc s env.level).symm.trans entry.pc) env.pending
+    ((IsaWitness.Release.Export.SvebAbiView.abiView_pc s env.level).symm.trans entry.pc) env.pending
 
 /-- The 35-cycle comparator run, as a first-return user path. -/
 theorem firstOfRun {k : LinuxK} {s u : State} {e : LArgs} (x : XL r e k s)
@@ -252,8 +253,8 @@ theorem ct0Uninterrupted (X : CT0X r k₁ k₂ s₁ s₂ e₁ e₂) :
       IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean (I := I0) (hI := hI0))
-      (CanonDraws.canon_drawsSafe (I := I0) (hI := hI0) Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := I0) (hI := hI0))
+      (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := I0) (hI := hI0) Rat)
       x₁.entry ent₂ x₁.system sys₂ code x₁.left x₁.right x₁.env.pending x₂.env.pending ws wt low₀
     obtain ⟨u₂, run₂, obs, pcu₁, pcu₂, low35⟩ := CT0Close.ct0C_closed (r.base + ltbOff) e₁.pa e₁.pb
       _ s₁.regs s₁ s₂ u₁ slow c₁ c₂ X.content run₁

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0TableMiddle
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded

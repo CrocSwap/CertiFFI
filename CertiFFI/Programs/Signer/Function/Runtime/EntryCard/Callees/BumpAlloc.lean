@@ -6,6 +6,8 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.BumpAl
 for `lean_alloc_small_object_core(unsigned sz)` in `signer_alloc.c`, plus bridge to
 `BumpArena.allocStep` and `BumpArena.ArenaInv` (Piece 1). -/
 
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl)
+open IsaWitness.Release.Export.Walk (sumX)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
@@ -17,7 +19,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame SysFrame Resumes)
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Release.Export.KitMem (Untagged)
-open CertiFFI.Card.Rules.Release.Export.SvebM1b (ExtraKept extraKept_refl)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl)
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Walk.OpStep
@@ -45,7 +47,7 @@ private theorem s1LdrU64 {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (off : BitVec 12) (rn rt : BitVec 5) (d : BitVec 64)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : CertiFFI.Card.Walk.Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrImmU.form)
     (enc : LdrImmU.encode ⟨1#1, off, rn, rt⟩ = w)
     (hrt : rt.toNat ≠ 31)
@@ -83,7 +85,7 @@ private theorem s1StrU64 {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (off : BitVec 12) (rn rt : BitVec 5) (v : BitVec 64)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : CertiFFI.Card.Walk.Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrImmU.form)
     (enc : StrImmU.encode ⟨1#1, off, rn, rt⟩ = w)
     (hrt : rt.toNat < 31)
@@ -99,14 +101,14 @@ private theorem s1StrU64 {E : Env} (good : E.Safe) (det : CodeDet E.code)
     ⟨1#1, off, rn, rt⟩ mem nextMem hw nr hnext cf enc addr hsp
     (Or.inr (Or.inr (Or.inr (Or.inl hs8)))) (by rw [hs8]; exact hwr) (by rw [hs8]; exact al)
   have hval : (fun j => (Sail.BitVec.castWidth (m := dbytes (StrImmU.dsz ⟨1#1, off, rn, rt⟩) * 8)
-      (storeData (StrImmU.dsz ⟨1#1, off, rn, rt⟩) rt (KitL1.onGpr g))).extractLsb' (8 * j) 8) =
+      (storeData (StrImmU.dsz ⟨1#1, off, rn, rt⟩) rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8) =
       leByte64 v := by
     have hdsz : StrImmU.dsz ⟨1#1, off, rn, rt⟩ = 64 := by simp [StrImmU.dsz]
     have hne : rt.toNat ≠ 31 := Nat.ne_of_lt hrt
     have h64 : Int.toNatChecked (Int.ediv 64 8) * 8 = 64 := by decide
     funext j
     rw [hdsz]
-    unfold storeData Sail.BitVec.castWidth KitL1.onGpr leByte64
+    unfold storeData Sail.BitVec.castWidth IsaWitness.Release.Export.KitL1.onGpr leByte64
     simp [hrt, hne, hv, dbytes, h64]; rfl
   rw [hval, hs8] at h
   exact h
@@ -214,7 +216,7 @@ private theorem bumpAllocBody_0_5 {rel : BumpAllocReloc} {entry cur ret : VA}
 
 private def baFl7 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) (sp0 : BitVec 64) :
     BitVec 4 :=
-  (KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
+  (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1#1, 31#5, 4#5, 1024#12, 1#1⟩
     (snapRegs (bumpAllocPC entry 7) (baG6 rel entry cur g0) sp0 0#4)).2
 
 private theorem bumpAllocBody_5_10 {rel : BumpAllocReloc} {entry cur ret : VA}
@@ -296,7 +298,7 @@ private theorem bumpAllocBody_5_10 {rel : BumpAllocReloc} {entry cur ret : VA}
 
 private def baFl11 (rel : BumpAllocReloc) (entry cur : VA) (g0 : Vector (BitVec 64) 31) : BitVec 4 :=
   (AddSubShift.result true true ⟨1#1, 0#2, 2#5, 0#6, 0#5, 31#5⟩
-    (KitL1.onGpr (baG10 rel entry cur g0))).2
+    (IsaWitness.Release.Export.KitL1.onGpr (baG10 rel entry cur g0))).2
 
 private theorem bumpAllocBody_10_15 {rel : BumpAllocReloc} {entry cur ret : VA}
     {s₀ : State} {g0 : Vector (BitVec 64) 31} {sp0 : BitVec 64} {V0 : Bytes}
@@ -625,7 +627,7 @@ theorem bumpAllocProgress : BumpAllocProgress := by
   · rw [hgpr]; exact bumpAllocPostGpr_x0 rel entry cur s.regs.gpr
   · rw [hgpr]; exact bumpAllocPostGpr_kept rel entry cur s.regs.gpr i hi h6
   · intro q lo out
-    rw [SvebM1b.el0_seeReset, SvebM1b.el0_seeReset]
+    rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset, IsaWitness.Release.Export.SvebM1b.el0_seeReset]
     exact fr q lo out
 
 /-- Bridge from the machine-level fast-path post-state to Piece 1's mathematical

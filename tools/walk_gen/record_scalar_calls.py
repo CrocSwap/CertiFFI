@@ -330,7 +330,7 @@ def _project(key, source):
   have returned : atState s r t.sp none (Scalar.CtScMul.patchLimbs4 T g[0] (inverse x)) b :=
     ⟨h.1.trans last.walk,rp.gpr.trans h.2.1,rp.sp.trans h.2.2.1,trivial,by
       intro q hq
-      rw [Site.el0ReadByte_seeReset,rp.frame q]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,rp.frame q]
       exact h.2.2.2.2 q hq⟩
 """ + post + "\n"
     if key == "multiply":

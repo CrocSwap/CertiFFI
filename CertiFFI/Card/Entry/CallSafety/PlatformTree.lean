@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.CallSafety.PlatformMap
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import IsaWitness.Release.Export.SveV1ClosedFacts
 import IsaWitness.Release.Export.WalkCongr
 import IsaWitness.Base.Tools.InputDecide
 

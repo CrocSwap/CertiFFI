@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
+open IsaWitness.Release.Export.KitL1 (extraKept_writeDst gprVec hWf_keep hWg_of_gpr onGpr userNZCV writeDst_gpr writeDst_hW writeDst_kept)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

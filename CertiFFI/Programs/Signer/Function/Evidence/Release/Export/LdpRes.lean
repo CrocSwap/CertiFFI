@@ -2,28 +2,28 @@
 module
 import CertiFFI.Card.Bridge.Release.Export.SplitReadFacts
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpResDefs
-public import CertiFFI.Card.Rules.Release.Export.SveV1.S.Exit
+public import CertiFFI.Card.Rules.Release.Export.SveV1.B.Return
 public import CertiFFI.Card.Bridge.Release.TwoRun.PairReadScopeAF
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserPairFault
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserReadRegs
-public import CertiFFI.Card.Rules.Release.Export.GprLoadAccess
+public import IsaWitness.Release.Export.GprLoadAccess
 public import CertiFFI.Card.Bridge.Release.Export.UserReadAlignProjection
 public import CertiFFI.Card.Bridge.Release.Instruction.Lanes.ReadTerminal
-public import CertiFFI.Card.Rules.Release.Export.SvebLdp
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
+public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
-public import CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
+public import CertiFFI.Card.Rules.Release.Export.CT0LdpHcall
+public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import CertiFFI.Card.Bridge.Cycle.Export.S3CallSub
 public import CertiFFI.Card.Bridge.Cycle.Export.UserL5DReadPairErrorCalls
 public import CertiFFI.Card.Bridge.Release.Export.SveStoreTaken
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.CallNoSee
-public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
+public import IsaWitness.Release.Export.TwoRunCardFetchAbortExit
 public import CertiFFI.Card.Bridge.Release.Export.L5CProjections
-public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
+public import IsaWitness.Release.Export.TwoRunCardFetchAbort
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.SveV1.EntryBranch
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ArchFacts
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.C3
@@ -39,6 +39,7 @@ read byte by byte (`ReadResidentCross.byte_resident`). `ldp_res_of_cycle` states
 hypotheses (a user cycle ending at EL0). EL2&0 (VHE host) regime only.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (case_transfer ldpProg ldp_shape pairLoad_cases site_bti)
 open IsaWitness.Release.Export.SplitReadFacts (half_eq no_unaligned_fault premises_of_regs read_alignment)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs run_bump run_choose run_peek run_setRegs run_skip run_test site_mem site_view)
 @[expose] public noncomputable section
@@ -627,7 +628,7 @@ private theorem pair_resident [IsaWitness.ModelIface.ModelFacts.Add.PairReads.Fa
   have data : DataLoadAcc (Mem.accGPR0 .MemOp_LOAD false false true D r) :=
     ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl⟩
   have view : accessOf (Mem.accGPR0 .MemOp_LOAD false false true D r) true = el0Acc :=
-    CertiFFI.Card.Rules.Release.Export.GprLoadAccess.accessOf_load true D r
+    IsaWitness.Release.Export.GprLoadAccess.accessOf_load true D r
   have h8 : va.toNat % 8 = 0 := by simpa [isAligned] using hal
   by_cases hq : inQuantity16 va 16
   · obtain ⟨c, sc, -⟩ := hA hq
@@ -669,7 +670,7 @@ end ReadResidentCross
 
 section LdpReadOk
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 
 private theorem run_call_error {α : Type} (c : State → Call α) (k : α → Prog) (s : State)
     (e : Sail.Error ArmFull.exception) (t : State)
@@ -830,7 +831,7 @@ end LdpReadOk
 
 section Final
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.Translate IsaWitness.Release.Export.SvebM1b
 
 /-- **The `ldp` pair read, both ways (V2d-2b / V2g).** At the `ldp`'s `readP` call state `st`
 (the SEE-set registers and memory of the execute state `s0`), the read at the cycle start's address:
@@ -923,7 +924,7 @@ private theorem ldp_read_both [IsaWitness.ModelIface.ModelFacts.ForArch]
       IsaWitness.Release.Export.ReadReadyView.MachineScope st
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D' r) := by
     intro D' r hr
-    have S := CertiFFI.Card.Rules.Release.Export.ReadReadyView.accScope_accGPR0 D' r hr.1 hr.2
+    have S := IsaWitness.Release.Export.ReadReadyView.accScope_accGPR0 D' r hr.1 hr.2
     obtain ⟨c1, sc⟩ := IsaWitness.Std.Cycle.Proof.S3V2Surge.inScope_of_execInvW' bS eS
       (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn u.regs) _ S.el0 S.nonsecure S.kind S.plain
     refine ⟨?_, sc.execEL0, sc.aarch64, sc.aa64el0, sc.noA32, sc.curSS, sc.noSPE, sc.debugQuiet⟩
@@ -977,12 +978,12 @@ private theorem ldp_read_both [IsaWitness.ModelIface.ModelFacts.ForArch]
       have hP : IsaWitness.Release.TwoRun.PairAlignedInScopeAtP
           (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn u.regs +
             IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x) 16 true st :=
-        CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope.pairAligned_of_backed bS accOk hal hlow
+        IsaWitness.Release.Export.TwoRunLdpScope.pairAligned_of_backed bS accOk hal hlow
       exact pair_resident hP hrOk ready
         (fun c' h => host _ c' ((cst _).symm.trans h)) mS bS (bS.littleEndian .AccessType_GPR)
         entryR
     · -- misaligned: byte by byte
-      have S := CertiFFI.Card.Rules.Release.Export.ReadReadyView.accScope_accGPR0 D
+      have S := IsaWitness.Release.Export.ReadReadyView.accScope_accGPR0 D
         (Register.SEE.set see s0.regs) hrOk.1 hrOk.2
       have scopeAt : ∀ y, ∃ c', InScope st y
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D
@@ -992,7 +993,7 @@ private theorem ldp_read_both [IsaWitness.ModelIface.ModelFacts.ForArch]
       obtain ⟨c0, sc0⟩ := scopeAt (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn u.regs +
         IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.offset x)
       exact byte_resident sc0 (fun _ _ => scopeAt _) ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl⟩ mS bS
-        rfl rfl (CertiFFI.Card.Rules.Release.Export.GprLoadAccess.accessOf_load true D _) hal entryR
+        rfl rfl (IsaWitness.Release.Export.GprLoadAccess.accessOf_load true D _) hal entryR
   refine ⟨fun v t1 hc i hi => ?_, fun e t1 hc => both.2 e t1 (by rw [← hmodel]; exact hc)⟩
   rw [← rd]
   exact both.1 v t1 (by rw [← hmodel]; exact hc) i hi
@@ -1054,7 +1055,7 @@ A taken `ldp` read enters an exception at EL1/EL2 (`ExcTakenDone`, `receiptHighe
 cycle's taken-at-EL0 disjunct is empty; a memory call raises no SEE (`primNoSee_call`), so the
 `ldp` word is not SEE-retried. -/
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
+open IsaWitness.Std.Translate IsaWitness.Release.Export.SvebM1b IsaWitness.Forms.Impl
 
 /-- `Exception.Disj` is decidable (two Boolean overlap checks). -/
 private instance disjDec : DecidableRel IsaWitness.Std.Exception.Disj := fun _ _ =>
@@ -1189,7 +1190,7 @@ private theorem ldp_prog_error
     have hQ : ReadPQ st (IsaWitness.Forms.Impl.LdstKit.pbytes2 64)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true D s'.regs) true :=
       ⟨by decide, fun _ => by decide,
-        CertiFFI.Card.Rules.Release.Export.ReadReadyView.dataLoadAcc_accGPR0 D _, Or.inr rfl,
+        IsaWitness.Release.Export.ReadReadyView.dataLoadAcc_accGPR0 D _, Or.inr rfl,
         Or.inl (by rw [est]; rfl), Or.inl (by rw [est]; rfl), rfl, rfl, rfl, rfl, rfl⟩
     have R := IsaWitness.Cycle.Export.UserL5DReadPairErrorCalls.readP_runOK2
       IsaWitness.Cycle.Export.S3CallSub.callSub wfp0 ha64 bS mS eS
@@ -1313,7 +1314,7 @@ open Sail ArmFull ArmFull.Functions
 
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Exception IsaWitness.Std.Release
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Model
-open IsaWitness.ModelIface.Arch.S3Fetch CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.ModelIface.Arch.S3Fetch IsaWitness.Release.Export.SvebM1b
 
 set_option maxHeartbeats 1800000 in
 /-- **The card's `ldp` words, decided.** Each classifies as the signed-offset `ldp` form (no
@@ -1547,7 +1548,7 @@ theorem ldp_ne0_exit_poll
         obtain ⟨projE, bankE, levE, -⟩ :=
           IsaWitness.Std.Release.entryEnd_regs hend ep h0
         obtain ⟨hpc, -, -⟩ := IsaWitness.Std.SveV1.takenBank ep.1 branch hend.1
-        have bits := CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit.receiptBits0 receipt
+        have bits := IsaWitness.Release.Export.CardFetchAbortExit.receiptBits0 receipt
         have receipt0 := receipt
         obtain ⟨q, dd, hreads, helr, hspsr, -, -, -, hfp, -, -⟩ := receipt
         have stPC : st.regs._PC = sExec.regs._PC := by rw [est]; rfl
@@ -1559,7 +1560,7 @@ theorem ldp_ne0_exit_poll
         have xHCR : Register.HCR_EL2.get sExec.regs = Register.HCR_EL2.get u.regs :=
           (congrArg Register.HCR_EL2.get (agH _ (List.mem_singleton_self _)).symm).trans rfl
         have eHCR : Register.HCR_EL2.get tE.regs = Register.HCR_EL2.get entry.regs :=
-          CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit.hcr_of_restore hfp
+          IsaWitness.Release.Export.CardFetchAbortExit.hcr_of_restore hfp
             (by rcases lvl with rfl | rfl <;> decide)
         have stProj : projRegs st = projRegs sExec := by unfold projRegs; rw [est]; rfl
         have agF : Agree [.field .FeatureImpl] u.regs sExec.regs :=
@@ -1607,7 +1608,7 @@ theorem ldp_ne0_exit_poll
             (reachFetchHyp H) hexec
         have xS : Register.SCR_EL3.get sExec.regs = Register.SCR_EL3.get u.regs :=
           (congrArg Register.SCR_EL3.get (agS _ (List.mem_singleton_self _)).symm).trans rfl
-        have bEn := CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit.el2En_congr (a := b) (b := u)
+        have bEn := IsaWitness.Release.Export.CardFetchAbortExit.el2En_congr (a := b) (b := u)
           H.ready.noAArch32Above H.ready.aa64el0 (by rw [breg, est]; exact xF)
           (by rw [breg, est]; exact xS)
         have bH : Register.HCR_EL2.get b.regs = Register.HCR_EL2.get u.regs := by

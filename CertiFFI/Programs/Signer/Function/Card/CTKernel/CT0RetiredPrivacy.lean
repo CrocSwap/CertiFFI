@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Destination
 
 /-! Project store privacy at a visit from the private part of the initial
 write region. Public stores require a separate two-run rule. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

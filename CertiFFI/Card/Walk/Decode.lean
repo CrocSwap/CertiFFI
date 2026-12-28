@@ -8,6 +8,10 @@ public import CertiFFI.Card.Walk.Csel
 checks the classifier, encoder, register constraints and next row. -/
 public meta section
 namespace CertiFFI.Card.Walk.Decode
+open IsaWitness.Release.Export.Walk (copyW maskX sumX)
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.KitL1 (addSubImmU addSubImmU_val32 addSubImmU_val64 addrRelU gprVec_projRegs selectU)
 open Lean Meta Elab Tactic
 open CertiFFI.Card.Rules.Release.Export
 open KitL1 S3RebuildCfg SvebM1b

@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.SnapshotCall
 /-! Values surviving a call. A slot address always refers to the entry SP,
 including during a split allocation. A spill describes actual bytes. Reading
 those bytes also requires normality and a low address at the load. -/
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public section
 namespace CertiFFI.Card.Entry.CallSafety.Saved
 open CertiFFI.Card CertiFFI.Card.Walk.OpStep

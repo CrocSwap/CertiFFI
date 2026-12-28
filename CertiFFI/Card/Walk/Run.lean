@@ -6,6 +6,9 @@ public import OSWitness.Standard.V1SealPath
 /-! A sequence of actual uninterrupted instructions, including the
 last instruction at a call or return boundary. No fetch past that cut
 is needed to obtain a run. -/
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_trans)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

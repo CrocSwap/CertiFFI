@@ -5,6 +5,9 @@ public import CertiFFI.Card.Walk.FormReplay
 /-! The run relation of a region with `BTYPE = 0` before every step, as it was stated before
 `BranchOk`. In a region whose steps clear `BTYPE`, a run that starts with `BTYPE = 0` is the same in
 both forms, so a statement that asks for `BTYPE = 0` at its start keeps its meaning. -/
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Region.EntryZero

@@ -13,6 +13,7 @@ aliasing-safe): joins D2936-generated `CtScMulBlocks.block0` to `Scalar.Math.scM
 via `Scalar.MulMath.mulModel_eq_scMul`, with full AAPCS64 callee-saved register (`x19..x30`),
 `SP_EL0`, and 48-byte stack-frame + output memory accounting. -/
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScMul
 
@@ -42,13 +43,13 @@ set_option maxHeartbeats 8000000
 
 /-- Three 16-byte callee-save stores emitted by `ct_sc_mul`'s prologue at `[sp - 48 .. sp - 1]`. -/
 def patchLimbs4 (V : Bytes) (rPtr : BitVec 64) (v : Limbs4) : Bytes :=
-  patch (patch V rPtr 16 (fun j => (KitStp.stpLE v.d0 v.d1).extractLsb' (8 * j) 8))
-    (rPtr + 16#64) 16 (fun j => (KitStp.stpLE v.d2 v.d3).extractLsb' (8 * j) 8)
+  patch (patch V rPtr 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v.d0 v.d1).extractLsb' (8 * j) 8))
+    (rPtr + 16#64) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v.d2 v.d3).extractLsb' (8 * j) 8)
 
 def patchStack48 (V : Bytes) (sp v24 v23 v22 v21 v20 v19 : BitVec 64) : Bytes :=
-  patch (patch (patch V (sp + (-48#64)) 16 (fun j => (KitStp.stpLE v24 v23).extractLsb' (8 * j) 8))
-    (sp + (-32#64)) 16 (fun j => (KitStp.stpLE v22 v21).extractLsb' (8 * j) 8))
-    (sp + (-16#64)) 16 (fun j => (KitStp.stpLE v20 v19).extractLsb' (8 * j) 8)
+  patch (patch (patch V (sp + (-48#64)) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v24 v23).extractLsb' (8 * j) 8))
+    (sp + (-32#64)) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v22 v21).extractLsb' (8 * j) 8))
+    (sp + (-16#64)) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v20 v19).extractLsb' (8 * j) 8)
 
 /-- Two address ranges `[a .. a + n)` and `[b .. b + m)` do not overlap mod `2^64`. -/
 def Disjoint64 (a : BitVec 64) (n : Nat) (b : BitVec 64) (m : Nat) : Prop :=
@@ -67,12 +68,12 @@ private theorem readOK_patch_disjoint {s₀ : State} {V : Bytes} {a b : BitVec 6
   normal := hR.normal
   low := hR.low
 
-private theorem stpLE_eq_pair16 (lo hi : BitVec 64) : KitStp.stpLE lo hi = pair16 lo hi := rfl
+private theorem stpLE_eq_pair16 (lo hi : BitVec 64) : IsaWitness.Release.Export.KitStp.stpLE lo hi = pair16 lo hi := rfl
 
 private theorem readOK_patch_stp16 {s₀ : State} {V : Bytes} {a lo hi : BitVec 64}
     (hNorm : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s₀) (a + BitVec.ofNat 64 j))
     (hLow : a.toNat + 16 ≤ 2 ^ 55) :
-    ReadOK s₀ (patch V a 16 (fun j => (KitStp.stpLE lo hi).extractLsb' (8 * j) 8)) a 16 (pair16 lo hi) where
+    ReadOK s₀ (patch V a 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE lo hi).extractLsb' (8 * j) 8)) a 16 (pair16 lo hi) where
   bytes := fun j hj => by
     unfold patch
     have hsub : (a + BitVec.ofNat 64 j - a).toNat = j := by
@@ -1668,12 +1669,12 @@ theorem ct_sc_mul_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
   have hg4_20 : (b0_g_4 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267)[20]'(by decide) = g[20]'(by decide) := by unfold b0_g_4; rw [gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide), b0_g_2, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]
   have hg4_19 : (b0_g_4 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267)[19]'(by decide) = g[19]'(by decide) := by unfold b0_g_4; rw [gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide), b0_g_2, gpr_set_ne (by decide) (by decide), gpr_set_ne (by decide) (by decide)]
   -- Simplify b0_V_1, b0_V_3, b0_V_5
-  have hV1 : b0_V_1 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch V (sp + (-48#64)) 16 (fun j => (KitStp.stpLE (g[24]'(by decide)) (g[23]'(by decide))).extractLsb' (8 * j) 8) := by
+  have hV1 : b0_V_1 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch V (sp + (-48#64)) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE (g[24]'(by decide)) (g[23]'(by decide))).extractLsb' (8 * j) 8) := by
     unfold b0_V_1; rw [stpPre_off_48, storeData64_onGpr g 24#5 (by decide), storeData64_onGpr g 23#5 (by decide)]; rfl
-  have hV3 : b0_V_3 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_1 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) (sp + (-32#64)) 16 (fun j => (KitStp.stpLE (g[22]'(by decide)) (g[21]'(by decide))).extractLsb' (8 * j) 8) := by
+  have hV3 : b0_V_3 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_1 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) (sp + (-32#64)) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE (g[22]'(by decide)) (g[21]'(by decide))).extractLsb' (8 * j) 8) := by
     unfold b0_V_3; rw [haddr_2, storeData64_onGpr _ 22#5 (by decide), storeData64_onGpr _ 21#5 (by decide)]
     simp only [BitVec.toNat_ofNat]; rw [hg2_22, hg2_21]
-  have hV5 : b0_V_5 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_3 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) (sp + (-16#64)) 16 (fun j => (KitStp.stpLE (g[20]'(by decide)) (g[19]'(by decide))).extractLsb' (8 * j) 8) := by
+  have hV5 : b0_V_5 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_3 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) (sp + (-16#64)) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE (g[20]'(by decide)) (g[19]'(by decide))).extractLsb' (8 * j) 8) := by
     unfold b0_V_5; rw [haddr_4, storeData64_onGpr _ 20#5 (by decide), storeData64_onGpr _ 19#5 (by decide)]
     simp only [BitVec.toNat_ofNat]; rw [hg4_20, hg4_19]
   have hV5_stk : b0_V_5 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patchStack48 V sp (g[24]'(by decide)) (g[23]'(by decide)) (g[22]'(by decide)) (g[21]'(by decide)) (g[20]'(by decide)) (g[19]'(by decide)) := by
@@ -1684,10 +1685,10 @@ theorem ct_sc_mul_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s�
   obtain ⟨h263_8, h263_9, h266_8, h266_9⟩ := eval_p5b base g sp fl V a b lo109 hi109 lo130 hi130 lo267 hi267 _ hu0 hu1 hu2 hu3 hc0' hc1p
   have hmod_eq : csRes (csRes (mulP4 (mulP3 (mulP2 (mulP1 a b))))) = scMul a b := mulModel_eq_scMul a b
   rw [hmod_eq] at h263_8 h263_9 h266_8 h266_9
-  have hV264 : b0_V_264 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_5 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) rPtr 16 (fun j => (KitStp.stpLE (scMul a b).d0 (scMul a b).d1).extractLsb' (8 * j) 8) := by
+  have hV264 : b0_V_264 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_5 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) rPtr 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE (scMul a b).d0 (scMul a b).d1).extractLsb' (8 * j) 8) := by
     unfold b0_V_264; rw [haddr_263, storeData64_onGpr _ 8#5 (by decide), storeData64_onGpr _ 9#5 (by decide)]
     simp only [BitVec.toNat_ofNat]; rw [h263_8, h263_9]
-  have hV267 : b0_V_267 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_264 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) (rPtr + 16#64) 16 (fun j => (KitStp.stpLE (scMul a b).d2 (scMul a b).d3).extractLsb' (8 * j) 8) := by
+  have hV267 : b0_V_267 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 = patch (b0_V_264 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267) (rPtr + 16#64) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE (scMul a b).d2 (scMul a b).d3).extractLsb' (8 * j) 8) := by
     unfold b0_V_267; rw [haddr_266, storeData64_onGpr _ 8#5 (by decide), storeData64_onGpr _ 9#5 (by decide)]
     simp only [BitVec.toNat_ofNat]; rw [h266_8, h266_9]
   have hV267_fin : b0_V_267 base g sp fl V b.d0 b.d1 a.d0 a.d1 b.d2 b.d3 a.d2 a.d3 lo109 hi109 lo130 hi130 lo267 hi267 =

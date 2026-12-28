@@ -15,6 +15,7 @@ public import CertiFFI.Card.Walk.AddSubCarry
 public import CertiFFI.Card.Walk.BitfieldMore
 public import CertiFFI.Card.Walk.Csel
 
+open IsaWitness.Release.Export.KitL1 (bitfieldG gprVec moveWideG onGpr selectU)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScNeg
 
@@ -975,11 +976,11 @@ private theorem step_16_28 (E : Env) (good : E.Safe)
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => exact absurd hlo (by omega)
 
 
-private theorem hnr29 : CardNoRetry.NonRaiserWord (words 29) = true := by decide +kernel
+private theorem hnr29 : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (words 29) = true := by decide +kernel
 private theorem hcf29 : classifyForm (words 29) = some StpOffset.form := by decide +kernel
 private theorem henc29 : StpOffset.encode f29 = words 29 := by decide +kernel
 private theorem hov29 : StpOffset.ovST f29 = false := by decide +kernel
-private theorem hnr32 : CardNoRetry.NonRaiserWord (words 32) = true := by decide +kernel
+private theorem hnr32 : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (words 32) = true := by decide +kernel
 private theorem hcf32 : classifyForm (words 32) = some StpOffset.form := by decide +kernel
 private theorem henc32 : StpOffset.encode f32 = words 32 := by decide +kernel
 private theorem hov32 : StpOffset.ovST f32 = false := by decide +kernel

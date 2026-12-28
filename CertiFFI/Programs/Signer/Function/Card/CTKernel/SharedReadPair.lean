@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Retired
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedFacts
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 open CertiFFI.Card.Walk.OpStep CertiFFI.Card.Rules.Release.Export.SvebM1b

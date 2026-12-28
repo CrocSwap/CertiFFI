@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptEntryInterruptedAfterReturn
 public import CertiFFI.Card.Interrupt.Entry.Interrupted.Drift
 public import CertiFFI.Card.Interrupt.SameView
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -10,6 +11,9 @@ public import CertiFFI.Card.Interrupt.KeepControls
 
 /-! What the state after the kernel's return instruction keeps. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_emu)
+open IsaWitness.Release.Export.Interrupt.Entry.Interrupted.AfterReturn (low_pipe low_view)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree noAlignCheck_of_agree pstate_EL_of_agree pstate_IL_of_agree pstate_SS_of_agree rLocs rLocs_sub rebuildLocs)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
@@ -52,23 +56,6 @@ theorem Returned.rebuild (h : Returned s t) : Agree rebuildLocs s.regs t.regs :=
 theorem Returned.cfg (h : Returned s t) (v : VA) : cfgAt t v = cfgAt s v :=
   cfgAt_of_agree h.rebuild v
 theorem Returned.memo (h : Returned s t) : memOf t = memOf s := by unfold memOf; rw [h.mem]
-
-theorem low_pipe (v : BitVec 32) {i : Nat} (hi : i < 25) :
-    (_update_EDSCR_Type_PipeAdv v 1#1).getLsbD i = v.getLsbD i := by
-  have m : ∀ j : Fin 25, (4261412863#32).getLsbD j = true ∧ (33554432#32).getLsbD j = false := by
-    decide
-  obtain ⟨a, b⟩ := m ⟨i, hi⟩
-  simp only at a b
-  simp [_update_EDSCR_Type_PipeAdv, Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', a, b]
-
-theorem low_view (r : Regs) {i : Nat} (hi : i < 25) :
-    (IsaWitness.Std.Exception.edscrB r).getLsbD i = (Register._EDSCR.get r).getLsbD i := by
-  have m : ∀ j : Fin 25, (2684354559#32).getLsbD j = true := by decide
-  have a := m ⟨i, hi⟩
-  simp only at a
-  have b : i < 29 := by omega
-  simp [IsaWitness.Std.Exception.edscrB, Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange',
-    a, b]
 
 theorem Returned.low (h : Returned s t) {i : Nat} (hi : i < 25) :
     (Register._EDSCR.get t.regs).getLsbD i = (Register._EDSCR.get s.regs).getLsbD i := by
@@ -258,7 +245,7 @@ theorem Returned.early (h : Returned s t) (old : EarlyControls s)
 theorem Returned.backed (h : Returned s t) (old : DataMemoryBacked s) (u : UserReadyCycle s)
     (v : UserReadyCycle t) : DataMemoryBacked t := by
   have e := h.cfg
-  have le := S3RebuildMem.littleEndian_of_agree h.rebuild
+  have le := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree h.rebuild
     ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩ ⟨v.el0, v.aarch64, v.noAArch32Above, v.aa64el0⟩
     old.littleEndian
   have ti : TakenInv s t := by
@@ -267,7 +254,7 @@ theorem Returned.backed (h : Returned s t) (old : DataMemoryBacked s) (u : UserR
       exact ⟨fun _ _ _ => by rw [h.memo], fun x => h.memo ▸ x, fun _ => by rw [h.memo],
         .inr (by rw [h.memo])⟩
     · intro p hp; rw [h.mem]; exact hp
-  exact S3RebuildMem.dataBacked_of_taken old e ti le
+  exact IsaWitness.Release.Export.S3RebuildMem.dataBacked_of_taken old e ti le
 
 theorem Returned.memory (h : Returned s t) (old : Mem.Store.MemPremises s)
     (u : UserReadyCycle s) (b : DataMemoryBacked s) : Mem.Store.MemPremises t := by

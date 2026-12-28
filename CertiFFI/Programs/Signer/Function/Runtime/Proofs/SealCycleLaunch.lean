@@ -24,7 +24,7 @@ theorem image_iff (el : s.regs.PSTATE.EL = 0#2) :
     ∀ seg ∈ SignerImage.segments, ∀ j, j < seg.2.2.1 →
       let va := r.base + BitVec.ofNat 64 (seg.1 + j)
       ((userSide s).mem va <|> k.stored va) = imageStored hexByteAt r.base SignerImage.segments va := by
-  have pc := CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s el
+  have pc := IsaWitness.Release.Export.SvebAbiView.abiView_pc s el
   constructor
   · rintro ⟨file,tail,entry⟩
     refine ⟨pc.symm.trans entry,?_⟩

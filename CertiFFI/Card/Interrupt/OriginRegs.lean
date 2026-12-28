@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptOriginRegs
 public import CertiFFI.Card.Interrupt.OriginConfig
 public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export
 public import IsaWitness.ModelIface.Step.Export.C2
 public import IsaWitness.ModelIface.Arch.Export.CardArch
 
 /-! Register-only consequences of the finite origin register agreement. -/
+open IsaWitness.Release.Export.Interrupt.Origin (feature haltBit)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Origin
 open IsaWitness.Std IsaWitness.Std.Translate
@@ -68,13 +70,6 @@ theorem cfgSame {s u : State} (h : OriginRegsEq s.regs u.regs) (va : BitVec 64) 
     cfgAt u va = cfgAt s va :=
   IsaWitness.Export.C2.cfgAtControlLocal s u va (control h)
 
-/-- The halting-debug enable seen through the debug view is the raw bit. -/
-theorem haltBit (h : OriginRegsEq r1 r2) :
-    _get_EDSCR_Type_HDE (Exception.edscrB r2) = _get_EDSCR_Type_HDE (Exception.edscrB r1) := by
-  have raw (x : Regs) := (IsaWitness.ModelIface.Arch.Export.CardArch.edscrHaltFields (Register._EDSCR.get x)
-    (BitVec.slice (Register.MDCCSR_EL0.get x) 29 2)).1
-  exact (raw r2).trans (h.edscr_hde.symm.trans (raw r1).symm)
-
 /-- The EL0 facts at the reference state that the register agreement carries. -/
 structure Base (s : State) : Prop where
   user : Debug.UserCtx s
@@ -92,11 +87,6 @@ theorem Base.ofOff {s : State} (user : Debug.UserCtx s) (off : Debug.Off s)
   exact ⟨user,secure,off.mdscr.2,hde,off.speIdle⟩
 
 variable {s u : State}
-
-theorem feature (h : OriginRegsEq s.regs u.regs) (f : Feature) :
-    featureAt u.regs f = featureAt s.regs f := by
-  unfold featureAt
-  rw [h.feat]
 
 theorem nonSecure (h : OriginRegsEq s.regs u.regs) (b : Base s) :
     Mem.security0 u.regs = .SS_NonSecure := by

@@ -45,8 +45,8 @@ structure Post (t : StateSnap) (a : Limbs4) (u : StateSnap) : Prop where
 
 theorem body (base : BitVec 64) (t : StateSnap) (a : Limbs4)
     (good : E.Safe) (det : CodeDet E.code) (code : Scalar.CodeAt E base listing)
-    (lo : ReadOK s₀ t.V t.g[0] 16 (SvebM1b.pair16 a.d0 a.d1))
-    (hi : ReadOK s₀ t.V (t.g[0] + 16#64) 16 (SvebM1b.pair16 a.d2 a.d3)) :
+    (lo : ReadOK s₀ t.V t.g[0] 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d0 a.d1))
+    (hi : ReadOK s₀ t.V (t.g[0] + 16#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d2 a.d3)) :
     Contract E (pcAt base 0) (pcAt base 27) (atSnap s₀ t) (holds s₀ (Post t a)) := by
   intro s atS hs
   have safe : (readOnly E).Safe :=
@@ -61,7 +61,7 @@ theorem body (base : BitVec 64) (t : StateSnap) (a : Limbs4)
   refine ⟨n,u,widen r,atU,⟨u.regs.gpr,t.sp,none,t.V⟩,
     ⟨value,fun i h => regs i.val i.isLt h,rfl,rfl⟩,hs.1.trans r.walk,rfl,sp,trivial,?_⟩
   intro q low
-  rw [Walk.Site.el0ReadByte_seeReset,r.frame q low.low (clear E q),← Walk.Site.el0ReadByte_seeReset]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,r.frame q low.low (clear E q),← IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
   exact hs.2.2.2.2 q low
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.V.High

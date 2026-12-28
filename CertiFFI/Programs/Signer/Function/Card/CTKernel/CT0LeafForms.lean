@@ -6,6 +6,8 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocsDefs
 
 /-! Shared write and call checks for leaf instructions. A word must pass
 the membership test for every matching form, including candidates on retry. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (calls_of_btiL formAvoidsOkPL_mem)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL)
@@ -18,7 +20,7 @@ open IsaWitness.Release.Export.FormInventory (fullInventory)
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Walk
 open CycleKeepsUserOk CycleKeepsUserSplitPL CycleKeepsUserSplitPT S3RebuildCfg S3Rebuild SvebM1b
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
-open MemReadCallOk IsaWitness.Std.Mem.CallFootprintOk
+open IsaWitness.Release.Export.MemReadCallOk IsaWitness.Std.Mem.CallFootprintOk
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000

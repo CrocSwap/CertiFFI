@@ -9,11 +9,10 @@ set_option autoImplicit false
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteBl Ready)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts cclF s4F pnsF)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl (stS)
-open CertiFFI.Card.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 

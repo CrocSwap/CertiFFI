@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRunUser
 public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Plan
 public import CertiFFI.Grades.Interface.Relation
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView

@@ -1,33 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Walk.Counter
+public import IsaWitness.Release.Export.TwoRunWalkCompare
+public import IsaWitness.Release.Export.Walk.Counter
 public import CertiFFI.Card.Walk.OpStep
 
 /-! Unsigned branches after a word comparison. -/
+open IsaWitness.Release.Export.KitL1 (addSubImmU op64U)
+open IsaWitness.Release.Export.Walk.Counter (carry32 sub32)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Counter
 open IsaWitness.ModelIface.Model IsaWitness.Forms.Impl IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export.KitL1
 open OpStep
 set_option autoImplicit false
-
-private theorem carryBit (n z c v : BitVec 1) :
-    Sail.BitVec.extractLsb (n +++ z +++ c +++ v) 1 1 = c := by
-  change (n +++ z +++ c +++ v).extractLsb' 1 1 = c
-  rw [BitVec.extractLsb'_append_eq_of_le (by decide)]
-  exact BitVec.extractLsb'_append_eq_right
-
-theorem carry32 (a b : BitVec 32) :
-    Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 1 1 =
-      BitVec.ofBool (decide (b.toNat ≤ a.toNat)) := by
-  rw [awc32_flags, carryBit]
-  simp only [BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not,
-    show (1#1).toNat = 1 by decide]
-  split
-  · rw [decide_eq_false (by omega)]
-    rfl
-  · rw [decide_eq_true (by omega)]
-    rfl
 
 theorem unsigned32 (a b : BitVec 32) :
     let fl := (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2

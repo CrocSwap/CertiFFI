@@ -2,9 +2,14 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.WriteVecSingle
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildFetchFrame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameNext
 public import CertiFFI.Card.Rules.Release.Export.MemReadCallOk
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr)
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.KitStoreVec (Ok15Agree VecWriteCallPost cleanW_of_regs_mem ok15_branchTakenBit ok15_debugCounts ok15_gpr ok15_pc ok15_userKeptV1 readV_eq_of_Z storeVectorPairRun vecWriteCall_post vecWriteCall_post_clean writeReady_after_cleanWrite)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 btiShape_run extraKept_see gpr_of_endAgree gpr_of_projRegs site_bti userKeptV1_trans userKept_see)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (census_of_agree seeSet_restore)
@@ -73,7 +78,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open KitStore KitMem KitLdpPost KitStoreVec
+open IsaWitness.Release.Export.KitStore KitMem IsaWitness.Release.Export.KitLdpPost KitStoreVec
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.ModelIface.ModelFacts
 open IsaWitness.Std.Cycle.InstrFrame
@@ -87,7 +92,7 @@ footprint `[va, va + 2 * n)` with clean first half (`CleanW`) so the second `Mem
 identical translations. -/
 structure VecPairWriteGuard (s : State) (w : BitVec 32) (rn : BitVec 5) (va : BitVec 64) (n : Nat) :
     Prop where
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : s.regs.PSTATE.BTYPE = 0#2
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
@@ -267,7 +272,7 @@ theorem stpVecOff {s : State} {pc : BitVec 64} {w : BitVec 32}
     have kept : UserKeptV1 a.regs b.regs :=
       userKeptV1_trans ⟨userKept_see _ _, extraKept_see _ _⟩ (ok15_userKeptV1 hok15 hpstB)
     refine ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1,
-      KitBranch.userKeptV1_cycle fr.proj fr.ps r.el kept fr.agree, fr.pc, ?_, ?_, ?_⟩
+      IsaWitness.Release.Export.KitBranch.userKeptV1_cycle fr.proj fr.ps r.el kept fr.agree, fr.pc, ?_, ?_, ?_⟩
     · rw [gpr_of_endAgree fr.agree, ok15_gpr hok15]
       exact gpr_of_projRegs fr.proj
     · intro q hq hnot

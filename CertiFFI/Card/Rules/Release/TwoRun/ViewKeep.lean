@@ -79,13 +79,13 @@ theorem viewKeep_leafUpdate [IsaWitness.ModelIface.ModelFacts.ForArch]
     {s : State} {va : BitVec 64} {c : Cfg} {acc : Access} {alt : Alt}
     (hc : cfgAt s va = some c) (halt : alt ∈ (translate c (memOf s) acc va).alts)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s) :
-    ViewKeep s (LeafUpdateView.upd s c alt) :=
-  ⟨LeafUpdateView.cfgAt_leafUpdate s c alt,
-    fun x => (LeafUpdateView.el0Read_leafUpdate hc halt sep x).1,
-    fun x => (LeafUpdateView.el0Read_leafUpdate hc halt sep x).2,
-    fun _ _ _ _ _ h => LeafUpdateView.codeAtPC_leafUpdate hc halt sep h,
-    fun _ h => LeafUpdateView.normalLeaf_leafUpdate hc halt h,
-    fun _ h => LeafUpdateView.fetchPA_leafUpdate hc halt h,
+    ViewKeep s (IsaWitness.Release.TwoRun.LeafUpdateView.upd s c alt) :=
+  ⟨IsaWitness.Release.TwoRun.LeafUpdateView.cfgAt_leafUpdate s c alt,
+    fun x => (IsaWitness.Release.TwoRun.LeafUpdateView.el0Read_leafUpdate hc halt sep x).1,
+    fun x => (IsaWitness.Release.TwoRun.LeafUpdateView.el0Read_leafUpdate hc halt sep x).2,
+    fun _ _ _ _ _ h => IsaWitness.Release.TwoRun.LeafUpdateView.codeAtPC_leafUpdate hc halt sep h,
+    fun _ h => IsaWitness.Release.TwoRun.LeafUpdateView.normalLeaf_leafUpdate hc halt h,
+    fun _ h => IsaWitness.Release.TwoRun.LeafUpdateView.fetchPA_leafUpdate hc halt h,
     fun _ => LeafUpdateView.readDescDisjoint_leafUpdate hc halt sep⟩
 
 end CertiFFI.Card.Rules.Release.TwoRun.ViewKeep

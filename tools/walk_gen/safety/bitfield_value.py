@@ -19,7 +19,7 @@ def _shift(g, f, ctor, src):
         value = f"BitVec.setWidth 64 {value}"
     x = f"({ctor} : MaskImmediate.Fields)"
     masks = f"((Bitfield.masks {x}).get (by decide +kernel))"
-    args = (f"(KitL1.operandG {bits} {rn} {g}) (KitL1.operandG {bits} {rd} {g}) "
+    args = (f"(IsaWitness.Release.Export.KitL1.operandG {bits} {rn} {g}) (IsaWitness.Release.Export.KitL1.operandG {bits} {rd} {g}) "
             f"{masks}.1 {masks}.2 {r} {s} {str(left).lower()}")
     rotation = "rfl" if r else "(by simp [IsaWitness.ModelIface.Model.ROR])"
     # `( :)`: the value of the lemma first. With the wanted value first, Lean unfolds `x <<< n` one bit
@@ -46,7 +46,7 @@ def _field(tag, f, ctor, g, read):
     top = (1 << ((s - r) % width + 1)) - 1
     mask = ((ones >> r) | (ones << (width - r))) & top
     masks = f"((Bitfield.masks ({ctor} : MaskImmediate.Fields)).get (by decide +kernel))"
-    args = (f"(KitL1.operandG {width} {rn} {g}) (KitL1.operandG {width} {rd} {g}) "
+    args = (f"(IsaWitness.Release.Export.KitL1.operandG {width} {rn} {g}) (IsaWitness.Release.Export.KitL1.operandG {width} {rd} {g}) "
             f"{masks}.1 {masks}.2 {r} {s} (by decide)")
     check = "(by apply BitVec.eq_of_toNat_eq; decide +kernel)"
     args += f" {mask}#{width}"
@@ -83,7 +83,7 @@ def _extract(f, ctor, g, read):
     op = f"(Extract.Extr.operands {ctor})"
     if rn != rm:
         return _wide(sf, f"BitVec.extractLsb' {r} {width} ({a} ++ {b})"), f"Scalar.extractStep {g} {op}"
-    raw = f"(KitL1.rd{width}G {rn} {g})"
+    raw = f"(IsaWitness.Release.Export.KitL1.rd{width}G {rn} {g})"
     proof = f"Scalar.extractRotate {raw} {r} (by decide)"
     if not sf:
         proof = f"congrArg (BitVec.setWidth 64) ({proof})"
@@ -102,8 +102,8 @@ def _variable(tag, f, ctor, g, read):
             "ror": f"BitVec.rotateRight {x} {count}"}[kind]
     op = f"(VariableShift.{tag.capitalize()}.operands {ctor})"
     step = f"Scalar.variableStep {g} .ShiftType_{kind.upper()} {op}"
-    proof = (f"Scalar.{kind}Value (KitL1.rd{width}G {rn} {g}) "
-             f"((KitL1.rd{width}G {rm} {g}).toNat % {width})")
+    proof = (f"Scalar.{kind}Value (IsaWitness.Release.Export.KitL1.rd{width}G {rn} {g}) "
+             f"((IsaWitness.Release.Export.KitL1.rd{width}G {rm} {g}).toNat % {width})")
     if kind == "ror":
         proof += " (Nat.mod_lt _ (by decide))"
     if not sf:
@@ -149,7 +149,7 @@ def operation(i, row, g, values):
     if tag == "rbit":
         src = read(f[1])
         op = f"(Reversal.Rbit.operands {ctor})"
-        machine = f"Reversal.Bit.result {op} (KitL1.onGpr {g})"
+        machine = f"Reversal.Bit.result {op} (IsaWitness.Release.Export.KitL1.onGpr {g})"
 
         def reverse(v):
             if f[0]:

@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Forms.Export.CardEncode
 public import CertiFFI.Card.Rules.Release.Export.TwoRunBranch
 
 /-! Check the actual decoder metadata of an instruction. The summary
 bounds the possible draw labels, not the draws taken on a particular
 path. In particular a descriptor draw does not imply equal descriptors. -/
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
@@ -76,7 +77,7 @@ theorem Limits.sound (ok : lim.check w = true) :
   simp only [matchesForm,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,bne_iff_ne] at yes
   exact ⟨f,d,data,ofTest ok,IsaWitness.Forms.Export.CardEncode.encode_onto f d data w yes.1 yes.2⟩
 
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 
 /-- Use the same branch of the real decoder on both sides. Only the
 feature bits of the two states are compared to transport its context. -/

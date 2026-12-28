@@ -4,6 +4,7 @@ public import CertiFFI.Card.Entry.CallSafety.PlatformPage
 import IsaWitness.Base.Tools.InputDecide
 
 /-! A loaded, initialized walk cursor for short read-only images. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Platform

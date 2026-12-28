@@ -256,7 +256,7 @@ class ClaimTests(unittest.TestCase):
                 ("premise about the callee", callee, callee + " ∧ E.ret = 0"),
                 ("writes below the stated stack are not mentioned", "(initial s).V V (bottom s) abi.frame", "(initial s).V V (bottom s) 32"),
                 ("no word about the memory", "Versions.Effect (initial s).V V (bottom s) abi.frame", "True"),
-                ("accesses anywhere", "KitMem.InFootX (bottom s) abi.frame", "fun _ => True"),
+                ("accesses anywhere", "IsaWitness.Release.Export.KitMem.InFootX (bottom s) abi.frame", "fun _ => True"),
                 ("less stack asked for", "ByteBudget E s (bottom s) abi.frame", "ByteBudget E s (bottom s) 8"),
                 ("no room asked for", "(abi.frame ≤ s.regs.SP_EL0.toNat ∧", "(0 ≤ s.regs.SP_EL0.toNat ∧"),
                 ("stack pointer moved", "atState s g s.regs.SP_EL0 none V u", "atState s g (bottom s) none V u"),

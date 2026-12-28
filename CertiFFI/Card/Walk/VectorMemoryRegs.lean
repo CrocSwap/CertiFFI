@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Walk.VectorMemoryCycle
 
 /-! Register effects common to single and paired vector transfers. -/
+open IsaWitness.Release.Export.KitStoreVec (Ok15Agree ok15_branchTakenBit ok15_gpr ok15_pc ok15_speInFlight ok15_userKeptV1)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_see extraKept_trans)
 open IsaWitness.Std.Simd (bank exitRun put writeBankRd writeBase writeEnd writeRegs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Simd

@@ -7,7 +7,7 @@ import CertiFFI.Card.Entry.CallSafety.WorksWrite
 /-! A struct of 32 bytes is copied through two vector registers: ldp q0, q1, [x1]; stp q0, q1, [x0]; ret.
 `Works` can't be proved for this function, `WorksVector` can: q0 and q1 are changed. -/
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Interrupt
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts

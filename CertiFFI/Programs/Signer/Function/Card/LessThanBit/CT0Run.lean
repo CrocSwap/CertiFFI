@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Index
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WF
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Witness
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Rebuild
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Card
 
 /-!
@@ -40,6 +40,9 @@ leaves it unchanged or `none`), which `ct0_runs_discharged` instantiates by laun
 existence rests `StepProgG` (`Progress.progress`).
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
@@ -262,7 +265,7 @@ private theorem run_stK (k : Bool)
       FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words j) := by
     intro j hj
     by_cases h34 : j + 1 < 35
-    · exact CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav j h34)
+    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav j h34)
     · have e : j = 34 := by omega
       subst e
       exact Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret
@@ -278,7 +281,7 @@ private theorem run_stK (k : Bool)
     have hc0 : ∃ c1, Translate.cfgAt (seeReset u) (seeReset u).regs._PC = some c1 := by
       rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c0, hs.cfg⟩
     obtain ⟨c1, hc1⟩ := hc0
-    obtain ⟨-, hhcr, -⟩ := CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hag
+    obtain ⟨-, hhcr, -⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hag
     have hh : ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get u.regs := hhcr
     obtain ⟨hq1, hq2⟩ := hq
     refine ⟨?_, by rw [hh]; exact hq2⟩
@@ -547,7 +550,7 @@ theorem ct0C_profPub_seeReset :
     intro l hl
     exact List.mem_filter.mpr ⟨List.mem_append_left _ (List.mem_append_right _ hl),
       ltbKeep_of_ne (hng l hl)⟩
-  · exact CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_refl _ _
+  · exact IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _
 
 end Discharged
 

@@ -5,7 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Wi
 
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0EpilogueCard
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView
 set_option autoImplicit false
@@ -37,7 +37,7 @@ theorem debugOff_of_agree_witness :
           ArmFull.Functions._get_EDSCR_Type_STATUS (Exception.edscrB s.regs) := by
   refine ⟨IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch, ?_⟩
   haveI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-  haveI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+  haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
   have h := bookKeep_pipeReg (stK true)
   exact ⟨inferInstance, inferInstance, stK true, setReg pipeReg () (stK true), off true, h.mem,
     h.tags, h.events, h.agree (by set_option maxRecDepth 30000 in decide), h.hde, h.tda,

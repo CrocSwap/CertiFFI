@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedPlacement
 /-! Start a standalone function at a placed instruction, with the selected
 return address in LR. Only the PC, SP and GPRs change. The caller supplies
 the layout of arguments and proves the function's individual precondition. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region

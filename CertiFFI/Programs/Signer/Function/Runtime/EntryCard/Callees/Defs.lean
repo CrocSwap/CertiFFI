@@ -20,7 +20,7 @@ open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame SysFrame Resumes)
 abbrev invF := CertiFFI.Card.Bridge.Release.Export.FormInventory.fullInventory
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path (Walks)
 set_option autoImplicit false
 
@@ -71,7 +71,7 @@ structure Continues (F : VA → Prop) (s t : State) : Prop where
   quiet : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend t.regs
   resumes : Resumes Rat invF s t
   vectors : ∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128
-  extra : CertiFFI.Card.Rules.Release.Export.SvebM1b.ExtraKept s.regs t.regs
+  extra : IsaWitness.Release.Export.SvebM1b.ExtraKept s.regs t.regs
   walks : Walks (seeReset s) (seeReset t)
   frame : ∀ q : VA, q.getLsbD 55 = false → ¬ TagClosed F q →
     Translate.el0ReadByte? (seeReset t) q = Translate.el0ReadByte? (seeReset s) q

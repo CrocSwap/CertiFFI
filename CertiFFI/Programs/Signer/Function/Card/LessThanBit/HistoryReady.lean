@@ -3,12 +3,13 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.HistoryFrame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSail
 
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 missingSysValid s3V2Top_Facts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
-open CertiFFI.Card.Rules.Release.Export CardNoRetry CertiFFI.Card.Rules.Std.Cycle
-open SveV1Closed S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export.CardNoRetry CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export.SveV1Closed S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT
 open OSWitness.Machine OSWitness.Standard
 set_option autoImplicit false
 attribute [local instance] missingSysValid s3V2Top_Facts

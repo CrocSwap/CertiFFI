@@ -10,6 +10,7 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Frame.Internal.
 /-! The reference-call facts of every allowed memory call, from facts of the state the call runs
 from: its control facts, its tables, and for each allowed address its configuration, the
 presence of its walk and the backing of the byte it reaches. -/
+open IsaWitness.Release.Export.Interrupt (halfBounds)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Machine

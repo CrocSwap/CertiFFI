@@ -2,6 +2,9 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 
+open IsaWitness.Release.Export.KitL1 (SelShape addSubImm_prog logicalImm_prog logical_cases moveWide_prog selShape_cases)
+open IsaWitness.Release.Export.KitTwoRunStep (agree_of_frames regShape_decodeExecute_spair regShape_run_exact selExecRegs selExecRegs_frames selShape_decodeExecute_spair selShape_run_exact)
+open IsaWitness.Release.Export.SvebM1b (RegShape addSub_prog bitfield_prog btiCases_shape guardedCases_shape)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Reg
 open Sail ArmFull ArmFull.Functions
@@ -58,7 +61,7 @@ theorem paired_of_shape [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Fac
       u.noAArch32Above, impl, u.securityEncoding, census⟩
   have bti : ∀ s, A.sinv s →
       btiFault (skipState ks { s with regs := Register.SEE.set form.seeIndex s.regs }) = false :=
-    fun _ h => btiFault_of_btype h.1.btype _ (KitTwoRunStep.skipState_regs _ _)
+    fun _ h => btiFault_of_btype h.1.btype _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _)
   have fr := regShape_frames hv hne x shape
   constructor
   · refine regShape_decodeExecute_spair hv x shape fr (kernelPub_pc _) ready
@@ -339,7 +342,7 @@ theorem selectPaired {form : Form} {d : FormData form}
   constructor
   · refine selShape_decodeExecute_spair hv x shape (kernelPub_pc _) ready
       (fun _ hs => haltedAt_false_of_debugOff hs.1.off)
-      (fun _ hs => btiFault_of_btype hs.1.btype _ (KitTwoRunStep.skipState_regs _ _))
+      (fun _ hs => btiFault_of_btype hs.1.btype _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _))
       (fun _ h => h) ?_ (fun _ _ => trivial) ?_
     · intro l hl
       have clear := disjointWrite op.Rd secret
@@ -390,7 +393,7 @@ theorem selectPaired {form : Form} {d : FormData form}
   · intro s hs
     exact form_ok hv x hs.1.off (ready s hs) fun c hc =>
       ⟨_, selShape_run_exact (shape c hc) s
-        (btiFault_of_btype hs.1.btype _ (KitTwoRunStep.skipState_regs _ _))⟩
+        (btiFault_of_btype hs.1.btype _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _))⟩
 
 theorem csinc (x : Impl.Forms.Conditional.Csinc.Fields)
     (mono : ∀ i, f i = true → g i = true) (secret : g x.Rd.toNat = true) :

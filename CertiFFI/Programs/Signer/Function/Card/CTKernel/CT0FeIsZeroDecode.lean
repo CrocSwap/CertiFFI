@@ -63,7 +63,7 @@ theorem writeCheck {k : Nat} (h : writeAt k) :
   rcases h with rfl|rfl|rfl <;> decide +kernel
 
 def rd (k : Nat) (h : readAt k) :=
-  LdpExact.offset (loadOp k) (readCheck h).1 (readCheck h).2.1
+  IsaWitness.Release.TwoRun.LdpExact.offset (loadOp k) (readCheck h).1 (readCheck h).2.1
 
 def extra (c : Context) (k : Nat) : State → Prop := by
   classical
@@ -89,7 +89,7 @@ theorem retDec (c : Context) : Dec c (mask 18) (mask 18) (CtFeIsZero.words 18) (
   exact ok_all (fun _ => true) c.sec c.r0 7 (by decide) s ⟨h.1,h.2.1,sub _ h.2.2⟩
 
 theorem localDec [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
-    (events : StpWord.WriteEvents) (c : Context) (imm : BitVec 26) (k : Nat) (hk : k < 19) :
+    (events : IsaWitness.Release.TwoRun.StpWord.WriteEvents) (c : Context) (imm : BitVec 26) (k : Nat) (hk : k < 19) :
     Dec c (mask k) (mask k) (instr imm k) (extra c k) ∧ Framed (instr imm k) (extra c k) := by
   unfold extra
   split

@@ -19,7 +19,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
 
 theorem Keeps.refl (u : State) : Keeps u u := ⟨fun _ => rfl, fun _ h => h, fun _ h => h⟩
@@ -33,7 +33,7 @@ variable [IsaWitness.ModelIface.ModelFacts.ForArch]
   [IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts]
 
 theorem Keeps.of_hop {u v : State} (h : Hop u v) : Keeps u v :=
-  ⟨h.2, fun _ hx => Hop.fetchable h hx, fun _ hb => FetchBacked.hop h hb⟩
+  ⟨h.2, fun _ hx => Hop.fetchable h hx, fun _ hb => _root_.CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FetchBacked.hop h hb⟩
 
 end
 

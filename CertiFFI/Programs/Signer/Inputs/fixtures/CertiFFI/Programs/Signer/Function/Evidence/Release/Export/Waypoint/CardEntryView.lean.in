@@ -17,7 +17,7 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.Car
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint
-open IsaWitness.Std IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.Waypoint
+open IsaWitness.Std IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.Waypoint IsaWitness.Release.Export.Waypoint
 
 section V
 set_option maxRecDepth 20000

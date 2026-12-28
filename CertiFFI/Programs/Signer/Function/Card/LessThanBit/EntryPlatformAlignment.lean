@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformMemory
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 open IsaWitness.Release.Export.SveV1Closed (step_S3MemHelpers)
@@ -11,7 +11,7 @@ open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Regime IsaWitness.ModelIface.Model
 open IsaWitness.Chip IsaWitness.Chip.GB10 ArmFull.Functions
 open CertiFFI.Programs.Signer.Function.Deploy
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 
 /-- At the signer's EL20 host regime, the model reads SCTLR_EL2.A.

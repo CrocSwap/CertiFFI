@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryCallSafetyCompareValue
 public import CertiFFI.Card.Entry.CallSafety.FlagValue
 public import CertiFFI.Card.Entry.CallSafety.LoopControl
 public import CertiFFI.Card.Walk.Flags
@@ -11,6 +12,8 @@ public import CertiFFI.Card.Walk.OpStepCompare
 ADDS, and `logical r` those of TST and ANDS. For each of them every condition code is a relation
 between bit vectors (unsigned) or between their signed values. The statements are uniform in the
 register width, which is 32 or 64 bits. -/
+open IsaWitness.Release.Export.Entry.CallSafety.CompareValue (slice small)
+open IsaWitness.Release.Export.Walk (nbit32)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.CompareValue
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
@@ -78,7 +81,7 @@ theorem sum_flags {w : Nat} (hw : Width w) (x y : BitVec w) (c : BitVec 1) :
       omega
   rw [← carry, packed]
   rcases hw with rfl | rfl
-  · rw [KitL1.awc32_flags, zero, bit, bit, ← nbit32]
+  · rw [IsaWitness.Release.Export.KitL1.awc32_flags, zero, bit, bit, ← nbit32]
   · rw [IsaWitness.ModelIface.KitL1BitsM.awc64_snd, zero, bit, bit,
       ← IsaWitness.ModelIface.KitL1BitsM.nbit64]
 
@@ -663,18 +666,18 @@ theorem compare_eq (g : Vector (BitVec 64) 31) (pc sp : BitVec 64) (imm sub : Bo
         else arithmetic sub ((operand g x.Rn).setWidth 32)
           (if imm then x.rhs.setWidth 32 else (operand g x.rhs).setWidth 32)
       else x.fallback := by
-  have regs : KitL1.gprVec (snapRegs pc g sp fl) = g := by
+  have regs : IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl) = g := by
     ext i hi
-    simp [KitL1.gprVec, snapRegs]
-  have low (r : BitVec 5) : KitL1.rd32G r g = (operand g r).setWidth 32 := by
+    simp [IsaWitness.Release.Export.KitL1.gprVec, snapRegs]
+  have low (r : BitVec 5) : IsaWitness.Release.Export.KitL1.rd32G r g = (operand g r).setWidth 32 := by
     rw [readW, BitVec.setWidth_eq_extractLsb' (by decide)]; rfl
-  have cond : KitL1.holdsU x.condition (snapRegs pc g sp fl) = condHolds x.condition fl := rfl
+  have cond : IsaWitness.Release.Export.KitL1.holdsU x.condition (snapRegs pc g sp fl) = condHolds x.condition fl := rfl
   rw [compareU, regs, cond]
   change (if condHolds x.condition fl then
-    if x.wide then arithmetic sub (KitL1.rd64G x.Rn g)
-      (if imm then x.rhs.setWidth 64 else KitL1.rd64G x.rhs g)
-    else arithmetic sub (KitL1.rd32G x.Rn g)
-      (if imm then x.rhs.setWidth 32 else KitL1.rd32G x.rhs g)
+    if x.wide then arithmetic sub (IsaWitness.Release.Export.KitL1.rd64G x.Rn g)
+      (if imm then x.rhs.setWidth 64 else IsaWitness.Release.Export.KitL1.rd64G x.rhs g)
+    else arithmetic sub (IsaWitness.Release.Export.KitL1.rd32G x.Rn g)
+      (if imm then x.rhs.setWidth 32 else IsaWitness.Release.Export.KitL1.rd32G x.rhs g)
     else x.fallback) = _
   simp only [readX, low]
 
@@ -691,7 +694,7 @@ theorem csinvX : choose true false true c fl a b = if p then a else ~~~b := by
   simp [choose, h]; rfl
 
 theorem csnegX : choose true true true c fl a b = if p then a else -b := by
-  simp [choose, h, KitL1.alter_csneg]
+  simp [choose, h, IsaWitness.Release.Export.KitL1.alter_csneg]
 
 private theorem word (inc inv : Bool) : choose false inc inv c fl a b =
     BitVec.setWidth 64 (if p then a.setWidth 32 else Conditional.alter inc inv (b.setWidth 32)) := by
@@ -705,14 +708,14 @@ theorem cselW : choose false false false c fl a b =
 
 theorem csincW : choose false true false c fl a b =
     BitVec.setWidth 64 (if p then a.setWidth 32 else b.setWidth 32 + 1) := by
-  rw [word h, KitL1.alter_csinc]
+  rw [word h, IsaWitness.Release.Export.KitL1.alter_csinc]
 
 theorem csinvW : choose false false true c fl a b =
     BitVec.setWidth 64 (if p then a.setWidth 32 else ~~~(b.setWidth 32)) := word h a b ..
 
 theorem csnegW : choose false true true c fl a b =
     BitVec.setWidth 64 (if p then a.setWidth 32 else -(b.setWidth 32)) := by
-  rw [word h, KitL1.alter_csneg]
+  rw [word h, IsaWitness.Release.Export.KitL1.alter_csneg]
 
 end
 
@@ -820,16 +823,6 @@ end
 
 /-! ## Extended register operands -/
 
-private theorem slice {w l s : Nat} (_ : l + s ≤ w) (v : BitVec w) :
-    BitVec.setWidth w (v.extractLsb' 0 l +++ 0#s) = ((v.setWidth l).setWidth w) <<< s := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_append, BitVec.getLsbD_shiftLeft,
-    BitVec.getLsbD_extractLsb', BitVec.getLsbD_zero, hi, decide_true, Bool.true_and, Nat.zero_add]
-  by_cases h : i < s
-  · simp [h]
-  · simp [h, show i - s < w by omega]
-
 private theorem signSlice {w l s : Nat} (fit : l + s ≤ w) (pos : 0 < l) (v : BitVec w) :
     BitVec.signExtend w (v.extractLsb' 0 l +++ 0#s) = ((v.setWidth l).signExtend w) <<< s := by
   apply BitVec.eq_of_getLsbD_eq
@@ -862,8 +855,6 @@ private theorem signWhole {w s : Nat} (h : s ≤ w) (v : BitVec w) :
     BitVec.signExtend w (v.extractLsb' 0 (w - s) +++ 0#s) = v <<< s := by
   rw [BitVec.signExtend_eq_setWidth_of_le _ (by omega), whole h]
 
-private theorem small {s : Nat} (h : s ≤ 4) : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3 ∨ s = 4 := by omega
-
 section
 variable {w s : Nat} (hw : Width w) (hs : s ≤ 4) (v : BitVec w)
 include hw hs
@@ -893,11 +884,6 @@ end
 section
 variable {s : Nat} (hs : s ≤ 4)
 include hs
-
-theorem uxtw (v : BitVec 64) : AddSubExtend.regValue (AddSubExtend.kind 2) s v =
-    ((v.setWidth 32).setWidth 64) <<< s := by
-  rw [← slice (by omega)]
-  rcases small hs with rfl | rfl | rfl | rfl | rfl <;> rfl
 
 theorem sxtw (v : BitVec 64) : AddSubExtend.regValue (AddSubExtend.kind 6) s v =
     ((v.setWidth 32).signExtend 64) <<< s := by

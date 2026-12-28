@@ -882,7 +882,7 @@ class Writer:
                      f"  exact now.loadField {given} ({use}) {there} at_ (by decide) (by decide) (by decide) (fun q => q{'.2' * i}.1 0 (by decide))")
         pairs = [(i, a, c) for i, (a, c) in enumerate(zip(S.fields, S.fields[1:])) if a[1] == c[1] and a[1] in (4, 8) and a[2] + a[1] == c[2]]
         for i, (f, b, o), (g, _, _) in pairs:
-            pair, join = ("Pair32.pair8", "two_words") if b == 4 else ("SvebM1b.pair16", "WriteGen.two_longs")
+            pair, join = ("Pair32.pair8", "two_words") if b == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "WriteGen.two_longs")
             self.put(f"/-- `ldp`: two fields at once. -/",
                      f"theorem load_{n}_{f}_{g} (call : Call E s m0) (now : Here s m0 m V){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
                      f"    SpanAt (InAreas (touched s m0)) p {2 * b} {b} ∧ ReadOK s V p {2 * b} ({pair} ({self.cell(t, f, gives)}) ({self.cell(t, g, gives)})) := by", *pre,
@@ -907,7 +907,7 @@ class Writer:
             v1, x1 = ("{j1 : Nat}", f"itemAt s {fa}Array j1") if fa else (f"{{v1 : BitVec {8 * b}}}", "v1")
             v2, x2 = ("{j2 : Nat}", f"itemAt s {ga}Array j2") if ga else (f"{{v2 : BitVec {8 * b}}}", "v2")
             n1, n2 = "j1" if fa else "v1", "j2" if ga else "v2"
-            pair, split = ("Pair32.pair8", "patch_two_w") if b == 4 else ("SvebM1b.pair16", "patch_two_x")
+            pair, split = ("Pair32.pair8", "patch_two_w") if b == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "patch_two_x")
             hs = "(y := y) h " if t.null else ""
             use2 = f"{given}.store (by decide) (by decide)"
             self.put(f"/-- `stp`: two fields at once. -/",
@@ -936,7 +936,7 @@ class Writer:
                      f"  now.storeItem (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ hi data (by decide)")
         if z not in (4, 8):
             return
-        pair, join, split = ("Pair32.pair8", "two_words", "patch_two_w") if z == 4 else ("SvebM1b.pair16", "WriteGen.two_longs", "patch_two_x")
+        pair, join, split = ("Pair32.pair8", "two_words", "patch_two_w") if z == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "WriteGen.two_longs", "patch_two_x")
         self.put(f"/-- `ldp`: two elements at once. -/",
                  f"theorem load_{n}_two (call : Call E s m0) (now : Here s m0 m V) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i + 1 < m.{n}.length) :",
                  f"    SpanAt (InAreas (touched s m0)) p {2 * z} {z} ∧ ReadOK s V p {2 * z} ({pair} m.{n}[i] m.{n}[i + 1]) := by",

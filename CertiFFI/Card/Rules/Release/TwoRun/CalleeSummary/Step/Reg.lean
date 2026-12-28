@@ -1,11 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RegDefs
-public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1
+public import IsaWitness.Release.Export.SvebUserFrameV1
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
+public import IsaWitness.Release.Export.SvebCycleFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.KitL1Step
+public import IsaWitness.Release.Export.KitL1Step
 public import CertiFFI.Card.Rules.Release.Export.KitL1Val
 /-!
 # `Release.TwoRun.CalleeSummary.Step.Reg`: register-form words of any trace (D2309 C1)
@@ -14,9 +14,10 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Val
 as `SvebCycleFrame.regForm_gprR` takes it, and `LineCert.siteReg`): PC + 4, the GPR write, and the
 executing state's reach with the end state's memory (`Step.bytes_of_reach`'s input).
 -/
+open IsaWitness.Release.Export.SvebM1b (RegShape kit_hend_of regForm_gprR)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
@@ -27,12 +28,12 @@ set_option autoImplicit false
 
 /-- With the user view's own flags (`userNZCV`) at EL0, the flags are kept. -/
 theorem RegOut.flags_keep {w : BitVec 32} {s t : State} {d : Nat} {v : BitVec 64}
-    (h : RegOut w s t d v (KitL1.userNZCV (projRegs s))) (hel : s.regs.PSTATE.EL = 0#2) :
+    (h : RegOut w s t d v (IsaWitness.Release.Export.KitL1.userNZCV (projRegs s))) (hel : s.regs.PSTATE.EL = 0#2) :
     t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
       t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V := by
   obtain ⟨-, -, ⟨hN, hZ, hC, hV⟩, -⟩ := h
-  obtain ⟨b3, b2, b1, b0⟩ := KitL1.userNZCV_bits (projRegs s)
-  obtain ⟨u3, u2, u1, u0⟩ := KitL1.projRegs_nzcv s hel
+  obtain ⟨b3, b2, b1, b0⟩ := IsaWitness.Release.Export.KitL1.userNZCV_bits (projRegs s)
+  obtain ⟨u3, u2, u1, u0⟩ := IsaWitness.Release.Export.KitL1.projRegs_nzcv s hel
   exact ⟨hN.trans (b3.trans u3), hZ.trans (b2.trans u2), hC.trans (b1.trans u1),
     hV.trans (b0.trans u0)⟩
 
@@ -148,7 +149,7 @@ theorem nzcvStep (k : Nat) (f : Form) (D : FormData f)
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨sExec, hreach, -, hpc, hm, hg, hnz, hsp, -, -, -, ht, htr⟩ :=
-    KitL1.regForm_nzcv I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf f D hdata hcf see ks sites
+    IsaWitness.Release.Export.KitL1.regForm_nzcv I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf f D hdata hcf see ks sites
       Wr fp x hx hprog (fun s0 h s' hs' => hsl _ hsite see s0 h s' hs') hW d F hWg G hWf hK hend
   exact ⟨hpc, hg, hnz, hsp, ht, htr, sExec, hreach, hm⟩
 
@@ -175,18 +176,18 @@ theorem regKeep (k : Nat) (f : Form) (D : FormData f)
     (hK : ∀ r : Regs, (Wr r).SP_EL0 = r.SP_EL0 ∧ (Wr r)._Z = r._Z ∧ (Wr r).FPCR = r.FPCR ∧
       (Wr r).FPSR = r.FPSR ∧ (Wr r).bank_BitVec_64 .TPIDR_EL0 = r.bank_BitVec_64 .TPIDR_EL0 ∧
       (Wr r).bank_BitVec_64 .TPIDRRO_EL0 = r.bank_BitVec_64 .TPIDRRO_EL0)
-    (hWx : ∀ r : Regs, SvebM1b.ExtraKept r (Wr r))
+    (hWx : ∀ r : Regs, IsaWitness.Release.Export.SvebM1b.ExtraKept r (Wr r))
     (hsl : ∀ u, Site k u → siteReg (words k) u) (s t : State)
     (hR : StepReady I hI (real := real) inv words Site k (seeReset s))
     (hcyc : UserCycle real inv s t) :
     (∀ i : Fin 32, (t.regs._Z[i]).extractLsb' 0 128 = (s.regs._Z[i]).extractLsb' 0 128) ∧
-      SvebM1b.ExtraKept s.regs t.regs := by
+      IsaWitness.Release.Export.SvebM1b.ExtraKept s.regs t.regs := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨-, -, -, -, -, -, -, -, hz, -⟩ :=
-    KitL1.regForm_nzcv I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf f D hdata hcf see ks sites
+    IsaWitness.Release.Export.KitL1.regForm_nzcv I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf f D hdata hcf see ks sites
       Wr fp x hx hprog (fun s0 h s' hs' => hsl _ hsite see s0 h s' hs') hW d F hWg G hWf hK hend
-  have hx := SvebM1b.regForm_extraR I hI hCL hS4 hP hClean hDraws H hcyc _ hf f D hdata hcf see
+  have hx := IsaWitness.Release.Export.SvebM1b.regForm_extraR I hI hCL hS4 hP hClean hDraws H hcyc _ hf f D hdata hcf see
     ks sites Wr fp x hx hprog (fun s0 h s' hs' => hsl _ hsite see s0 h s' hs') hWx hend
   exact ⟨fun i => by rw [hz i]; rfl, hx⟩
 

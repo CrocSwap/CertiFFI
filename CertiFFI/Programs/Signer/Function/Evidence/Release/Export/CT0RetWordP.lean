@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.RetWordP
+public import CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetWordPWitness
 
 /-!
@@ -19,7 +19,8 @@ Supersedes `retWord_spair` (`CT0RetWord`). That rule asks `RET.data.reads ⊆ P`
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun.RetWord (retWord_spairP ret_decodeExecute_spair_offSRP)
 public section
 export IsaWitness.Release.TwoRun (sret_decode_pair_offP)
-export CertiFFI.Card.Rules.Release.TwoRun.RetWord (ret_decodeExecute_spair_offSRP retWord_spairP)
+export IsaWitness.Release.TwoRun.RetWord (ret_decodeExecute_spair_offSRP retWord_spairP)
 export CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetWord (retPubW retX30 retPubW_ok retWordP_witness retWordP_pair)

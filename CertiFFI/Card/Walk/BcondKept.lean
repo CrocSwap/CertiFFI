@@ -6,10 +6,11 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.CardBranchArm
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.SvebM1b (ExtraKept UserKeptV1 formAvoidsOkPL_append_left hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
@@ -96,10 +97,10 @@ theorem bcondKept {s : State} {pc : BitVec 64} {w : BitVec 32} {x : BCond.Fields
     have h := site_bti IsaWitness.Export.S4.s4_fetchInstr BCond.form.seeIndex B.H hr g.bt
     unfold btiFault at h ⊢
     rw [hy]; exact h
-  have arm := KitBranch.bcondArm (real := Rat) I₀ rfl (fun _ _ h => h)
+  have arm := IsaWitness.Release.Export.KitBranch.bcondArm (real := Rat) I₀ rfl (fun _ _ h => h)
     IsaWitness.Export.S4.s4_fetchInstr H w g.cf x g.enc
     (fun f m d hr => site m ⟨f, d, hr⟩)
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -107,17 +108,17 @@ theorem bcondKept {s : State} {pc : BitVec 64} {w : BitVec 32} {x : BCond.Fields
     exact (h2.2 q).trans (h1.2 q)
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
   have hf := hfw_of_fetch B.hfetch
-  obtain ⟨hp, hg, _, m, ⟨_, _, reach⟩, hm⟩ := KitBranch.bcond_gpr_K I₀ rfl
+  obtain ⟨hp, hg, _, m, ⟨_, _, reach⟩, hm⟩ := IsaWitness.Release.Export.KitBranch.bcond_gpr_K I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w hf g.cf x g.enc site g.low hend
-  have hk := KitBranch.bcond_userV1_K I₀ rfl
+  have hk := IsaWitness.Release.Export.KitBranch.bcond_userV1_K I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w hf g.cf x g.enc site hend
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hk.1.2.2.2.2.2.2, hk.2, hp, hg,
     hk.1.1, Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal

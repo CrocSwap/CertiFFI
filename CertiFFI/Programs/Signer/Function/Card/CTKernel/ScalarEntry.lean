@@ -40,7 +40,7 @@ private theorem enterInner {E : Env} {s₀ : State} {t : StateSnap}
     simp [linked,Vector.setIfInBounds,Array.setIfInBounds] <;> rfl
   · exact bp.sp.trans h.2.2.1
   · intro q hq
-    rw [Site.el0ReadByte_seeReset,bp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,bp.frame q]
     exact h.2.2.2.2 q hq
 
 private theorem scalarPrefix {E : Env} {base ec scalar : BitVec 64} {tab : Inner.Table}

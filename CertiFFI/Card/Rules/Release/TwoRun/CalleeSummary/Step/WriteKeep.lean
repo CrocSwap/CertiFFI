@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import IsaWitness.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 /-!
 # `Release.TwoRun.CalleeSummary.Step.WriteKeep`: EL0 writability across a hop (D2309 C1)
@@ -15,7 +15,7 @@ privately here (that file is unchanged).
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.Cycle.Proof IsaWitness.Release.Export.SvebM1b
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.WriteKeep
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
@@ -175,7 +175,7 @@ theorem write_ok_step [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
         hPW.translate_ok_shape c m _ va hc hw
       obtain ⟨al', pf', idv', afw', dbw', hal', hpf', hidv', -, -, he'⟩ :=
         hPW.translate_ok_shape c m' _ va hc hw'
-      have hp := SvebCycleTaken.perms_step hD t
+      have hp := IsaWitness.Release.Export.SvebCycleTaken.perms_step hD t
       have a0 : al = false := by rw [hal]; simp
       have a0' : al' = false := by rw [hal']; simp
       have i0 : idv = false := by rw [hidv]; rfl

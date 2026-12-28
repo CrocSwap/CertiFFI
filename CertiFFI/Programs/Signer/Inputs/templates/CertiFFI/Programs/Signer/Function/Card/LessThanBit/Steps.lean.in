@@ -1,7 +1,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.StepsRegion
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RetBT
 /-! # CertiFFI.Programs.Signer.Function.Card.LessThanBit.Steps
 
 One GPR-level step lemma per register-form word of the body. -/
@@ -9,7 +9,7 @@ One GPR-level step lemma per register-form word of the body. -/
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
 
@@ -126,7 +126,7 @@ variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Steps
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 variable
   [IsaWitness.ModelIface.ModelFacts.ForArch]
   [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
@@ -649,16 +649,16 @@ theorem step32 (hw : w = @site{ltb32}#32) :
 theorem step33 (hw : w = @site{ltb33}#32) :
     ∃ sExec : State, (∃ sF drawn, ReachExec s sF sExec drawn w) ∧ projRegs sExec = projRegs s ∧ t.regs._PC = s.regs._PC + 4#64 ∧
       t.mem = sExec.mem ∧ t.regs.gpr = s.regs.gpr.setIfInBounds 0 (s.regs.gpr[8] >>> 63) := by
-  have hm : (IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).isSome = true := (by decide +kernel)
+  have hm : (IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).isSome = true := (by decide +kernel)
   exact regForm_gprR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.Bitfield.Ubfm.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
-    (x := U.ux) (hx := hw ▸ (by decide +kernel))
-    (Wr := IsaWitness.Forms.Impl.Forms.Bitfield.writeResult false true U.ux
-      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).get hm).1
-      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).get hm).2)
+    (x := IsaWitness.Release.Export.SvebM1b.U.ux) (hx := hw ▸ (by decide +kernel))
+    (Wr := IsaWitness.Forms.Impl.Forms.Bitfield.writeResult false true IsaWitness.Release.Export.SvebM1b.U.ux
+      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).1
+      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).2)
     (hprog := kit_guardedCases_shape _ _ _ _ _ (by decide +kernel) _ _ _ (kit_bitfield_prog _ _ _ (by decide +kernel) hm) real)
     (hbti := hbti _) (hW := ubfm_hW _ _) (d := 0) (F := fun g => g[8] >>> 63)
-    (hWg := fun r => U.lsr_wr_gen _ (by decide +kernel) _ _ (ubfm_masks_get hm).1 (ubfm_masks_get hm).2 r)
+    (hWg := fun r => IsaWitness.Release.Export.SvebM1b.U.lsr_wr_gen _ (by decide +kernel) _ _ (ubfm_masks_get hm).1 (ubfm_masks_get hm).2 r)
     (hend := hend)
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.Steps

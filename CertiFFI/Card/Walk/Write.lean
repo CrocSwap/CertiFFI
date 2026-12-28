@@ -3,6 +3,9 @@ module
 public import CertiFFI.Card.Walk.Access
 public import CertiFFI.Card.Walk.StpPre
 public import CertiFFI.Card.Walk.WritePair
+open IsaWitness.Release.Export.KitL1 (onGpr)
+open IsaWitness.Release.Export.KitMem (InFootX)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept UserKeptV1 formAvoidsOkPL_append_left)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -160,7 +163,7 @@ theorem pushPair (good : a.Valid) (next : a.Next i) (x : StpPre.Fields)
     (stack : a.StackOK i x.Rn) (al : Mem.Store.isAligned b 16 = true)
     (pc : a.pc i + 4#64 = a.pc (i+1)) (gp : a.gpr i = a.gpr (i+1))
     (sp : b = a.sp (i+1))
-    (view : a.updated i b 16 (KitStp.stpLE (storeData 64 x.Rt (onGpr (a.gpr i)))
+    (view : a.updated i b 16 (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt (onGpr (a.gpr i)))
       (storeData 64 x.Rt2 (onGpr (a.gpr i)))) = a.view (i+1))
     (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
   intro s h

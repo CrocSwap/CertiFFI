@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.Step
 /-! Repeated stretches of a walk. A table is a trajectory, so a loop that runs `k` times is `k`
 consecutive stretches of rows with the same addresses and words. A proof for one stretch at a
 symbolic iteration gives the whole repeated part. -/
+open IsaWitness.Release.Export.SvebM1b (extraKept_refl)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -26,7 +27,7 @@ variable {a : Table} {s₀ s : State} {i : Nat}
 /-- The empty run. -/
 theorem Run.refl (a : Table) (s : State) : a.Run 0 s s := by
   refine ⟨fun main k => ⟨[],[k],[],.nil _ _,rfl,fun st h => by cases h⟩,.refl _,
-    TwoRunRegAgree.agree_refl _ _,extraKept_refl _,fun _ => rfl,fun _ _ _ => rfl⟩
+    IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _,extraKept_refl _,fun _ => rfl,fun _ _ _ => rfl⟩
 
 /-- The empty stretch. -/
 theorem Block.nil (a : Table) (s₀ : State) (i : Nat) : a.Block s₀ i 0 :=

@@ -30,7 +30,7 @@ variable {a : AddressPair} {base addr : BitVec 64} {t : Listing.Text} {i : Nat}
 arbitrary live snapshot, including negative offsets across a page. -/
 theorem AddressPair.At.machine (h : a.At base t i addr)
     (g : Vector (BitVec 64) 31) (sp : BitVec 64) :
-    KitL1.addrRelU true (AddressRelative.Adrp.operands ⟨a.lo, a.hi, a.reg⟩)
+    IsaWitness.Release.Export.KitL1.addrRelU true (AddressRelative.Adrp.operands ⟨a.lo, a.hi, a.reg⟩)
       (snapRegs (pc base t i) g sp 0#4) = addr - a.offset.zeroExtend 64 := by
   change ((0xfffffffffffff000#64 &&& pc base t i) ||| 0#64) +
     (BitVec.append (BitVec.append a.hi a.lo) 0#12).signExtend 64 = _
@@ -51,7 +51,7 @@ live GPR file, not a reconstructed copy of the entry state, feeds ADD. -/
 theorem AddressPair.At.finish (h : a.At base t i addr)
     (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (page : g[a.reg.toNat]'h.index = addr - a.offset.zeroExtend 64) :
-    (KitL1.addSubImmU false ⟨1, a.reg, a.reg, a.offset, 0⟩
+    (IsaWitness.Release.Export.KitL1.addSubImmU false ⟨1, a.reg, a.reg, a.offset, 0⟩
       (snapRegs (pc base t (i+1)) g sp 0#4)).1 = addr := by
   rw [Transfer.addImm _ _ _ _ _ _ h.index, page]
   exact BitVec.sub_add_cancel _ _

@@ -2,8 +2,8 @@
 module
 public import IsaWitness.ModelIface.Step.Export.InstructionData.Shims
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CycleFetchAt
-public import CertiFFI.Card.Rules.Release.Export.FetchFrame68
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.FetchFrame68
+public import IsaWitness.Release.Export.CodeFetchView
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
 public import CertiFFI.Card.Rules.Release.TwoRun.SBridge
 
@@ -80,7 +80,7 @@ theorem w11_fetch_events : ∃ δ, (resultState
     have hw : IsaWitness.Release.Export.CodeFetchView.codeWord 0x00#8 0x00#8 0x00#8 0x91#8 =
         0x91000000#32 := by decide
     rw [← hw]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code
       CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11.code_st
   refine IsaWitness.Std.Leak.FetchND.V3.fetch_mapped_noData st sc c hIn.cfg ?_ _ hfw
     w11_regime

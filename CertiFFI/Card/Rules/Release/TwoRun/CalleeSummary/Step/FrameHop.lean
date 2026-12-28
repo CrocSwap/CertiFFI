@@ -5,6 +5,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.StView
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame
 /-! Data backing and translation hops from the exact frame of an executed instruction. -/
+open IsaWitness.Release.Export.S3Rebuild (see_rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildLocs rebuildLocs_reach tc_sub)
+open IsaWitness.Release.Export.S3RebuildMem (dataBacked_of_taken littleEndian_of_agree)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
@@ -35,7 +38,7 @@ theorem hops_of_frame {real : Type} [SailReal real] [SailReal.Laws real]
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
     s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
   have hAg := agree_comp hraw (agree_seeReset see_rebuildLocs t)
-  obtain ⟨hK, -⟩ := S3RebuildFromFrame.kept B hraw hcyc
+  obtain ⟨hK, -⟩ := IsaWitness.Release.Export.S3RebuildFromFrame.kept B hraw hcyc
   have hle : ∀ k : AccessType, runVal (BigEndian k) (seeReset t) = some false :=
     littleEndian_of_agree hAg
       ⟨B.H.ready.el0, B.H.ready.aarch64, B.H.ready.noAArch32Above, B.H.ready.aa64el0⟩

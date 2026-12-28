@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0AccessFrame
 
+open IsaWitness.Release.TwoRun.ScalarIndex (Op n word)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode
 open Sail ArmFull ArmFull.Functions
@@ -28,7 +29,8 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Mode
 
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
 open CertiFFI.Card.Entry OSWitness.Machine
-open ScalarIndex hiding Op word
+open CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
+open IsaWitness.Release.TwoRun.ScalarIndex hiding Op word
 
 variable {E : Env} {P : BitVec 64 → Prop} {p : RunStep} {c : Context}
   {align : Nat}
@@ -39,12 +41,12 @@ open IsaWitness.Std.Translate (el0ReadByte?)
 open IsaWitness.Forms.Impl
 
 
-theorem setupReadAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
+theorem setupReadAt {op : Listing.Op} {r0 : Regs} (x : IsaWitness.Release.TwoRun.ScalarIndex.Op)
     (h : Retired E P p op align)
     (sh : CertiFFI.Card.Entry.shape op = .memory (accessAt x (n x) false))
-    (eq : op.encode = ScalarIndex.word x)
+    (eq : op.encode = IsaWitness.Release.TwoRun.ScalarIndex.word x)
     (full : IsaWitness.Forms.Export.Inventory.fullData x.form = some x.data)
-    (shape : ScalarIndex.Shape x (Read.prog x))
+    (shape : IsaWitness.Release.TwoRun.ScalarIndex.Shape x (IsaWitness.Release.TwoRun.ScalarIndex.Read.prog x))
     (no : x.post = true → x.rn.toNat ≠ 31)
     (size : n x = 1 ∨ n x = 2 ∨ n x = 4 ∨ n x = 8)
     (cf : classifyForm op.encode = some x.form)
@@ -62,22 +64,22 @@ theorem setupReadAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
   have av := memAvoidOfCheck m (w := op.encode) rfl
   rw [eq] at r cf av
   obtain ⟨_,_,_,b⟩ := r.start
-  have site : LineCert.siteLoadUB (ScalarIndex.word x) x.form.seeIndex x.dsz x.rn
+  have site : LineCert.siteLoadUB (IsaWitness.Release.TwoRun.ScalarIndex.word x) x.form.seeIndex x.dsz x.rn
       (CT0AccessFrame.delta x) (seeReset p.pre) := by
     refine CertiFFI.Card.Walk.Site.siteLoadUB_of_view (inv := fullInventory)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
       _ _ _ _ _ b.H h.cursor.bt h.cursor.sep a.stack ?_ perm.readable perm.normal a.span.low
     rcases size with u|u|u|u <;> unfold n at u <;> simp [u]
   have ag := CT0AccessFrame.loadAgree r cf full shape no site cyc
-  exact init.step r (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step r (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep r av (fun _ a => a) ag cyc init.walk) zero
 
-theorem setupWriteAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
+theorem setupWriteAt {op : Listing.Op} {r0 : Regs} (x : IsaWitness.Release.TwoRun.ScalarIndex.Op)
     (h : Retired E P p op (n x))
     (sh : CertiFFI.Card.Entry.shape op = .memory (accessAt x (n x) true))
-    (eq : op.encode = ScalarIndex.word x)
+    (eq : op.encode = IsaWitness.Release.TwoRun.ScalarIndex.word x)
     (full : IsaWitness.Forms.Export.Inventory.fullData x.form = some x.data)
-    (shape : ScalarIndex.Shape x (Write.prog x))
+    (shape : IsaWitness.Release.TwoRun.ScalarIndex.Shape x (IsaWitness.Release.TwoRun.ScalarIndex.Write.prog x))
     (no : x.post = true → x.rn.toNat ≠ 31)
     (size : n x = 1 ∨ n x = 2 ∨ n x = 4 ∨ n x = 8)
     (cf : classifyForm op.encode = some x.form)
@@ -95,7 +97,7 @@ theorem setupWriteAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
   have av := memAvoidOfCheck m (w := op.encode) rfl
   rw [eq] at r cf av
   obtain ⟨_,_,_,b⟩ := r.start
-  have site : LineCert.siteStoreUB (ScalarIndex.word x) x.form.seeIndex x.dsz x.rn
+  have site : LineCert.siteStoreUB (IsaWitness.Release.TwoRun.ScalarIndex.word x) x.form.seeIndex x.dsz x.rn
       (CT0AccessFrame.delta x) (seeReset p.pre) := by
     refine CertiFFI.Card.Walk.Site.siteStoreUB_of_view (inv := fullInventory)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
@@ -104,20 +106,20 @@ theorem setupWriteAt {op : Listing.Op} {r0 : Regs} (x : ScalarIndex.Op)
       simp [isAligned,a.span.aligned]
     rcases size with u|u|u|u <;> unfold n at u <;> simp [u]
   have ag := CT0AccessFrame.storeAgree r cf full shape no site cyc
-  exact init.step r (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step r (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep r av (fun _ a => a) ag cyc init.walk) zero
 
 def scalarCheck (d : Nat) : Listing.Op → Bool
   | .ldur x => memCheck (Ldur.encode x) && decide (
       classifyForm (Ldur.encode x) = some Ldur.form ∧
-      (d = n (Read.ldur x) ∨ n (Read.ldur x) = 4))
+      (d = n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldur x) ∨ n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldur x) = 4))
   | .ldrU x => memCheck (LdrImmU.encode x) && decide (
       classifyForm (LdrImmU.encode x) = some LdrImmU.form ∧
-      (d = n (Read.ldr x) ∨ n (Read.ldr x) = 4))
+      (d = n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) ∨ n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) = 4))
   | .ldrPost x => memCheck (LdrImmPost.encode x) && decide (
       classifyForm (LdrImmPost.encode x) = some LdrImmPost.form ∧
       (LdrImmPost.overlap x = false ∧ x.Rn.toNat ≠ 31) ∧
-      (d = n (Read.ldrPost x) ∨ n (Read.ldrPost x) = 4))
+      (d = n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPost x) ∨ n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPost x) = 4))
   | .ldrbU x => memCheck (LdrbImmU.encode x) && decide (
       classifyForm (LdrbImmU.encode x) = some LdrbImmU.form ∧
       d = 1)
@@ -127,11 +129,11 @@ def scalarCheck (d : Nat) : Listing.Op → Bool
       d = 1)
   | .strU x => memCheck (StrImmU.encode x) && decide (
       classifyForm (StrImmU.encode x) = some StrImmU.form ∧
-      d = n (Write.str x))
+      d = n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x))
   | .strPost x => memCheck (StrImmPost.encode x) && decide (
       classifyForm (StrImmPost.encode x) = some StrImmPost.form ∧
       (StrImmPost.overlap x = false ∧ x.Rn.toNat ≠ 31) ∧
-      d = n (Write.strPost x))
+      d = n (IsaWitness.Release.TwoRun.ScalarIndex.Write.strPost x))
   | .strbU x => memCheck (StrbImmU.encode x) && decide (
       classifyForm (StrbImmU.encode x) = some StrbImmU.form ∧
       d = 1)
@@ -143,13 +145,13 @@ def scalarCheck (d : Nat) : Listing.Op → Bool
 
 /-- Only a four-byte load below natural alignment consumes the extra event lemma. -/
 def scalarEvents (d : Nat) : Listing.Op → Prop
-  | .ldur x => d ≠ n (Read.ldur x) → Read.NormalEvents
-  | .ldrU x => d ≠ n (Read.ldr x) → Read.NormalEvents
-  | .ldrPost x => d ≠ n (Read.ldrPost x) → Read.NormalEvents
+  | .ldur x => d ≠ n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldur x) → IsaWitness.Release.TwoRun.ScalarIndex.Read.NormalEvents
+  | .ldrU x => d ≠ n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) → IsaWitness.Release.TwoRun.ScalarIndex.Read.NormalEvents
+  | .ldrPost x => d ≠ n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPost x) → IsaWitness.Release.TwoRun.ScalarIndex.Read.NormalEvents
   | _ => True
 
 private theorem readMode {d len : Nat} (md : d = len ∨ len = 4)
-    (e : d ≠ len → Read.NormalEvents) : d = len ∨ (len = 4 ∧ Read.NormalEvents) := by
+    (e : d ≠ len → IsaWitness.Release.TwoRun.ScalarIndex.Read.NormalEvents) : d = len ∨ (len = 4 ∧ IsaWitness.Release.TwoRun.ScalarIndex.Read.NormalEvents) := by
   by_cases h : d = len
   · exact .inl h
   exact .inr ⟨md.resolve_left h,e h⟩
@@ -166,51 +168,51 @@ theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op 
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,md⟩ := ok
     refine ⟨retiredLdur (c := c) h (readMode md events),?_⟩
-    exact setupReadAt (Read.ldur x) h rfl rfl rfl (Read.ldurShape x)
+    exact setupReadAt (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldur x) h rfl rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldurShape x)
       (by intro he; cases he)
-      (by simp only [n,Read.ldur,Ldur.dsz]; split <;> decide +kernel) cf m cyc init zero
+      (by simp only [n,IsaWitness.Release.TwoRun.ScalarIndex.Read.ldur,Ldur.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,md⟩ := ok
     refine ⟨retiredLdr (c := c) h (readMode md events),?_⟩
-    exact setupReadAt (Read.ldr x) h rfl rfl rfl (Read.ldrShape x)
+    exact setupReadAt (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr x) h rfl rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrShape x)
       (by intro he; cases he)
-      (by simp only [n,Read.ldr,LdrImmU.dsz]; split <;> decide +kernel) cf m cyc init zero
+      (by simp only [n,IsaWitness.Release.TwoRun.ScalarIndex.Read.ldr,LdrImmU.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,md⟩ := ok
     refine ⟨retiredLdrPost (c := c) h ov (readMode md events),?_⟩
-    exact setupReadAt (Read.ldrPost x) h rfl rfl rfl (Read.ldrPostShape x ov.1)
-      (fun _ => ov.2) (by simp only [n,Read.ldrPost,LdrImmPost.dsz]; split <;> decide +kernel) cf m cyc init zero
+    exact setupReadAt (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPost x) h rfl rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPostShape x ov.1)
+      (fun _ => ov.2) (by simp only [n,IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrPost,LdrImmPost.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl⟩ := ok
     refine ⟨retiredLdrb (c := c) h,?_⟩
-    have size : n (Read.ldrbU x) = 1 := by
+    have size : n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrbU x) = 1 := by
       change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide +kernel
-    exact setupReadAt (Read.ldrbU x) h (by rw [size]; rfl) rfl rfl (Read.ldrbUShape x)
+    exact setupReadAt (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrbU x) h (by rw [size]; rfl) rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrbUShape x)
       (by intro he; cases he) (Or.inl size) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,rfl⟩ := ok
     refine ⟨retiredLdrbPost (c := c) h ov,?_⟩
-    have size : n (Read.ldrb x) = 1 := by
+    have size : n (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrb x) = 1 := by
       change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide +kernel
-    exact setupReadAt (Read.ldrb x) h (by rw [size]; rfl) rfl rfl (Read.ldrbShape x ov.1)
+    exact setupReadAt (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrb x) h (by rw [size]; rfl) rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Read.ldrbShape x ov.1)
       (fun _ => ov.2) (Or.inl size) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl⟩ := ok
     refine ⟨retiredStr (c := c) h (priv _ rfl rfl),?_⟩
-    exact setupWriteAt (Write.str x) h rfl rfl rfl (Write.strShape x)
+    exact setupWriteAt (IsaWitness.Release.TwoRun.ScalarIndex.Write.str x) h rfl rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Write.strShape x)
       (by intro he; cases he)
-      (by simp only [n,Write.str,StrImmU.dsz]; split <;> decide +kernel) cf m cyc init zero
+      (by simp only [n,IsaWitness.Release.TwoRun.ScalarIndex.Write.str,StrImmU.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,rfl⟩ := ok
     refine ⟨retiredStrPost (c := c) h ov priv,?_⟩
-    exact setupWriteAt (Write.strPost x) h rfl rfl rfl (Write.strPostShape x ov.1)
-      (fun _ => ov.2) (by simp only [n,Write.strPost,StrImmPost.dsz]; split <;> decide +kernel) cf m cyc init zero
+    exact setupWriteAt (IsaWitness.Release.TwoRun.ScalarIndex.Write.strPost x) h rfl rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Write.strPostShape x ov.1)
+      (fun _ => ov.2) (by simp only [n,IsaWitness.Release.TwoRun.ScalarIndex.Write.strPost,StrImmPost.dsz]; split <;> decide +kernel) cf m cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl⟩ := ok
@@ -224,10 +226,10 @@ theorem scalarStep {op : Listing.Op} (point : Point) (ok : scalarCheck align op 
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,ov,rfl⟩ := ok
     refine ⟨retiredStrbPost (c := c) h ov priv,?_⟩
-    have size : n (Write.strb x) = 1 := by
+    have size : n (IsaWitness.Release.TwoRun.ScalarIndex.Write.strb x) = 1 := by
       change IsaWitness.Forms.Impl.LdstKit.dbytes 8 = 1; decide +kernel
     rw [← size] at h
-    exact setupWriteAt (Write.strb x) h (by rw [size]; rfl) rfl rfl (Write.strbShape x ov.1)
+    exact setupWriteAt (IsaWitness.Release.TwoRun.ScalarIndex.Write.strb x) h (by rw [size]; rfl) rfl rfl (IsaWitness.Release.TwoRun.ScalarIndex.Write.strbShape x ov.1)
       (fun _ => ov.2) (Or.inl size) cf m cyc init zero
   · cases ok
 

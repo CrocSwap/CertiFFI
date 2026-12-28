@@ -4,10 +4,11 @@ public import CertiFFI.Card.Tests.State.W11.Fetch
 public import CertiFFI.Card.Tests.TwoRun.CalleeSummary.EntryMachine
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.EntryReady
 public import CertiFFI.Card.Tests.State.W11.Debug
-public import CertiFFI.Card.Rules.Release.TwoRun.CoreFrameOff
+public import IsaWitness.Release.Export.TwoRunCoreFrameOff
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
 public import CertiFFI.Card.Tests.State.CardProgress
 
+open IsaWitness.Release.TwoRun (debugOff_transport)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
@@ -22,7 +23,7 @@ open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.LineCert IsaWitness.Release.Export.Retry
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed CertiFFI.Card.Tests.State
+open IsaWitness.Release.Export.SveV1Closed CertiFFI.Card.Tests.State
 open IsaWitness.ModelIface.Arch.Export.QuietPoll
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false

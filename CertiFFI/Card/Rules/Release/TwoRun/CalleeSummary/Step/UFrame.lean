@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitStoreFrame
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUSp
-public import CertiFFI.Card.Rules.Release.Export.KitLoadFrame
-public import CertiFFI.Card.Rules.Release.Export.KitLdpSp
-public import CertiFFI.Card.Rules.Release.Export.KitLoadUSp
+public import IsaWitness.Release.Export.KitStoreFrame
+public import IsaWitness.Release.Export.KitStoreUSp
+public import IsaWitness.Release.Export.KitLoadFrame
+public import IsaWitness.Release.Export.KitLdpSp
+public import IsaWitness.Release.Export.KitLoadUSp
 /-!
 # `Release.TwoRun.CalleeSummary.Step.UFrame`: user-register frames the kit lacks (D2309 C1)
 
@@ -12,18 +12,19 @@ public import CertiFFI.Card.Rules.Release.Export.KitLoadUSp
   `KitStore.storeU_memB`.
 * `loadU_userV1B`, `ldp_userV1B`: a single load and an LDP (signed offset), any base.
 -/
+open IsaWitness.Release.Export.KitStore (storeU_memB storeVAB)
+open IsaWitness.Release.Export.KitStp (storeRegs_userV1)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept UserKept UserKeptV1 extraKept_of_endAgree extraKept_of_prefix extraKept_pairRegs extraKept_see extraKept_trans plannedRead_run userKeptV1_trans userKept_cycle userKept_of_endAgree userKept_pairRegs userKept_see userKept_trans)
 open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
-open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.UserView CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
-open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLdpPost
-open CertiFFI.Card.Rules.Release.Export.KitMem CertiFFI.Card.Rules.Release.Export.KitStore
-open CertiFFI.Card.Rules.Release.Export.KitStp
+open IsaWitness.Forms.Impl IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitMem IsaWitness.Release.Export.KitStore
+open IsaWitness.Release.Export.KitStp
 set_option autoImplicit false
 
 variable [IsaWitness.ModelIface.Step.StepFacts]
@@ -84,7 +85,7 @@ theorem storeU_userV1_KB
   obtain ⟨sExec, st, t1, sMid, ⟨_, _, hre⟩, hp, est, -, hpost, -, hmr, -, ha⟩ :=
     storeU_memB I hI hCL hS4 hP hClean hDraws H hcyc w hfw D hdata hcf E see ks hc x hx dsz Rn Rt
       off hE hpure hready InstrFrame.endFp hend
-  refine CertiFFI.Card.Rules.Release.Export.KitBranch.userKeptV1_cycle hp (reach_regs hS4 H hre).2.2 hs0
+  refine IsaWitness.Release.Export.KitBranch.userKeptV1_cycle hp (reach_regs hS4 H hre).2.2 hs0
     ?_ ha
   rw [hmr, hpost.1, est]
   exact userKeptV1_trans ⟨userKept_see see _, extraKept_see see _⟩ (storeRegs_userV1 _)
@@ -149,7 +150,7 @@ theorem loadU_userV1B
       ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs) :
     UserKeptV1 s.regs t.regs := by
   obtain ⟨sExec, st, t1, v, hp, est, -, ⟨hPr, hPs⟩, -, -, ha⟩ :=
-    KitLoad.loadU_stepB I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw D hdata hcf E see ks hc x hx
+    IsaWitness.Release.Export.KitLoad.loadU_stepB I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw D hdata hcf E see ks hc x hx
       dsz regsz sg Rn Rt off hE hpure
       (fun _ st t => t.regs = st.regs ∧ st.regs.PSTATE = s.regs.PSTATE)
       (fun s0 hr => by
@@ -164,9 +165,9 @@ theorem loadU_userV1B
   have hU1 : UserKept sExec.regs t1.regs := by rw [hPr, est]; exact userKept_see _ _
   have hX1 : ExtraKept sExec.regs t1.regs := by rw [hPr, est]; exact extraKept_see _ _
   exact ⟨userKept_cycle hp hs0 hcyc.2.2.2 (userKept_trans hU1 (userKept_trans
-      (KitLoad.userKept_loadRegs _ _ _) (userKept_of_endAgree (fun l hl => ha l hl)))),
+      (IsaWitness.Release.Export.KitLoad.userKept_loadRegs _ _ _) (userKept_of_endAgree (fun l hl => ha l hl)))),
     extraKept_trans (extraKept_of_prefix hp hPx) (extraKept_trans hX1 (extraKept_trans
-      (KitLoad.extraKept_loadRegs _ _ _) (extraKept_of_endAgree (fun l hl => ha l hl))))⟩
+      (IsaWitness.Release.Export.KitLoad.extraKept_loadRegs _ _ _) (extraKept_of_endAgree (fun l hl => ha l hl))))⟩
 
 /-- **An LDP (signed offset), any base, keeps the card frame** (`UserKeptV1`). -/
 theorem ldp_userV1B
@@ -229,7 +230,7 @@ theorem ldp_userV1B
       ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) → Agree [l] sMid.regs t.regs) :
     UserKeptV1 s.regs t.regs := by
   obtain ⟨sExec, st, t1, v, hp, est, -, ⟨hPr, hPs⟩, -, -, ha⟩ :=
-    KitLdpSp.ldp_stepB I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw hcf x hx hsf hne hpure
+    IsaWitness.Release.Export.KitLdpSp.ldp_stepB I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw hcf x hx hsf hne hpure
       (fun _ st t => t.regs = st.regs ∧ st.regs.PSTATE = s.regs.PSTATE)
       (fun s0 hr => by
         obtain ⟨hb, hsp, hl, hc⟩ := hreach s0 hr

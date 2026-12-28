@@ -85,7 +85,7 @@ omit hCL hS4 hP hClean hDraws in
 theorem pc_eq {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {base pa pb ret lb : BitVec 64} {img : Image}
     {s : State} (hU : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s))
     (hEL : s.regs.PSTATE.EL = 0#2) : s.regs._PC = base :=
-  (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s hEL).symm.trans hU.pc
+  (IsaWitness.Release.Export.SvebAbiView.abiView_pc s hEL).symm.trans hU.pc
 
 /-- **`CardInv 0` at a card entry** (`bodyXV_of_entry`: `Inv` at word 0 with `g0 := track gpr`,
 `XView`; `x0`/`x1`/`x30` from `CardEntryU`). -/
@@ -233,7 +233,7 @@ theorem entry_fetchReady (base pa pb : BitVec 64) (sec : Nat → Prop) (s : Stat
     ssOff := H2.ready.cfg.debugOff.mdscr.1
     mdeOff := H2.ready.cfg.debugOff.mdscr.2
     hdeOff := by
-      have h := CertiFFI.Card.Rules.Release.TwoRun.edscr_hde_zero_of_debugOff_closed H2.ready.cfg.debugOff
+      have h := IsaWitness.Release.TwoRun.edscr_hde_zero_of_debugOff_closed H2.ready.cfg.debugOff
       exact h
     tlbOff := htlb
     rmeOff := H2.nonSecure.1
@@ -341,11 +341,11 @@ theorem entry_codeImage {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {base pa pb ret lb
     (hU : CardEntryU a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img (userSide s)) :
     CodeImage base s := by
   have hmem : ∀ va, (CertiFFI.Card.OS.Standard.abiView (userSide s)).mem va =
-      (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s).mem va := fun _ => rfl
+      (IsaWitness.Release.Export.SvebAbiView.abiView s).mem va := fun _ => rfl
   have hr64 : ∀ p, read64 (CertiFFI.Card.OS.Standard.abiView (userSide s)) p =
-      read64 (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s) p := fun p => by
+      read64 (IsaWitness.Release.Export.SvebAbiView.abiView s) p := fun p => by
     unfold read64; rw [readLE_mem_congr' hmem]
-  have hcode : CodeAt (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s) lb img := by
+  have hcode : CodeAt (IsaWitness.Release.Export.SvebAbiView.abiView s) lb img := by
     obtain ⟨hl, hb⟩ := hU.code
     exact ⟨hl, fun k hk => ⟨(hb k hk).1, CertiFFI.Card.OS.Standard.abiView_exec s _ (hb k hk).2⟩⟩
   have hA := fun i hi => (hr64 _).symm.trans (hU.objA i hi)

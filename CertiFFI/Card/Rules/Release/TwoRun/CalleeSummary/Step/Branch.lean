@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.BranchDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
-public import CertiFFI.Card.Rules.Release.Export.KitBranchStep
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitBranchStep
+public import IsaWitness.Release.Export.KitBranchFrame
 /-!
 # `Release.TwoRun.CalleeSummary.Step.Branch`: direct-branch steps of a trace (D2309 B3)
 
@@ -18,14 +18,15 @@ branch, one user cycle lands at the branch's successor with the GPR file kept.
 The sites (`siteB`, `siteBcond`, `siteCbz`) are `siteBl`'s: no BTI fault at the SEE-set reach
 states of the form.
 -/
+open IsaWitness.Release.Export.KitBranch (b_gpr_K bcond_gpr_K bcond_userV1_K cbz_gpr_K)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 kit_hend_of)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitBranch
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.KitBranch
 
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false

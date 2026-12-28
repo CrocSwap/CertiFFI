@@ -12,6 +12,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr)
+open IsaWitness.Release.Export.KitMem (PlannedWritePost)
+open IsaWitness.Release.Export.KitStore (storeCallB storeData_congr storeRegs storeVAB writeCall_post)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 btiShape_run extraKept_see gpr_of_endAgree gpr_of_projRegs run_call userKept_see)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp run_bump run_choose run_peek run_setRegs run_skip run_test site_view)
@@ -73,7 +77,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open Forms.LoadStore KitStore KitMem KitLdpPost
+open Forms.LoadStore IsaWitness.Release.Export.KitStore KitMem IsaWitness.Release.Export.KitLdpPost
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.Forms.Impl.LdstKit (dbytes storeData)
 open IsaWitness.ModelIface.ModelFacts
@@ -140,7 +144,7 @@ theorem finishWritten {s a b t : State} {pc : BitVec 64} {w : BitVec 32}
   have kept : UserKeptV1 a.regs b.regs := by
     rw [reg]
     exact ⟨userKept_see _ _, extraKept_see _ _⟩
-  refine ⟨cyc, logged cyc.1, KitBranch.userKeptV1_cycle f.proj f.ps r.el kept f.agree, f.pc,
+  refine ⟨cyc, logged cyc.1, IsaWitness.Release.Export.KitBranch.userKeptV1_cycle f.proj f.ps r.el kept f.agree, f.pc,
     ?_, hf, hb⟩
   rw [gpr_of_endAgree f.agree, reg]
   exact gpr_of_projRegs f.proj

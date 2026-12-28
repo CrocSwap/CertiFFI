@@ -11,11 +11,11 @@ open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regsK)
 open ArmFull.Functions IsaWitness.Std.UserView IsaWitness.Std.Translate
 open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteReg siteRet Ready)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std.Regime IsaWitness.ModelIface.Step.S3DcVa

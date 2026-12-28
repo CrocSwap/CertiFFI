@@ -5,13 +5,15 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4.R2
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4.R3
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4.R4
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4.R5
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
-public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
+public import CertiFFI.Card.Walk.Checks
+public import CertiFFI.Card.Walk.CallFrames
 
 /-! **`cen4`** (CT0 O13a): every non-LDP word of the card (the 30 register words, `cen4_reg`,
 and the return word, `cen4_ret`) avoids the four GIC/SPE locations of `WalkBase` that are in
 `Mem_read`'s OK frame (`CT0CenLocs.g4Locs`), together with `Hav`'s lists. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs formAvoidsOkPL_ret)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section

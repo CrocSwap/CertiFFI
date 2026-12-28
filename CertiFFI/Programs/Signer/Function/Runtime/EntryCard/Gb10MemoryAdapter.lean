@@ -8,6 +8,7 @@ Combines each entry card's existing system premises (`rdd`, `os.software.e0pd1`,
 `featOff.1`, low-half `cfg0`) with the Doug-approved D2930 deployment predicates (`WalkAllRamOn`,
 `PagesAllRamOn`) and `M-MEMCOVER`/`M-MEMCOVER-GB10` (`inside`, `present`) to construct
 `Gb10Memory`, `ModelRam`, and `DataMemoryBacked` at `seeReset s`. -/
+open IsaWitness.Release.Export.Bridge.Cycle (Gb10Memory WalkTablePage)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open ArmFull ArmFull.Functions
@@ -33,7 +34,7 @@ theorem XL.gb10Memory {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : State} {r
     (hhost : IsaWitness.Std.SimdAccess.hostAt (seeReset s).regs = true)
     (he0e : _get_SCTLRType_E0E (Register.SCTLR_EL2.get (seeReset s).regs) = 0#1) :
     Gb10Memory (seeReset s) ram (WalkTablePage (seeReset s)) :=
-  Gb10Memory.ofLinuxMapAll inside present (x.cfgAt_low_isSome hpcLow) hupper
+  CertiFFI.Card.Bridge.Cycle.Gb10Memory.ofLinuxMapAll inside present (x.cfgAt_low_isSome hpcLow) hupper
     hwalk hpages x.system.rdd x.system.os.software.e0pd1 x.system.chip.nonSecure.1
     ⟨x.system.run.el0, x.system.run.aarch64, x.system.chip.noAArch32Above, x.system.chip.aa64el0⟩
     x.system.featOff.1 hhost he0e

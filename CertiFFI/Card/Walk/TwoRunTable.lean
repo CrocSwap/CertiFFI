@@ -5,13 +5,13 @@ public import CertiFFI.Grades.Interface.CT1
 public import CertiFFI.Card.Rules.Release.Export.TwoRunCycle
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCard
 public import CertiFFI.Card.Rules.Release.Export.CT0LdpWord
-public import CertiFFI.Card.Rules.Release.TwoRun.RetWordP
+public import IsaWitness.Release.Export.TwoRunRetWordP
 public import CertiFFI.Card.Rules.Release.Export.TwoRunAluImm
 public import CertiFFI.Card.Rules.Release.Export.TwoRunAluShift
 public import CertiFFI.Card.Rules.Release.Export.TwoRunBranch
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLoad
 public import CertiFFI.Card.Rules.Release.Export.TwoRunStore
-public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Envelope
+public import IsaWitness.Release.Export.TwoRunDitEnvelope
 public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Frame
 
 /-!
@@ -33,6 +33,7 @@ Generic table mapping architectural AArch64 instruction words and `Listing.Op` f
    composition rules (`ct0_of_stepPair`, `ct0V_of_stepPairs`, `ct0V_chain`).
 -/
 
+open IsaWitness.Release.TwoRun.Dit (alu_inv ret_inv)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.TwoRunTable
 open Sail ArmFull ArmFull.Functions
@@ -1453,7 +1454,7 @@ theorem ct1_and_ct0V_chain
     CT1ListingSpec t ∧ CT0ClaimV real inv er L N :=
   ⟨hct1, ct0V_chain hle hoff hq htme hbtt hagreeP hsinvT hlock hsee hns hbody⟩
 
-export CertiFFI.Card.Rules.Release.TwoRun.Dit (alu_inv ret_inv)
+export IsaWitness.Release.TwoRun.Dit (alu_inv ret_inv)
 
 /-! ## 6. Non-vacuity witness -/
 

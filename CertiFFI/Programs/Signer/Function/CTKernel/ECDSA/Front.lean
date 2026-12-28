@@ -23,7 +23,7 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
 
 theorem allocated : b0_sp_1 base g sp fl V = sp - 288#64 := by
   unfold b0_sp_1
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
   rfl
 
 attribute [local simp] b0_g_3 b0_g_4 b0_g_6 b0_g_7 b0_g_10 b0_g_12 b0_g_13
@@ -34,7 +34,7 @@ theorem arguments :
     t.sp = sp - 288#64 ∧ t.g[19] = g[0] ∧ t.g[20] = g[2] ∧ t.g[21] = g[1] ∧
       low t.g[22] = low g[4] ∧ t.g[23] = g[3] ∧ t.g[0] = (sp - 288#64) + 104#64 ∧
       t.g[1] = g[1] ∧ t.g[29] = (sp - 288#64) + 208#64 := by
-  simp (disch := decide) [moveX,read64,mov,read,KitL1.addSubImmU_val64]
+  simp (disch := decide) [moveX,read64,mov,read,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   exact ⟨rfl,rfl⟩
 
 theorem savedReg (i : Fin 31) (lo : 26 ≤ i.val) (hi : i.val < 28) :
@@ -43,14 +43,14 @@ theorem savedReg (i : Fin 31) (lo : 26 ≤ i.val) (hi : i.val < 28) :
 
 theorem stores :
     let p := sp - 288#64
-    let a := SHA.Frame.push V p 272 (SvebM1b.pair16 g[20] g[19])
-    let b := SHA.Frame.push a p 208 (SvebM1b.pair16 g[29] g[30])
-    let d := SHA.Frame.push b p 224 (SvebM1b.pair16 g[28] g[25])
-    let e := SHA.Frame.push d p 240 (SvebM1b.pair16 g[24] g[23])
-    (block0_out base g sp fl V).V = SHA.Frame.push e p 256 (SvebM1b.pair16 g[22] g[21]) := by
+    let a := SHA.Frame.push V p 272 (IsaWitness.Release.Export.SvebM1b.pair16 g[20] g[19])
+    let b := SHA.Frame.push a p 208 (IsaWitness.Release.Export.SvebM1b.pair16 g[29] g[30])
+    let d := SHA.Frame.push b p 224 (IsaWitness.Release.Export.SvebM1b.pair16 g[28] g[25])
+    let e := SHA.Frame.push d p 240 (IsaWitness.Release.Export.SvebM1b.pair16 g[24] g[23])
+    (block0_out base g sp fl V).V = SHA.Frame.push e p 256 (IsaWitness.Release.Export.SvebM1b.pair16 g[22] g[21]) := by
   have store (u : Vector (BitVec 64) 31) (a : BitVec 5) (ha : a.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (KitL1.onGpr u) = u[a.toNat] := by
-    change KitL1.rd64G a u = _
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (IsaWitness.Release.Export.KitL1.onGpr u) = u[a.toNat] := by
+    change IsaWitness.Release.Export.KitL1.rd64G a u = _
     exact read64 u a ha
   simp (disch := decide) [b0_V_11,b0_V_9,b0_V_8,b0_V_5,b0_V_2,baseOf,store]
   <;> rfl

@@ -28,11 +28,11 @@ def formOk (f : Form) : Bool :=
 /-- The word matches no suspect form and is no re-decoding word. -/
 def quick (suspects : List Form) (w : BitVec 32) : Bool :=
   (suspects.all fun f => !matchesForm f w) &&
-    ((seeRaiserForms18.all fun f => !matchesForm f w) || CardNoRetry.NonRaiserWord w)
+    ((seeRaiserForms18.all fun f => !matchesForm f w) || IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w)
 
 theorem nonRaiser_of_miss {w : BitVec 32} (h : (seeRaiserForms18.all fun f => !matchesForm f w) = true) :
-    CardNoRetry.NonRaiserWord w = true := by
-  unfold CardNoRetry.NonRaiserWord
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true := by
+  unfold IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
   cases e : classifyForm w with
   | none => rfl
   | some f =>

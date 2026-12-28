@@ -25,7 +25,7 @@ theorem stepOffsetLoadTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (j : OffsetRead) (d : BitVec (dbytes j.sz * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some j.form)
     (enc : j.data.encode j.x = w)
@@ -46,7 +46,7 @@ theorem stepOffsetLoad {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (j : OffsetRead) (d : BitVec (dbytes j.sz * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some j.form)
     (enc : j.data.encode j.x = w)
@@ -67,7 +67,7 @@ theorem stepLdrsbPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrsbImmPost.Fields) (d : BitVec (dbytes 8 * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrsbImmPost.form)
     (enc : LdrsbImmPost.encode x = w)
@@ -99,7 +99,7 @@ theorem stepLdrsbPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
   · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 theorem stepLdrsbPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -108,7 +108,7 @@ theorem stepLdrsbPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrsbImmPost.Fields) (d : BitVec (dbytes 8 * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrsbImmPost.form)
     (enc : LdrsbImmPost.encode x = w)
@@ -133,7 +133,7 @@ theorem stepLdrshPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrshImmPost.Fields) (d : BitVec (dbytes 16 * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrshImmPost.form)
     (enc : LdrshImmPost.encode x = w)
@@ -165,7 +165,7 @@ theorem stepLdrshPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
   · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 theorem stepLdrshPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -174,7 +174,7 @@ theorem stepLdrshPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrshImmPost.Fields) (d : BitVec (dbytes 16 * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrshImmPost.form)
     (enc : LdrshImmPost.encode x = w)
@@ -201,7 +201,7 @@ theorem stepLdrswPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrswImmPost.Fields) (d : BitVec (dbytes 32 * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrswImmPost.form)
     (enc : LdrswImmPost.encode x = w)
@@ -233,7 +233,7 @@ theorem stepLdrswPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
   · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 theorem stepLdrswPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -242,7 +242,7 @@ theorem stepLdrswPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrswImmPost.Fields) (d : BitVec (dbytes 32 * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrswImmPost.form)
     (enc : LdrswImmPost.encode x = w)

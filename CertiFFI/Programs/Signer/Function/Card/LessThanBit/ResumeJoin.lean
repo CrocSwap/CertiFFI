@@ -19,8 +19,8 @@ B1 (l6-prove): `card_v1T`'s `hRes` from its two halves.
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Standard.V1Join
 

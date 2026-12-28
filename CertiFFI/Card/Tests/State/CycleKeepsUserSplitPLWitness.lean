@@ -5,8 +5,8 @@ public import CertiFFI.Card.Rules.Release.Export.CensusSteps
 public import IsaWitness.Release.Export.FormInventory
 public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
-public import CertiFFI.Card.Rules.Release.Export.ExcCallOk
-public import CertiFFI.Card.Rules.Release.Export.RetryScope357
+public import IsaWitness.Release.Export.ExcCallOkFacts
+public import IsaWitness.Release.Export.RetryScope357
 public import CertiFFI.Card.Tests.State.W11.ReadableStart
 public import CertiFFI.Card.Execution.Cycle.Export.Core
 public import IsaWitness.Cycle.Export.S3Census
@@ -37,10 +37,10 @@ open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.WordPremises357S
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
+open IsaWitness.Release.Export.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-open CertiFFI.Card.Rules.Release.Export.ExcCallOk
-open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
+open IsaWitness.Release.Export.ExcCallOk
+open IsaWitness.Release.Instruction.Translation.Scope357
 open CertiFFI.Card.Rules.Std.Cycle
 namespace CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open Sail ArmFull
@@ -151,8 +151,8 @@ theorem witness (real : Type) [SailReal real] :
     exact List.all_eq_true.1 retry_ok f
       (List.mem_filter.2 ⟨List.mem_of_find?_eq_some hab, hm.2⟩)
   have hword := word_of_start start
-  have rs := CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real _ st H.invCanon hword
-  have rt := CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357.retryScope_of_word357S real _ st H.invCanon hword
+  have rs := IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real _ st H.invCanon hword
+  have rt := IsaWitness.Release.Instruction.Translation.Scope357.retryScope_of_word357S real _ st H.invCanon hword
   haveI := IsaWitness.Export.S3Fetch.facts
   have hal : st.regs._PC.toNat % 4 = 0 := by decide +kernel
   have hIn : InScope st st.regs._PC acc c := by cases H.tr <;> assumption

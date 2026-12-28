@@ -22,6 +22,7 @@ Statements and the generic join only; the per-component `PairKeeps` proofs for t
 option B's remaining work. Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (StepKeeps StepPairR)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

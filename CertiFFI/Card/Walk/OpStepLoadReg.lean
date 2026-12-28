@@ -22,7 +22,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 /-- Read and extend the index from the snapshot before writing the destination. -/
 def regOffsetG (rm : BitVec 5) (opt : BitVec 3) (shift : Nat)
     (g : Vector (BitVec 64) 31) : BitVec 64 :=
-  AddSubExtend.regValue (AddSubExtend.kind opt) shift (KitL1.rd64G rm g)
+  AddSubExtend.regValue (AddSubExtend.kind opt) shift (IsaWitness.Release.Export.KitL1.rd64G rm g)
 
 theorem stepLdrRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
@@ -30,7 +30,7 @@ theorem stepLdrRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrReg.Fields) (d : BitVec (dbytes (LdrReg.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrReg.form)
     (enc : LdrReg.encode x = w)

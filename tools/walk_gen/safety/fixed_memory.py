@@ -58,8 +58,8 @@ private theorem combine {{V : Bytes}} {{p : BitVec 64}} {{x y : BitVec 32}}
     rw [b]; exact hi k (by omega)
 
 private theorem storeVal (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 32 r (KitL1.onGpr g) = WordResult.low g[r.toNat] := by
-  simp only [IsaWitness.Forms.Impl.LdstKit.storeData, Nat.ne_of_lt hr, ↓reduceIte, KitL1.onGpr,
+    IsaWitness.Forms.Impl.LdstKit.storeData 32 r (IsaWitness.Release.Export.KitL1.onGpr g) = WordResult.low g[r.toNat] := by
+  simp only [IsaWitness.Forms.Impl.LdstKit.storeData, Nat.ne_of_lt hr, ↓reduceIte, IsaWitness.Release.Export.KitL1.onGpr,
     Vector.getElem?_eq_getElem hr, Option.getD_some]
   rfl
 
@@ -116,14 +116,14 @@ def store(step, pre, nxt, address, values, simp, previous):
     _, width, regs, off, _ = step.access
     size = width * len(regs)
     operands = [f"(WordResult.low {values[r]})" for r in regs]
-    data = f"(KitStp.stpLEW {' '.join(operands)})" if size == 8 else operands[0]
+    data = f"(IsaWitness.Release.Export.KitStp.stpLEW {' '.join(operands)})" if size == 8 else operands[0]
     facts = [f"have eq{j} : {nxt}.g = {pre}.g := rfl"]
     for r in sorted(set(regs)):
-        facts += [f"have data{j}_{r} : IsaWitness.Forms.Impl.LdstKit.storeData 32 {r} (KitL1.onGpr {pre}.g) =",
+        facts += [f"have data{j}_{r} : IsaWitness.Forms.Impl.LdstKit.storeData 32 {r} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g) =",
                   f"    WordResult.low {values[r]} := by",
                   f"  rw [storeVal _ _ (by decide)]; simp [{simp}]"]
-    words = [f"(IsaWitness.Forms.Impl.LdstKit.storeData 32 {r} (KitL1.onGpr {pre}.g))" for r in regs]
-    raw = f"(KitStp.stpLEW {' '.join(words)})" if size == 8 else words[0]
+    words = [f"(IsaWitness.Forms.Impl.LdstKit.storeData 32 {r} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g))" for r in regs]
+    raw = f"(IsaWitness.Release.Export.KitStp.stpLEW {' '.join(words)})" if size == 8 else words[0]
     rewrites = ", ".join(f"data{j}_{r}" for r in sorted(set(regs)))
     facts += [f"have effect{j} : Effect {pre}.V {nxt}.V (ptr s + BitVec.ofNat 64 {off}) {size} ∧",
               f"    wordView {nxt}.V (ptr s + BitVec.ofNat 64 {off}) {size} {data} := by",

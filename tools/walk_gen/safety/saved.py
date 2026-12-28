@@ -269,7 +269,7 @@ def establish_block(plan, word, *, sp, reg, writes, gpr, entry="a", snap="t",
             g = gpr(i)
             if not g or not eq:
                 return None
-            return (f"(CertiFFI.Card.Entry.CallSafety.Versions.storeReg "
+            return (f"(IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg "
                     f"({g}) {j}#5 (by decide)).trans ({eq})")
 
         result = slot(off, history, reg=lane_eq, exclude=exclude, count=count)

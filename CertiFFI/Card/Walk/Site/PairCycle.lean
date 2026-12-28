@@ -12,12 +12,13 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.PairKeep
 siblings give the rest of the frame: `V0`-`V31` (low 128 bits) and `ExtraKept`, from the kit step
 (`stpPre_memF`, `KitLdpPost.ldpPost_step`), `PairKeep` and the end-of-instruction agreement.
 -/
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_of_endAgree extraKept_of_prefix extraKept_see extraKept_trans kit_hend_of plannedRead_run userKept_of_endAgree)
 open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
-open CertiFFI.Card.Rules.Release.Export.KitMem CertiFFI.Card.Rules.Release.Export.KitStore
+open CertiFFI.Card.Rules.Release.Export.KitMem IsaWitness.Release.Export.KitStore
 namespace CertiFFI.Card.Walk.Site
 open CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
@@ -30,11 +31,11 @@ set_option linter.unusedSectionVars false
 
 private theorem postState (d e n : BitVec 5) (a : BitVec 64)
     (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8)) (r : ArmFull.Regs) :
-    (KitLdpPost.postRegs d e n a v r).PSTATE = r.PSTATE := by
+    (IsaWitness.Release.Export.KitLdpPost.postRegs d e n a v r).PSTATE = r.PSTATE := by
   have wx (d : BitVec 5) (y : BitVec 64) (q : ArmFull.Regs) :
       (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 d y q).PSTATE = q.PSTATE :=
-    (KitL1.writeX64_kept d y q).1
-  unfold KitLdpPost.postRegs
+    (IsaWitness.Release.Export.KitL1.writeX64_kept d y q).1
+  unfold IsaWitness.Release.Export.KitLdpPost.postRegs
   dsimp only
   have finish (q : ArmFull.Regs) :
       (if ArmFull.Register.SPESampleInFlight.get q then IsaWitness.Forms.Impl.LdstKit.speGPR q else q).PSTATE =
@@ -145,13 +146,13 @@ theorem ldpPostKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPost
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨sExec, st, t1, v, hp, est, -, ⟨hPr, hPs⟩, -, -, ha⟩ :=
-    KitLdpPost.ldpPost_step I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hwb hne
+    IsaWitness.Release.Export.KitLdpPost.ldpPost_step I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hwb hne
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun _ st t => t.regs = st.regs ∧ st.regs.PSTATE = (seeReset s).regs.PSTATE)
       (fun s0 hr => by
         obtain ⟨hb, hsp, hl, -, -, hc⟩ := hsl _ hsite s0 hr
         refine ⟨hb, hsp, hl, fun st D e m => ?_⟩
-        rw [KitLdpPost.baseVal_see]
+        rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
         obtain ⟨v, t, hrun, hpost⟩ := plannedRead_run (hc st D e m)
         obtain ⟨_, _, hre⟩ := hr
         exact ⟨v, t, hrun, hpost.1, by rw [e]; exact (reach_regs hS4 H hre).2.2⟩)

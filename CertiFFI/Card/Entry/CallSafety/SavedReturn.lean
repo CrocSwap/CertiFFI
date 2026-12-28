@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.SavedStep
 public import CertiFFI.Card.Rules.Release.Export.KitMem
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import IsaWitness.Release.Export.SeeResetViewFacts
 
 /-! Project preservation from a return relative to the machine state before
 the call. A child can overwrite its link register. Memory equality needs

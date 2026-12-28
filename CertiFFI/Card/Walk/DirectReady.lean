@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.TwoRunWalkDirectReady
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Card.Walk.Memory
@@ -12,6 +13,12 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_noReset)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree cfgCarry_of_agree cfgCarry_of_hyp noAlignCheck_of_agree pstate_IL_of_agree pstate_SS_of_agree rLocs rLocs_sub rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildMem (dataBacked_of_taken littleEndian_of_agree)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt next_btypeNext)
+open IsaWitness.Release.Export.Walk (keptDirect)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
@@ -86,19 +93,6 @@ open S3RebuildMem
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
 
-/-- Direct agreement is useful when the complete decoder admits other
-system-register operations with effects outside this instruction's footprint. -/
-theorem keptDirect {s t : State} {w : BitVec 32} {c : Translate.Cfg} {acc : AccessDescriptor}
-    {sf : State} (B : Start Rat fullInventory s c acc w sf)
-    (cyc : UserCycle Rat fullInventory s t) (ag : Agree rebuildLocs (seeReset s).regs t.regs) :
-    CycleReadyKept (seeReset t) ∧ userP (seeReset t) ∧
-      Agree rebuildLocs (seeReset s).regs (seeReset t).regs := by
-  have h : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs t.regs :=
-    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
-  exact ⟨keeps_of_agree B.H B.hcs B.hWR B.hRS B.hK cyc h,
-    userP_det _ _ (agree_comp h (agree_seeReset (by decide) t)) B.hP,
-    agree_comp ag (agree_seeReset see_rebuildLocs t)⟩
-
 theorem hopsDirect {s t : State} {w : BitVec 32} {c : Translate.Cfg} {acc : AccessDescriptor}
     {sf : State} (B : Start Rat fullInventory s c acc w sf)
     (cyc : UserCycle Rat fullInventory s t)
@@ -151,8 +145,7 @@ theorem restart {s t x : State} {w : BitVec 32} {c : Translate.Cfg} {acc : Acces
       (pstate_IL_of_agree ag).symm.trans B.H.hnoIllegal⟩
     hk.scope hk.emuOff hu N (fun h => B.H.ls64Out (by rw [feat]; exact h)) B.H.invCanon
 
-
-open Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 
 /-- Direct control frame for an instruction whose static call set is too
 broad for a register-avoidance certificate, such as MRS TPIDR_EL0. -/
@@ -182,11 +175,11 @@ theorem Ready.direct {code : Text} {s t : State} {pc p : BitVec 64} {w v : BitVe
   have ft := image p v site
   have hin : InScope (seeReset s) (seeReset s).regs._PC a c := by cases B.H.tr <;> assumption
   have cfg := hin.cfg
-  obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
+  obtain ⟨_, hh, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree cfg ag
   have q : QuietPend (seeReset t).regs := by
     have hreg : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get s.regs := hh
     refine ⟨?_, by rw [hreg]; exact r.quiet.2⟩
-    rcases GicPendingMono.instrCycle_gicPendingMono cyc with h | h
+    rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono cyc with h | h
     · exact h
     · exact h.trans r.quiet.1
   have half' : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by

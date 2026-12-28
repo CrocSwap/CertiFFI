@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SvebCardKitDefs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.Class
 public import IsaWitness.Forms.Export.Inventory
 public import IsaWitness.ModelIface.Core.Interface.ModelFacts.Model.LocFrame.Restore
@@ -18,8 +19,6 @@ variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
 namespace U
-
-def ux : IsaWitness.Forms.Impl.Forms.MaskImmediate.Fields := ⟨1#1, 1#1, 63#6, 63#6, 8#5, 0#5⟩
 
 end U
 namespace P

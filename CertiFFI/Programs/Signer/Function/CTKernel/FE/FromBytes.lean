@@ -13,6 +13,10 @@ public import CertiFFI.Card.Walk.ExtrRev
 `CtFeFromBytesWalk.walk_run` with `FE.ClangBridge.rev64_eq_be64OfBytes` and
 `FE.Spec.{Bytes32MemAt, FeMemAt, feFromBytes}`. -/
 
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs formAvoidsOkPL_append_left site_bti)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot TagEq)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -24,8 +28,8 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.KitStore (storeVAB)
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Programs.Signer.Function.CTKernel.FE.Static (StaticAt Frame tlsDest protectedLocs checks staticAt)
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeFromBytes
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeFromBytesWalk
@@ -128,9 +132,9 @@ private theorem revLanes64_eq (v : BitVec 64) : revLanes64 v = rev64 v := by
 
 /-- Evaluate REV X at the exported register interface by reducing its eight byte lanes. -/
 theorem rev64_eq_byteSwapX64 (rn : BitVec 5) (g : Vector (BitVec 64) 31) :
-    IsaWitness.Forms.Impl.Forms.Reversal.Byte.value .X64 rn (KitL1.onGpr g) =
-      rev64 (KitL1.rd64G rn g) :=
-  revLanes64_eq (KitL1.rd64G rn g)
+    IsaWitness.Forms.Impl.Forms.Reversal.Byte.value .X64 rn (IsaWitness.Release.Export.KitL1.onGpr g) =
+      rev64 (IsaWitness.Release.Export.KitL1.rd64G rn g) :=
+  revLanes64_eq (IsaWitness.Release.Export.KitL1.rd64G rn g)
 
 private theorem setIfInBounds_ne_fb (g : Vector (BitVec 64) 31) {d i : Nat} (hi : i < 31)
     (hne : i ≠ d) (v : BitVec 64) : (g.setIfInBounds d v)[i] = g[i] := by
@@ -142,7 +146,7 @@ private theorem setIfInBounds_ne_fb (g : Vector (BitVec 64) 31) {d i : Nat} (hi 
 private theorem fb_loadView {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : State}
     {bPtr v : BitVec 64} {k : Nat} (hk : k < 4)
     (cur : Cursor E.code s pc w) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hx1 : s.regs.gpr[1] = bPtr) (hbRead : FeReadAccess s bPtr)
     (hword : Word64At s (bPtr + BitVec.ofNat 64 (8 * k)) v) :
     LoadView s w LdrImmU.form.seeIndex 64 1#5 (BitVec.ofNat 64 (8 * k)) v := by
@@ -165,7 +169,7 @@ private theorem fb_loadView {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : Stat
 private theorem fb_writeGuard {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : State}
     {rPtr : BitVec 64} {k : Nat} (hk : k < 4)
     (cur : Cursor E.code s pc w) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hrWrite : FeWrite8Access E s rPtr) :
     WriteGuard s w 0#5 (rPtr + BitVec.ofNat 64 (8 * k)) 8 := by
   have hacc := hrWrite.w8 k hk
@@ -374,10 +378,10 @@ def FromBytesState (E : Env) (rPtr bPtr sp1 : BitVec 64) (b : Nat → BitVec 8) 
         el0ReadByte? s q = el0ReadByte? s₀ q)
 
 private theorem rev_step_eval (s : State) (v : BitVec 64) (h8 : s.regs.gpr[8] = v) :
-    IsaWitness.Forms.Impl.Forms.Reversal.Byte.value .X64 8 (KitL1.onGpr (KitL1.gprVec (projRegs s))) =
+    IsaWitness.Forms.Impl.Forms.Reversal.Byte.value .X64 8 (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s))) =
       rev64 v := by
   rw [rev64_eq_byteSwapX64]
-  simp only [KitL1.rd64G, ite_eq_right (by decide : (8 : BitVec 5).toNat ≠ 31),
+  simp only [IsaWitness.Release.Export.KitL1.rd64G, ite_eq_right (by decide : (8 : BitVec 5).toNat ≠ 31),
     Vector.getElem?_eq_getElem (by decide : (8 : BitVec 5).toNat < 31), Option.getD_some]
   rw [gprVec_projRegs_bv s 8 8 (by decide) rfl, h8]
 

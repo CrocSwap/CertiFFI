@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.PlatformTree
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.TreeInverse
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import IsaWitness.Release.Export.SveV1ClosedFacts
 
 /-! Invert the sparse low-half translation using a checked virtual prefix
 at every populated descriptor. A different tagged pointer to a byte is

@@ -40,11 +40,11 @@ def live_word(rows, block, scalar, data):
                     "expected CSEL EQ from W literals")
             # Keep the flags abstract. Kernel-check both alternatives.
             text += f"""    have choose (p : VA) (g : Vector (BitVec 64) 31) (sp : VA) (f : BitVec 4) :
-        KitL1.selectU false false (Conditional.Csel.operands ⟨0,{rm},0,{rn},{rd}⟩) (snapRegs p g sp f) =
+        IsaWitness.Release.Export.KitL1.selectU false false (Conditional.Csel.operands ⟨0,{rm},0,{rn},{rd}⟩) (snapRegs p g sp f) =
           (if Sail.BitVec.extractLsb f 2 2 == 1#1 then WordResult.low g[{rn}] else WordResult.low g[{rm}]).setWidth 64 := by
-      change (if Sail.BitVec.extractLsb f 2 2 == 1#1 then WordResult.low (KitL1.gprVec (snapRegs p g sp f))[{rn}]
-        else WordResult.low (KitL1.gprVec (snapRegs p g sp f))[{rm}]).setWidth 64 = _
-      simp [KitL1.gprVec,snapRegs]
+      change (if Sail.BitVec.extractLsb f 2 2 == 1#1 then WordResult.low (IsaWitness.Release.Export.KitL1.gprVec (snapRegs p g sp f))[{rn}]
+        else WordResult.low (IsaWitness.Release.Export.KitL1.gprVec (snapRegs p g sp f))[{rm}]).setWidth 64 = _
+      simp [IsaWitness.Release.Export.KitL1.gprVec,snapRegs]
     have selected : {pred} (WordResult.low (b{k}_g_{i+1} {data})[{rd}]).toNat := by
       have wide (x : BitVec 32) (n : BitVec 16) :
           MoveWide.moveResult .MoveWideOp_Z 0#2 n x =
@@ -52,7 +52,7 @@ def live_word(rows, block, scalar, data):
       unfold b{k}_g_{i+1}
       rw [choose]
       simp (disch := decide) [Conditional.Csel.operands,WordResult.low_widen,b{k}_g_{i},b{k}_g_{i-1},
-        KitL1.moveWideG,WordResult.read,wide]
+        IsaWitness.Release.Export.KitL1.moveWideG,WordResult.read,wide]
       <;> split <;> unfold {pred} <;> decide +kernel
     simp (disch := decide) [{','.join(defs)},selected]
 """
@@ -86,11 +86,11 @@ def masked_index(rows, block, scalar):
     return "", f"""  have domain{r} : (snap.g[{r}].extractLsb' 0 64).toNat < {limit} := by
     have masked (g : Vector (BitVec 64) 31) (w : Nat) (hw : w = 64)
         (m : BitVec w) (hm : m.toNat < {limit}) :
-        (Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND {src}#5 m g) 64).toNat < {limit} := by
+        (Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND {src}#5 m g) 64).toNat < {limit} := by
       subst w
-      have val : Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND {src}#5 m g) 64 =
+      have val : Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND {src}#5 m g) 64 =
           g[{src}] &&& m := by
-        unfold KitL1.logicalImmG Sail.BitVec.zeroExtend KitL1.logicalOperandG
+        unfold IsaWitness.Release.Export.KitL1.logicalImmG Sail.BitVec.zeroExtend IsaWitness.Release.Export.KitL1.logicalOperandG
         simp only [BitVec.setWidth_eq]
         rfl
       rw [val,BitVec.toNat_and]

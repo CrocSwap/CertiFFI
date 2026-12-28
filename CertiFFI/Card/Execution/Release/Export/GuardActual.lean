@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.GuardActualFacts
 public import IsaWitness.Release.Export.GuardActual
 public import IsaWitness.Release.Export.DirectExitFacts
 public import IsaWitness.Release.Export.FpRoute
@@ -42,10 +43,6 @@ theorem checkedFpIntegral_actual : CheckedAccess formsFpIntegral := by
 theorem checkedFpSimdIntegral_actual : CheckedAccess formsFpSimdIntegral := by
   letI := fpEntry
   exact checkedFpSimdIntegral trapProjection
-
-theorem checkedFpCompareSign_actual : CheckedAccess formsFpCompareSign := by
-  letI := fpEntry
-  exact checkedFpCompareSign trapProjection
 
 theorem checkedFpWidth_actual : CheckedAccess formsFpWidth := by
   letI := fpEntry

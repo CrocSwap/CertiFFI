@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegKitDefs
-public import CertiFFI.Card.Rules.Release.Export.KitLoadU
+public import IsaWitness.Release.Export.KitLoadUFacts
 public import IsaWitness.Release.Export.SingleFaultOrder
 /-!
 # `Step.LdrRegKit`: register-offset single loads, one instruction (D2436; kit L3.1R)
@@ -15,16 +15,17 @@ extended and shifted (`regValue ext sh`, after the `extendSites` bumps), then ON
 binding `P` are hypotheses.
 -/
 
+open IsaWitness.Release.Export.KitLoad (loadRegs)
+open IsaWitness.Release.Export.SvebM1b (case_transfer run_call)
 open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
 open IsaWitness.Release.Export.KitLoad (bumps_run)
 open IsaWitness.Release.Export.SvebM1b (run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
-open CertiFFI.Card.Rules.Release.Export.KitLoad CertiFFI.Card.Rules.Release.Export.SvebM1b
-open IsaWitness.Std.UserView OSWitness.Deploy.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.KitLoad IsaWitness.Release.Export.SvebM1b
+open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 set_option autoImplicit false
 
 /-- **`regLoadProg` run** (base `Rn ≠ SP`): read `X[Rm]`, the one read at `X[Rn] + regOff`, then

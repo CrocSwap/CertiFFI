@@ -16,11 +16,12 @@ to be mapped and the load data to be missing. The unguarded `card_exit_classify`
 is weaker because it discards those fetch conditions.
 These model witnesses carry no image-binding claim.
 -/
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
-open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbData (stS limbA)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness (stF)
 open Sail ArmFull ArmFull.Functions
@@ -68,15 +69,15 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 /-- At word zero, the live card hypotheses and the selected exit hold in the same run. -/
@@ -90,7 +91,7 @@ theorem armB :
     stF.regs._PC = 0x1000#64 + BitVec.ofNat 64 (4 * 0) ∧
     IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset stF) ∧
     (track stF.regs.gpr).x0.toNat + 40 ≤ 2 ^ 55 ∧ (track stF.regs.gpr).x1.toNat + 40 ≤ 2 ^ 55 ∧
-    HostCfg (seeReset stF) ∧ CardExitHcr.RouteQuiet (seeReset stF).regs ∧
+    HostCfg (seeReset stF) ∧ IsaWitness.Release.Export.CardExitHcr.RouteQuiet (seeReset stF).regs ∧
     Polled stF ∧ ¬ TouchedRes 0 (seeReset stF) ∧
     ∃ t, (__TopLevel (real := Rat) () : SailM Unit) (seeReset stF) = .ok () t ∧
       t.regs.PSTATE.EL ≠ 0#2 ∧ FetchExitAt stF t ∧ ¬ DataExitAt 0 stF t := by
@@ -123,7 +124,7 @@ theorem armC :
     stS.regs._PC = 0x48#64 + BitVec.ofNat 64 (4 * 0) ∧
     IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset stS) ∧
     (track stS.regs.gpr).x0.toNat + 40 ≤ 2 ^ 55 ∧ (track stS.regs.gpr).x1.toNat + 40 ≤ 2 ^ 55 ∧
-    HostCfg (seeReset stS) ∧ CardExitHcr.RouteQuiet (seeReset stS).regs ∧
+    HostCfg (seeReset stS) ∧ IsaWitness.Release.Export.CardExitHcr.RouteQuiet (seeReset stS).regs ∧
     Polled stS ∧ ¬ TouchedRes 0 (seeReset stS) ∧
     ∃ t, (__TopLevel (real := Rat) () : SailM Unit) (seeReset stS) = .ok () t ∧
       t.regs.PSTATE.EL ≠ 0#2 ∧ DataExitAt 0 stS t ∧ ¬ FetchExitAt stS t := by

@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Ct
 
 /-! The registers at the interrupted instruction, in the form that the return was computed for. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (pstate_IL_of_agree rebuildLocs)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside

@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedPair
 
 /-! Intersect the pilot scope with the signer write region. Only the
 inner stack can be written, even when the write permission is tag closed. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 open CertiFFI.Card.Walk CertiFFI.Card.Rules.Release.Export KitMem

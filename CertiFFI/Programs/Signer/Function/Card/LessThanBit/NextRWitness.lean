@@ -27,7 +27,7 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.NextRWitness
 open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export
-open OSWitness.Contract IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.CardExitHcr
+open OSWitness.Contract IsaWitness.Release.Export IsaWitness.Release.Export.CardExitHcr
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness (stQ)
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User
@@ -70,15 +70,15 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 private theorem userSide_stQ : userSide stQ = userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS := by
@@ -152,15 +152,15 @@ theorem nextR_hyps :
     WordOK357S cw0 ∧
     (∀ f0 f, classifyForm cw0 = some f0 →
       classifyFormAbove f0.seeIndex cw0 = some f → (Words.invNoLs64 f).isSome) ∧
-    CertiFFI.Card.Rules.Release.Export.S3RebuildR.NextWordFactsR Words.invNoLs64 stQ
+    IsaWitness.Release.Export.S3RebuildR.NextWordFactsR Words.invNoLs64 stQ
       (cb 0 0) (cb 0 1) (cb 0 2) (cb 0 3) := by
   obtain ⟨⟨k, hk, -, hInv, hX⟩, -⟩ :=
-    bodyXV_of_entry IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) Words.invNoLs64
+    bodyXV_of_entry IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) Words.invNoLs64
       IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0))
-      (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
       CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.sealLR 0 0 0 CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.sealLR 0 0 0 0x80#64 0#64 0#64 0#64 0x80#64 imgW
       stQ cardEntryU_stQ cardEntryS_stQ CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness.el
       (fun _ f hf => Words.invNoLs64_ls64 f hf) Words.invNoLs64_sub Words.invNoLs64_of_full

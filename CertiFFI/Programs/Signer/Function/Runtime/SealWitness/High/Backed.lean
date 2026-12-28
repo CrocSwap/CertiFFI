@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.High.Tables
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 
 open IsaWitness.Release.Export.SveV1Closed (modelFacts_ForArch)
 @[expose] public noncomputable section
@@ -10,7 +10,7 @@ namespace CertiFFI.Programs.Signer.Runtime.Seal.HighWitness
 open ArchWitness
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Cycle
 open IsaWitness.ModelIface.Arch.L3A.Tree
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 attribute [local instance] modelFacts_ForArch
 set_option autoImplicit false
 set_option maxRecDepth 20000

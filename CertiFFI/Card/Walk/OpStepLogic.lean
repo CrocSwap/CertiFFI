@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Walk.OpStep
 
+open IsaWitness.Release.Export.KitL1 (extraKept_writeX64S flagWrite_hW flagWrite_kept gprVec hWf_keep hWg_of_gpr logical_cases logical_hWf_keep logical_hWgA logical_hWx onGpr userNZCV writeX64_gprA writeX64_kept)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 /-! `REV16` (the bytes of each 16-bit part in the opposite order) and `EON` (exclusive or with the inverted operand),
@@ -85,7 +87,7 @@ theorem stepSmulhTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Multiply.Smulh.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Multiply.Smulh.form)
     (enc : Multiply.Smulh.data.encode x = w) :
@@ -103,7 +105,7 @@ theorem stepSmulh {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Multiply.Smulh.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Multiply.Smulh.form)
     (enc : Multiply.Smulh.data.encode x = w) :
@@ -118,14 +120,14 @@ theorem stepEonRegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : LogicalShift.Eon.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LogicalShift.Eon.form)
     (enc : LogicalShift.Eon.data.encode x = w)
     (hgood : LogicalShift.bad (LogicalShift.Eon.operands x) = false) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds (LogicalShift.Eon.operands x).Rd.toNat
-        (LogicalShift.result .LogicalOp_EOR true (LogicalShift.Eon.operands x) (KitL1.onGpr g)).1)
+        (LogicalShift.result .LogicalOp_EOR true (LogicalShift.Eon.operands x) (IsaWitness.Release.Export.KitL1.onGpr g)).1)
         sp fl V) :=
   contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := eonReg cur.ready (regGuardOf cur hw nr) x cf enc hgood
@@ -138,14 +140,14 @@ theorem stepEonReg {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : LogicalShift.Eon.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LogicalShift.Eon.form)
     (enc : LogicalShift.Eon.data.encode x = w)
     (hgood : LogicalShift.bad (LogicalShift.Eon.operands x) = false) :
     Contract E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds (LogicalShift.Eon.operands x).Rd.toNat
-        (LogicalShift.result .LogicalOp_EOR true (LogicalShift.Eon.operands x) (KitL1.onGpr g)).1)
+        (LogicalShift.result .LogicalOp_EOR true (LogicalShift.Eon.operands x) (IsaWitness.Release.Export.KitL1.onGpr g)).1)
         sp fl V) :=
   Timed.forget (stepEonRegTimed good det x mem nextMem hw nr hnext cf enc hgood)
 
@@ -155,12 +157,12 @@ theorem stepRbitTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Reversal.Rbit.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Reversal.Rbit.form)
     (enc : Reversal.Rbit.data.encode x = w) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
-      (atState s₀ (g.setIfInBounds x.Rd.toNat (Reversal.Bit.result (Reversal.Rbit.operands x) (KitL1.onGpr g)))
+      (atState s₀ (g.setIfInBounds x.Rd.toNat (Reversal.Bit.result (Reversal.Rbit.operands x) (IsaWitness.Release.Export.KitL1.onGpr g)))
         sp fl V) :=
   contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := rbit cur.ready (regGuardOf cur hw nr) x cf enc
@@ -173,14 +175,14 @@ theorem stepRev16Timed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Reversal.Rev16.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Reversal.Rev16.form)
     (enc : Reversal.Rev16.data.encode x = w)
     (shape : Reversal.Byte.Shape)
     (hshape : (Reversal.Rev16.operands x).shape = some shape) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
-      (atState s₀ (g.setIfInBounds x.Rd.toNat (Reversal.Byte.value shape x.Rn (KitL1.onGpr g)))
+      (atState s₀ (g.setIfInBounds x.Rd.toNat (Reversal.Byte.value shape x.Rn (IsaWitness.Release.Export.KitL1.onGpr g)))
         sp fl V) :=
   contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := rev16 cur.ready (regGuardOf cur hw nr) x cf enc shape hshape
@@ -193,7 +195,7 @@ theorem stepAndsImmTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : MaskImmediate.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LogicalImm.Ands.form)
     (enc : LogicalImm.Ands.data.encode x = w)
@@ -202,8 +204,8 @@ theorem stepAndsImmTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     (hm : (LogicalImm.masks x).isSome = true) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rd.toNat
-        (Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND x.Rn ((LogicalImm.masks x).get hm).1 g) 64))
-        sp (some (LogicalImm.flags (KitL1.logicalImmG .LogicalOp_AND x.Rn ((LogicalImm.masks x).get hm).1 g))) V) :=
+        (Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND x.Rn ((LogicalImm.masks x).get hm).1 g) 64))
+        sp (some (LogicalImm.flags (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND x.Rn ((LogicalImm.masks x).get hm).1 g))) V) :=
   contractOfRegFlagsTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := andsImm cur.ready (regGuardOf cur hw nr) x cf enc noReject hww hm
     rw [gprVec_of_atState hSt] at rp

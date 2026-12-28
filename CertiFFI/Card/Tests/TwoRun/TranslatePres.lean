@@ -11,6 +11,7 @@ import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
 
 /-! Concrete access and dirty flag changes, including fetch preservation. -/
+open IsaWitness.Release.TwoRun (AFOnlyFlagStep afOnlyFlagStep_applyUpdate_okResult fetchReady_of_afOnly_mem flagStep_applyUpdate_okResult testBit_readDesc_applyUpdate_hit translate_okResult_keep_of_flagStep)
 open IsaWitness.Release.Export.FlagSteps (FlagStep rawMemOf)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun

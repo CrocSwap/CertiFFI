@@ -50,14 +50,14 @@ theorem byteProgress{start} {{s t : State}} {{base : VA}} {{g : Vector VA 31}} {
     t.regs.gpr[{reg}] = BitVec.ofNat 64 k ∧
     t.regs.gpr[{src}] = g[{src}] + 1#64 ∧ t.regs.gpr[{dst}] = g[{dst}] + 1#64 ∧
     (Conditional.holds 1#4 t.regs.PSTATE = true ↔ k ≠ 0) := by
-  obtain ⟨dec,bit⟩ := Counter.countdown ⟨0,{reg},{reg},1,0⟩
+  obtain ⟨dec,bit⟩ := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,{reg},{reg},1,0⟩
     (snapRegs (pcAt base {start}) g sp 0#4) k (by decide) (by decide) count
   rw [snap.2.1]
   refine ⟨?_,?_,?_,?_⟩
   · simpa [block{b}_out,{deps},Vector.setIfInBounds{extra}] using dec
-  · simp [block{b}_out,{deps},Vector.setIfInBounds{extra},baseOf,KitL1.rd64G]
+  · simp [block{b}_out,{deps},Vector.setIfInBounds{extra},baseOf,IsaWitness.Release.Export.KitL1.rd64G]
     <;> rfl
-  · simp [block{b}_out,{deps},Vector.setIfInBounds{extra},baseOf,KitL1.rd64G]
+  · simp [block{b}_out,{deps},Vector.setIfInBounds{extra},baseOf,IsaWitness.Release.Export.KitL1.rd64G]
     <;> rfl
   · have flags := snap.2.2.2.1
     simp only [block{b}_out,flagsMatch] at flags
@@ -124,7 +124,7 @@ def emit_byte_bodies(plan, rows):
         code.append(_transfer(name, block.idx, block.start, block.end-1, rows, *pair))
     require(indices, "no post-indexed byte loops")
     imports = [f"{program().card}.StoppedPlacement", "CertiFFI.Card.Entry.RecordedContract",
-               "CertiFFI.Card.Walk.Counter",
+               "CertiFFI.Card.Walk.Compare",
                *(f"{program().gen}.{name}Record{i}" for i in indices)]
     ns = f"{program().card}.Standalone.{name}.ByteLoops"
     header = lean_header().replace(f"public import {program().card}.WindowFacts",

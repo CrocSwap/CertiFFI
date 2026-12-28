@@ -55,7 +55,7 @@ def wide(i, row, g, values):
     op = row.tag[-1].upper()
     bits = 64 if sf else 32
     value = imm << (16 * hw)
-    machine = f"KitL1.moveWideG .MoveWideOp_{op} {_fields(row.fields)} {g}"
+    machine = f"IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_{op} {_fields(row.fields)} {g}"
     if op == "K":
         def expr(v):
             src = _read(v, rd, sf)
@@ -63,7 +63,7 @@ def wide(i, row, g, values):
         return _equation(g, machine, expr, values, [rd])
     if op == "N":
         value ^= (1 << bits) - 1
-    closed = f"KitL1.moveWideG .MoveWideOp_{op} {_fields((sf, hw, imm, 0))} (Vector.replicate 31 0)"
+    closed = f"IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_{op} {_fields((sf, hw, imm, 0))} (Vector.replicate 31 0)"
     return f"{value}#64", f"(show {machine} = {value}#64 by change {closed} = {value}#64; decide +kernel)"
 
 
@@ -73,7 +73,7 @@ def logical_immediate(row, g, values):
     op = row.tag[:3].upper()
     symbol = {"AND": "&&&", "ORR": "|||", "EOR": "^^^"}[op]
     operand = f"((LogicalImm.masks ({_fields(row.fields)} : MaskImmediate.Fields)).get (by decide +kernel)).1"
-    machine = f"Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_{op} {rn} {operand} {g}) 64"
+    machine = f"Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_{op} {rn} {operand} {g}) 64"
 
     def expr(v):
         return _extend(sf, f"{_read(v, rn, sf)} {symbol} {mask}#{64 if sf else 32}")
@@ -91,7 +91,7 @@ def logical_shift(row, g, values):
         "orn": ("Orn", "ORR", "true", "||| ~~~"), "andsShift": ("Ands", "AND", "false", "&&&"),
     }[row.tag]
     machine = (f"(LogicalShift.result .LogicalOp_{op} {inv} "
-               f"(LogicalShift.{name}.operands {_fields(row.fields)}) (KitL1.onGpr r)).1")
+               f"(LogicalShift.{name}.operands {_fields(row.fields)}) (IsaWitness.Release.Export.KitL1.onGpr r)).1")
 
     def expr(v, explicit=False):
         left = _read(v, rn, sf)
@@ -114,26 +114,26 @@ def arithmetic(row, g, values, pc, sp):
     op, flag = ("-", "true") if sub else ("+", "false")
     if t.endswith("Imm"):
         _, rd, rn, imm, sh = f
-        machine = f"(KitL1.addSubImmU {flag} {_fields(f)} (snapRegs {pc} {g} {sp} 0#4)).1"
+        machine = f"(IsaWitness.Release.Export.KitL1.addSubImmU {flag} {_fields(f)} (snapRegs {pc} {g} {sp} 0#4)).1"
 
         def expr(v):
             x = _read(v, rn, sf) if rn < 31 else sp if sf else f"BitVec.setWidth 32 {sp}"
             return _extend(sf, f"{x} {op} {imm << (12*sh)}#{w}")
-        proof = f"rw [KitL1.addSubImmU_val{w} _ _ _ (by decide)] <;> rfl"
+        proof = f"rw [IsaWitness.Release.Export.KitL1.addSubImmU_val{w} _ _ _ (by decide)] <;> rfl"
         return _equation(g, machine, expr, values, [rn], proof)
     _, kind, rm, amount, rn, _ = f
     sets = "true" if t in ("addsShift", "subsShift") else "false"
-    machine = f"(AddSubShift.result {sets} {flag} {_fields(f)} (KitL1.onGpr {g})).1"
+    machine = f"(AddSubShift.result {sets} {flag} {_fields(f)} (IsaWitness.Release.Export.KitL1.onGpr {g})).1"
 
     def expr(v):
         return _extend(sf, f"{_read(v, rn, sf)} {op} {_shift(_read(v, rm, sf), kind, amount)}")
 
-    x = f"(KitL1.rd{w}G {rn} {g})"
-    y = _shift(f"(KitL1.rd{w}G {rm} {g})", kind, amount, explicit=True)
+    x = f"(IsaWitness.Release.Export.KitL1.rd{w}G {rn} {g})"
+    y = _shift(f"(IsaWitness.Release.Export.KitL1.rd{w}G {rm} {g})", kind, amount, explicit=True)
     value = f"(ArmFull.Functions.AddWithCarry {x} (AddSubImm.opnd2 {flag} {y}) (AddSubImm.cin {flag})).1"
     zero = f", BitVec.{_ZERO[kind]}" if not amount else ""
     proof = (f"change {_extend(sf, value)} = _; "
-             f"rw [KitL1.awc_{'sub' if sub else 'add'}{w}{zero}] <;> rfl")
+             f"rw [IsaWitness.Release.Export.KitL1.awc_{'sub' if sub else 'add'}{w}{zero}] <;> rfl")
     return _equation(g, machine, expr, values, [rn, rm], proof)
 
 
@@ -141,7 +141,7 @@ def address(row, g, values, pc, sp):
     lo, hi, _ = row.fields
     page = row.tag == "adrp"
     operands = f"(AddressRelative.{row.tag.capitalize()}.operands {_fields(row.fields)})"
-    machine = f"KitL1.addrRelU {str(page).lower()} {operands} (snapRegs {pc} {g} {sp} 0#4)"
+    machine = f"IsaWitness.Release.Export.KitL1.addrRelU {str(page).lower()} {operands} (snapRegs {pc} {g} {sp} 0#4)"
     base = f"(Sail.BitVec.updateSubrange {pc} 11 0 0#12)" if page else pc
     offset = (hi << 2) | lo
     if offset >= 1 << 20:
@@ -239,5 +239,5 @@ def extended(row, g, values, sp):
              f"(AddSubImm.opnd2 {flag} {coded}) (AddSubImm.cin {flag})).1")
     zero = "" if shift else ", BitVec.shiftLeft_zero"
     proof = (f"change {_extend(sf, value)} = _; "
-             f"rw [KitL1.awc_{'sub' if sub else 'add'}{w}, {extension_rule(sf, option)}{zero}]")
+             f"rw [IsaWitness.Release.Export.KitL1.awc_{'sub' if sub else 'add'}{w}, {extension_rule(sf, option)}{zero}]")
     return _equation(g, machine, expr, values, [rn, rm], proof)

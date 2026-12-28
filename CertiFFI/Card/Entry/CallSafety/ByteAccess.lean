@@ -34,7 +34,7 @@ def indexedEffective (a : StateSnap) (rn : BitVec 5) (off : VA) (ix : Option Acc
 
 theorem recordIndexed {ix : Option AccessIndex} {off : VA} {size : Nat} (placed : plan pc = some (op,align)) (det : CodeDet E.code)
     (code : E.code pc op.encode) (hw : Continues op.encode)
-    (nr : CardNoRetry.NonRaiserWord op.encode = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
     {wr : Bool} (sh : shape op = .memory ⟨rn,off,size,wr,ix⟩)
     (addr : indexedEffective a rn off ix = b) (stack : stackOK a.sp rn)
     (positive : 0 < align) (span : SpanAt scope b size align)
@@ -67,11 +67,11 @@ theorem recordIndexed {ix : Option AccessIndex} {off : VA} {size : Nat} (placed 
 def effective (a : StateSnap) (rn : BitVec 5) (off : VA) (ix : Option (BitVec 5)) :=
   baseOf a.g a.sp rn + match ix with
     | none => off
-    | some rm => KitL1.rd64G rm a.g
+    | some rm => IsaWitness.Release.Export.KitL1.rd64G rm a.g
 
 theorem recordAt {off : VA} {size : Nat} (placed : plan pc = some (op,align)) (det : CodeDet E.code)
     (code : E.code pc op.encode) (hw : Continues op.encode)
-    (nr : CardNoRetry.NonRaiserWord op.encode = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
     {wr : Bool} (sh : shape op = .memory ⟨rn,off,size,wr,ix.map AccessIndex.reg⟩)
     (addr : effective a rn off ix = b) (stack : stackOK a.sp rn)
     (positive : 0 < align) (span : SpanAt scope b size align)
@@ -85,11 +85,11 @@ theorem recordAt {off : VA} {size : Nat} (placed : plan pc = some (op,align)) (d
 def address (a : StateSnap) (rn : BitVec 5) (ix : Option (BitVec 5)) :=
   baseOf a.g a.sp rn + match ix with
     | none => 0
-    | some rm => KitL1.rd64G rm a.g
+    | some rm => IsaWitness.Release.Export.KitL1.rd64G rm a.g
 
 theorem record (placed : plan pc = some (op,align)) (det : CodeDet E.code)
     (code : E.code pc op.encode) (hw : Continues op.encode)
-    (nr : CardNoRetry.NonRaiserWord op.encode = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
     {wr : Bool} (sh : shape op = .memory ⟨rn,0,1,wr,ix.map AccessIndex.reg⟩)
     (addr : address a rn ix = b) (stack : stackOK a.sp rn)
     (positive : 0 < align) (span : SpanAt scope b 1 align)
@@ -104,13 +104,13 @@ The address is computed in the incoming snapshot, including when Rn = SP. -/
 def storeByte (pre : StateSnap) (x : Sturb.Fields) (addr : VA) : StateSnap :=
   ⟨pre.g, pre.sp, pre.fl, patch pre.V addr 1 (fun j =>
     (Sail.BitVec.castWidth (m := 8)
-      (IsaWitness.Forms.Impl.LdstKit.storeData 8 x.Rt (KitL1.onGpr pre.g))).extractLsb' (8 * j) 8)⟩
+      (IsaWitness.Forms.Impl.LdstKit.storeData 8 x.Rt (IsaWitness.Release.Export.KitL1.onGpr pre.g))).extractLsb' (8 * j) 8)⟩
 
 theorem recordSturb (good : E.Safe) (det : CodeDet E.code) (x : Sturb.Fields)
     (placed : plan pc = some (.sturb x, align))
     (code : E.code pc (Sturb.encode x)) (next : E.code nextPC nextW)
     (hw : Continues (Sturb.encode x))
-    (nr : CardNoRetry.NonRaiserWord (Sturb.encode x) = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (Sturb.encode x) = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm (Sturb.encode x) = some Sturb.form)
     {off : VA} (offset : Sturb.offset x = off)

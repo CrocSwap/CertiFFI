@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptOriginScope
 public import CertiFFI.Card.Interrupt.OriginStart
 public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Origins.Export
 public import IsaWitness.Std.MemModel.Bridge.WalkDisj.Export
@@ -12,6 +13,7 @@ from the register agreement, the stage-1 enable from `SCTLR_EL2`, and the descri
 the start state's backing, since the walks read the same descriptors and no byte is removed. The
 two model queries, the current security state and debug quiet, are inputs at the intermediate
 state. -/
+open IsaWitness.Release.Export.Interrupt (originDescriptors)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
@@ -42,22 +44,6 @@ structure ScopeStart (s : State) : Prop where
   backed : DataMemoryBacked s
 
 variable {s u : State} {m : Mem} {va : BitVec 64} {acc : AccessDescriptor} {c : Cfg}
-
-/-- Every descriptor a walk reads at the intermediate memory is present and off the device
-pages. -/
-theorem originDescriptors (backed : DataMemoryBacked s) (taken : Origins.TakenMem s m)
-    (cfg : cfgAt s va = some c) (ac : IsaWitness.Std.Translate.Access) :
-    ∀ a ∈ (translate c (memOf {u with mem := m}) ac va).reads, ∀ i < 8,
-      (m.get? (a + i)).isSome ∧ (a + i) >>> 16 ≠ GIC_BASE.toNat ∧
-        (a + i) >>> 16 ≠ UART_BASE.toNat := by
-  intro a ha i hi
-  have data := IsaWitness.Cycle.Proof.User.Translation.reads_subset_data c _ ac va ha
-  have same := takenInv_reads_eq taken cfg
-  have at_s : a ∈ (translate c (memOf s) ⟨false, true, false, true⟩ va).reads := same ▸ data
-  obtain ⟨present, regular⟩ := backed.walkBacked va c cfg ⟨false, true, false, true⟩ rfl a at_s i hi
-  refine ⟨taken.2.2.2 (a + i) present, ?_⟩
-  unfold isMMIO at regular
-  simpa using regular
 
 /-- Translation scope at an intermediate state. -/
 theorem originScope (start : ScopeStart s) (regime : c.regime = .Regime_EL20)

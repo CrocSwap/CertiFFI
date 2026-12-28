@@ -4,9 +4,10 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtRfc6979InitBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Copy
 public import CertiFFI.Card.Walk.UnsignedField
 public import CertiFFI.Card.Walk.ByteResult
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 
 /-! One iteration initializes one byte of each RFC6979 state half. -/
+open IsaWitness.Release.Export.Walk.WordResult (add64)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.SHA.Init.Fill
 open CertiFFI.Card Walk.OpStep Walk.WordResult
@@ -31,16 +32,16 @@ theorem setup :
       MoveWide.moveResult .MoveWideOp_Z 0#2 1#16 0#32 := rfl
   have zr (r : Vector (BitVec 64) 31) :
       (LogicalShift.result .LogicalOp_ORR false ⟨1#1,8#5,31#5,31#5,0#2,0#6⟩
-        (KitL1.onGpr r)).1 = 0#64 := by
+        (IsaWitness.Release.Export.KitL1.onGpr r)).1 = 0#64 := by
     change (0#64 ||| (0#64 <<< (0 : Nat))) = _
     rfl
-  simp (disch := decide) [LogicalShift.Orr.operands,zr,KitL1.moveWideG,read,movz]
+  simp (disch := decide) [LogicalShift.Orr.operands,zr,IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
   <;> decide +kernel
 
 theorem nextIndex : (b8_g_35 base g sp fl V)[8] = g[8] + 1#64 := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 8#5 (snapRegs (pcAt base 34) r sp 0#4) = r[8] := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get]
+      IsaWitness.Release.Export.KitL1.op64U 8#5 (snapRegs (pcAt base 34) r sp 0#4) = r[8] := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get]
   <;> rfl
 
 theorem index :
@@ -57,8 +58,8 @@ theorem saved (i : Fin 31) (lo : 19 ≤ i.val) :
 theorem branch (k : Nat) (off : g[8].toNat + 1 + k = 32) :
     condHolds 1#4 (b8_fl_36 base g sp fl V) = (k != 0) := by
   unfold condHolds
-  apply Walk.Counter.branch_ne _ k
-  apply Walk.Counter.compareEnd ⟨1,31,8,32,0⟩
+  apply IsaWitness.Release.Export.Walk.Counter.branch_ne _ k
+  apply IsaWitness.Release.Export.Walk.Counter.compareEnd ⟨1,31,8,32,0⟩
     (snapRegs (pcAt base 35) (b8_g_35 base g sp fl V) sp 0#4)
     32 1 k rfl rfl _ (by decide)
   change (b8_g_35 base g sp fl V)[8].toNat + 1 * k = 32

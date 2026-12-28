@@ -10,6 +10,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 hfw_of_fetch kit_hend_of)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Site (baseVal_rd64)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full site_view)
 @[expose] public noncomputable section
@@ -132,7 +135,7 @@ theorem loadReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     exact hv
   have arm := armLoadR (real := Rat) I₀ rfl fullInventory hS4 (fun _ _ h => h)
     H w D hdata hcf Dp see ks ks' hc x hx dsz regsz sg Rn Rt Rm ext sh hD hRn site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -144,14 +147,14 @@ theorem loadReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     regLoad_gprR I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H cyc r.el _ hf D hdata hcf Dp see ks ks' hc x hx dsz regsz sg Rn Rt Rm ext sh hD hRn hRt
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       _ (fun s0 h => ⟨(site s0 h).1, bind s0 h, (site s0 h).2⟩) hend sep hcfg
   have hu := regLoad_userV1R I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el _ hf D hdata hcf Dp see ks ks' hc x hx dsz regsz sg Rn Rt Rm ext sh hD hRn
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor site hend
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hu, hpc, hg, hb⟩

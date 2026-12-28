@@ -17,6 +17,7 @@ relation `R` holds at `s` on the low EL0 addresses `F` (`HoldsAt`) when some byt
 With the ported `StoreEffect`/`CountStore`/`raw_store` lemmas this carries a heap relation across
 a store cycle.
 -/
+open IsaWitness.Release.Export.KitMem (InFootX PlannedWritePost)
 open IsaWitness.Release.Export.KitMem (InFoot WriteNoAlias)
 @[expose] public section
 open IsaWitness.Std IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.KitMem

@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Walk.Return
 public import CertiFFI.Card.Walk.Ret
 public import CertiFFI.Card.Walk.CallFrames
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -77,7 +79,7 @@ postcondition follows from RET itself, with no generic BTYPE avoidance. -/
 theorem returnLR (good : a.Valid) (last : i+1 = a.len) (site : a.ReturnSite s₀)
     (front : a.Block s₀ 0 i) (entry : a.At s₀ 0 s₀)
     (cf : classifyForm (a.word i) = some RET.form) (enc : RET.encode ⟨30⟩ = a.word i)
-    (nr : CardNoRetry.NonRaiserWord (a.word i) = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (a.word i) = true)
     (ne : (a.word i).extractLsb' 12 20 ≠ 0b11010110100111110000#20)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid (a.word i))
     (lr : (a.gpr i)[30] = a.ret) (pc : a.ret = a.pc a.len)

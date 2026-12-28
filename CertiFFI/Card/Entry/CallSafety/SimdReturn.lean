@@ -6,6 +6,7 @@ import OSWitness.Standard.V1CallLinuxDefs
 
 /-! The return of a function that used vector registers. Beside what `SimdRecord.atRet` gives, the state
 after the return still has vector instructions enabled, so that a caller can use them. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.SimdRecord
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -15,7 +16,7 @@ set_option autoImplicit false
 set_option maxRecDepth 16000
 
 theorem retKeepsControls : IsaWitness.Std.Simd.KeepsControls (Listing.Op.ret retX30Fields).encode := IsaWitness.Std.Simd.keeps_of_check (by decide +kernel)
-theorem retNoRaise : CardNoRetry.NonRaiserWord (Listing.Op.ret retX30Fields).encode = true := by decide +kernel
+theorem retNoRaise : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (Listing.Op.ret retX30Fields).encode = true := by decide +kernel
 
 theorem finish {plan : AccessPlan} {E : Env} {scope : VA → Prop} {base : VA} {text : Listing.Text} {width : Nat → Nat}
     {i k : Nat} {s src u : State} {out : Simd.Snap} {Q : State → Prop}

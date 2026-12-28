@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.ToBytesPlaced
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScToBytesBlocks
 
 /-! Scalar to big-endian bytes through the generated pre-return contract. -/
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScToBytes
 open CertiFFI.Math.Limbs4 Scalar.Math SimStep CondSubN SnapEval

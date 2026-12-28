@@ -4,10 +4,12 @@ public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.Pmu
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.DcTranslate
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NPage
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NBegin
-public import CertiFFI.Card.Rules.Release.Export.FetchOnly
-public import CertiFFI.Card.Rules.Release.Export.FetchFrame68
+public import CertiFFI.Card.FetchOnly.Recorded
+public import IsaWitness.Release.Export.FetchFrame68
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserFetchBound
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserCycleEvents
+open IsaWitness.Release.Export.Nop (nop_case)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape case_transfer regProg site_bti)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Assumptions (RunPremises)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -17,11 +19,11 @@ set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.Nop
+open IsaWitness.Release.Export.Nop
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
 
@@ -37,7 +39,7 @@ open IsaWitness.Std.Cycle.InstrFrame
 open Sail ArmFull ArmFull.Functions
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame IsaWitness.Release.Export.CodeFetchView
 set_option maxRecDepth 20000
 open IsaWitness.Std.Leak IsaWitness.Std.Leak.FetchND.V3 IsaWitness.Std.SveV1
 open IsaWitness.ModelIface.Arch.S3Fetch IsaWitness.Std.Mem IsaWitness.Std.Regime
@@ -59,7 +61,7 @@ private theorem fetchLog {real : Type} [SailReal real] {s f sf x : State}
   have run : RunPremises (seeReset s) c acc :=
     ⟨H.ready.el0,H.ready.aarch64,H.ready.seeClean,H.ready.noTx,H.hacc,H.tr,H.noResidual,
       H.hnoReset,H.hnoIllegal⟩
-  obtain ⟨sc,cfg,word,_⟩ := CertiFFI.Card.Rules.Release.Export.Fetch68.mapped H.ready run H.noStep
+  obtain ⟨sc,cfg,word,_⟩ := IsaWitness.Release.Export.Fetch68.mapped H.ready run H.noStep
     out B.hfetch
   obtain ⟨m,rf,fetch,mid⟩ := r
   have entry := (reachFetchHyp H).exec
@@ -201,7 +203,7 @@ private theorem cycleLog {real : Type} [SailReal real] [SailReal.Laws real] {s t
 /-- The log suffix consists solely of bounded fetch and translation reads and markers. -/
 theorem Step.events {real : Type} [SailReal real] [SailReal.Laws real] {s t : State}
     (step : Step real s t) :
-    ∀ e ∈ t.events.toList.drop s.events.size, Thread.InRange e ∧ CertiFFI.Card.Rules.Std.MemModel.Bridge.FetchOnly e := by
+    ∀ e ∈ t.events.toList.drop s.events.size, Thread.InRange e ∧ IsaWitness.Std.MemModel.Bridge.FetchOnly e := by
   obtain ⟨es,eq,h,_⟩ := cycleLog step
   rw [eq,← Array.length_toList,List.drop_left]
   intro e he

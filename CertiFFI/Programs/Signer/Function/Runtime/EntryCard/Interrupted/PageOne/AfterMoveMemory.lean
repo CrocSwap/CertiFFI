@@ -2,10 +2,13 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.AfterMove
 public import CertiFFI.Card.Interrupt.Entry.Interrupted.ReturnList
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
 
 /-! The memory facts of the state after `mov x0, x1`. -/
 
+open IsaWitness.Release.Export.KitL1 (flagWrite_hW flagWrite_kept gprVec hWg_of_gpr logical_cases logical_hWf_keep logical_hWgA onGpr userNZCV)
+open IsaWitness.Release.Export.S3RebuildCfg (pstate_IL_of_agree)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept formAvoidsOkPL_append_left kit_hend_of site_bti)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
@@ -94,10 +97,10 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 section Status
-open CertiFFI.Card.Execution.Proof CertiFFI.Card.Rules.Std.Cycle IsaWitness.Release.Export
+open CertiFFI.Card.Rules.Std.Cycle IsaWitness.Release.Export
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv KitL1
 /-- The register form of `mov` keeps the floating-point status. -/
 theorem movStatus {s t : State} {pc : BitVec 64} (r : Ready s pc movWord) (g : RegGuard s movWord)
@@ -112,12 +115,12 @@ theorem movStatus {s t : State} {pc : BitVec 64} (r : Ready s pc movWord) (g : R
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := rd
   have hend := kit_hend_of (w := movWord) H hcs hWR hRS cyc.1
   obtain ⟨-, -, -, -, -, -, -, -, -, -, h, -⟩ :=
-    KitL1.regForm_nzcv (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
+    IsaWitness.Release.Export.KitL1.regForm_nzcv (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
         IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat) H cyc hel _ hf
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat) H cyc hel _ hf
       _ Orr.data rfl (by decide +kernel) _ _ _
       (writeResult .LogicalOp_ORR false false (Orr.operands movX))
       (footprint false (Orr.operands movX)) movX (by decide +kernel)
@@ -159,7 +162,7 @@ theorem mild (t : State) (ht : SailCycleV42 Rat sB t) : Mild t := by
   have f := post.out.2.2.1
   have el : (sB.regs.PSTATE.EL == 0#2) = true := by rw [startAt.el0.1]; rfl
   have b := bits4 sB.regs.PSTATE.N sB.regs.PSTATE.Z sB.regs.PSTATE.C sB.regs.PSTATE.V
-  simp only [KitL1.userNZCV, projRegs, el, ite_true] at f
+  simp only [IsaWitness.Release.Export.KitL1.userNZCV, projRegs, el, ite_true] at f
   exact ⟨post.out.2.2.2.1, post.vec, post.extra, movStatus startAt.ready ⟨startAt.small, movNR,
     formAvoidsOkPL_append_left movContinues.av, startAt.bt, startAt.sep⟩ post.cycle,
     f.1.trans b.1, f.2.1.trans b.2.1, f.2.2.1.trans b.2.2.1, f.2.2.2.trans b.2.2.2⟩
@@ -192,7 +195,7 @@ theorem gprFree (r : Regs) (g : Vector (BitVec 64) 31) :
   cases l <;> first
     | (exact Bool.noConfusion p)
     | (rename_i f; cases f <;> rfl)
-    | (simp only [Loc.copy]; rw [AfterReturn.setBack])
+    | (simp only [Loc.copy]; rw [IsaWitness.Release.Export.Interrupt.Entry.Interrupted.AfterReturn.setBack])
     | (simp only [Loc.copy, setSelf])
     | rfl
 
@@ -220,7 +223,7 @@ theorem baseMov (t : State) (ht : SailCycleV42 Rat sB t) : AfterReturn.Base t (e
         cases ht; rfl
       subst e
       obtain ⟨c, a, f, B⟩ := startAt.ready.start
-      have ag := S3Rebuild.next_agree B (formAvoidsOkPL_append_left movContinues.av) post.cycle
+      have ag := IsaWitness.Release.Export.S3Rebuild.next_agree B (formAvoidsOkPL_append_left movContinues.av) post.cycle
       rw [sB_reset] at ag
       exact ag l h
     · exact back tpl.fields l h

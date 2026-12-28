@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.EarlyControls
-import CertiFFI.Card.Rules.Release.Export.EntryFetchCfg
+import IsaWitness.Release.Export.EntryFetchCfg
 import IsaWitness.Release.Export.TwoRunEntryFetch
 import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.WalkDisjoint
 import IsaWitness.ModelIface.Arch.Export.ArchFacts
@@ -24,7 +24,7 @@ theorem scope {s : State} (h : EarlyControls s) (backed : DataMemoryBacked s) :
       h.ready.securityEncoding,h.ready.aa64el0,h.ready.census.pmuCounters⟩,
       h.ready.cfg.cycleReady,h.noReset⟩,h.ns⟩
   obtain ⟨c,cfg⟩ := Option.isSome_iff_exists.mp (backed.cfg s.regs._PC)
-  obtain ⟨acc,got,sc⟩ := SvebM1b.fetchScopeAt ready cfg (by
+  obtain ⟨acc,got,sc⟩ := IsaWitness.Release.Export.SvebM1b.fetchScopeAt ready cfg (by
     intro a rd
     have data := IsaWitness.Cycle.Proof.User.Translation.reads_subset_data _ _ _ _ rd
     exact backed.walkBacked _ _ cfg _ rfl a data)

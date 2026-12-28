@@ -2,6 +2,9 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Stack
 
+open IsaWitness.Release.Export.KitL1 (addSubImm_prog logical_cases)
+open IsaWitness.Release.Export.KitTwoRunStep (regShape_decodeExecute_spair regShape_run_exact)
+open IsaWitness.Release.Export.SvebM1b (RegShape btiCases_shape)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0StackReg
 open Sail ArmFull ArmFull.Functions
@@ -47,7 +50,7 @@ theorem pairedPublic [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
       u.noAArch32Above, impl, u.securityEncoding, census⟩
   have bti : ∀ s, A.sinv s →
       btiFault (skipState ks { s with regs := Register.SEE.set form.seeIndex s.regs }) = false :=
-    fun _ h => btiFault_of_btype h.1.btype _ (KitTwoRunStep.skipState_regs _ _)
+    fun _ h => btiFault_of_btype h.1.btype _ (IsaWitness.Release.Export.KitTwoRunStep.skipState_regs _ _)
   have fr := regShape_frames hv hne x shape
   constructor
   · refine regShape_decodeExecute_spair hv x shape fr (kernelPub_pc _) ready

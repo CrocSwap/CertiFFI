@@ -8,6 +8,8 @@ public import CertiFFI.Card.Entry.CallSafety.Static
 it calls, `scale`, in free executable memory, and with the kernel's return instruction. It meets every
 entry condition of an interrupted run. -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry
 
@@ -95,7 +97,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 open PageOne (Same patch patch_other patch_present edit_with_mem edit_with_regs initial_with)
 

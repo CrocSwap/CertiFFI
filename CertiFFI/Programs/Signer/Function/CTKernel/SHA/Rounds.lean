@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtSha256CompressBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Expansion
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Walk.WordResult
 
 /-! The 64 rounds in the generated compression block. -/
@@ -38,7 +38,7 @@ def saved (r : Vector (BitVec 64) 31) : Lanes :=
   ⟨low r[8], low r[9], low r[15], low r[14], low r[13], low r[11], low r[12], low r[10]⟩
 
 private theorem zeroRead (r : Vector (BitVec 64) 31) :
-    KitL1.rd32G 31#5 r = 0#32 := rfl
+    IsaWitness.Release.Export.KitL1.rd32G 31#5 r = 0#32 := rfl
 
 theorem step :
     active (block5_out base g sp fl V k w).g = update (active g) k w := by
@@ -72,15 +72,15 @@ theorem counter (j : Nat) (count : (g[18].setWidth 32).toNat = j+1) :
   let r := b5_g_62 base g sp fl V k w
   have hr : r[18] = g[18] := by simp [r]
   have ready (u : Vector (BitVec 64) 31) (hu : u[18] = g[18]) :
-      (KitL1.op64U 18#5 (snapRegs (pcAt base 62) u sp 0#4) |>.setWidth 32).toNat = j+1 := by
+      (IsaWitness.Release.Export.KitL1.op64U 18#5 (snapRegs (pcAt base 62) u sp 0#4) |>.setWidth 32).toNat = j+1 := by
     change (u[18].setWidth 32).toNat = _
     rw [hu, count]
-  have h := Walk.Counter.countdown ⟨0,18,18,1,0⟩ (snapRegs (pcAt base 62) r sp 0#4) j
+  have h := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,18,18,1,0⟩ (snapRegs (pcAt base 62) r sp 0#4) j
     (by decide) rfl (ready r hr)
   constructor
   · simpa [r] using h.1
   · unfold condHolds
-    exact Walk.Counter.branch_ne _ j h.2
+    exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ j h.2
 
 /-- The feed-forward additions read four temporaries left by the last round. -/
 def finalWords (r : Vector (BitVec 64) 31) : Lanes :=

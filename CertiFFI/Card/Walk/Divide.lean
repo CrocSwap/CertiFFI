@@ -1,12 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.OpStep
-public import CertiFFI.Card.Walk.Slice
+public import IsaWitness.Release.Export.TwoRunWalkSlice
 import Init.Data.Rat.Lemmas
 
 /-! `UDIV` and `SDIV`. The Arm model divides rational numbers and rounds towards zero. The value here is
 the division of `BitVec`, and `result_eq` proves that the two agree on every input. A division by 0 gives 0,
 and the smallest number divided by -1 gives itself: neither is an exception on Arm. -/
+open IsaWitness.Release.Export.KitL1 (extraKept_writeX64S flagWrite_hW gprVec hWf_keep hWg_of_gpr rd32G rd64G userNZCV writeX64_gprA writeX64_kept)
+open IsaWitness.Release.Export.SvebM1b (RegShape btiCases_shape regProg)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Divide
@@ -145,10 +147,10 @@ theorem result_eq (unsigned : Bool) (x : Forms.Divide.Operands) (r : Regs) :
   unfold value
   by_cases wide : x.wide = true
   · rw [ite_eq_left wide]
-    exact (ite_eq_left wide).trans ((Slice.low64 _).trans (ofInt_div unsigned _ _))
+    exact (ite_eq_left wide).trans ((IsaWitness.Release.Export.Walk.Slice.low64 _).trans (ofInt_div unsigned _ _))
   · rw [ite_eq_right wide]
     exact (ite_eq_right wide).trans
-      (congrArg (BitVec.setWidth 64) ((Slice.low32 _).trans (ofInt_div unsigned _ _)))
+      (congrArg (BitVec.setWidth 64) ((IsaWitness.Release.Export.Walk.Slice.low32 _).trans (ofInt_div unsigned _ _)))
 
 /-- The program shape of a form whose value uses the model's real numbers. -/
 private theorem realCases_shape {F : Type} (E : RealBtiStep.ExecSpec F) (see : Int) (x : F)
@@ -221,7 +223,7 @@ theorem stepUdivTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Divide.Udiv.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Divide.Udiv.form)
     (enc : Divide.Udiv.data.encode x = w) :
@@ -239,7 +241,7 @@ theorem stepUdiv {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Divide.Udiv.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Divide.Udiv.form)
     (enc : Divide.Udiv.data.encode x = w) :
@@ -254,7 +256,7 @@ theorem stepSdivTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Divide.Sdiv.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Divide.Sdiv.form)
     (enc : Divide.Sdiv.data.encode x = w) :
@@ -272,7 +274,7 @@ theorem stepSdiv {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Divide.Sdiv.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Divide.Sdiv.form)
     (enc : Divide.Sdiv.data.encode x = w) :

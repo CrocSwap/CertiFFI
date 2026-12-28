@@ -5,6 +5,8 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScToBytesBlocks
 
 
 /-! Execution and memory views for the ScToBytes leaf. -/
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScToBytes
 open Sail ArmFull ArmFull.Functions
@@ -31,14 +33,14 @@ set_option maxHeartbeats 7000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 
 
 open CtScToBytes CT0ByteLeaf
 open CtScToBytesBlocks
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 
 def Start (E : Env) (base retPC : BitVec 64) (a : State) : Prop :=
   At E (pcAt base 0) a ∧
@@ -171,7 +173,7 @@ theorem views {E : Env} (good : E.Safe) (det : CodeDet E.code)
       exact d _ off
 
 def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
-    (events : CertiFFI.Card.Rules.Release.TwoRun.ScalarStore.WriteEvents) {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    (events : IsaWitness.Release.TwoRun.ScalarStore.WriteEvents) {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} {retW : BitVec 32}
     (code : CodeAt E base) (back : E.code retPC retW) (sec : Nat → Prop) (r0 : Regs) :
     let P := leaf.Entry E (pcAt base) sec r0 (Start E base retPC)

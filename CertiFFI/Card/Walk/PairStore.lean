@@ -1,6 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.Write
+open IsaWitness.Release.Export.KitL1 (onGpr)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -76,14 +78,14 @@ theorem storePairX (good : a.Valid) (next : a.Next i) (x : StpOffset.Fields)
     (stack : a.StackOK i x.Rn) (al : Mem.Store.isAligned b 16 = true ∨ HalfAccess s₀ b)
     (pc : a.pc i + 4#64 = a.pc (i+1)) (gp : a.gpr i = a.gpr (i+1))
     (sp : a.sp i = a.sp (i+1))
-    (view : a.updated i b 16 (KitStp.stpLE (storeData 64 x.Rt (onGpr (a.gpr i)))
+    (view : a.updated i b 16 (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt (onGpr (a.gpr i)))
       (storeData 64 x.Rt2 (onGpr (a.gpr i)))) = a.view (i+1))
     (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
   intro s h
   have eq : pairVa x s = b := by unfold pairVa; rw [h.base,addr]
   have step : ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
       PairPost s t (pairVa x s) 16
-        (KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) := by
+        (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt s.regs) (storeData 64 x.Rt2 s.regs)) := by
     rcases al with full | ⟨norm,half⟩
     · exact stpOff h.cur.ready x cf enc sf ov
         (h.writeGuard next eq stack (.inr (.inr (.inr (.inr rfl)))) store.access full)
@@ -105,7 +107,7 @@ theorem storePairW (good : a.Valid) (next : a.Next i) (x : StpOffset.Fields)
     (stack : a.StackOK i x.Rn) (al : Mem.Store.isAligned b 8 = true)
     (pc : a.pc i + 4#64 = a.pc (i+1)) (gp : a.gpr i = a.gpr (i+1))
     (sp : a.sp i = a.sp (i+1))
-    (view : a.updated i b 8 (KitStp.stpLEW (storeData 32 x.Rt (onGpr (a.gpr i)))
+    (view : a.updated i b 8 (IsaWitness.Release.Export.KitStp.stpLEW (storeData 32 x.Rt (onGpr (a.gpr i)))
       (storeData 32 x.Rt2 (onGpr (a.gpr i)))) = a.view (i+1))
     (test : ∀ t, a.test (i+1) t) : a.Block s₀ i 1 := by
   intro s h

@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkCT2Envelope
 public import CertiFFI.Card.Walk.CT1Lift
 public import CertiFFI.Grades.Interface.CT2
-public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Envelope
+public import IsaWitness.Release.Export.TwoRunDitEnvelope
 
 /-!
 # `CertiFFI.Card.Walk.CT2Envelope`: generic CT2 R0–R4 envelope and residue lift (D2920 Phase 3)
@@ -26,6 +27,7 @@ stack-bounded constant-time body wrapped in an AArch64 DIT + SSBS + SB + R0/R1/R
    today and instantiates directly onto IW `9ae1241f1` (`TwoRunSystemSsbs` / `TwoRunSystemSb`).
 -/
 
+open IsaWitness.Release.Export.Walk.CT2Envelope (agree_append)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.CT2Envelope
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -106,14 +108,6 @@ theorem agree_pubArgRegs_of_scrub (pol : ResiduePolicy) (r₁ r₂ : Regs)
     have hbounds := of_decide_eq_true hi.2
     obtain ⟨h1, h2⟩ := hscrub i hbounds.1 hbounds.2
     exact loc_copy_gpr_eq (h1.trans h2.symm)
-
-/-- Combine `Agree` over two location lists. -/
-theorem agree_append {xs ys : List Loc} {r₁ r₂ : Regs}
-    (hx : Agree xs r₁ r₂) (hy : Agree ys r₁ r₂) : Agree (xs ++ ys) r₁ r₂ := by
-  intro l hl
-  rcases List.mem_append.mp hl with h | h
-  · exact hx l h
-  · exact hy l h
 
 /-! ## 2. R1: Constant NZCV scrub (`subs xzr, xzr, xzr` or `msr nzcv, xzr`) -/
 
@@ -715,10 +709,10 @@ structure EnvelopePhases (stackBase slotBase : Nat) (s0 sExit : State) : Type wh
   sDitRestored : State
   sGpr16 : State
   -- Phase 1 & 6: DIT save, set 1, and restore via X16
-  ditSave : CertiFFI.Card.Rules.Release.TwoRun.Dit.Retired (.save 16) s0 sDitSaved
-  ditSet : CertiFFI.Card.Rules.Release.TwoRun.Dit.Retired (.setBit 1#1) sDitSaved sDitSet
+  ditSave : IsaWitness.Release.TwoRun.Dit.Retired (.save 16) s0 sDitSaved
+  ditSet : IsaWitness.Release.TwoRun.Dit.Retired (.setBit 1#1) sDitSaved sDitSet
   slotReload : sSlotScrub.regs.gpr[16] = sDitSaved.regs.gpr[16]
-  ditRestore : CertiFFI.Card.Rules.Release.TwoRun.Dit.Retired (.restore 16) sSlotScrub sDitRestored
+  ditRestore : IsaWitness.Release.TwoRun.Dit.Retired (.restore 16) sSlotScrub sDitRestored
   -- Phase 3..7: R2 stack scrub -> R0 (17) -> R1 (NZCV) -> R2 slot scrub -> R0 (x16)
   stackScrub : ZeroPairLoop 256 stackBase sBodyOut sStackScrub
   gpr17Scrub : GprZeroMask envelopeScratchOrder17 sStackScrub sGpr17
@@ -760,7 +754,7 @@ theorem envelopePhases_to_envelopePost {stackBase slotBase : Nat} {s0 sExit : St
       0#1 1#1 1#1 0#1 s0 sExit := by
   obtain ⟨h17z, _, _, _, h17mem⟩ := gprZeroMask_sound ep.gpr17Scrub
   have hditRest : ep.sDitRestored.regs.PSTATE.DIT = s0.regs.PSTATE.DIT :=
-    CertiFFI.Card.Rules.Release.TwoRun.Dit.restore16 ep.ditSave ep.slotReload ep.ditRestore
+    IsaWitness.Release.TwoRun.Dit.restore16 ep.ditSave ep.slotReload ep.ditRestore
   have hditExit : sExit.regs.PSTATE.DIT = s0.regs.PSTATE.DIT := by
     rw [ep.exitDit, ep.gpr16Scrub.keepPstate, hditRest]
   have hcal : Agree calleeSavedLocs s0.regs sExit.regs :=
@@ -829,22 +823,22 @@ Proves both that `PSTATE.DIT = 1#1` holds at the end of the body AND that the ca
 `PSTATE.DIT` is restored on exit. -/
 theorem dit_envelope_roundtrip {step : State → State → Prop} {inv : State → Prop}
     {s0 s1 s2 s3 s4 s5 : State} {n : Nat}
-    (hsave : CertiFFI.Card.Rules.Release.TwoRun.Dit.Retired (.save 16) s0 s1)
-    (hset : CertiFFI.Card.Rules.Release.TwoRun.Dit.Retired (.setBit 1#1) s1 s2)
+    (hsave : IsaWitness.Release.TwoRun.Dit.Retired (.save 16) s0 s1)
+    (hset : IsaWitness.Release.TwoRun.Dit.Retired (.setBit 1#1) s1 s2)
     (hinv2 : inv s2)
     (hpres : DitPreserving step inv 1#1)
     (hbody : CertiFFI.Card.Rules.Std.Cycle.RunG step n s2 s3)
     (hload : s4.regs.gpr[16] = s1.regs.gpr[16])
-    (hrest : CertiFFI.Card.Rules.Release.TwoRun.Dit.Retired (.restore 16) s4 s5) :
+    (hrest : IsaWitness.Release.TwoRun.Dit.Retired (.restore 16) s4 s5) :
     s2.regs.PSTATE.DIT = 1#1 ∧
     s3.regs.PSTATE.DIT = 1#1 ∧
     s5.regs.PSTATE.DIT = s0.regs.PSTATE.DIT := by
   have hdit2 : s2.regs.PSTATE.DIT = 1#1 :=
-    (CertiFFI.Card.Rules.Release.TwoRun.Dit.effect hset).1
+    (IsaWitness.Release.TwoRun.Dit.effect hset).1
   have hdit3 : s3.regs.PSTATE.DIT = 1#1 :=
     (dit_preserved_runG hpres hinv2 hdit2 hbody).2
   have hdit5 : s5.regs.PSTATE.DIT = s0.regs.PSTATE.DIT :=
-    CertiFFI.Card.Rules.Release.TwoRun.Dit.restore16 hsave hload hrest
+    IsaWitness.Release.TwoRun.Dit.restore16 hsave hload hrest
   exact ⟨hdit2, hdit3, hdit5⟩
 
 /-- Generic single-output-buffer `ResiduePolicy`: public arguments `x0..x4`, zero unchanged

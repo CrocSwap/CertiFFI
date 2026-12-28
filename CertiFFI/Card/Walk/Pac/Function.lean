@@ -4,7 +4,7 @@ public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Base.Tools.InputDecide
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import IsaWitness.Release.Export.SveV1.Step
@@ -20,6 +20,8 @@ public import CertiFFI.Card.Walk.Pac.Keeps
 public import CertiFFI.Card.Walk.Pac.Empty
 
 /-! A signed function with any body that has a contract. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (eretTop)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 set_option maxRecDepth 20000
@@ -39,7 +41,7 @@ open IsaWitness.Std.Cycle.InstrFrame
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.SvebM1b (eretTop)
+open IsaWitness.Release.Export.SvebM1b (eretTop)
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
@@ -67,7 +69,7 @@ theorem stepBtiTimed {E : Env} (good : E.Safe) (det : CodeDet E.code) {pc nextPC
   refine ⟨t, .succ post.cycle (.zero _), go, hAt', hSt.1.trans go.walk, post.gpr.trans hSt.2.1, post.sp.trans hSt.2.2.1,
     flagsMatch_of_eq hSt.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩
   intro q hu
-  rw [Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.2.2.2.2 q hu]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.2.2.2.2 q hu]
 
 theorem stepBti {E : Env} (good : E.Safe) (det : CodeDet E.code) {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}

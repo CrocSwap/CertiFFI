@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.RetWordP
+public import CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetWordWitness
 
 /-!
@@ -13,6 +13,7 @@ At `retPubW` (`cyclePubP` without `x0` and `x8`..`x14`, the CT0 card's secret re
 pairs it with a state meeting the start label (`RetWordWitness.retWord_nonvacuous`).
 -/
 
+open IsaWitness.Release.TwoRun.RetWord (RetBase retBase_stepInv retWord_spairP)
 public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetWord
 open IsaWitness.Release.TwoRun

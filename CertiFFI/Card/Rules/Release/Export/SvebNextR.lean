@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SvebNextR
 public import IsaWitness.Release.Interface.InstructionBytes
 
 public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.CodeFetchView
 
 /-!
 # `Release.Export.SvebNextR`: the next word's residency-free fetch facts (D2376 3c-3, sve-b)
@@ -25,53 +26,14 @@ Witnesses: `D2049.SvebKit31`.
 -/
 
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.SvebNextR
 open IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
-
-/-- A byte the EL0 fetch returns is EL0-fetchable. -/
-private theorem fetchPA_of_fetchByte {s : State} {x : BitVec 64} {b : BitVec 8}
-    (h : el0FetchByte? s x = some b) : (el0FetchPA? s x).isSome := by
-  unfold el0FetchByte? at h
-  unfold el0FetchPA?
-  rcases hc : cfgAt s x with _ | c
-  · simp [hc] at h
-  rcases h1 : okResult (translate c (memOf s) fetchAccess x) with _ | ⟨p, u⟩
-  · simp [hc, h1] at h
-  simp only [fetchAccess] at h1
-  simp [h1]
-
-private theorem byte_eq {s : State} {x : BitVec 64} {b c : BitVec 8}
-    (hr : (el0FetchPA? s x).isSome → el0ReadByte? s x = some c)
-    (h : el0FetchByte? s x = some b) : b = c := by
-  have f := fetchPA_of_fetchByte h
-  have := fetchByte_of_read (hr f) f
-  rw [h] at this
-  exact Option.some.inj this
-
-/-- **Any word a successful EL0 fetch at `pc` returns is the word of the bytes read there**, given
-that each fetchable byte at `pc + i` reads `bᵢ`. -/
-theorem fetchWord_eq_of_reads {u : State} {pc : BitVec 64} {b0 b1 b2 b3 : BitVec 8}
-    (h0 : (el0FetchPA? u pc).isSome → el0ReadByte? u pc = some b0)
-    (h1 : (el0FetchPA? u (pc + 1)).isSome → el0ReadByte? u (pc + 1) = some b1)
-    (h2 : (el0FetchPA? u (pc + 2)).isSome → el0ReadByte? u (pc + 2) = some b2)
-    (h3 : (el0FetchPA? u (pc + 3)).isSome → el0ReadByte? u (pc + 3) = some b3) :
-    ∀ x, fetchWord? u pc = some x → x = codeWord b0 b1 b2 b3 := by
-  intro x hx
-  unfold fetchWord? at hx
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq] at hx
-  obtain ⟨c0, e0, c1, e1, c2, e2, c3, e3, rfl⟩ := hx
-  obtain rfl := byte_eq h0 e0
-  obtain rfl := byte_eq h1 e1
-  obtain rfl := byte_eq h2 e2
-  obtain rfl := byte_eq h3 e3
-  rfl
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 
 /-- A leaf update only inserts bytes. -/
 private theorem applyUpdate_isSome' (ee : Bool) (m : Std.ExtHashMap Nat (BitVec 8))

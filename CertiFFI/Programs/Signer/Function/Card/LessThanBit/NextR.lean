@@ -18,6 +18,7 @@ a line word from the card's residency-free views:
   them), the alignment and the static word facts of line word `k`.
 -/
 
+open IsaWitness.Release.Export.S3RebuildR (NextWordFactsR)
 @[expose] public section
 
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
@@ -41,7 +42,7 @@ theorem fetchWord_eq_of_codeR {base : BitVec 64} {u : State} {k : Nat} (hR : Cod
     fun i hi => hR k hk i hi
   have r0 := r 0 (by decide)
   rw [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] at r0
-  exact CertiFFI.Card.Rules.Release.Export.SvebNextR.fetchWord_eq_of_reads r0 (r 1 (by decide))
+  exact IsaWitness.Release.Export.SvebNextR.fetchWord_eq_of_reads r0 (r 1 (by decide))
     (r 2 (by decide)) (r 3 (by decide))
 
 /-- **D2376 3c-3: the next word's residency-free facts** at line word `k` from the card views:

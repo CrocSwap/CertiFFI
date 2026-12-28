@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.JoinStore
 
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView IsaWitness.ModelIface.Model

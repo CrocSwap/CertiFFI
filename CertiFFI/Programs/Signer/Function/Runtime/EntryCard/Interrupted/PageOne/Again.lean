@@ -4,6 +4,10 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 
 /-! A state after the return starts the next round. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_emu)
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts see_rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree cfgCarry_of_agree cfgCarry_of_hyp rLocs rLocs_sub rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP_det)
 @[expose] public noncomputable section
@@ -86,7 +90,7 @@ open IsaWitness.Chip
 open IsaWitness.Forms.Impl.Forms
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 
-open S3RebuildMem CycleKeepsUser CertiFFI.Card.Execution.Assumptions
+open S3RebuildMem CycleKeepsUser IsaWitness.Release.Export.Assumptions
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Release IsaWitness.Release.Export IsaWitness.Std.Regime
 
@@ -101,7 +105,7 @@ structure Alike (s t : State) : Prop where
 theorem scope_agree {a b : State} (h : Agree rebuildLocs a.regs b.regs)
     (kept : CycleReadyKept a) : CfgScope b ∧ ModelEmulatorOff b := by
   have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs a.regs b.regs :=
-    fun l hl => h l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
+    fun l hl => h l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have eF := featureAt_of_agree hS (by decide)
   obtain ⟨sa, sb, sc, sd, se⟩ := kept.scope
   refine ⟨⟨?_, ?_, (eF _).symm.trans sc, (eF _).symm.trans sd, ?_⟩, ?_⟩
@@ -175,7 +179,7 @@ theorem At.again {P : VA → Prop} {e s t : State} {k : LinuxK} {pc : BitVec 64}
     ⟨⟨c, acc, ha, scope, h.small c hin.cfg⟩, by rw [at']; exact h.ready.aligned,
       by rw [at']; exact code', cls, l, i, e', k', retry⟩
   have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
+    fun l hl => ag l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have start := S3RebuildStart.start_of_entry (real := Rat) (s := t)
     ⟨rdy.aa64el0, rdy.noAArch32Above, rdy.implementationParameters,
       rdy.securityEncoding, rdy.census, hc.intCfg, hc.nonSecure, hc.gcsEnRes0,

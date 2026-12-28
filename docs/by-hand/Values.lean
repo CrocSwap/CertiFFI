@@ -6,8 +6,8 @@ import CertiFFI.Card.Entry.CallSafety.StructRead
 
 /-! From the terms in Paths.lean to ordinary values. One example for each kind of instruction, on the left the term as the
 generator writes it. Change the register numbers, keep the proof. All of this is for 64-bit registers. -/
-open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Rules.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 variable (g : Vector (BitVec 64) 31) (pc sp : BitVec 64)
 
 -- add x0, x1, x2

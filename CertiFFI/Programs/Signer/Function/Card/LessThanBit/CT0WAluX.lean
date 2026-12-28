@@ -84,7 +84,7 @@ theorem ltbIX_writeX64 {k : Nat} {s : State} (d : BitVec 5) (x : BitVec 64)
   obtain ⟨a, b⟩ := hd hk
   show (Impl.Forms.AddSubShift.writeX64 d x s.regs).gpr[0] = pa ∧
     (Impl.Forms.AddSubShift.writeX64 d x s.regs).gpr[1] = pb
-  rw [CertiFFI.Card.Rules.Release.Export.KitL1.writeX64_gprA]
+  rw [IsaWitness.Release.Export.KitL1.writeX64_gprA]
   exact ⟨(Vector.getElem_setIfInBounds_ne (by decide) a).trans h0,
     (Vector.getElem_setIfInBounds_ne (by decide) b).trans h1⟩
 

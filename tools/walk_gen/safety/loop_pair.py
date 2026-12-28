@@ -60,10 +60,10 @@ def render(i, row, pre, post, scope, byte_aligned=False, far=False):
             f"rfl (by decide) rfl {stack} perm{i}")
         side += f" (beq_iff_eq.mpr span{i}.aligned)"
         if tag != "stpPre":
-            le = "KitStp.stpLE" if lane == 8 else "KitStp.stpLEW"
+            le = "IsaWitness.Release.Export.KitStp.stpLE" if lane == 8 else "IsaWitness.Release.Export.KitStp.stpLEW"
             store = "IsaWitness.Forms.Impl.LdstKit.storeData"
-            pair = (f"(fun j => ({le} ({store} {bits} {rt} (KitL1.onGpr {g})) "
-                    f"({store} {bits} {rt2} (KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
+            pair = (f"(fun j => ({le} ({store} {bits} {rt} (IsaWitness.Release.Export.KitL1.onGpr {g})) "
+                    f"({store} {bits} {rt2} (IsaWitness.Release.Export.KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
             if far:
                 span, post, addr_eq = address, f"⟨{g}, {sp}, {fl}, patch {view} B {size} {pair}⟩", "hB"
                 side = f"rfl (by decide) hB {stack} perm{i} (beq_iff_eq.mpr span{i}.aligned)"
@@ -71,7 +71,7 @@ def render(i, row, pre, post, scope, byte_aligned=False, far=False):
             view = f"patch {view} {address} {size} {pair}"
     else:
         params += f" (lo := lo{i}) (hi := hi{i})"
-        pair = "SvebM1b.pair16" if lane == 8 else "Pair32.pair8"
+        pair = "IsaWitness.Release.Export.SvebM1b.pair16" if lane == 8 else "Pair32.pair8"
         value = f"({pair} lo{i} hi{i})"
         needs.append(f"(perm{i} : ReadOK s {view} {address} {size} {value})")
         recorded = f"⟨rfl,{value},perm{i}⟩"

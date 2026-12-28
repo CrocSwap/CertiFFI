@@ -93,7 +93,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 open PageOne (Same patch patch_other patch_present edit_with_mem edit_with_regs initial_with)
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
@@ -155,7 +155,7 @@ theorem storeC (off n : Nat) (fit : off + n ≤ 32) : StoreAccess sC (low + BitV
 def env : Region.Env where
   code p w := ∃ i : Fin 15, i.val ≠ 11 ∧ p = pcC + BitVec.ofNat 64 (4 * i.val) ∧ w = wordsC.getD i.val 0
   region p := ∃ i : Fin 15, i.val ≠ 11 ∧ p = pcC + BitVec.ofNat 64 (4 * i.val)
-  writes := KitMem.InFootX low 32
+  writes := IsaWitness.Release.Export.KitMem.InFootX low 32
   ret := entry
 
 theorem det : OpStep.CodeDet env.code := by
@@ -202,7 +202,7 @@ theorem spRange : 32 ≤ sC.regs.SP_EL0.toNat ∧ sC.regs.SP_EL0.toNat ≤ 2^55 
   rw [sC_sp]; decide +kernel
 /-- The declared memory: the 60 bytes from the start of `pick` to the end of `scale` (56 bytes of code and a
 gap of 4 bytes between the two) and the 32 stack bytes. -/
-def Declared (v : VA) : Prop := KitMem.InFootX pcC 60 v ∨ KitMem.InFootX low 32 v
+def Declared (v : VA) : Prop := IsaWitness.Release.Export.KitMem.InFootX pcC 60 v ∨ IsaWitness.Release.Export.KitMem.InFootX low 32 v
 theorem codeDeclared : ∀ p w, env.code p w → ∀ i < 4, Declared (p + BitVec.ofNat 64 i) := by
   rintro p w ⟨i, _, rfl, _⟩ j hj
   exact .inl ⟨4 * i.val+j, by omega, by rw [BitVec.add_assoc, ← BitVec.ofNat_add]⟩

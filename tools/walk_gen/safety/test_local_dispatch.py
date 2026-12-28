@@ -63,7 +63,7 @@ class LocalDispatchTests(unittest.TestCase):
             source = local_dispatch.reduction(rows, header(), local_dispatch.plan(rows, header()))
             self.assertIn(f"def stored (x1 : BitVec 64) : Nat → BitVec 64 := {value}\n", source)
             self.assertIn(f"def scalarValue (x0 x1 : BitVec 64) : BitVec 64 := {result}\n", source)
-            self.assertIn(f"storeData 64 {reg} (KitL1.onGpr t.g)", source)
+            self.assertIn(f"storeData 64 {reg} (IsaWitness.Release.Export.KitL1.onGpr t.g)", source)
             for name in ("STORE", "MASK_EQ", "RESULT", "PICKED"):
                 self.assertNotIn(name, source)
 

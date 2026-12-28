@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.S3RebuildStart
 public import IsaWitness.Release.Export.S3RebuildStartDefs
 public import IsaWitness.Release.Interface.InstructionBytes
 public import OSWitness.Deploy.Execution.Premises
@@ -12,6 +13,8 @@ public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 `ModelEmulatorOff`, `userP` and the first word's `NextWordFacts`. It is the assembly half of
 `s3Rebuild`. With it the card's chain is `start_of_entry`, then `s3RebuildFull` per cycle.
 -/
+open IsaWitness.Release.Export.CodeFetchView (fetchWord_of_code)
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Assumptions (ChipPremises RunPremises)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
@@ -20,25 +23,20 @@ open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
 @[expose] public noncomputable section
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.RunPremises
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts
-open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
-open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
+open IsaWitness.Release.Export.Memory.Translation.Scope357
+open IsaWitness.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts
+open IsaWitness.Release.Export.WordRunOfCode
+open IsaWitness.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.InstrFrame IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Std.Release IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 set_option autoImplicit false
-
-/-- `RunPremises` gives `EntryRun` (a field projection: the entry premises are a subset of L1's). -/
-theorem runPremises_entry {u : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-    (h : RunPremises u c acc) : EntryRun u :=
-  ⟨h.el0, h.aarch64, h.seeClean, h.noTx, h.hnoReset, h.hnoIllegal⟩
 
 /-- **M1a OPEN (e).** The first cycle's `Start` from the card's entry premises.
 
@@ -63,11 +61,11 @@ theorem start_of_entry {real : Type} [SailReal real] [SailReal.Laws real]
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := IsaWitness.Export.S3Fetch.facts
   obtain ⟨c, acc, hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset s) hoa
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset s) hoa
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn os.memCfg N.hal hpa
     N.hcode N.hcls N.hldxp N.himp N.hesb N.h357 hls hcanon
-  obtain ⟨-, -, hrd⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn
+  obtain ⟨-, -, hrd⟩ := IsaWitness.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn
     os.memCfg N.hal hpa N.hcode
   have start : L1CycleStartPremises357S IsaWitness.Release.Export.FormInventory.fullInventory inv
       (seeReset s) c acc :=
@@ -84,8 +82,8 @@ theorem start_of_entry {real : Type} [SailReal real] [SailReal.Laws real]
   obtain ⟨sF, hrun⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
     (seeReset s) scope0 _ (fetchWord_of_code N.hcode)
   exact ⟨c, acc, sF, H, hcs, hWR,
-    CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real inv _ H.invCanon hword,
-    CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H.invCanon hword,
+    IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real inv _ H.invCanon hword,
+    IsaWitness.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H.invCanon hword,
     hrun, ⟨H.ready, hcs, hemu⟩, hP⟩
 
 end CertiFFI.Card.Rules.Release.Export.S3RebuildStart

@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 
 /-! The kernel's resume invariant, from the machine profile, the user mapping and the keys. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (noAlignCheck_of_agree rebuildLocs)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted
@@ -50,7 +51,7 @@ theorem resumeInv_of_profile {entry t : IsaWitness.Std.State} (prof : MachinePro
     tablesProtected := fun va c hc a hf hw alt halt pa attrs nG gp hok va' c' hc' =>
       old.tablesProtected va c ((cfg va).symm.trans hc) a hf hw alt halt pa attrs nG gp hok va' c'
         ((cfg va').symm.trans hc')
-    littleEndian := S3RebuildMem.littleEndian_of_agree back
+    littleEndian := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree back
       ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩ ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩
       old.littleEndian }
 

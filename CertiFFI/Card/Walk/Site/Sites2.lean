@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.Site.Sites
-public import CertiFFI.Card.Walk.Site.ReadReadyN
+public import IsaWitness.Release.Export.Walk.Site.ReadReadyN
 /-!
 # `Walk.Site.Sites2`: load and STP sites from view facts (D2309 C1)
 
@@ -10,10 +10,13 @@ public import CertiFFI.Card.Walk.Site.ReadReadyN
 * `siteStpPre_of_view`: an `STP` pre-index site from 16 EL0-writable, 16-aligned bytes at `u`
   (`store_writeReady_af`, pair), with `FEAT_LSE2` and little-endian data from `site_mem`.
 -/
+open IsaWitness.Release.Export.SvebM1b (site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Site (ldr_readReadyN)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Std.Mem.Store CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF IsaWitness.Std.Translate
 
@@ -101,7 +104,7 @@ theorem siteLoadUB_of_view {canon : InventoryWitnesses} {u : State} {c : Transla
   obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep
     (st := { s0 with regs := (Register.SEE.set see s0.regs) }) rfl rfl
   have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal Rn s0.regs = IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs :=
-    KitLdpPost.baseVal_congr Rn hg hsp
+    IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg hsp
   refine ⟨site_bti hS4 _ H reach hbt, fun h31 => ?_, fun st D hr hm => ?_⟩
   · unfold IsaWitness.Forms.Impl.LdstKit.spBad
     rw [show (Register.SEE.set see s0.regs).SP_EL0 = s0.regs.SP_EL0 from rfl, hsp, hspA h31,
@@ -141,7 +144,7 @@ theorem siteStpPre_of_view {canon : InventoryWitnesses} {u : State} {c : Transla
   · obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep hr hm
     have hspt : st.regs.SP_EL0 = u.regs.SP_EL0 := by rw [hr]; exact hsp
     have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
-      KitLdpPost.baseVal_congr x.Rn hg hspt
+      IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hspt
     have h16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
     rw [hbase, h16]
     refine ⟨store_writeReady_af hCL hS4 H reach hr hm hw hal (by decide) (pair := true)

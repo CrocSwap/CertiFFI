@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.EC.BlockGlue
 
 /-! Track the contents of a live saved pair through intervening stores
 and transitions. This does not assert that the slot is private. -/
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Standalone
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep CertiFFI.Card.Interrupt

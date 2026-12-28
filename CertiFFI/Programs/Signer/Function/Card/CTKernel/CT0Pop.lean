@@ -6,6 +6,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.LdpExactFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.StpPreFacts
 
 /-! Register frames for paired reads and stack writeback. -/
+open IsaWitness.Release.Export.KitTwoRunStep (skipState_mem)
+open IsaWitness.Release.TwoRun.LdpExact (FactsAtN Op addr finish len seen start word)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Pop
 open CT0Stack
@@ -72,7 +74,7 @@ theorem closed (pub : Nat → Prop) (r0 : Regs) :
   · rintro s ⟨l,⟨va,v⟩,d⟩
     exact ⟨j.2.2.2.2 _ s l,⟨va,ldpScope_see _ v⟩,(ViewKeep.viewKeep_seeSet s _).sep d⟩
 
-def write (x : Op) (v : BitVec (LdpExact.len x * 8)) (r : Regs) :=
+def write (x : Op) (v : BitVec (IsaWitness.Release.TwoRun.LdpExact.len x * 8)) (r : Regs) :=
   let h := IsaWitness.Forms.Impl.LdstKit.halves x.width (IsaWitness.Forms.Impl.LdstKit.bigEnd r)
     (Sail.BitVec.castWidth v)
   IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 x.rt2
@@ -80,34 +82,34 @@ def write (x : Op) (v : BitVec (LdpExact.len x * 8)) (r : Regs) :=
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 x.rt
       (IsaWitness.Forms.Impl.LdstKit.pval false h.1) r)
 
-theorem writeInv (x : Op) {s : State} {r0 : Regs} (v : BitVec (LdpExact.len x * 8)) (l : LoadInv r0 s) :
+theorem writeInv (x : Op) {s : State} {r0 : Regs} (v : BitVec (IsaWitness.Release.TwoRun.LdpExact.len x * 8)) (l : LoadInv r0 s) :
     LoadInv r0 {s with regs := write x v s.regs} := by
   unfold write
   dsimp only
   exact loadInv_write _ _ _ (loadInv_write _ _ _ l)
 
 theorem postEq (x : Op) (sp : x.post = true → x.rn.toNat = 31) {s u : State} {r0 : Regs}
-    (a : BitVec (LdpExact.len x * 8)) (l : LoadInv r0 s) (e : u.regs = (start x s).regs) :
+    (a : BitVec (IsaWitness.Release.TwoRun.LdpExact.len x * 8)) (l : LoadInv r0 s) (e : u.regs = (start x s).regs) :
     (finish x s a u).regs =
       let q := write x a (seen x s).regs
       if x.post then {q with SP_EL0 := s.regs.SP_EL0 + x.off} else q := by
   have eq : u.regs = (seen x s).regs := by
     unfold start at e
-    rw [KitLdpExact.enter_eq,KitTwoRunStep.skipState_regs] at e
+    rw [IsaWitness.Release.Export.KitLdpExact.enter_eq,IsaWitness.Release.Export.KitTwoRunStep.skipState_regs] at e
     exact e
   have z : LoadInv r0 (seen x s) := (loadInv_core r0).2.2.2.2 _ s l
   have off : Register.SPESampleInFlight.get (write x a (seen x s).regs) = false :=
     (writeInv x a z).ready.off.speIdle
-  simp only [finish,KitLdpExact.result,eq]
+  simp only [finish,IsaWitness.Release.Export.KitLdpExact.result,eq]
   by_cases h : x.post = true
   · have eoff : Register.SPESampleInFlight.get
         {(write x a (seen x s).regs) with SP_EL0 := s.regs.SP_EL0 + x.off} = false := off
-    simp only [h,ite_true,KitLdpExact.complete,IsaWitness.Release.Export.KitLdpPost.baseVal,sp h]
+    simp only [h,ite_true,IsaWitness.Release.Export.KitLdpExact.complete,IsaWitness.Release.Export.KitLdpPost.baseVal,sp h]
     split
     · rename_i he
       exact False.elim (Bool.false_ne_true (eoff.symm.trans he))
     · rfl
-  · simp only [h,Bool.false_eq_true,ite_false,KitLdpExact.complete]
+  · simp only [h,Bool.false_eq_true,ite_false,IsaWitness.Release.Export.KitLdpExact.complete]
     split
     · rename_i he
       exact False.elim (Bool.false_ne_true (off.symm.trans he))
@@ -136,13 +138,13 @@ theorem pairedAtWith (anchor : BitVec 64 → BitVec 64)
   have l (s : State) (h : D.sinv s) : LoadInv r0 s :=
     load_of_core h.1 h.2.1 (alu s h.2.2)
   have init (s : State) (h : D.sinv s) : Inv (fun p => ¬ sec p) r0 (start x s) := by
-    have z := (facts s h.2.2).starting x
+    have z := (CertiFFI.Card.Rules.Release.TwoRun.LdpExact.FactsAtN.starting x (facts s h.2.2))
     refine ⟨?_,⟨_,z.scope⟩,z.sep⟩
     have j := loadInv_core r0
     have eq : (start x s).regs = (seen x s).regs := by
-      rw [start,KitLdpExact.enter_eq,KitTwoRunStep.skipState_regs]
+      rw [start,IsaWitness.Release.Export.KitLdpExact.enter_eq,IsaWitness.Release.Export.KitTwoRunStep.skipState_regs]
     have mem : (start x s).mem = (seen x s).mem := by
-      rw [start,KitLdpExact.enter_eq,skipState_mem]
+      rw [start,IsaWitness.Release.Export.KitLdpExact.enter_eq,skipState_mem]
     exact j.2.2.2.1 _ _ eq (CT0AluCard.viewKeep_sameRegs eq mem)
       (j.2.2.2.2 _ s (l s h))
   letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
@@ -153,12 +155,12 @@ theorem pairedAtWith (anchor : BitVec 64 → BitVec 64)
   · intro s hs
     have u := hs.1.user
     obtain ⟨_,see,impl,census⟩ := alu _ hs.2.2
-    exact (facts s hs.2.2).ready
+    exact CertiFFI.Card.Rules.Release.TwoRun.LdpExact.FactsAtN.ready (facts s hs.2.2)
       ⟨u.el0,u.aarch64,u.aa64el0,see ▸ lt,(fun k hk => by simp [floor] at hk),
         u.noAArch32Above,impl,u.securityEncoding,census⟩
       hs.1.off (btiFault_of_btype hs.1.btype _ rfl) (sp s hs.2.2)
   · intro s h
-    exact (facts s h.2.2).starting x
+    exact (CertiFFI.Card.Rules.Release.TwoRun.LdpExact.FactsAtN.starting x (facts s h.2.2))
   · intro s t h
     have ag := agreeIndex x.form.seeIndex h.1.regs
     exact ⟨⟨ag,h.1.choice,h.1.occ,h.1.mem,

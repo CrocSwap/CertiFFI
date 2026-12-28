@@ -5,6 +5,7 @@ public import CertiFFI.Card.Interrupt.Half
 /-! When a crossing store faults on the second half, the first half
 must agree with the reference *after* the second store. A high lane
 cannot overwrite a low lane through an alternate translation. -/
+open IsaWitness.Release.Export.Interrupt (halfBounds)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux

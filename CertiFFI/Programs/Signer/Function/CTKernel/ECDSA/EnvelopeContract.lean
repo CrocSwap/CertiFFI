@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.EnvelopePost
 public import CertiFFI.Card.Walk.TerminalRet
 
 /-! Entry through external RET. -/
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Envelope
 open CertiFFI.Card Walk.OpStep Walk.WordResult

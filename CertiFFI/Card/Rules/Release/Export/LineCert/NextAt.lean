@@ -9,6 +9,9 @@ alignment (taken branches; concurrency Ph3 C). A module of its own so that `Line
 and its dependents (`LineCertS3`, `SvebKit16`) do not rebuild.
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs formAvoidsOkPL_append_left)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
@@ -22,7 +25,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView IsaWitness.Release
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Std.Release
 

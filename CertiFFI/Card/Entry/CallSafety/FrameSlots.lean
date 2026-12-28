@@ -10,6 +10,9 @@ public import CertiFFI.Card.Interrupt.SpanAt
 /-! Private slots of one leaf frame. Offsets count up from the bottom of the
 allocation, so separation is a comparison of numbers. The grant supplies no
 contents: a load needs the slot fact left by an earlier store. -/
+open IsaWitness.Release.Export.KitMem (InFootX)
+open IsaWitness.Release.Export.SvebM1b (pair16)
+open IsaWitness.Release.Export.Walk (stp_pair)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.FrameSlots
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -84,19 +87,19 @@ theorem readPair (grant : ByteBudget E s b n) (fit : k + 16 ≤ n)
   exact (lo.pair hi).read wr.normal wr.access.low
 
 theorem storeWord {g : Vector (BitVec 64) 31} {r : BitVec 5}
-    (hx : storeData 64 r (KitL1.onGpr g) = x) (h : p = b + BitVec.ofNat 64 k) :
+    (hx : storeData 64 r (IsaWitness.Release.Export.KitL1.onGpr g) = x) (h : p = b + BitVec.ofNat 64 k) :
     Spill (patch V p 8 (fun j => (Sail.BitVec.castWidth (m := 8 * 8)
-      (storeData 64 r (KitL1.onGpr g))).extractLsb' (8 * j) 8))
+      (storeData 64 r (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))
       (b + BitVec.ofNat 64 k) 8 x := by
   subst h
-  rw [hx, KitLoad.castWidth_same]
+  rw [hx, IsaWitness.Release.Export.KitLoad.castWidth_same]
   exact Spill.store V _ 8 x (by decide)
 
 theorem storePair {g : Vector (BitVec 64) 31} {r t : BitVec 5}
-    (hx : storeData 64 r (KitL1.onGpr g) = x) (hy : storeData 64 t (KitL1.onGpr g) = y)
+    (hx : storeData 64 r (IsaWitness.Release.Export.KitL1.onGpr g) = x) (hy : storeData 64 t (IsaWitness.Release.Export.KitL1.onGpr g) = y)
     (h : p = b + BitVec.ofNat 64 k) :
-    let W := patch V p 16 (fun j => (KitStp.stpLE (storeData 64 r (KitL1.onGpr g))
-      (storeData 64 t (KitL1.onGpr g))).extractLsb' (8 * j) 8)
+    let W := patch V p 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 r (IsaWitness.Release.Export.KitL1.onGpr g))
+      (storeData 64 t (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8)
     Spill W (b + BitVec.ofNat 64 k) 8 x ∧ Spill W (b + BitVec.ofNat 64 (k + 8)) 8 y := by
   subst h
   dsimp only

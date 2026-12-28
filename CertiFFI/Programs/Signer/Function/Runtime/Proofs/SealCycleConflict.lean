@@ -64,7 +64,7 @@ theorem conflictPin (r : LaunchRecord) (base : r.base = lbW Facts.entryOff) :
   obtain ⟨entryPC,_,_,_,bad⟩ := conflictingEntry r base
   have first : prevState x r.main ys 0 = some stR := runN_initial (ys := []) _
   have eq : (CertiFFI.Card.OS.Standard.Call.callProj r.os (.running k stR)).pc = pc :=
-    (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc _ el_stR).trans entryPC
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc _ el_stR).trans entryPC
   exact ⟨first,eq,fun pin => bad k (pin stR first eq)⟩
 
 /-- The self-link at zero never reaches a different frame. At this

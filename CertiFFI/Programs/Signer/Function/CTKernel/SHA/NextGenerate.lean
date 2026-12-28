@@ -53,10 +53,10 @@ theorem args4 {k v : Bytes 32} (base : BitVec 64) (h : Pair c k v t) :
     simp (disch := omega)
   · simp (disch := decide) [moveX,read64,h.src]
   · rw [← h.src]
-    simp (disch := decide) [KitL1.addSubImmU_val64]
+    simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64]
     <;> rfl
   · simp (disch := decide) [moveX,read64,h.src]
-  · simp (disch := decide) [KitL1.moveWideG,Walk.WordResult.read,movz]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz]
     <;> decide +kernel
 
 theorem args5 {k v : Bytes 32} (base : BitVec 64) (h : Pair c k v t) :
@@ -66,15 +66,15 @@ theorem args5 {k v : Bytes 32} (base : BitVec 64) (h : Pair c k v t) :
     simp (disch := omega)
   · simp (disch := decide) [moveX,read64,h.src]
   · rw [← h.src]
-    simp (disch := decide) [KitL1.addSubImmU_val64]
+    simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64]
     <;> rfl
   · simp (disch := decide) [moveX,read64,h.src]
-  · simp (disch := decide) [KitL1.moveWideG,Walk.WordResult.read,movz]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz]
     <;> decide +kernel
 
 theorem count5 (base : BitVec 64) (t : StateSnap) :
     (block5_out base t.g t.sp t.fl t.V).g[21] = 32#64 := by
-  simp (disch := decide) [KitL1.moveWideG,Walk.WordResult.read,movz]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz]
   <;> decide +kernel
 
 theorem value {k v : Bytes 32} (im : Image E base) (start : Start E c) (eng : Engine E base c)

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkBytePost
 public import CertiFFI.Card.Walk.Write
 public import CertiFFI.Card.Walk.Read
 public import CertiFFI.Card.Walk.LoadPost
@@ -12,6 +13,9 @@ public import CertiFFI.Card.Walk.WritePair
 row has the base advanced by the offset (`SP` for register 31, else the GPR
 file at `Rn`, written after `Rt` for the load). The writeback overlap
 (`Rn = Rt ≠ 31`) is excluded by the `ov` argument. -/
+open IsaWitness.Release.Export.KitL1 (onGpr)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left site_bti)
+open IsaWitness.Release.Export.Walk.Table (alignedByte)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -92,13 +96,6 @@ theorem At.loadWbView (h : a.At s₀ i s) (next : a.Next i)
   rintro u ⟨f,draw,reach⟩
   obtain ⟨_,_,_,B⟩ := h.cur.ready.start
   exact site_bti IsaWitness.Export.S4.s4_fetchInstr see B.H reach h.cur.bt
-
-/-- Every address is aligned for a one-byte access. -/
-theorem alignedByte (b : BitVec 64) : Mem.Store.isAligned b (dbytes 8) = true := by
-  have h : dbytes 8 = 1 := by decide
-  rw [h]
-  unfold Mem.Store.isAligned
-  simp [Nat.mod_one]
 
 /-- `ldrb Wt, [Xn|SP], #imm`: the byte `d` at the base `b` is zero-extended
 into `Rt`, then the base becomes `b + imm`. -/

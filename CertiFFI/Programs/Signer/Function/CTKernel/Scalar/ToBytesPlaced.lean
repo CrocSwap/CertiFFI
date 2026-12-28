@@ -52,9 +52,9 @@ theorem setHere {r s : Nat} {v : Vector (BitVec 64) 31} {x : BitVec 64}
 
 theorem rightAt {n : Nat} (x : MaskImmediate.Fields) (wm tm : BitVec n)
     (size : n = 64) (lr : x.Rn.toNat < 31)
-    (mask : tm.setWidth 64 = KitL1.lowMask64 (64 - x.immr.toNat))
+    (mask : tm.setWidth 64 = IsaWitness.Release.Export.KitL1.lowMask64 (64 - x.immr.toNat))
     (part : wm.setWidth 64 &&& tm.setWidth 64 = tm.setWidth 64) :
-    KitL1.bitfieldG false true x wm tm g = g[x.Rn.toNat] >>> x.immr.toNat := by
+    IsaWitness.Release.Export.KitL1.bitfieldG false true x wm tm g = g[x.Rn.toNat] >>> x.immr.toNat := by
   subst n
   simp only [BitVec.setWidth_eq] at mask part
   exact right g x wm tm lr mask part

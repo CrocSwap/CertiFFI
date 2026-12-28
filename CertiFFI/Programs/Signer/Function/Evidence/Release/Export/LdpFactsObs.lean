@@ -19,12 +19,13 @@ the EL0 view and translation configuration from `ObsKeep.view`, step readiness, 
 and `EDSCR.HDE = 0` from `WordCore`.
 -/
 
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public section
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun IsaWitness.Std.Mem.Store IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.Release.TwoRun.LdpScope CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk
+open IsaWitness.Release.TwoRun.LdpReadOk
 open IsaWitness.Std.UserView (NonSecureCycle fetchAccess)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpFactsObs
 open CertiFFI.Card.Rules.Release.Export
@@ -33,7 +34,7 @@ set_option autoImplicit false
 
 /-- Every register location `rebuildLocs` reads is `BookFree`. -/
 private theorem rebuildLocs_bookFree :
-    ∀ l ∈ CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.BookFree l = true := by
+    ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.BookFree l = true := by
   decide +kernel
 
 /-- A register-map update read back at a key (by `rfl`). -/
@@ -71,8 +72,8 @@ theorem ldpReadFacts_obsKeep {pubMem : Nat → Prop}
     (he : t.regs.«__ThisInstrEnc» = s.regs.«__ThisInstrEnc» ∨
       t.regs.«__ThisInstrEnc» = .__A64)
     (hs16 : s.regs.«__ThisInstrEnc» ≠ .__T16) (hc : CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.WordCore w t)
-    (hva : ldpVA x t.regs = ldpVA x s.regs) (h : LdpReadFacts.LdpReadFacts pubMem x s) :
-    LdpReadFacts.LdpReadFacts pubMem x t := by
+    (hva : ldpVA x t.regs = ldpVA x s.regs) (h : IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) :
+    IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x t := by
   letI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
   have hT16 : t.regs.«__ThisInstrEnc» ≠ .__T16 := by
     rcases he with e | e <;> rw [e]
@@ -92,8 +93,8 @@ theorem ldpReadFacts_fetchObs {pubMem : Nat → Prop}
       (fetchInstrGp (translate c (memOf s) fetchAccess s.regs._PC)))
     (htm : t.mem = applyUpdate c.ee s.mem upd)
     (hs16 : s.regs.«__ThisInstrEnc» ≠ .__T16) (hc : CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.WordCore w t)
-    (hva : ldpVA x t.regs = ldpVA x s.regs) (h : LdpReadFacts.LdpReadFacts pubMem x s) :
-    LdpReadFacts.LdpReadFacts pubMem x t := by
+    (hva : ldpVA x t.regs = ldpVA x s.regs) (h : IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) :
+    IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x t := by
   letI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
   have hcs : cfgAt s s.regs._PC = some c := by
     rw [← IsaWitness.Std.UserView.BookScope.cfgAt_Book _ s.regs, book_back] at hcF; exact hcF

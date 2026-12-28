@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegKit
-public import CertiFFI.Card.Rules.Release.Export.KitLoadUGpr
+public import IsaWitness.Release.Export.KitLoadUGprFacts
 import IsaWitness.Release.Export.UserSveReached
 /-!
 # `Step.LdrRegGpr`: register-offset single loads at the GPR file (D2436; kit L3.2R)
@@ -13,16 +13,17 @@ does (`PlannedReadPost`: bytes from the plan, at `X[Rn] + regOff Rm ext sh`, `db
 and sets `X[Rt]` to the value `val` that `hreach` binds to `loadVal` of the read bytes.
 -/
 
+open IsaWitness.Release.Export.KitLoad (loadRegs loadRegs_frame loadRegs_gpr)
+open IsaWitness.Release.Export.SvebM1b (gpr_of_endAgree gpr_of_projRegs rd64_of see_gpr see_rd64)
 open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.UserView OSWitness.Deploy.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
-open CertiFFI.Card.Rules.Release.Export.KitLoad CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.KitLoad IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}

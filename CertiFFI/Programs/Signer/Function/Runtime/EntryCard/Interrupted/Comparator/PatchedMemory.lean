@@ -5,11 +5,11 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Initial
 public import CertiFFI.Card.Interrupt.Entry.RegisterSites
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
 public import CertiFFI.Card.Rules.Release.Export.CT0Frame
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import IsaWitness.Release.Export.SveV1.V.CycleFacts
+public import CertiFFI.Card.Walk.Table
 
 /-! The start state over a memory with four more bytes maps and reads as before. -/
 
@@ -173,7 +173,7 @@ theorem little (el : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s.regs) (k : ∀ k 
     ∀ k : AccessType, runVal (BigEndian k) t = some false := by
   haveI := IsaWitness.Release.Export.SveV1Closed.step_S3MemHelpers
   haveI := SveV1.stepSupplier
-  exact S3RebuildMem.littleEndian_of_agree (by rw [h.regs]; exact fun l _ => LocAlg.copy_self l _) el (by rw [h.regs]; exact el) k
+  exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree (by rw [h.regs]; exact fun l _ => LocAlg.copy_self l _) el (by rw [h.regs]; exact el) k
 theorem data (el : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s.regs) (d : DataMemoryBacked s) : DataMemoryBacked t := by
   refine ⟨fun v => ?_, ?_, ?_, ?_, h.little el d.littleEndian⟩
   · rw [h.cfg]; exact d.cfg v

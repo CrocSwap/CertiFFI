@@ -12,9 +12,13 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.NextAt
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
 public import IsaWitness.Release.Export.SvebLeafFlags
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import IsaWitness.Release.Export.TwoRunCardJoinKit
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop formAvoidsOkPL_append_left next_btypeNext next_btype_s3)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -114,11 +118,11 @@ theorem Ready.advance {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
   have ag := next_agree B av cyc
   have hin : InScope (seeReset s) (seeReset s).regs._PC a c := by cases B.H.tr <;> assumption
   have cfg := hin.cfg
-  obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
+  obtain ⟨_, hh, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree cfg ag
   have q : QuietPend (seeReset t).regs := by
     have hreg : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get s.regs := hh
     refine ⟨?_, by rw [hreg]; exact r.quiet.2⟩
-    rcases GicPendingMono.instrCycle_gicPendingMono cyc with h | h
+    rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono cyc with h | h
     · exact h
     · exact h.trans r.quiet.1
   have half' : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by
@@ -159,11 +163,11 @@ theorem Ready.advanceWithBti {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
   have ag := next_agree B av cyc
   have hin : InScope (seeReset s) (seeReset s).regs._PC a c := by cases B.H.tr <;> assumption
   have cfg := hin.cfg
-  obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
+  obtain ⟨_, hh, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree cfg ag
   have q : QuietPend (seeReset t).regs := by
     have hreg : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get s.regs := hh
     refine ⟨?_, by rw [hreg]; exact r.quiet.2⟩
-    rcases GicPendingMono.instrCycle_gicPendingMono cyc with h | h
+    rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono cyc with h | h
     · exact h
     · exact h.trans r.quiet.1
   have half' : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by

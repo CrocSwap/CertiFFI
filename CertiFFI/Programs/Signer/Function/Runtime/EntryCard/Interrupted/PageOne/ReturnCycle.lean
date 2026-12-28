@@ -93,7 +93,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 open CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.PageOne.Kernel (ra kernelRegs u F
   fetched)

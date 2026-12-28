@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.CycleKeepsUserSplitPTFacts
 public import IsaWitness.Release.Export.CycleKeepsUserSplitPT
 public import IsaWitness.Release.Export.CycleKeepsUserSplitPTDefs
 public import IsaWitness.Release.Export.FormInventory
@@ -24,6 +25,8 @@ call scope is `LandScopeQ357S` alone), and the two witnesses are the same W11 st
 `witnessPT`: non-vacuity at `scallPT`, from the W11 witness (`FormAvoidsOkPL` is antitone in the
 call scope, `formAvoidsOkPL_anti`).
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (keepLocs_end)
+open IsaWitness.Release.Export.CycleKeepsUserOk (keeps_of_agree)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset keepLocs keepLocs_reach)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall userPcall_at_exec userPcall_det)
@@ -57,19 +60,5 @@ theorem cycleKeepsUserSplitPT :
       (runScopePT H hRS) (retryScopePT H hRT) (userPcall_at_exec hS4 H hK hP) hfetch hav hcyc
   exact ⟨keeps_of_agree H hcs hWR hRS hK hcyc hS0,
     userP_det _ _ (agree_comp hS0 (agree_seeReset (by decide) t)) hP⟩
-
-/-- `FormAvoidsOkPL` is antitone in the call-site scope. -/
-theorem formAvoidsOkPL_anti {S S' : ∀ {α : Type}, State → Call α → Prop}
-    {P : State → Prop} {inv : InventoryWitnesses} {ls : List Loc} {w : BitVec 32}
-    (hS : ∀ {α : Type} (u : State) (c : Call α), S' u c → S u c)
-    (h : FormAvoidsOkPL S P inv ls w) : FormAvoidsOkPL S' P inv ls w := by
-  intro d hd
-  obtain ⟨hw, hc⟩ := h d hd
-  refine ⟨hw, fun k hk => ?_⟩
-  obtain ⟨ws, hf, hws⟩ := hc k hk
-  refine ⟨ws, ?_, hws⟩
-  rcases hf with hf | hf
-  · exact .inl hf
-  · exact .inr fun c hck u hu hP => hf c hck u (hS u c hu) hP
 
 end CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT

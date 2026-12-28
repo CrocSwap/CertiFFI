@@ -8,6 +8,7 @@ D2049 joint witnesses for the D2473 tag-aware `KitMem` lemmas: each theorem's hy
 together at a concrete point (address 0 or a small untagged address, a one-byte footprint, the
 default state with an empty write).
 -/
+open IsaWitness.Release.Export.KitMem (InFootX WriteNoAliasX)
 open IsaWitness.Release.Export.KitMem (TagEq Untagged)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.Export.D2049.KitMemTbiW

@@ -3,6 +3,8 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RegMul
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0StackReg
 
+open IsaWitness.Release.Export.KitL1 (logicalImm_prog logical_cases)
+open IsaWitness.Release.Export.SvebM1b (bitfield_prog btiCases_shape guardedCases_shape)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Reg
 open Sail ArmFull ArmFull.Functions

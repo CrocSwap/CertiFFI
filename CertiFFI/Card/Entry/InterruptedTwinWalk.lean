@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryInterruptedTwinWalk
 public import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
 
 /-! A page-table walk through tables of our own, for every granule and address size. The conditions speak about the
 descriptors that the walk of one address reads. This file does not build the memory that holds them. -/
+open IsaWitness.Release.Export.Entry.Interrupted.TwinWalk (bit_low field_eq field_low lowParts)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted.TwinWalk
 open IsaWitness.Std.Translate
@@ -114,9 +116,6 @@ theorem Path.translate {acc : IsaWitness.Std.Translate.Access} (h : Path c m va 
 
 /-! ## Descriptor values -/
 
-theorem field_eq (x hi lo : Nat) : field x hi lo = x / 2 ^ lo % 2 ^ (hi + 1 - lo) := by
-  rw [field, Nat.shiftRight_eq_div_pow]
-
 theorem bit_eq (x i : Nat) : x.testBit i = decide (x / 2 ^ i % 2 = 1) := Nat.testBit_eq_decide_div_mod_eq
 
 /-- The descriptor of a table at `next`. -/
@@ -159,21 +158,9 @@ theorem pageBits_high (k : kind < 8) (a : ap < 4) (_ : gp < 2) (al : pa % 4096 =
     pageBits pa kind ap gp uxn / 281474976710656 = 4 * gp + 64 * uxn := by
   unfold pageBits; omega
 
-/-- A bit below 12 is a bit of the low part. -/
-theorem bit_low (x i : Nat) (h : i < 12) : x.testBit i = (x % 4096).testBit i := by
-  rw [show 4096 = 2 ^ 12 by decide, Nat.testBit_mod_two_pow]; simp [h]
-
 /-- A bit from 48 on is a bit of the high part. -/
 theorem bit_high (x i : Nat) : x.testBit (48 + i) = (x / 281474976710656).testBit i := by
   rw [show 281474976710656 = 2 ^ 48 by decide, Nat.testBit_div_two_pow, Nat.add_comm]
-
-theorem field_low (x hi lo : Nat) (h : hi < 12) (o : lo ≤ hi) : field x hi lo = field (x % 4096) hi lo := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  simp only [field, Nat.testBit_mod_two_pow, Nat.testBit_shiftRight]
-  by_cases e : i < hi + 1 - lo
-  · rw [bit_low x (lo + i) (by omega)]
-  · simp [e]
 
 end Bits
 
@@ -193,12 +180,6 @@ theorem pageWord_high (k : kind < 8) (al : pa % 4096 = 0) (lt : pa < 28147497671
 
 theorem pageWord_lt (k : kind < 8) (lt : pa < 281474976710656) : pageWord pa kind w x gp < 18446744073709551616 :=
   pageBits_lt k (by cases w <;> decide) (by cases gp <;> decide) (by cases x <;> decide) lt
-
-/-- The low parts of all page descriptors: eight memory types, writable or not. -/
-theorem lowParts : ∀ k < 8, ∀ w : Bool,
-    let d := 3 + 4 * k + 64 * (bif w then 1 else 3) + 1024
-    d.testBit 0 = true ∧ d.testBit 1 = true ∧ d.testBit 10 = true ∧ field d 4 2 = k ∧
-      field d 7 6 = bif w then 1 else 3 := by decide
 
 theorem highParts : ∀ gp x : Bool,
     let d := 4 * (bif gp then 1 else 0) + 64 * (bif x then 0 else 1)

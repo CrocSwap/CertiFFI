@@ -16,6 +16,7 @@ Form-generic over every `regLoadProg` form whose cases are `EodCases.cases`.
 * `armLoadR`: the line progress arm.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (case_transfer kit_hend_of)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
 open CertiFFI.Card.Rules.Release.Export
@@ -23,10 +24,10 @@ open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms IsaWitness.Forms.Impl
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLdpPost
-open CertiFFI.Card.Rules.Release.Export.KitMem
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitMem
 set_option autoImplicit false
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -81,7 +82,7 @@ theorem regLoadArm
           (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn s0.regs + regOff Rm ext sh s0.regs)
           (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false true Dc
             (Register.SEE.set see s0.regs)) (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false) :
-    CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real inv u w := by
+    IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv u w := by
   intro sF sX sExec drawn d cs hre hform
   have hshape := fun (d' : DecodedForm inv) (hd' : classify inv w = some d')
       (c' : Case d'.witness.spec.Fields) (hc' : c' ∈ d'.witness.spec.cases) =>
@@ -101,8 +102,8 @@ theorem regLoadArm
           obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hr0 st D h1 h2)
           exact ⟨v, t, hrun, (hpost.1 : t.regs = st.regs)⟩)
     refine ⟨t, hok, ?_⟩
-    rw [hr, CardMemArm.loadRegs_el, hPv, est]
-    exact CardMemArm.reach_el0 hS4 H hre
+    rw [hr, IsaWitness.Release.Export.CardMemArm.loadRegs_el, hPv, est]
+    exact IsaWitness.Release.Export.CardMemArm.reach_el0 hS4 H hre
   obtain ⟨hcs, _, harm⟩ := hform
   rcases harm with ⟨hd, rfl⟩ | ⟨d0, c0', e, hd0, hc0', _, herr, _⟩
   · exact runK d hd cs hcs
@@ -115,7 +116,7 @@ end CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
 
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
@@ -217,7 +218,7 @@ theorem armLoadR
       (IsaWitness.Forms.Impl.LdstKit.regLoadProg dsz regsz sg Rn Rt Rm ext sh))
     (hRn : Rn.toNat ≠ 31)
     (hs : siteLoadR w see dsz Rn Rm ext sh u) :
-    CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real inv u w :=
+    IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv u w :=
   regLoadArm I hI hcanon hS4 H w D hdata hcf Dp see ks ks' hc x hx dsz regsz sg Rn Rt Rm ext sh
     hD hRn IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor hs
 

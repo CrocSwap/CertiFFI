@@ -122,12 +122,12 @@ theorem Built.profile (b : Built F k s t Page place w x Table) (old : MachinePro
     exact ⟨b.separate va on _ (rd 7 (by omega)), b.separate va on _ (rd 0 (by omega))⟩
   · have u := early.ready
     rw [same]
-    exact S3RebuildMem.littleEndian_of_agree (a := resetSeeV42 s) (b := remade (resetSeeV42 s) m)
+    exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree (a := resetSeeV42 s) (b := remade (resetSeeV42 s) m)
       (fun l _ => IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl
         (l := l) (r := (resetSeeV42 s).regs) l (List.mem_singleton_self l))
       ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩ ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩ back.littleEndian
   · rw [same]
-    exact ⟨mem.1, mem.2, S3RebuildCfg.noAlignCheck_of_agree (a := resetSeeV42 s)
+    exact ⟨mem.1, mem.2, IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree (a := resetSeeV42 s)
       (fun l _ => IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl
         (l := l) (r := (resetSeeV42 s).regs) l (List.mem_singleton_self l))
       early.ready.el0 early.ready.noAArch32Above ⟨0, back.cfg 0⟩ mem.3⟩

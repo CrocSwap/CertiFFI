@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunD2049SvebKit25
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Tests.State.CardW11
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.TwoRunCardNoRetryG
+public import IsaWitness.Release.Export.TwoRunCardJoinKit
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 /-!
 # `Release.Export.D2049.SvebKit25`: D2049 witnesses for the card progress rows (D2189 P1)
 
@@ -16,17 +17,19 @@ retry facts, W11's quiet pending state, the fetched word 0x91000000 with its fet
 and `CardJoinKit.userCycle_of_run` (export instance `SveV1Closed.I0`, `canon I0 hI0 =
 fullInventory`; the run is W11's real cycle, which ends at EL0).
 -/
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
+open IsaWitness.Release.Export.D2049.SvebKit25 (s3Facts)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardRegArm
+open IsaWitness.Release.Export.CardRegArm
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25
@@ -34,8 +37,8 @@ open CertiFFI.Card.Tests.State
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.CardW11
 open CertiFFI.Card.Tests.State.W11
@@ -59,11 +62,6 @@ attribute [local instance]
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-
-/-- The closed S3 V2 facts at `fullInventory`. -/
-theorem s3Facts :
-    IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
-  IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
 
 /-- **W11's progress hypotheses**, as `CardW11.userCycle_w11` assembles them. -/
 theorem w11Facts (real : Type) [SailReal real] [SailReal.Laws real] :
@@ -93,22 +91,22 @@ theorem w11Facts (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [hpc]; decide,
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw : fetchWord? st st.regs._PC = some 0x91000000#32 := by
-    rw [← hw]; exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code_st
+    rw [← hw]; exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code_st
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have hbt : st.regs.PSTATE.BTYPE = 0#2 := by decide +kernel
   have hok :
       FormRunOkAt real IsaWitness.Release.Export.FormInventory.fullInventory st 0x91000000#32 :=
-    CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm
+    IsaWitness.Release.Export.CardRegArm.regArm
       (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
         (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
       (fun _ _ h => h) _ IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl st 0x91000000#32
       (by decide +kernel) _ _ [3921, 3922, 3923]
       (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false addX)
       (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false addX) addX encode_addX
-      (CertiFFI.Card.Rules.Release.Export.SvebM1b.btiCases_shape _ _ _ addX _ _ _ (CertiFFI.Card.Rules.Release.Export.KitL1.addSubImm_prog false false addX) real)
+      (IsaWitness.Release.Export.SvebM1b.btiCases_shape _ _ _ addX _ _ _ (IsaWitness.Release.Export.KitL1.addSubImm_prog false false addX) real)
       (addImm_el addX)
       (fun _ _ _ reach s' hs' => by
-        have h := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4
+        have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4
           IsaWitness.Forms.Impl.Forms.AddSubImm.Add.form.seeIndex H reach hbt
         unfold btiFault at h ⊢; rw [hs']; exact h)
       hS4 H
@@ -184,10 +182,10 @@ theorem w_progress_of_code :
     (IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF
     (IsaWitness.Std.Cycle.seeReset s))
     (And
-    (CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real inv
+    (IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv
     (IsaWitness.Std.Cycle.seeReset s) w0)
     (And
-    (Eq (CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord w0)
+    (Eq (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w0)
     Bool.true)
     (∀ (f : IsaWitness.Std.Form) (W : IsaWitness.Std.FormWitness f),
     Eq (inv f) (Option.some W) →
@@ -197,7 +195,7 @@ theorem w_progress_of_code :
   obtain ⟨c, acc, H, hcs, wr, hS, hq, hfw, sc, hok⟩ := w11Facts real
   exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, _, inferInstance, s3Facts, _, _, c, acc, H, hcs,
-    wr, hS, hq, _, hfw, sc, hok, CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_w11,
+    wr, hS, hq, _, hfw, sc, hok, IsaWitness.Release.Export.CardNoRetry.nonRaiser_w11,
     fun _ _ h => h⟩
 
 /-- D2049 joint witness of `CardCore.progress_core`:
@@ -235,9 +233,9 @@ theorem w_progress_core :
     w →
     Eq w w0)
     (And
-    (CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real inv
+    (IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv
     (IsaWitness.Std.Cycle.seeReset s) w0)
-    (And (Eq (CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord w0) Bool.true)
+    (And (Eq (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w0) Bool.true)
     (And
     (∀ (f : IsaWitness.Std.Form) (W : IsaWitness.Std.FormWitness f),
     Eq (inv f) (Option.some W) →
@@ -257,7 +255,7 @@ theorem w_progress_core :
   obtain ⟨c, acc, H, hcs, wr, hS, hq, hfw, sc, hok⟩ := w11Facts real
   exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, _,
     inferInstance, s3Facts, _, _, c, acc, H, hcs, wr, hS, hq, _, reach_w11 H hfw sc, hok,
-    CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_w11, fun _ _ h => h,
+    IsaWitness.Release.Export.CardNoRetry.nonRaiser_w11, fun _ _ h => h,
     fun s4 drawn hr =>
       (IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H hr hfw sc).elim
         fun sF h => ⟨_, sF, h⟩⟩
@@ -311,24 +309,24 @@ theorem w_progress_of_codeG :
     (IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF
     (IsaWitness.Std.Cycle.seeReset s))
     (And
-    (CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real inv
+    (IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv
     (IsaWitness.Std.Cycle.seeReset s) w0)
-    (Eq (CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord w0)
+    (Eq (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w0)
     Bool.true))))))))))))))))) := by
   intro real _ _
   obtain ⟨c, acc, H, hcs, wr, hS, hq, hfw, sc, hok⟩ := w11Facts real
   haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   have hc : IsaWitness.Forms.Export.Inventory.canon IsaWitness.Release.Export.SveV1Closed.I0
-      CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 =
+      IsaWitness.Release.Export.SveV1Closed.hI0 =
         IsaWitness.Release.Export.FormInventory.fullInventory :=
     IsaWitness.Release.Export.SvebM1b.canon_eq_full _ _
   rw [← hc] at H
   exact ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.hI0,
     IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts, _, _, c, acc, H, hcs,
-    wr, hS, hq, _, hfw, sc, hok, CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_w11⟩
+    wr, hS, hq, _, hfw, sc, hok, IsaWitness.Release.Export.CardNoRetry.nonRaiser_w11⟩
 
 /-- D2049 joint witness of `CardJoinKit.userCycle_of_run`:
 the export instance `I0` and W11's real ADD cycle, which ends at EL0. -/
@@ -376,7 +374,7 @@ theorem w_userCycle_of_run :
     (IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF
     (IsaWitness.Std.Cycle.seeReset p))
     (And
-    (Eq (CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord w0)
+    (Eq (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w0)
     Bool.true)
     (And
     (Eq
@@ -388,16 +386,16 @@ theorem w_userCycle_of_run :
   obtain ⟨c, acc, H, hcs, wr, hS, hq, hfw, sc, hok⟩ := w11Facts real
   haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   have hc : IsaWitness.Forms.Export.Inventory.canon IsaWitness.Release.Export.SveV1Closed.I0
-      CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 =
+      IsaWitness.Release.Export.SveV1Closed.hI0 =
         IsaWitness.Release.Export.FormInventory.fullInventory :=
     IsaWitness.Release.Export.SvebM1b.canon_eq_full _ _
   rw [← hc] at H
   obtain ⟨t, hrun, hel⟩ := run_w11 real
   exact ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.hI0,
     IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts, _, c, acc, _, t, H, hcs, wr, hS, _,
-    hfw, sc, CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_w11, hrun, hel⟩
+    hfw, sc, IsaWitness.Release.Export.CardNoRetry.nonRaiser_w11, hrun, hel⟩
 
 end CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25

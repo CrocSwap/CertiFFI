@@ -6,6 +6,8 @@ public import CertiFFI.Card.Walk.SystemCount
 /-! One user cycle keeps `PSTATE.I` and the feature table: for every word whose forms do not write them,
 and for the five system words of the signing envelope. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (avoidLocs_sub rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (case_transfer hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
@@ -107,7 +109,7 @@ def WordKeeps (w : BitVec 32) : Prop :=
     Keeps s t
 
 theorem agree_keeps {s t : State} (h : Agree iLocs s.regs t.regs) : Keeps s t := by
-  refine ⟨(TwoRunCycleKeep.agree_pstate h .I (List.mem_append_right _ (by simp))).symm, ?_⟩
+  refine ⟨(IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate h .I (List.mem_append_right _ (by simp))).symm, ?_⟩
   have hm : Loc.field .FeatureImpl ∈ rebuildLocs := by decide
   have eq := congrArg (fun q : Regs => q.FeatureImpl)
     (h (.field .FeatureImpl) (List.mem_append_left _ hm))
@@ -118,16 +120,16 @@ def ordinary (w : BitVec 32) : Bool :=
   (writesOkL iAvoid w && (candidates w).all fun f =>
     match fullInventory f with
     | none => true
-    | some W => W.effects.calls.all fun k => decide (k ∈ pathCalls)) && CardNoRetry.NonRaiserWord w
+    | some W => W.effects.calls.all fun k => decide (k ∈ pathCalls)) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w
 
-open IsaWitness.Std.Mem.CallFootprintOk MemReadCallOk IsaWitness.Release.Export.MemWriteCallOk in
+open IsaWitness.Std.Mem.CallFootprintOk IsaWitness.Release.Export.MemReadCallOk IsaWitness.Release.Export.MemWriteCallOk in
 private theorem readSafe : ∀ y ∈ memReadOkWrites15, ∀ l ∈ iAvoid, y.overlaps l = false := by
   decide +kernel
 
 private theorem profileSafe : ∀ y ∈ IsaWitness.Release.Export.ProfileCallOk.profileWs, ∀ l ∈ iAvoid, y.overlaps l = false := by
   decide +kernel
 
-open IsaWitness.Std.Mem.CallFootprintOk GcsCallsPT IsaWitness.Release.Export.ProfileCallOk MemReadCallOk IsaWitness.Release.Export.MemWriteCallOk ExcCallOk in
+open IsaWitness.Std.Mem.CallFootprintOk IsaWitness.Release.Export.GcsCallsPT IsaWitness.Release.Export.ProfileCallOk IsaWitness.Release.Export.MemReadCallOk IsaWitness.Release.Export.MemWriteCallOk IsaWitness.Release.Export.ExcCallOk in
 /-- As `ChecksFor.avoids`, for the list with `PSTATE.I`. -/
 theorem ordinary_avoids {w : BitVec 32} (ok : ordinary w = true) :
     FormAvoidsOkPL @scallPT userPcall fullInventory iAvoid w := by
@@ -168,21 +170,21 @@ theorem fetched {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w) 
     H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩⟩
   change fetchWord? (seeReset s) s.regs._PC = some w
   rw [r.atPC, ← eq]
-  exact CodeFetchView.fetchWord_of_code code
+  exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
 
 theorem ordinary_keeps {w : BitVec 32} (ok : ordinary w = true) : WordKeeps w := by
   intro code s t pc cur _ hrun hel
   haveI := IsaWitness.Export.S3Fetch.facts
   obtain ⟨fw, sc⟩ := fetched cur.ready
   obtain ⟨c, a, f, B⟩ := cur.ready.start
-  have nr : CardNoRetry.NonRaiserWord w = true := by
+  have nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true := by
     simp only [ordinary, Bool.and_eq_true] at ok; exact ok.2
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H
   have cyc : UserCycle Rat fullInventory s t :=
-    CardJoinKit.userCycle_of_run I₀ rfl H B.hcs B.hWR B.hRS w fw sc nr hrun hel
+    IsaWitness.Release.Export.CardJoinKit.userCycle_of_run I₀ rfl H B.hcs B.hWR B.hRS w fw sc nr hrun hel
   have ag : Agree iLocs (seeReset s).regs t.regs :=
-    TwoRunCycleKeep.cycle_keeps_outside iReach iEnd B
+    IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside iReach iEnd B
       (fun l hl => List.mem_append_left _ (avoidLocs_sub l hl)) iSub (ordinary_avoids ok) cyc
   exact (agree_keeps (s := seeReset s) ag : Keeps (seeReset s) t)
 
@@ -209,7 +211,7 @@ theorem run_keeps {s t : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc
     rw [htop] at top
     cases top
     rcases hout with hco | ⟨sF, sX, drawn, w', d, cs, e, s1', e', tE, reach, cl, hc, _, hrun', _⟩
-    · exact (CardCycle.el0_iff_userCycle htop hco).2 hel
+    · exact (IsaWitness.Release.Export.CardCycle.el0_iff_userCycle htop hco).2 hel
     · exfalso
       have hw0 : w' = w := by
         obtain ⟨s4, hRF, hF, -⟩ := reach

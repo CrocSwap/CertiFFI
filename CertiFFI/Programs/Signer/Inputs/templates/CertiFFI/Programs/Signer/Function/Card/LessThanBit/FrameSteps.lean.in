@@ -1,17 +1,17 @@
 module
-public import CertiFFI.Card.RegisterFrame
+public import IsaWitness.Release.Export.RegisterFrame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Steps
-public import CertiFFI.Card.Rules.Release.Export.SvebUserFrame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RetF
 /-! # CertiFFI.Programs.Signer.Function.Card.LessThanBit.FrameSteps
 
 Frame at return, per word: each register-form word's cycle keeps the user registers (`UserKept`:
 `SP_EL0`, EL, NZCV, the low 128 bits of each `Z`), from `SvebUserFrame.regForm_userR` with the
 arguments of `Steps.stepN`. -/
 @[expose] public section
-open CertiFFI.Card.RegisterFrame
+open IsaWitness.Release.Export.RegisterFrame
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
 
@@ -19,8 +19,8 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
 
 open IsaWitness.Forms.Impl in
 /-- The UBFM (LSR #63) write keeps the user registers. -/
-theorem ubfm_hWu (wm tm : BitVec (Forms.LogicalImm.width U.ux)) (r : Regs) :
-    UserKept r (Forms.Bitfield.writeResult false true U.ux wm tm r) := by
+theorem ubfm_hWu (wm tm : BitVec (Forms.LogicalImm.width IsaWitness.Release.Export.SvebM1b.U.ux)) (r : Regs) :
+    UserKept r (Forms.Bitfield.writeResult false true IsaWitness.Release.Export.SvebM1b.U.ux wm tm r) := by
   unfold Forms.Bitfield.writeResult; exact userKept_writeX64 _ _ _
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -30,7 +30,7 @@ variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   [IsaWitness.Forms.Export.Inventory.MissingSysValid Q V]
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.Steps
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 variable
   [IsaWitness.ModelIface.ModelFacts.ForArch]
   [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]
@@ -399,13 +399,13 @@ theorem user32 (hw : w = @site{ltb32}#32) :
 /-- Instruction at word 33. -/
 theorem user33 (hw : w = @site{ltb33}#32) :
     UserKept s.regs t.regs := by
-  have hm : (IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).isSome = true := (by decide +kernel)
+  have hm : (IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).isSome = true := (by decide +kernel)
   exact regForm_userR I hI hCL hS4 hP hClean hDraws H hcyc hs0 _ hfw
     (D := IsaWitness.Forms.Impl.Forms.Bitfield.Ubfm.data) (hdata := rfl) (hcf := hw ▸ (by decide +kernel))
-    (x := U.ux) (hx := hw ▸ (by decide +kernel))
-    (Wr := IsaWitness.Forms.Impl.Forms.Bitfield.writeResult false true U.ux
-      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).get hm).1
-      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).get hm).2)
+    (x := IsaWitness.Release.Export.SvebM1b.U.ux) (hx := hw ▸ (by decide +kernel))
+    (Wr := IsaWitness.Forms.Impl.Forms.Bitfield.writeResult false true IsaWitness.Release.Export.SvebM1b.U.ux
+      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).1
+      ((IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).2)
     (hprog := kit_guardedCases_shape _ _ _ _ _ (by decide +kernel) _ _ _ (kit_bitfield_prog _ _ _ (by decide +kernel) hm) real)
     (hbti := hbti _) (hWu := ubfm_hWu _ _)
     (hend := hend)

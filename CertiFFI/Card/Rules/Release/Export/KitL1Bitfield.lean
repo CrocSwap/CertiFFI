@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitL1BitfieldDefs
+public import IsaWitness.Release.Export.KitL1Bitfield
+public import IsaWitness.Release.Export.KitL1BitfieldDefs
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 public import IsaWitness.Forms.Export
 /-!
@@ -22,46 +23,16 @@ matching `writeX64` lemma:
 
 `ubfm_hW` (SvebCardKit) is `bitfield_hW` at `extend = false`, `inzero = true`.
 -/
+open IsaWitness.Release.Export.KitL1 (bitfield_hW bitfield_hWg bitfield_hWx bitfield_kept operandG)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitL1
 open IsaWitness.ModelIface.Model IsaWitness.Forms.Impl IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 
 theorem operand_G (n : Nat) (src : BitVec 5) (r : Regs) :
     Forms.LogicalImm.operand n src r = operandG n src r.gpr := rfl
-
-theorem bitfield_hWg {n : Nat} (extend inzero : Bool) (x : Forms.MaskImmediate.Fields)
-    (wmask tmask : BitVec n) (r : Regs) :
-    (Forms.Bitfield.writeResult extend inzero x wmask tmask r).gpr =
-      r.gpr.setIfInBounds x.Rd.toNat (bitfieldG extend inzero x wmask tmask r.gpr) :=
-  writeX64_gprA _ _ _
-
-theorem bitfield_hW {n : Nat} (extend inzero : Bool) (x : Forms.MaskImmediate.Fields)
-    (wmask tmask : BitVec n) (r : Regs) :
-    (Forms.Bitfield.writeResult extend inzero x wmask tmask r)._PC = r._PC ∧
-      Register.__BranchTaken.get (Forms.Bitfield.writeResult extend inzero x wmask tmask r) =
-        Register.__BranchTaken.get r ∧
-      (Forms.Bitfield.writeResult extend inzero x wmask tmask r).PSTATE.EL = r.PSTATE.EL :=
-  SvebM1b.writeX64_hW _ _ _
-
-theorem bitfield_kept {n : Nat} (extend inzero : Bool) (x : Forms.MaskImmediate.Fields)
-    (wmask tmask : BitVec n) (r : Regs) :
-    (Forms.Bitfield.writeResult extend inzero x wmask tmask r).PSTATE = r.PSTATE ∧
-      (Forms.Bitfield.writeResult extend inzero x wmask tmask r).SP_EL0 = r.SP_EL0 ∧
-      (Forms.Bitfield.writeResult extend inzero x wmask tmask r)._Z = r._Z ∧
-      (Forms.Bitfield.writeResult extend inzero x wmask tmask r).FPCR = r.FPCR ∧
-      (Forms.Bitfield.writeResult extend inzero x wmask tmask r).FPSR = r.FPSR ∧
-      (Forms.Bitfield.writeResult extend inzero x wmask tmask r).bank_BitVec_64 .TPIDR_EL0 =
-        r.bank_BitVec_64 .TPIDR_EL0 ∧
-      (Forms.Bitfield.writeResult extend inzero x wmask tmask r).bank_BitVec_64 .TPIDRRO_EL0 =
-        r.bank_BitVec_64 .TPIDRRO_EL0 :=
-  writeX64_kept _ _ _
-
-theorem bitfield_hWx {n : Nat} (extend inzero : Bool) (x : Forms.MaskImmediate.Fields)
-    (wmask tmask : BitVec n) (r : Regs) :
-    ExtraKept r (Forms.Bitfield.writeResult extend inzero x wmask tmask r) :=
-  extraKept_writeX64S _ _ _
 
 theorem bitfield_hWu1 {n : Nat} (extend inzero : Bool) (x : Forms.MaskImmediate.Fields)
     (wmask tmask : BitVec n) (r : Regs) :

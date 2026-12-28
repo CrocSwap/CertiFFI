@@ -7,6 +7,9 @@ public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 
 /-! Read a given EL0 to EL0 cycle of a ready state backwards: it fetched
 its code word, selected a form and case, and the case program completed. -/
+open IsaWitness.Release.Export.CardCycle (cycleExc_el_ne0)
+open IsaWitness.Release.Export.CardNoRetry (noSee_of_nonRaiser nonRaiser_of_word not_noTargetRetry)
+open IsaWitness.Release.Export.CardProgress (noNmi_of_intCfg quiet_cycleTakePending)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -14,9 +17,9 @@ open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry IsaWitness.Release.Export.Retry
+open IsaWitness.Release.Export.CardNoRetry IsaWitness.Release.Export.Retry
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Forms.Impl
@@ -81,7 +84,7 @@ theorem Ready.invertedWith {s t : State} {pc : BitVec 64} {w : BitVec 32}
   have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
     change fetchWord? (seeReset s) s.regs._PC = some w
     rw [r.atPC, ← eq]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
   have fetchOk := fun s4 drawn (hr : ReachFetch (seeReset s) s4 drawn) =>
     IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H hr fw sc
   have hw0 : ∀ sF sX drawn v, ReachExec (seeReset s) sF sX drawn v → v = w := by
@@ -115,7 +118,7 @@ theorem Ready.invertedWith {s t : State} {pc : BitVec 64} {w : BitVec 32}
   · exact absurd retry (exclude hw0)
 
 theorem Ready.inverted {s t : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (r : Ready s pc w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
     ∃ a e b, ∃ (d : DecodedForm fullInventory) (cs : Case d.witness.spec.Fields),
       Ran s t w a e b d cs := by
@@ -145,7 +148,7 @@ for any inventory inside the full one. -/
 theorem Ran.decoded {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b : State}
     {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
     {c : Translate.Cfg} {acc : AccessDescriptor}
-    (h : Ran s t w a e b d cs) (nr : CardNoRetry.NonRaiserWord w = true)
+    (h : Ran s t w a e b d cs) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (H : S3HypFullG fullInventory inv (seeReset s) c acc)
     (sub : ∀ f W, inv f = some W → fullInventory f = some W) :
     Decoded s t w a b d := by
@@ -164,7 +167,7 @@ theorem Ran.decoded {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a 
     cases see
 
 theorem Ready.decoded {s t : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (r : Ready s pc w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
     ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d := by
   obtain ⟨a, e, b, d, cs, h⟩ := CertiFFI.Card.Walk.Ready.inverted r nr cycle el
@@ -185,7 +188,7 @@ theorem Ran.ended {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e 
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := IsaWitness.Release.s3V2Leaves_of_remaining
   obtain ⟨sF, drawn, hre⟩ := h.reach
-  have kept := CertiFFI.Card.Rules.Release.Export.SvebM1b.kit_hend_of (w := w) B.H B.hcs B.hWR B.hRS cycle a e b d cs h.form ⟨sF, drawn, hre⟩ ok
+  have kept := IsaWitness.Release.Export.SvebM1b.kit_hend_of (w := w) B.H B.hcs B.hWR B.hRS cycle a e b d cs h.form ⟨sF, drawn, hre⟩ ok
   refine ⟨kept, ?_⟩
   obtain ⟨hW, sP, hP, hU⟩ := IsaWitness.Std.Cycle.InstrFrame.instrOk_phases B.H B.hcs B.hWR B.hRS cycle hre h.form ok
   obtain ⟨⟨hSR, hNS⟩, -⟩ := hW
@@ -202,7 +205,7 @@ theorem Ran.ended {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e 
 theorem Ran.same {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b : State}
     {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
     {c : Translate.Cfg} {acc : AccessDescriptor}
-    (h : Ran s t w a e b d cs) (nr : CardNoRetry.NonRaiserWord w = true)
+    (h : Ran s t w a e b d cs) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (H : S3HypFullG fullInventory inv (seeReset s) c acc)
     (sub : ∀ f W, inv f = some W → fullInventory f = some W) :
     (__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a =
@@ -223,7 +226,7 @@ theorem Ran.same {inv : InventoryWitnesses} {s t : State} {w : BitVec 32} {a e b
 /-- The reference decode of a ready state together with what its end keeps
 when the decode completed. -/
 theorem Ready.ended {s t : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (r : Ready s pc w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat s t) (el : t.regs.PSTATE.EL = 0#2) :
     ∃ a b, ∃ d : DecodedForm fullInventory, Decoded s t w a b d ∧
       ((__DecodeA64 (real := Rat) a.regs._PC.toNat w : SailM Unit) a = .ok () b →

@@ -2,11 +2,11 @@
 module
 public import CertiFFI.Card.Interrupt.ReplayWrites
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
+public import IsaWitness.Release.Export.KitLdpPostFacts
 public import CertiFFI.Card.Interrupt.DescriptorBody
 public import CertiFFI.Card.Interrupt.ShortReads
-public import CertiFFI.Card.Rules.Release.Export.KitLoadUSp
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUGpr
+public import IsaWitness.Release.Export.KitLoadUSp
+public import IsaWitness.Release.Export.KitStoreUGpr
 
 /-! A GPR access uses an independently drawn descriptor. On the selected
 path, no other draw or call remains after the memory operation. -/

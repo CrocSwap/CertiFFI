@@ -2,9 +2,12 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCycle
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
 
+open IsaWitness.Release.Export.CardNoRetry (NonRaiserWord)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0 modelFacts_Model_Regime modelFacts_Model_SimdAccess)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -14,7 +17,7 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export
-open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT SveV1Closed
+open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 
 attribute [local instance] missingSysValid s3V2Top_Facts
@@ -42,7 +45,7 @@ attribute [local instance] arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receip
 attribute [local instance] modelFacts_Model_Regime modelFacts_Model_SimdAccess
 attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
-open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export.CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 
 private theorem classify_fetched {inv : InventoryWitnesses} {p t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
     {w : BitVec 32} {sF : State}
@@ -59,7 +62,7 @@ private theorem classify_fetched {inv : InventoryWitnesses} {p t : State} {c : T
   have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p) :=
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, aligned, H.ready.cfg.debugOff.mdscr.1,
       ⟨acc, c, H.hacc, scope⟩⟩
-  exact CardJoinKit.userCycle_of_run I0 hI0 H start.hcs
+  exact IsaWitness.Release.Export.CardJoinKit.userCycle_of_run I0 hI0 H start.hcs
     start.hWR start.hRS w fetched sc nonraiser cycle el
 
 /-- T at an entry reached from a fetched, non-raising instruction.
@@ -87,13 +90,13 @@ theorem branch_after_fetched {inv : InventoryWitnesses} {p t : State} {c : Trans
     (fetched : fetchWord? (seeReset p) (seeReset p).regs._PC = some w)
     (aligned : (seeReset p).regs._PC.toNat % 4 = 0)
     (nonraiser : NonRaiserWord w = true)
-    (avoid : FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ SvebM1b.btLocs) w)
-    (ordinary : w.extractLsb' 12 20 ≠ SvebM1b.eretTop)
+    (avoid : FormAvoidsOkPL @scallPT userPcall inv (rebuildAvoid ++ IsaWitness.Release.Export.SvebM1b.btLocs) w)
+    (ordinary : w.extractLsb' 12 20 ≠ IsaWitness.Release.Export.SvebM1b.eretTop)
     (cycle : OSWitness.Machine.SailCycleV42 Rat p t) (el : t.regs.PSTATE.EL = 0#2) :
     t.regs.PSTATE.BTYPE = Register.BTypeNext.get (seeReset p).regs ∧
     Register.BTypeNext.get (seeReset t).regs = 0#2 := by
   have step := classify_fetched start fetched aligned nonraiser cycle el
-  exact ⟨SvebM1b.next_btype_s3 start avoid ordinary step, SvebM1b.next_btypeNext step⟩
+  exact ⟨IsaWitness.Release.Export.SvebM1b.next_btype_s3 start avoid ordinary step, IsaWitness.Release.Export.SvebM1b.next_btypeNext step⟩
 
 /-- The raw EL0-returning Sail arm at any of the 35 ready signer words.
 The existing classification proof excludes a raising exit here. An entry to
@@ -109,7 +112,7 @@ theorem frame_of_ready {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {k : Nat} {p t : St
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, fetched, aligned, _⟩ := ready
   refine ⟨_, _, _, start, ?_, classify_fetched start fetched aligned (nonRaiser_words k hk) cycle el⟩
   by_cases h : k + 1 < 35
-  · exact CardJoinKit.formAvoidsOkPL_append_drop
+  · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k h))
   · have last : k = 34 := by omega
     subst k

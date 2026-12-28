@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegGpr
-public import CertiFFI.Card.Rules.Release.Export.KitLoadFrame
-public import CertiFFI.Card.Rules.Release.Export.KitLoadR
+public import IsaWitness.Release.Export.KitLoadFrame
+public import IsaWitness.Release.Export.KitLoadR
 /-!
 # `Step.LdrRegFrame`: the frames of the register-offset loads (D2436; kit L3R frames)
 
@@ -14,16 +14,17 @@ The `KitLoadFrame` / `KitLoadR` twins for `regLoadProg` (`Rn ≠ SP`):
   `t` as at `s`.
 -/
 
+open IsaWitness.Release.Export.KitLoad (extraKept_loadRegs loadRegs_gpr userKept_loadRegs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept UserKept UserKeptV1 extraKept_of_endAgree extraKept_of_prefix extraKept_see extraKept_trans gpr_of_endAgree gpr_of_projRegs rd64_of see_gpr see_rd64 userKept_cycle userKept_of_endAgree userKept_see userKept_trans)
 open IsaWitness.Release.Export.KitLoad (plannedReadU_run)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp reach_regs site_view)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.UserView CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.LdstKit
-open CertiFFI.Card.Rules.Release.Export.KitLoad CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.KitLoad IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptRam
 public import CertiFFI.Card.Interrupt.Lanes
 public import CertiFFI.Card.Interrupt.Paired
 public import IsaWitness.ModelIface.Arch.Export.AddressBound
@@ -9,6 +10,7 @@ public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.Fe
 /-! The RAM premises of the memory call nodes, from backing of the translated bytes. A successful
 aligned translation inside one quantity reaches its bytes lane by lane, so byte facts about
 translated user addresses give the facts the nodes ask of the whole access. -/
+open IsaWitness.Release.Export.Interrupt (applyUpdate_isSome)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Machine
@@ -49,24 +51,6 @@ theorem okFst {ac : IsaWitness.Std.Translate.Access} {m : IsaWitness.Std.Transla
     (chosen : alt ∈ (translate c m ac v).alts) (ok : alt.outcome = .ok pa attrs ng gp) :
     (okResult (translate c m ac v)).map Prod.fst = some pa :=
   Option.map_eq_some_iff.mpr ⟨(pa, alt.update), okOfAlt data chosen ok, rfl⟩
-
-/-- A leaf update removes no byte. -/
-theorem applyUpdate_isSome (ee : Bool) (m : Std.ExtHashMap Nat (BitVec 8))
-    (u : Option LeafUpdate) {x : Nat} (h : (m.get? x).isSome = true) :
-    ((applyUpdate ee m u).get? x).isSome = true := by
-  cases u with
-  | none => exact h
-  | some u =>
-    unfold applyUpdate
-    generalize List.range 8 = l
-    induction l generalizing m with
-    | nil => exact h
-    | cons i l ih =>
-      apply ih
-      rw [Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert]
-      split
-      · rfl
-      · rw [← Std.ExtHashMap.get?_eq_getElem?]; exact h
 
 /-- The node facts of an aligned access of `n` bytes inside one quantity. -/
 theorem lanesRam {ac : IsaWitness.Std.Translate.Access} (data : ac.fetch = false)

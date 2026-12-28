@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Entry.RecordedLift
 
 /-! Recover the architectural postcondition of the last cycle in a child trace. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

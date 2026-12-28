@@ -28,7 +28,7 @@ structure Features (s : State) : Prop where
 def slot (d : BitVec 1) := 0#39 +++ d +++ 0#24
 
 def save (p : BitVec 64) (fp lr : BitVec 64) (d : BitVec 1) (v : Walk.Bytes) :=
-  Walk.patch (Walk.patch v p 16 (fun j => (SvebM1b.pair16 fp lr).extractLsb' (8*j) 8))
+  Walk.patch (Walk.patch v p 16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 fp lr).extractLsb' (8*j) 8))
     (p + 16#64) 8 (fun j => (slot d).extractLsb' (8*j) 8)
 
 theorem push : b0_sp_1 base g sp fl dit ssbs V = sp - 32#64 := by
@@ -42,11 +42,11 @@ theorem kept (j : Fin 31) (a : j.val ≠ 16) (b : j.val ≠ 29) :
 theorem saved :
     (block0_out base g sp fl dit ssbs V).V = save (sp - 32#64) g[29] g[30] dit V := by
   have read (r : Vector (BitVec 64) 31) (x : BitVec 5) (hx : x.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 x (KitL1.onGpr r) = r[x.toNat] :=
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 x (IsaWitness.Release.Export.KitL1.onGpr r) = r[x.toNat] :=
     read64 r x hx
   have off : LoadStore.StpPre.offset ⟨1,124,30,31,29⟩ = -32#64 := by decide +kernel
   have reg : IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmU.dsz ⟨1,2,31,16⟩)
-      16#5 (KitL1.onGpr (b0_g_3 base g sp fl dit ssbs V)) = slot dit := by
+      16#5 (IsaWitness.Release.Export.KitL1.onGpr (b0_g_3 base g sp fl dit ssbs V)) = slot dit := by
     change IsaWitness.Forms.Impl.LdstKit.storeData 64 16#5 _ = _
     rw [read _ _ (by decide)]
     simp [b0_g_3,slot]

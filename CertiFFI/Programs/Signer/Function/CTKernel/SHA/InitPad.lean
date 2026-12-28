@@ -30,7 +30,7 @@ theorem sp_eq : (block2_out base g sp fl V).sp = sp := rfl
 theorem args :
     let t := block2_out base g sp fl V
     t.g[0] = sp + 8#64 ∧ t.g[1] = sp + 72#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   <;> exact ⟨rfl, rfl⟩
 
 theorem untouched (i : Fin 31) (lo : 10 ≤ i.val) :
@@ -43,27 +43,27 @@ private theorem movz (a : BitVec 2) (b : BitVec 16) (x : BitVec 64) :
 
 theorem fill :
     (b2_g_27 base g sp fl V)[8] = 0x3636363636363636#64 := by
-  have zr (r : Vector (BitVec 64) 31) : KitL1.rd64G 31#5 r = 0#64 := rfl
-  simp (disch := decide) [KitL1.logicalImmG, KitL1.logicalOperandG, LogicalImm.width, read64, zr]
+  have zr (r : Vector (BitVec 64) 31) : IsaWitness.Release.Export.KitL1.rd64G 31#5 r = 0#64 := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.logicalImmG, IsaWitness.Release.Export.KitL1.logicalOperandG, LogicalImm.width, read64, zr]
   <;> decide +kernel
 
 theorem first :
     (b2_g_35 base g sp fl V)[8] = 0xbb67ae856a09e667#64 ∧
     (b2_g_35 base g sp fl V)[9] = 0xa54ff53a3c6ef372#64 := by
-  simp (disch := decide) [KitL1.moveWideG, read64, movz]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG, read64, movz]
   <;> decide +kernel
 
 theorem last :
     (b2_g_44 base g sp fl V)[8] = 0x9b05688c510e527f#64 ∧
     (b2_g_44 base g sp fl V)[9] = 0x5be0cd191f83d9ab#64 := by
-  simp (disch := decide) [KitL1.moveWideG, read64, movz]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG, read64, movz]
   <;> decide +kernel
 
 end
 
-def fillPair := SvebM1b.pair16 0x3636363636363636#64 0x3636363636363636#64
-def ivLo := SvebM1b.pair16 0xbb67ae856a09e667#64 0xa54ff53a3c6ef372#64
-def ivHi := SvebM1b.pair16 0x9b05688c510e527f#64 0x5be0cd191f83d9ab#64
+def fillPair := IsaWitness.Release.Export.SvebM1b.pair16 0x3636363636363636#64 0x3636363636363636#64
+def ivLo := IsaWitness.Release.Export.SvebM1b.pair16 0xbb67ae856a09e667#64 0xa54ff53a3c6ef372#64
+def ivHi := IsaWitness.Release.Export.SvebM1b.pair16 0x9b05688c510e527f#64 0x5be0cd191f83d9ab#64
 
 theorem stores :
     let x := Frame.push V sp 104 fillPair
@@ -71,8 +71,8 @@ theorem stores :
     let z := Frame.push y sp 8 ivLo
     (block2_out base g sp fl V).V = Frame.push z sp 24 ivHi := by
   have store (u : Vector (BitVec 64) 31) (a : BitVec 5) (ha : a.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (KitL1.onGpr u) = u[a.toNat] := by
-    change KitL1.rd64G a u = _
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (IsaWitness.Release.Export.KitL1.onGpr u) = u[a.toNat] := by
+    change IsaWitness.Release.Export.KitL1.rd64G a u = _
     exact read64 u a ha
   have fill' : (b2_g_29 base g sp fl V)[8] = 0x3636363636363636#64 := by
     simp [b2_g_29, fill]

@@ -12,13 +12,13 @@ open IsaWitness.ModelIface.Model IsaWitness.Std
 set_option autoImplicit false
 
 theorem memoryEvents : Events :=
-  ⟨StpWord.writeEvents, StpWord.writeEvents8, ScalarLoad.readEvents, ScalarStore.writeEvents⟩
+  ⟨IsaWitness.Release.TwoRun.StpWord.writeEvents, IsaWitness.Release.TwoRun.StpWord.writeEvents8, IsaWitness.Release.TwoRun.ScalarLoad.readEvents, IsaWitness.Release.TwoRun.ScalarStore.writeEvents⟩
 
 theorem wideReadMode (va : BitVec 64) : ReadMode va :=
   .inr LdpExact.normalEvents
 
-theorem scalarReadMode {va : BitVec 64} {s : State} (w : ScalarIndex.Read.Window va s) :
-    ScalarIndex.Read.Mode va 4 s :=
+theorem scalarReadMode {va : BitVec 64} {s : State} (w : IsaWitness.Release.TwoRun.ScalarIndex.Read.Window va s) :
+    IsaWitness.Release.TwoRun.ScalarIndex.Read.Mode va 4 s :=
   .inr ⟨rfl, ScalarIndex.Read.normalEvents, w⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode

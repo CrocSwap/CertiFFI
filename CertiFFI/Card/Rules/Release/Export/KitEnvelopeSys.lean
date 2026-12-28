@@ -3,7 +3,7 @@ module
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.Dit.Run
 public import IsaWitness.ModelIface.Step.Export.Dit
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Mrs
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
+public import IsaWitness.Release.Export.KitLdpPostFacts
 
 /-!
 # `Release.Export.KitEnvelopeSys`: Rules-layer execution lemmas for DIT/SSBS/SB system ops
@@ -12,12 +12,13 @@ Uses only card-interface modules (`IsaWitness.ModelIface.Step.Export.Dit`, `Sveb
 `SysTable.checkSystemAccess_off`) so `C-card` passes with zero vocabulary violations.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (run_call)
 open IsaWitness.Release.Export.SvebM1b (run_setRegs run_test)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.KitEnvelopeSys
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms.System.Missing11
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 set_option autoImplicit false
 

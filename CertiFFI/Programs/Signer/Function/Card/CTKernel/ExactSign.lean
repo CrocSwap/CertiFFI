@@ -42,7 +42,7 @@ private theorem loadedByte {v : VA} {b : BitVec 8} {u : SysSnap}
     (snap : atSysSnap s u t) (low : v.toNat < 2^48) (read : u.V v = some b) :
     r.os.space.content k (userSide t) v = some b := by
   have h := snap.1.2.2.2.2 v (show v.toNat < 2^55 by omega)
-  rw [Site.el0ReadByte_seeReset,read] at h
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,read] at h
   change (Translate.el0ReadByte? t v <|> r.os.space.stored k v) = some b
   rw [h]
   rfl

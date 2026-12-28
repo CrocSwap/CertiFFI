@@ -1,15 +1,17 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorStep
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpStep
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
+public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RetBT
+public import IsaWitness.Release.Export.SveV1.V.CycleFacts
 public import CertiFFI.Card.Interrupt.InputFrame
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
 
 /-! The state after the comparator's first instruction, a load of two words, when no translation
 asks for a table update. -/
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0 modelFacts_Model_Regime modelFacts_Model_SimdAccess)
+open IsaWitness.Release.Export.SvebM1b (gpr_of_endAgree gpr_of_projRegs kit_hend_of ldp_step pairRegs plannedRead_run see_gpr)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
@@ -24,7 +26,7 @@ open IsaWitness.Std (State)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
 open ArmFull
-open SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -217,7 +219,7 @@ theorem firstLoad (line : Running base a0 a1 a2 a3 b0 b1 b2 b3 g 0 s)
   replace ha : ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) →
       Agree [l] (pairRegs 8#5 11#5 v t1.regs) t.regs := ha
   have gp : (pairRegs 8#5 11#5 v t1.regs).gpr = (s.regs.gpr.setIfInBounds 8 b0).setIfInBounds 11 b1 := by
-    rw [P.pairRegs_gpr _ _ _ _ (hreg ▸ hbe) (by decide) (by decide), hreg, est, see_gpr,
+    rw [IsaWitness.Release.Export.SvebM1b.P.pairRegs_gpr _ _ _ _ (hreg ▸ hbe) (by decide) (by decide), hreg, est, see_gpr,
       gpr_of_projRegs hp, hlo, hhi]
     rfl
   have one : ∀ l : Loc, (∀ y ∈ InstrFrame.endFp, y.overlaps l = false) →
@@ -233,7 +235,7 @@ theorem firstLoad (line : Running base a0 a1 a2 a3 b0 b1 b2 b3 g 0 s)
   have same {α : Type} (f : UserRegs → α) : f (projRegs x) = f (projRegs s) := congrArg f hp
   refine ⟨hm.trans hmem, (gpr_of_endAgree ha).trans gp, fun f hb hi => ?_, ?_, ?_, fun i => ?_, ?_,
     ?_, ?_, ?_, ?_⟩
-  · have a := TwoRunCycleKeep.agree_pstate (ha (.pstate f)
+  · have a := IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate (ha (.pstate f)
       (by cases f <;> first | exact absurd rfl hb | exact absurd rfl hi | decide +kernel)) f (.head _)
     rw [← a, o1, hps]
   · have a := one .nzcv (by decide +kernel)

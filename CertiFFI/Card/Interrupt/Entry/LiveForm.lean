@@ -8,7 +8,7 @@ public import CertiFFI.Card.Interrupt.OriginStart
 public import CertiFFI.Card.Interrupt.Entry.YBinding
 public import CertiFFI.Card.Interrupt.CallBacking
 public import CertiFFI.Card.Interrupt.KeepControls
-import CertiFFI.Card.Interrupt.UserEntry
+import IsaWitness.Release.Export.Interrupt.UserEntry
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry
@@ -29,7 +29,7 @@ open ArmFull ArmFull.Functions OSWitness.Standard
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Std.Cycle.Proof
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_EndOfDecode
-attribute [local instance] CertiFFI.Card.Interrupt.userEntryFlags CertiFFI.Card.Interrupt.userEntryVlow
+attribute [local instance] IsaWitness.Release.Export.Interrupt.userEntryFlags IsaWitness.Release.Export.Interrupt.userEntryVlow
 
 open IsaWitness.Release.Export.TwoRunMachineTop
 variable {P : VA → Prop} {k : LinuxK} {p : RunStep} {w : BitVec 32}

@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Step
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 public import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Rules.Release.Export.CT0FetchScope
@@ -18,6 +18,9 @@ Proves `CT0Step.SecKept` for `LessThanBit` without extra hypotheses:
 * `Inv (k + 1) t` supplies `S3HypFullG` at `seeReset t`, and `CodePAs` at `k + 1` supplies
   `¬ sec (pa + i)` for `FetchReady (fun p => ¬ sec p) t`. -/
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid tc_sub)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
@@ -99,7 +102,7 @@ private theorem cfgAt_fetchInstrRegs [IsaWitness.ModelIface.Step.StepFacts]
       intro h; subst h; exact absurd hreg (by decide)
     simp only [IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs, Register.__InstructionStep,
       Register.BTypeCompatible, Regs.ref_Bool, RegMap.set, hne, if_false]
-  exact (CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
+  exact (IsaWitness.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
     (IsaWitness.ModelIface.Step.TwoRun.WalkCongr.walkRegsEqHDE_of_walkRegsEq h1) va).symm
 
 private theorem aligned_add4 {pc : BitVec 64} (h : pc.toNat % 4 = 0) :
@@ -144,7 +147,7 @@ private theorem limbPAs_of_taken2
   obtain ⟨hr_s, hn_s, hpa_s⟩ := hL0 i hi
   have hr_t : (Translate.el0ReadByte? t (p + 8 + BitVec.ofNat 64 i)).isSome := by
     have h := hread i hi
-    rwa [CertiFFI.Card.Rules.Release.Export.SvebM1b.el0_seeReset] at h
+    rwa [IsaWitness.Release.Export.SvebM1b.el0_seeReset] at h
   have hn_t0 : IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset t)
       (p + 8 + BitVec.ofNat 64 i) :=
     IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t2 c2'
@@ -290,9 +293,9 @@ theorem secKept (base pa pb : BitVec 64) (sec : Nat → Prop) :
   obtain ⟨cS, accS, sFS, B⟩ := start_of_ready I hI Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3
     k s hI'.2
   have hav35 : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k (by omega))
+    IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k (by omega))
   obtain ⟨sX, t1, c1, t2, c2⟩ :=
-    CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.cycle_taken B hav35 hc
+    IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B hav35 hc
   have hLA' : LimbPAs g0.x0 sec t :=
     limbPAs_of_taken2 t1 c1 t2 c2 hLA fun i hi => by
       rw [(hX2.2.2.1 i hi).1]; rfl
@@ -343,7 +346,7 @@ theorem secKept (base pa pb : BitVec 64) (sec : Nat → Prop) :
       ssOff := H2.ready.cfg.debugOff.mdscr.1
       mdeOff := H2.ready.cfg.debugOff.mdscr.2
       hdeOff := by
-        have h := CertiFFI.Card.Rules.Release.TwoRun.edscr_hde_zero_of_debugOff_closed H2.ready.cfg.debugOff
+        have h := IsaWitness.Release.TwoRun.edscr_hde_zero_of_debugOff_closed H2.ready.cfg.debugOff
         exact h
       tlbOff := htlb
       rmeOff := by rw [hfeat]; exact hFR.rmeOff
@@ -362,8 +365,8 @@ theorem secKept (base pa pb : BitVec 64) (sec : Nat → Prop) :
             { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none } va =
             some c := (cfgAt_fetchInstrRegs s va).trans hc_s
         have ha' : a ∈ (Translate.translate c (Translate.memOf (seeReset t)) acc va).reads := ha
-        rw [CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t2 hc_x acc,
-            CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t1 hc_s0 acc] at ha'
+        rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t2 hc_x acc,
+            IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t1 hc_s0 acc] at ha'
         exact hFR.tables va c acc hc_sN a ha' i hi
       inScope := by
         have hacc_t : ifetchAcc t = some acc20 := by

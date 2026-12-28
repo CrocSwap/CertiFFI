@@ -131,7 +131,7 @@ end
     (fun j pos le => block{label}Prefix E good det {ref} {xs} code ok j pos le) (by decide)
   intro j hj p reg cur pre post mem cursor
   have checked : ∀ z ∈ List.range {n}, (operands ({i}+z)).encode.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
-      CardNoRetry.NonRaiserWord (operands ({i}+z)).encode = true := by decide +kernel
+      IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (operands ({i}+z)).encode = true := by decide +kernel
   obtain ⟨plain,nr⟩ := checked j (List.mem_range.mpr hj)
   refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩
 """
@@ -160,7 +160,7 @@ end
     (mem : E.code p.pre.regs._PC ({op}).encode)
     (cursor : Cursor E.code p.pre p.pre.regs._PC ({op}).encode)
     (plain : ({op}).encode.extractLsb' 12 20 ≠ 0xD69F0#20)
-    (nr : CardNoRetry.NonRaiserWord ({op}).encode = true) :
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord ({op}).encode = true) :
     Retired E P p ({op}) (align ({i}+j)) := by
   refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩
 """
@@ -270,7 +270,7 @@ def mixed_prefix(b, label, args, xs, steps):
                     for j, (_, _, _, post) in enumerate(steps, 1))
     h = f"""set_option linter.unusedVariables false
 private theorem all_word_ok :
-    nonSysIndices.all (fun i => wordContinuesOk (words i) && CardNoRetry.NonRaiserWord (words i)) = true := by
+    nonSysIndices.all (fun i => wordContinuesOk (words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (words i)) = true := by
   decide +kernel
 
 def block{label}State (s₀ : State) {args} : Nat → State → Prop

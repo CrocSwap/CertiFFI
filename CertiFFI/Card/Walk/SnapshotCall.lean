@@ -24,7 +24,7 @@ def linked (pc : BitVec 64) (t : StateSnap) : StateSnap :=
 structure Link (E : Env) (pc entry : BitVec 64) (imm : BitVec 26) : Prop where
   code : E.code pc (Branch.BL.encode imm)
   continues : Continues (Branch.BL.encode imm)
-  safe : CardNoRetry.NonRaiserWord (Branch.BL.encode imm) = true
+  safe : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (Branch.BL.encode imm) = true
   form : classifyForm (Branch.BL.encode imm) = some Branch.BL.form
   dest : Table.destination pc imm = entry
 
@@ -45,7 +45,7 @@ theorem call {imm : BitVec 26} {w : BitVec 32}
     <;> rfl
   · exact bp.sp.trans h.2.2.1
   · intro q hq
-    rw [Site.el0ReadByte_seeReset,bp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,bp.frame q]
     exact h.2.2.2.2 q hq
 
 theorem returnThroughLR {w : BitVec 32}
@@ -64,7 +64,7 @@ theorem returnThroughLR {w : BitVec 32}
   · rintro s v ⟨u,post,h⟩ rp walk
     refine ⟨_,forget u post,h.1.trans walk,rp.gpr.trans h.2.1,rp.sp.trans h.2.2.1,trivial,?_⟩
     intro q hq
-    rw [Site.el0ReadByte_seeReset,rp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,rp.frame q]
     exact h.2.2.2.2 q hq
 
 end CertiFFI.Card.Walk.OpStep

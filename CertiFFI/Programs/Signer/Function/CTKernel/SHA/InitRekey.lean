@@ -41,17 +41,17 @@ attribute [local simp] block12_out b12_g_59 b12_g_60 b12_g_61 b12_g_62 b12_g_63
 theorem args12 (base : BitVec 64) {s : Rfc6979State} (h : KeyDone c s 0 t) :
     Generate c s 0 (block12_out base t.g t.sp t.fl t.V) := by
   have get (pc : BitVec 64) (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
   refine ⟨h.keep rfl rfl ?_,?_,?_,?_,?_,?_⟩
   · intro i lo ne
     simp (disch := omega)
   · simp (disch := decide) [Next.moveX,read64,h.dst]
-  · simp (disch := decide) [KitL1.addSubImmU_val64,get,h.dst]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,h.dst]
     <;> rfl
   · simp (disch := decide) [Next.moveX,read64,h.dst]
-  · simp (disch := decide) [KitL1.moveWideG,Walk.WordResult.read,movz]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz]
     <;> decide +kernel
-  · simp (disch := decide) [KitL1.moveWideG,Walk.WordResult.read,movz]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz]
     <;> decide +kernel
 
 theorem rekey0 (im : Image E base) (start : Start E c) (eng : Engine E base c)
@@ -73,15 +73,15 @@ attribute [local simp] block16_out b16_g_77 b16_g_78 b16_g_79 b16_g_80
 theorem args16 (base : BitVec 64) {s : Rfc6979State} (h : KeyDone c s 1 t) :
     Generate c s 1 (block16_out base t.g t.sp t.fl t.V) := by
   have get (pc : BitVec 64) (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
   refine ⟨h.keep rfl rfl ?_,?_,?_,?_,?_,?_⟩
   · intro i lo ne
     simp (disch := omega)
   · simp (disch := decide) [Next.moveX,read64,h.dst]
-  · simp (disch := decide) [KitL1.addSubImmU_val64,get,h.dst]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,h.dst]
     <;> rfl
   · simp (disch := decide) [Next.moveX,read64,h.dst]
-  · simp (disch := decide) [KitL1.moveWideG,Walk.WordResult.read,movz]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz]
     <;> decide +kernel
   · intro e; contradiction
 

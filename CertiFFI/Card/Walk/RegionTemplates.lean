@@ -12,6 +12,11 @@ public import CertiFFI.Card.Walk.Bl
 /-! Generic single-instruction `Region.Contract` lifters and reusable SESE templates
 (`blCall`, `incDiamond`, `decDiamond`) proved once on abstract inputs (D2883, LESSONS 2026-11-19). -/
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept formAvoidsOkPL_append_left next_btype_s3)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Region (ownWrites_of_noWrite)
 open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Region
@@ -174,7 +179,7 @@ theorem stepNoWriteWithBti {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w 
       el0ReadByte? t (q + BitVec.ofNat 64 i) = el0ReadByte? (seeReset s) (q + BitVec.ofNat 64 i) := by
     intro q b hb i hi
     have eq := frame (q + BitVec.ofNat 64 i) (good.codeByteLow hb hi) (good.clear q b hb i hi)
-    rw [Site.el0ReadByte_seeReset]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
     exact eq
   obtain ⟨cur', walk⟩ := cur.advanceWithBti av cyc hp half bt nextMem codeFrame
   exact ⟨Run.ofStep good mem atPC cur cyc walk (next_agree B av cyc) extra vec frame clear,

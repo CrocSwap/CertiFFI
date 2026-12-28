@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
-public import CertiFFI.Card.Rules.Release.Export.KitBranchStep
+public import CertiFFI.Card.Interrupt.FetchAt
+public import CertiFFI.Card.Interrupt.FetchAt
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsCycle
 /-!
-# `D2049.SynBW`: joint witnesses for `KitBranch.bArm` and `KitBranch.b_gpr_K` at a real VA
+# `D2049.SynBW`: joint witnesses for `IsaWitness.Release.Export.KitBranch.bArm` and `IsaWitness.Release.Export.KitBranch.b_gpr_K` at a real VA
 
 D2496 Ph1 B. At `SynB.stS` (`b #+16`, `0x@@isc42:x@@`, at PC `0x@@page0_72:x@@` on W2b's recorded rx
 page; `SynBArm`): the start bundle, the arm and a user cycle exist, so every hypothesis of
@@ -41,7 +41,7 @@ private theorem bti {c : Translate.Cfg} {acc : AccessDescriptor}
       ∀ s' : State, s'.regs = Register.SEE.set
         IsaWitness.Forms.Impl.Forms.Branch.B.form.seeIndex s0.regs → btiFault s' = false :=
   fun s0 ⟨_, _, reach⟩ s' hs' => by
-    have hb := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti IsaWitness.Export.S4.s4_fetchInstr
+    have hb := IsaWitness.Release.Export.SvebM1b.site_bti IsaWitness.Export.S4.s4_fetchInstr
       IsaWitness.Forms.Impl.Forms.Branch.B.form.seeIndex H reach SynB.btype
     have e : btiFault s' = btiFault { s0 with regs := (Register.SEE.set
         IsaWitness.Forms.Impl.Forms.Branch.B.form.seeIndex s0.regs) } := by
@@ -58,7 +58,7 @@ private theorem hfwB (real : Type) [SailReal real] [SailReal.Laws real] :
   have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF SynB.stS :=
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [SynB.pc]; decide,
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
-  have h := CertiFFI.Card.Rules.Release.Export.CodeFetchView.hfw_of_code sc
+  have h := IsaWitness.Release.Export.CodeFetchView.hfw_of_code sc
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.codeB
   rw [CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.hwB] at h
   exact h
@@ -68,7 +68,7 @@ private theorem low : (IsaWitness.Forms.Impl.Forms.Branch.B.target 4#26 SynB.stS
   unfold IsaWitness.Forms.Impl.Forms.Branch.B.target
   rw [SynB.pc]; decide +kernel
 
-/-- **D2049 joint witness of `KitBranch.bArm`** at `SynB.stS`. -/
+/-- **D2049 joint witness of `IsaWitness.Release.Export.KitBranch.bArm`** at `SynB.stS`. -/
 theorem w_bArm : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     Exists fun {Q : ∀ {α : Type}, State → Call α → Prop} => Exists fun {V : Prog → Prop} =>
     Exists fun (I : IsaWitness.Forms.Api.Instance (fun {_α} => Q) V) =>
@@ -103,7 +103,7 @@ theorem w_bArm : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
   rw [SynB.seeReset_stS] at H
   haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   exact ⟨@IsaWitness.Std.Cycle.Proof.CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet,
-    IsaWitness.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.I0, IsaWitness.Release.Export.SveV1Closed.hI0,
     IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
@@ -113,7 +113,7 @@ theorem w_bArm : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.encB,
     fun sF sX drawn reach s' hs' => bti H sX ⟨sF, drawn, reach⟩ s' hs'⟩
 
-/-- **D2049 joint witness of `KitBranch.b_gpr_K`** at `SynB.stS` and a real user cycle. -/
+/-- **D2049 joint witness of `IsaWitness.Release.Export.KitBranch.b_gpr_K`** at `SynB.stS` and a real user cycle. -/
 theorem w_b_gpr_K : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     Exists fun {Q : ∀ {α : Type}, State → Call α → Prop} => Exists fun {V : Prog → Prop} =>
     Exists fun (I : IsaWitness.Forms.Api.Instance (fun {_α} => Q) V) =>
@@ -161,11 +161,11 @@ theorem w_b_gpr_K : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
   rw [SynB.seeReset_stS] at H hcs hWR hRS
   haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   have H' : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon
-      IsaWitness.Release.Export.SveV1Closed.I0 CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0)
+      IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0)
       IsaWitness.Release.Export.FormInventory.fullInventory SynB.stS c acc := by
     rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact H
   exact ⟨@IsaWitness.Std.Cycle.Proof.CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet,
-    IsaWitness.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.I0, IsaWitness.Release.Export.SveV1Closed.hI0,
     IsaWitness.Release.Export.SveV1Closed.missingSysValid, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
@@ -173,11 +173,11 @@ theorem w_b_gpr_K : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     IsaWitness.Export.C2.cfgAtControlLocal, IsaWitness.Export.S4.s4_fetchInstr,
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩,
-    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ _,
-    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ _ real,
+    IsaWitness.Release.Export.CanonDraws.canon_seeClean _ _,
+    IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ _ real,
     H', hcyc, SynB.el, bW, hfwB real,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.clsB, 4#26, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynBArm.encB,
     bti H, low,
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.kit_hend_of H hcs hWR hRS hcyc.1⟩
+    IsaWitness.Release.Export.SvebM1b.kit_hend_of H hcs hWR hRS hcyc.1⟩
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynBW

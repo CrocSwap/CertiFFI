@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryInterruptedTwinKeys
 public import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
 
 /-! Which table and which slot the walk of an address uses, for every granule and address size. A table at level `l`
 is named by the part of the page number above it. -/
+open IsaWitness.Release.Export.Entry.Interrupted.TwinKeys (stride_pos)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted.TwinKeys
 open IsaWitness.Std.Translate
@@ -21,8 +23,6 @@ def slotOf (c : Cfg) (l n : Nat) : Nat := key c (l + 1) n % 2 ^ stride c.tgx
 variable {c : Cfg} {l n : Nat}
 
 theorem key_top : key c 4 n = n := by simp [key]
-
-theorem stride_pos : 9 ≤ stride c.tgx := by cases h : c.tgx <;> simp [stride, granuleBits]
 
 /-- Table and slot at one level give the table at the next one. -/
 theorem key_next (h : l ≤ 3) : key c (l + 1) n = key c l n * 2 ^ stride c.tgx + slotOf c l n := by

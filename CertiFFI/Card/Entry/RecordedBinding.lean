@@ -5,6 +5,7 @@ public import CertiFFI.Card.Entry.RecordedJoin
 /-! Bind generated block soundness proofs and ABI admissions to existing
 entry and exit predicates. The first state argument denotes the original
 function entry, even when a call site has a different local snapshot. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.RecordedContract
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

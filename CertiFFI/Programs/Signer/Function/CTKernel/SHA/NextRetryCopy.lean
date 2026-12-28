@@ -53,9 +53,9 @@ theorem setup (base : BitVec 64) (start : Start E c) (h : Pair c c.state.k c.sta
   · intro i lo hi
     simp (disch := omega)
   · simp (disch := decide) [moveX,read64,h.src]
-  · simp (disch := decide) [KitL1.addSubImmU_val64,h.sp]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,h.sp]
     <;> rfl
-  · simp (disch := decide) [KitL1.moveWideG,read,movz]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
     <;> decide +kernel
 
 theorem moved (start : Start E c) (h : Ready c t) (loop : Copy.Loop regs t c.state.v 32 u) :

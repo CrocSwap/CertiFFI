@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryInterruptedTwinStartConditions
 public import CertiFFI.Card.Entry.InterruptedTwinCall
 public import CertiFFI.Card.Entry.InterruptedTwinMark
 public import CertiFFI.Card.Entry.InterruptedTwinRoot
 
 /-! The conditions on a real start in which declared pages may be absent, without any word about tables, places or
 marks. The rights of the pages of the twin are read off from what Linux allows. -/
+open IsaWitness.Release.Export.Entry.CallSafety.Claim (plainRange)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
@@ -55,16 +57,6 @@ open Classical in
 theorem allowedOn_iff {a : AccessKind} {n : Nat} : allowedOn declared kernel c a n = true ↔
     ∃ v, TagClosed declared v ∧ v.getLsbD 55 = false ∧ pageNo c v = n ∧ space.Allows kernel v a := by
   unfold allowedOn; exact decide_eq_true_iff
-
-/-- An address without a top byte that lies in the input range is in range for every access. -/
-theorem plainRange {v : BitVec 64} (short : c.iaBits ≤ 55) (h : v.toNat < 2 ^ c.iaBits) (a : Translate.Access) :
-    c.vaOutOfRange a v = false := by
-  have up : upperHalf v = false := by
-    change v.toNat.testBit 55 = false
-    exact Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) short))
-  unfold Cfg.vaOutOfRange
-  simp only [up, Bool.false_eq_true, ite_false, field, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt h, Nat.zero_mod]
-  split <;> rfl
 
 /-- A writable, executable page becomes read-execute under WXN. -/
 def writeOn (declared : BitVec 64 → Prop) (kernel : LinuxK) (c : Cfg) (n : Nat) : Bool :=

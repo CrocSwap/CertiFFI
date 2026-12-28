@@ -36,7 +36,7 @@ theorem tableBinding (good : E.Safe) (code : CtTableSelectBlocks.CodeAt E b) :
     unfold CtTableSelectBlocks.b0_g_4
     rw [getElem_setIfInBounds_eq' _ (by decide) (by decide),
       getElem_setIfInBounds_eq' _ (by decide) (by decide)]
-    unfold KitL1.addrRelU snapRegs; rfl
+    unfold IsaWitness.Release.Export.KitL1.addrRelU snapRegs; rfl
   · rw [Table.destination,CtTableSelectBlocks.pcAt,BitVec.add_assoc]
     exact lowPC good (code.2 15 (by decide))
 

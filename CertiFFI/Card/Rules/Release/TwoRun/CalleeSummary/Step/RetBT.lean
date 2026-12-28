@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
+public import IsaWitness.Release.Export.SvebCycleFrame
 /-!
 # `Release.TwoRun.CalleeSummary.Step.RetBT`: `ret` ends with `BTYPE = 0` (D2309 C1)
 
@@ -11,15 +11,14 @@ writes `BTypeNext := 0` (`SvebRet.retRegs`); the quiet profiling calls keep `BTy
 `SvebM1b.ret_gpr_KR`'s, with `__ThisInstr` at the executing state (`SvebM1b.hti_of_s3`) in place of
 the target bound. `SvebM1b.next_btype` does not apply: `RET` writes `BTypeNext`.
 -/
+open IsaWitness.Release.Export.SvebM1b (btiCases_shapeG btiShape_run case_transfer retRegs ret_prog_run_K)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.SvebM1b IsaWitness.Forms.Impl
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
-open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 set_option autoImplicit false
 

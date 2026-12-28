@@ -4,6 +4,8 @@ public import CertiFFI.Card.Walk.Listing
 public import CertiFFI.Card.Walk.OpStep
 
 /-! Static facts for the field routines. These routines contain no TLS reads. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop)
 open IsaWitness.Release.Export.SvebM1b (writesOkL)
 open IsaWitness.Release.Export.Walk (candidates pathCalls)
 @[expose] public noncomputable section
@@ -52,12 +54,12 @@ theorem frame_sound {op : Op} {w : BitVec 32} (h : checkFrame op w = true) : Fra
     contradiction
 
 structure StaticAt (t : Text) (i : Nat) : Prop extends t.ValidAt i where
-  nr : CardNoRetry.NonRaiserWord (t.words i) = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (t.words i) = true
   notEret : (t.words i).extractLsb' 12 20 ≠ eretTop
   frame : Frame (t.op i) (t.words i)
 
 def checks (t : Text) (i : Nat) : Bool :=
-  t.check i && CardNoRetry.NonRaiserWord (t.words i) &&
+  t.check i && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (t.words i) &&
     decide ((t.words i).extractLsb' 12 20 ≠ eretTop) && checkFrame (t.op i) (t.words i)
 
 theorem staticAt {t : Text} (h : (List.range t.count).all (checks t) = true)

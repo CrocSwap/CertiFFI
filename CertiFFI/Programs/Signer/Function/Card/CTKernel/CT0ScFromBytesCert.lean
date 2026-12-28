@@ -6,6 +6,9 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScFromBytesBlocks
 
 
 /-! Execution and memory views for the ScFromBytes (leaf out). -/
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
+open IsaWitness.Release.TwoRun.StpWord (WriteEvents)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScFromBytes
 open Sail ArmFull ArmFull.Functions
@@ -32,14 +35,14 @@ set_option maxHeartbeats 4000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 
 
 open CtScFromBytes CT0PairLeaf
 open CtScFromBytesBlocks
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 
 variable (out : BitVec 64)
 

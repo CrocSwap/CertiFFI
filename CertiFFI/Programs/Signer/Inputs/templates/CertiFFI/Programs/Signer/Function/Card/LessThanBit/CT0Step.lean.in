@@ -5,16 +5,16 @@ public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Rebuild
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Index
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Scope
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Cen4
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Card
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsFrame
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.InterruptView
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
 
 /-! # CT0 O13a: one card body cycle keeps the card view, the walk baseline and `QuietPend`
@@ -35,15 +35,13 @@ Named hypotheses (OPEN):
 @[expose] public section
 set_option autoImplicit false
 
-open CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank128 agree_bank32
-  agree_bankSignal
-  agree_bankBool agree_bankVecBool32 agree_bankOptIrq)
+open IsaWitness.Release.Export.TwoRunRegAgree (agree_bank64 agree_bank128 agree_bank32 agree_bankSignal agree_bankBool agree_bankVecBool32 agree_bankOptIrq)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT
 open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Std.Release IsaWitness.Std.TwoRun IsaWitness.Release.TwoRun
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 
@@ -189,7 +187,7 @@ theorem step_core (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Reg
       have h : (CT0CenLocs.walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by
         decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0
-  have hm0 := CertiFFI.Card.Rules.Release.Export.GicPendingMono.instrCycle_gicPendingMono
+  have hm0 := IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono
     (show InstrCycle real Words.invNoLs64 (seeReset s) t from hc)
   have hm : ArmFull.Register.__GIC_Pending.get t.regs = none ∨
       ArmFull.Register.__GIC_Pending.get t.regs = ArmFull.Register.__GIC_Pending.get s.regs := hm0
@@ -197,13 +195,13 @@ theorem step_core (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Reg
   obtain ⟨g1, g2, g3, g4⟩ := hG4
   refine ⟨hpt, hIt, walkBase_keep hW hag hEd g1 g2 g3 g4 hGp, ?_⟩
   have hav35 : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k (by omega))
+    IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k (by omega))
   have hagR := next_agree B hav35 hc
   obtain ⟨c0, acc0, H, -⟩ := hIX.1.2
   have hc0 : ∃ c1, Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c1 := by
     rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c0, hs.cfg⟩
   obtain ⟨c1, hc1⟩ := hc0
-  obtain ⟨-, hhcr, -⟩ := CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hagR
+  obtain ⟨-, hhcr, -⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hagR
   have hh : ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get s.regs := hhcr
   obtain ⟨hq1, hq2⟩ := hq
   exact ⟨by rw [show ArmFull.Register.__GIC_Pending.get t.regs =
@@ -221,7 +219,7 @@ theorem g4_nonldp (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (hk 
     k s hI'.2
   have hag0 : Agree g4Locs (seeReset s).regs t.regs := by
     by_cases h34 : k + 1 < 35
-    · exact CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
+    · exact IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
         (als := rebuildAvoid ++ btLocs ++ g4Locs)
         g4Locs_reach g4Locs_end B
         (fun l hl => List.mem_append_left (btLocs ++ g4Locs) (avoidLocs_sub l hl))
@@ -230,7 +228,7 @@ theorem g4_nonldp (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (hk 
           (Cen4.cen4_reg k ⟨h34, hn.1, hn.2.1, hn.2.2.1, hn.2.2.2⟩)) hc
     · have e : k = 34 := by omega
       subst e
-      exact CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
+      exact IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
           (als := rebuildAvoid ++ g4Locs)
         g4Locs_reach g4Locs_end B
         (fun l hl => List.mem_append_left g4Locs (avoidLocs_sub l hl))
@@ -379,7 +377,7 @@ theorem ret_core (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : State)
   have hend := kit_hend_of (w := words 34) H hcs hWR hRS hc.1
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
     IsaWitness.ModelIface.Step.StepFacts.Arch_ArchFacts_Memory_Internal_StorePair_Facts
-  obtain ⟨hp, hg, -⟩ := CertiFFI.Card.Rules.Release.Export.SvebM1b.ret_gpr_KR I hI hCL hS4 hP hClean
+  obtain ⟨hp, hg, -⟩ := IsaWitness.Release.Export.SvebM1b.ret_gpr_KR I hI hCL hS4 hP hClean
     hDraws H hc _ hf (by decide +kernel) ⟨30#5⟩ (by decide +kernel) hreach rfl hlow hend
   exact ⟨hp, hg⟩
 
@@ -432,7 +430,7 @@ theorem step_coreM (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Re
       have h : (CT0CenLocs.walkLocs.all fun l => !(Loc.bInt .SEE).overlaps l) = true := by
         decide +kernel
       simpa using List.all_eq_true.1 h l hl) s) hag0
-  have hm0 := CertiFFI.Card.Rules.Release.Export.GicPendingMono.instrCycle_gicPendingMono
+  have hm0 := IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono
     (show InstrCycle real Words.invNoLs64 (seeReset s) t from hc)
   have hm : ArmFull.Register.__GIC_Pending.get t.regs = none ∨
       ArmFull.Register.__GIC_Pending.get t.regs = ArmFull.Register.__GIC_Pending.get s.regs := hm0
@@ -440,13 +438,13 @@ theorem step_coreM (a0 a1 a2 a3 b0 b1 b2 b3 base : BitVec 64) (g0 : Rs) (r0 : Re
   obtain ⟨g1, g2, g3, g4⟩ := hG4
   refine ⟨hpt, hIt, walkBaseM_keep hW hag g1 g2 g3 g4 hGp, ?_⟩
   have hav35 : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k (by omega))
+    IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k (by omega))
   have hagR := next_agree B hav35 hc
   obtain ⟨c0, acc0, H, -⟩ := hIX.1.2
   have hc0 : ∃ c1, Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c1 := by
     rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c0, hs.cfg⟩
   obtain ⟨c1, hc1⟩ := hc0
-  obtain ⟨-, hhcr, -⟩ := CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hagR
+  obtain ⟨-, hhcr, -⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hagR
   have hh : ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get s.regs := hhcr
   obtain ⟨hq1, hq2⟩ := hq
   exact ⟨by rw [show ArmFull.Register.__GIC_Pending.get t.regs =
@@ -482,12 +480,12 @@ theorem feat_keep (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (hk 
     k s hI'.2
   have hav35 : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) := by
     by_cases h34 : k + 1 < 35
-    · exact CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
+    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
         (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k h34))
     · have e : k = 34 := by omega
       subst e
       exact Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret
-  exact CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.feat_keep B hav35 hc f
+  exact IsaWitness.Release.Export.TwoRunCycleKeep.feat_keep B hav35 hc f
 
 omit hCL hS4 hP hClean hDraws in
 set_option linter.unusedSectionVars false in
@@ -503,9 +501,9 @@ theorem regime_keep (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (h
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3
     k s hIs.2
   have hav35 : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
+    IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k (by omega)))
-  refine CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.regime_keep B hav35 hc ?_
+  refine IsaWitness.Release.Export.TwoRunCycleKeep.regime_keep B hav35 hc ?_
   obtain ⟨c0, acc0, H, -⟩ := hIt.2
   rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c0, hs.cfg⟩
 
@@ -521,9 +519,9 @@ theorem enc_keep (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (hk :
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI Words.invNoLs64 a0 a1 a2 a3 b0 b1 b2 b3
     k s hIs.2
   have hav35 : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
+    IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k (by omega)))
-  rw [CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.enc_a64 B hav35 hc]
+  rw [IsaWitness.Release.Export.TwoRunCycleKeep.enc_a64 B hav35 hc]
   intro h; cases h
 
 /-- **O13a body (rev 6.3 form)**: `CardMid k → CardMid (k+1)` across a user cycle, `k < 34`;
@@ -634,7 +632,7 @@ theorem cardMid_stepStart [IsaWitness.ModelIface.Step.StepFacts] (base pa pb : B
   obtain ⟨-, -, -, -, hLA, hLB, hFR, -, hgcs, hicn, -⟩ := hM
   exact ⟨⟨hcode, hW, limbPAs_seeReset hLA, limbPAs_seeReset hLB, hOff, hCtx, hnmi, hq, htme,
     hbtt, hed, ⟨hbt, hgcs⟩, hicn, hemu⟩, hargs,
-    CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.fetchReady_seeReset hFR⟩
+    IsaWitness.Release.Export.TwoRunRegAgree.fetchReady_seeReset hFR⟩
 
 omit hCL hS4 hP hClean hDraws in
 set_option linter.unusedSectionVars false in
@@ -650,7 +648,7 @@ theorem cardMid_ldpScope [IsaWitness.ModelIface.Step.StepFacts]
   obtain ⟨-, ⟨a0, a1, a2, a3, b0, b1, b2, b3, g0, -, -, -, -, hI', -⟩, -, -, -, -, -, -, -, -,
     hEnv⟩ := hM
   obtain ⟨c0, acc, H, -⟩ := hI'.2
-  exact CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H hEnv.2.2 va hal hn
+  exact IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H hEnv.2.2 va hal hn
 
 omit hCL hS4 hP hClean hDraws in
 set_option linter.unusedSectionVars false in

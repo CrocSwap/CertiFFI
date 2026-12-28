@@ -86,7 +86,7 @@ class ProjectionPaths(unittest.TestCase):
     def test_frame_pointer_sub_through_copy(self):
         p = project(0xd107c3ff, 0x9106c3fd, 0xaa0003e1, 0xd10083a0, 0xaa0203f4)
         term = p.arg(5, 0)
-        self.assertIn("KitL1.addSubImmU_val64 true", term)
+        self.assertIn("IsaWitness.Release.Export.KitL1.addSubImmU_val64 true", term)
         self.assertIn("Transfer.addSP", term)
         self.assertIn("sp + BitVec.ofInt 64 (-96)", term)
 

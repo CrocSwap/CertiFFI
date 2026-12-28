@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkPacSteps
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3Pac.Body
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Base.Tools.InputDecide
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import IsaWitness.Release.Export.SveV1.Step
@@ -19,6 +20,9 @@ public import IsaWitness.ModelIface.Arch.Export.S3PacWpDet
 public import CertiFFI.Card.Walk.Pac.Program
 
 /-! PACIASP and AUTIASP as whole machine steps. -/
+open IsaWitness.Release.Export.SvebM1b (canon_transfer case_transfer site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Pac (btc_self check_run no_bti pad_run see_get see_twice sign_run)
 open IsaWitness.Release.Export.Walk (Ready)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std
 set_option maxRecDepth 20000
@@ -39,7 +43,7 @@ open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Cycle.Proof.S3V2
 open IsaWitness.Std.TwoRun
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
@@ -53,9 +57,9 @@ open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardNoRetryG
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -107,24 +111,12 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrup
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
-
-
 set_option quotPrecheck false
 local notation "Prepare" => IsaWitness.Forms.Impl.Forms.System.PacAddHint.prepareSP
 local notation "SignProg" => IsaWitness.Forms.Impl.Forms.System.PacAddHint.executeProg IsaWitness.Forms.Impl.Forms.IntegerPac.Pacia.operation IsaWitness.Forms.Impl.Forms.System.PacHint.Mode.sp
 local notation "CheckProg" => IsaWitness.Forms.Impl.Forms.System.PacHint.program true IsaWitness.Forms.Impl.Forms.System.PacHint.Mode.sp
 local notation "Pad" => IsaWitness.Forms.Impl.EodCases.eodW
 local notation "Lead" => IsaWitness.Forms.Impl.BtiStep.decodePrefix
-
-
-theorem see_twice (a b : Int) (r : Regs) : Register.SEE.set a (Register.SEE.set b r) = Register.SEE.set a r := by
-  have h : (r.bank_Int.set .SEE b).set .SEE a = r.bank_Int.set .SEE a := by
-    funext x; by_cases hx : x = .SEE <;> simp [RegMap.set, hx]
-  show ({ r with bank_Int := (r.bank_Int.set .SEE b).set .SEE a } : Regs) = { r with bank_Int := r.bank_Int.set .SEE a }
-  rw [h]
-theorem see_get (a : Int) (r : Regs) : Register.SEE.get (Register.SEE.set a r) = a := by
-  show (r.bank_Int.set .SEE a) .SEE = a
-  simp [RegMap.set]
 
 /-- The library's `case_transfer`, for the second pass of the decoder. -/
 theorem above_transfer {see : Int} (f : Form) (D : FormData f)

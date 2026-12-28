@@ -80,7 +80,7 @@ def Auth (c : Context) (x : Site E base retPC) (P : State → Prop) :=
     AuthorityFor c.sec c.r0 (mask k) (instr x.bl.imm k) (extra c k) s
 
 variable [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
-    (events : StpWord.WriteEvents) (c : Context) (x : Site E base retPC)
+    (events : IsaWitness.Release.TwoRun.StpWord.WriteEvents) (c : Context) (x : Site E base retPC)
     (start : ∀ s, P s → Start E base retPC s) (auth : Auth c x P)
 
 def step (k : Nat) (hk : k < 19) :

@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.Saved
 public import CertiFFI.Card.Entry.CallSafety.Versions
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 
 /-! Transitions for individual saved locations and a checked child projection.
 Only the finite location and mask checks reduce over candidate data. The SP,

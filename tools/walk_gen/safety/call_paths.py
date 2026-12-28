@@ -377,7 +377,7 @@ abbrev steps (s : State) (xs : {lists}) : Nat := {cost.expr}
 {_array_input(a)}
 abbrev bottom (s : State) : BitVec 64 := s.regs.SP_EL0 - BitVec.ofNat 64 abi.frame
 
-abbrev stackScope (s : State) : BitVec 64 → Prop := KitMem.InFootX (bottom s) abi.frame
+abbrev stackScope (s : State) : BitVec 64 → Prop := IsaWitness.Release.Export.KitMem.InFootX (bottom s) abi.frame
 
 /-- The function and its callees touch the lent stack bytes and the array. -/
 abbrev callScope (s : State) (xs : {lists}) : BitVec 64 → Prop := fun p => stackScope s p ∨ dataScope s xs p

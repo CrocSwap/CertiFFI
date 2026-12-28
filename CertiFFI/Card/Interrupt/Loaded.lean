@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.Lanes
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 
 /-! Read each returned byte back through its own execution's address
 translation. No equality of translations or descriptor draws is needed. -/

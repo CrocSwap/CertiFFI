@@ -277,7 +277,7 @@ theorem comparatorReturns {e : LArgs} (atomic : Edge) (x : XL r e k s)
     comparatorFetches x facts access path done first,done,first,out⟩
   · rintro rfl
     cases path
-    have pc := (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s done.1).symm.trans
+    have pc := (IsaWitness.Release.Export.SvebAbiView.abiView_pc s done.1).symm.trans
       x.entry.pc
     exact x.entry.retOut (done.2.symm.trans pc)
   · intro o h

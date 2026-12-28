@@ -17,6 +17,7 @@ arithmetic and the low-half bound of `b + e + i` from `LowImage b hi` and `e + l
 `codeB_assoc` re-associates `b + e + i` to `atB b (e + i)`, so link PCs carry over;
 `CodeImg.codeAtB` gives `CodeAtPC` at the PC `atB b (e + k)`.
 -/
+open IsaWitness.Release.Export.KitPie (Aligned atB)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Pie
 open CertiFFI.Card.Rules.Release.Export
@@ -24,8 +25,8 @@ open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.KitPie
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
 

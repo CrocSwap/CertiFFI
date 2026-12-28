@@ -57,7 +57,7 @@ def select_step(row, i, prev, nxt, k, comparison, source):
     def read(r, gpr):
         return "0#64" if r == 31 else f"{gpr}[{r}]"
     # Keep the preceding snapshot chain opaque during select reduction.
-    machine = f"KitL1.selectU {inc} {inv} {ops} (snapRegs pc baseRegs sp fl)"
+    machine = f"IsaWitness.Release.Export.KitL1.selectU {inc} {inv} {ops} (snapRegs pc baseRegs sp fl)"
     chosen = (f"FlagValue.choose {wide} {inc} {inv} {row.fields[2]}#4 fl "
               f"{read(rn, 'baseRegs')} {read(rm, 'baseRegs')}")
     return f"""have flags{i} : {flags} = {term} := {rule}

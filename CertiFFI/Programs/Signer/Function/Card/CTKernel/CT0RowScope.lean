@@ -65,7 +65,7 @@ theorem Headroom.inner {L : CtKernelLayout} {args : CtSignArgs}
 def RowGrant (d : Nat) (op : Listing.Op) :=
   scalarEvents d op ∧ (match op with
     | .ldp x => x.sf = 1#1 → d ≠ 8 → LdpExact.NormalEvents
-    | .stp x => x.sf = 0#1 → StpWord.LaneEvents 8 4
+    | .stp x => x.sf = 0#1 → IsaWitness.Release.TwoRun.StpWord.LaneEvents 8 4
     | _ => True)
 
 theorem RowExtras.ofScope (room : Headroom P)

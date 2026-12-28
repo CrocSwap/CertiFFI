@@ -12,11 +12,16 @@ half (`hregs`, from the per-word step lemmas), the last step (`hlast`), the rebu
 (`hav`, `hw`, `hN`, `hS`), the arms (`harm`, `hnr`) and that the oracle `Q` is kept.
 `line_run_all` is the universal companion (`Line.line_all`, `Line.line_prefix`).
 -/
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
+open IsaWitness.Release.Export.CardNoRetry (NonRaiserWord)
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
@@ -27,10 +32,10 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView IsaWitness.Release
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry
+open IsaWitness.Std.Release IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 
 namespace CertiFFI.Card.Rules.Release.Export.LineCert

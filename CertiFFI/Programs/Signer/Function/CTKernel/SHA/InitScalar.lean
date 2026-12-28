@@ -42,8 +42,8 @@ theorem pointers :
     let t := block1_out base g sp fl V
     t.g[0] = sp + 47#64 + 65#64 ∧ t.g[1] = sp + 8#64 ∧ t.g[23] = sp + 47#64 := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 23#5 (snapRegs (pcAt base 15) r sp 0#4) = r[23] := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get]
+      IsaWitness.Release.Export.KitL1.op64U 23#5 (snapRegs (pcAt base 15) r sp 0#4) = r[23] := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get]
   <;> exact ⟨rfl,rfl,rfl⟩
 
 theorem passthrough (i : Fin 31) (lo : 19 ≤ i.val) (ne : i.val ≠ 23) :

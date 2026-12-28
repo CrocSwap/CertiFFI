@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Interrupt.Reference
 public import CertiFFI.Card.Interrupt.ReadFrame
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import IsaWitness.Release.Export.SeeResetViewFacts
 
 /-! A successful instruction fetch sees the reference instruction even if
 a retry uses different PAs or a different set of descriptor updates. -/

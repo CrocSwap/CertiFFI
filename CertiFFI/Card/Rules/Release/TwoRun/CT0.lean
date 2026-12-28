@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.TwoRun.CycleTop
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0Defs
-public import CertiFFI.Card.Rules.Release.TwoRun.CycleTopNS
+public import IsaWitness.Release.Export.TwoRunCycleTopNS
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CycleChoice
 
 /-!
@@ -35,6 +36,7 @@ piece is a named hypothesis:
 -/
 
 
+open IsaWitness.Release.TwoRun (hpoll_of_quiet topLevel_spair_ns)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

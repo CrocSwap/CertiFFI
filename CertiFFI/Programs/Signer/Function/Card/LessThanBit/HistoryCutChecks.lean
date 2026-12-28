@@ -27,7 +27,7 @@ private def cycles (s u v : State) : List _root_.OSWitness.Machine.RunStep :=
   [⟨0, false, .cycle, s, u⟩, ⟨0, false, .cycle, u, v⟩]
 
 private theorem replay (m : PhysMem) (log : List Sail.ConcurrencyInterfaceV1.Event)
-    (h : ∀ e ∈ log, CertiFFI.Card.Rules.Std.MemModel.Bridge.FetchOnly e) :
+    (h : ∀ e ∈ log, IsaWitness.Std.MemModel.Bridge.FetchOnly e) :
     replayWrites log m = m := by
   induction log with
   | nil => rfl

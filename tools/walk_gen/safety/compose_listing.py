@@ -24,7 +24,7 @@ noncomputable section
 namespace {namespace}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Walk.CalleeFrame IsaWitness.Release.Export.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms

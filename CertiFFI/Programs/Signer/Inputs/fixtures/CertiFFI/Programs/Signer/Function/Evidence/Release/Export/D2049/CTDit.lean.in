@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCardWitness
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CTDit
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness
-import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 /-! D2507. All selectors operate at the same CT0 example state after SEE reset.
 These are execution-boundary examples. They do not assert that the code image
 at this PC contains any of the system words. -/
@@ -11,8 +11,8 @@ at this PC contains any of the system words. -/
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model
 open IsaWitness.Release.TwoRun.AluWord CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.AluWordWitness
-open CertiFFI.Card.Rules.Release.TwoRun.RetWord
-open CertiFFI.Card.Rules.Release.TwoRun.Dit IsaWitness.Release.TwoRun.RetWord
+open CertiFFI.Card.Rules.Release.TwoRun.RetWord IsaWitness.Release.TwoRun.RetWord
+open CertiFFI.Card.Rules.Release.TwoRun.Dit IsaWitness.Release.TwoRun.Dit IsaWitness.Release.TwoRun.RetWord
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.CTDit
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
@@ -22,7 +22,7 @@ set_option maxRecDepth 12000
 theorem enabled (o : Op) : Ready o (st0 true) ∧ EndReady (st0 true) := by
   have a := aluBase_st0 true
   have hr : UserReady o.form (st0 true) :=
-    (aluBase_stepInv 0).ready (by cases o <;> simp only [Op.form] <;> decide)
+    (aluBase_stepInv 0).ready (by cases o <;> simp only [IsaWitness.Release.TwoRun.Dit.Op.form] <;> decide)
       (by cases o <;> rfl) a (see_st0 true)
   exact ⟨⟨a.1, a.2.1, hr, a.2.2.1, by decide +kernel, by decide +kernel⟩,
     ⟨by decide +kernel, rfl, by decide +kernel,
@@ -30,19 +30,19 @@ theorem enabled (o : Op) : Ready o (st0 true) ∧ EndReady (st0 true) := by
 
 theorem joint : ∃ (real : Type) (_ : SailReal real) (o : Op) (s : State),
     Ready o s ∧ EndReady s :=
-  ⟨Rat, CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal, .restore 16, st0 true, enabled _⟩
+  ⟨Rat, IsaWitness.Release.Export.D2049.RatCarrier.ratReal, .restore 16, st0 true, enabled _⟩
 
 theorem runsAtExample (real : Type) [SailReal real] (o : Op) : Runs real o (st0 true) :=
   step real o _ (enabled o).1 (enabled o).2
 
 theorem envelopeWords :
-    (Op.save 16).word = 0x@@ditRead:x@@#32 ∧
-    (Op.setBit 1).word = 0x@@ditOn:x@@#32 ∧
-    (Op.restore 16).word = 0x@@ditWrite:x@@#32 ∧
-    (Op.flags 31).word = 0x@@ditOff:x@@#32 := by decide
+    (IsaWitness.Release.TwoRun.Dit.Op.save 16).word = 0x@@ditRead:x@@#32 ∧
+    (IsaWitness.Release.TwoRun.Dit.Op.setBit 1).word = 0x@@ditOn:x@@#32 ∧
+    (IsaWitness.Release.TwoRun.Dit.Op.restore 16).word = 0x@@ditWrite:x@@#32 ∧
+    (IsaWitness.Release.TwoRun.Dit.Op.flags 31).word = 0x@@ditOff:x@@#32 := by decide
 
 private theorem exampleRetires (o : Op) : ∃ t, Retired o (st0 true) t := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
   obtain ⟨t, h, _⟩ := (runsAtExample Rat o).2
   exact ⟨t, h⟩
 

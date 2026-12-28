@@ -162,7 +162,7 @@ def _load(i, row, a, index, bound, rule, abi, pre, model, proof, byte_aligned):
                   f"  rw [address{i}]",
                   f"  exact inp{r}.read {pos} hi{i}"])
     return (d, f"Transfer.loadX {d}") if a.bits == 64 else (
-        f"BitVec.setWidth 64 {d}", f"Transfer.loadW {d} (by decide)")
+        f"BitVec.setWidth 64 {d}", f"IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW {d} (by decide)")
 
 
 def reduction(fn, abi, program):

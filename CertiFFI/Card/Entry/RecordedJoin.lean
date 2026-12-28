@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.TerminalRet
 
 /-! Structural rules for generated walks. Internal continuations have a
 cursor. Returning outside the image instead ends at the return sentinel. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.RecordedContract
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -116,7 +117,7 @@ theorem returnThroughLR {w : BitVec 32} {s₀ : State} {A : StateSnap → Prop}
   · rintro s t ⟨u,post,h⟩ rp last
     refine ⟨_,forget u post,h.1.trans last.walk,rp.gpr.trans h.2.1,rp.sp.trans h.2.2.1,trivial,?_⟩
     intro q hq
-    rw [Site.el0ReadByte_seeReset,rp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,rp.frame q]
     exact h.2.2.2.2 q hq
 
 end

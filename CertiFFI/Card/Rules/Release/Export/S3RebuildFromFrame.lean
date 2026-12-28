@@ -1,10 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.S3RebuildFromFrame
 public import IsaWitness.Release.Interface.InstructionBytes
 public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 /-! Rebuild using a frame proved for the executed instruction. Useful when a whole
 call kind admits effects that the particular encoding excludes. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_noReset see_rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_agree cfgCarry_of_hyp noAlignCheck_of_agree pstate_IL_of_agree pstate_SS_of_agree rLocs rLocs_sub rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildFromFrame (kept)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset keepLocs)
@@ -12,15 +16,15 @@ open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 open OSWitness.Deploy.Execution.Assumptions
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.Memory.Translation.Scope357
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts
 open IsaWitness.Release.Export.S3Rebuild.Start
 open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
-open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
-open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
+open IsaWitness.Release.Export.WordRunOfCode
+open IsaWitness.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame
 open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
@@ -31,22 +35,8 @@ open IsaWitness.Std.Regime IsaWitness.Std.Cycle.InstrFrame IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Std.Release IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
-
-theorem kept {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
-    {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor} {w : BitVec 32} {sF : State}
-    (B : Start real inv s c acc w sF)
-    (hraw : Agree rebuildLocs (seeReset s).regs t.regs) (hcyc : UserCycle real inv s t) :
-    CycleReadyKept (seeReset t) ∧ userP (seeReset t) := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  haveI := s3V2Leaves_of_remaining
-  haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
-    s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
-  have hc : Agree keepLocs (seeReset s).regs t.regs :=
-    agree_sub keepLocs_sub hraw
-  exact ⟨keeps_of_agree B.H B.hcs B.hWR B.hRS B.hK hcyc hc,
-    userP_det _ _ (agree_comp hc (agree_seeReset (by decide) t)) B.hP⟩
 
 theorem rebuild {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor} {w : BitVec 32} {sF : State}
@@ -68,13 +58,13 @@ theorem rebuild {real : Type} [SailReal real] [SailReal.Laws real] {inv : Invent
   have il := (pstate_IL_of_agree hAg).symm.trans B.H.hnoIllegal
   obtain ⟨hK, hP⟩ := kept B hraw hcyc
   obtain ⟨c', acc', hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset t) hoa
   have eF := featureAt_of_agree hAg (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, cfgLocs]))
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn hM N.hal hpa N.hcode
     N.hcls N.hldxp N.himp N.hesb N.h357
     (fun h => B.H.ls64Out (by rw [eF]; exact h)) B.H.invCanon
-  obtain ⟨-, -, hrd⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn hM
+  obtain ⟨-, -, hrd⟩ := IsaWitness.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn hM
     N.hal hpa N.hcode
   have start : L1CycleStartPremises357S IsaWitness.Release.Export.FormInventory.fullInventory inv
       (seeReset t) c' acc' :=
@@ -96,12 +86,12 @@ theorem rebuild {real : Type} [SailReal real] [SailReal.Laws real] {inv : Invent
     ⟨hK.ready.el0, hK.ready.aarch64, il, N.hal,
       hK.ready.cfg.debugOff.mdscr.1, ⟨acc', c', hacc, hIn⟩⟩
   obtain ⟨sF', hrun⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
-    (seeReset t) scope0 _ (CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code N.hcode)
+    (seeReset t) scope0 _ (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code N.hcode)
   refine ⟨c', acc', sF', ?_⟩
   exact ⟨H', hK.scope, hWR,
-    CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon
+    IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon
       hword,
-    CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon
+    IsaWitness.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon
       hword, hrun, hK, hP⟩
 
 end CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame

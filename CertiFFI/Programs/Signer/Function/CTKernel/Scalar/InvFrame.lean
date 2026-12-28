@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScSqrN
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScInvBlocks
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScInv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScInvBlocks

@@ -6,6 +6,7 @@ public import CertiFFI.Card.Entry.InterruptedTwinSettings
 /-! When the real machine can reach one declared byte, no extra premise
 about the root translation table is needed. If there is no such byte, it
 suffices to put the root base in the configured output range. -/
+open IsaWitness.Release.Export.Entry.Interrupted.TwinPlan (granule_ge inside start_aligned)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted.TwinPlan
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard

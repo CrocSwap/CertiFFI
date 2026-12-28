@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.D2049.SvebKit7Defs
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import CertiFFI.Card.Tests.State.CardW11Defs
 public import CertiFFI.Card.Tests.State.W11.RamDefs
@@ -34,21 +35,6 @@ abbrev qB : State → Prop := fun s => s.regs._PC.toNat % 4 = 0
 /-- `st` with its PC moved to `0` (it already is `0`; stated by update for `rfl`). -/
 abbrev s0 : State := { st with regs := { st.regs with _PC := 0#64 } }
 
-/-- A witness-only `SailReal` carrier on core `Rat` operations (`sqrt?` always `none`), as in
-`CT0LdpCard`; no claim is stated at it. -/
-@[instance_reducible] def ratReal : SailReal Rat where
-  ofInt n := (n : Rat)
-  add := (· + ·)
-  neg := (- ·)
-  mul := (· * ·)
-  inv := (·⁻¹)
-  floor := Rat.floor
-  le a b := decide (a ≤ b)
-  lt a b := decide (a < b)
-  beq a b := decide (a = b)
-  sqrt? _ := none
-
-abbrev addE := IsaWitness.Forms.Impl.Forms.AddSubImm.execSpec false false
 abbrev addW := IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false
   CertiFFI.Card.Rules.Release.Export.CardW11.addX
 abbrev addF := IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false

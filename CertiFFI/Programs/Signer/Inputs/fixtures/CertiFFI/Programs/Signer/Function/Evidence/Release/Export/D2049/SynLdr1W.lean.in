@@ -6,7 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Li
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SynLdr1Arm
 public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUView
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUViewN
 /-!
 # `D2049.SynLdr1W`: joint witnesses for `LineCert.armLoadU`/`loadUStep` at a synthesized state
@@ -18,9 +18,9 @@ system part.
 -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts s4F cclF pnsF)
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteLoadU loadBinds Ready)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
@@ -102,7 +102,7 @@ private theorem siteL {canon inv : InventoryWitnesses} {c : Translate.Cfg}
   intro s0 ⟨sF, drawn, reach⟩
   obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view cclF s4F H reach SynLdr1.readDescDisjoint
     (st := { s0 with regs := Register.SEE.set seeL s0.regs }) rfl rfl
-  refine ⟨SvebM1b.site_bti s4F _ H reach SynLdr1.btype, ?_⟩
+  refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti s4F _ H reach SynLdr1.btype, ?_⟩
   intro st D hr hm
   rw [x0_base (s0 := s0) hg]
   exact IscLoadArms.ldr_readReady cclF s4F H reach SynLdr1.readDescDisjoint hr hm
@@ -137,8 +137,8 @@ private theorem bindL {canon inv : InventoryWitnesses} {c : Translate.Cfg}
     have e := (pv i hi8).symm.trans (hrd i hi8)
     exact (Option.some.inj e).trans (page8 i hi8)
   apply BitVec.eq_of_toNat_eq
-  rw [KitLoad.loadVal_x_zx (by omega)]
-  exact (KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_x_zx (by omega)]
+  exact (IsaWitness.Release.Export.KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
 
 /-- `NextWordFacts` at `SynLdr1.stS` (as `SynLdr1Arm.startL`). -/
 private theorem nextL : NextWordFacts IsaWitness.Release.Export.FormInventory.fullInventory
@@ -184,7 +184,7 @@ private theorem armL {real : Type} [SailReal real] [SailReal.Laws real] :
       S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
         IsaWitness.Release.Export.FormInventory.fullInventory u c0 acc →
       siteE k u →
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory u ldrW := by
   intro k _ u c0 acc H hs
   subst hs
@@ -293,8 +293,8 @@ theorem w_loadUStep : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
       fun _ => ldrW, siteE, cclF, s4F, pnsF,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, _,
+      IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, _,
       IsaWitness.Forms.Impl.Forms.LoadStore.LdrImmU.data, rfl, SynLdr1Arm.clsL,
       IsaWitness.Forms.Impl.Forms.LoadStore.LdrImmU.execSpec, seeL, [4471, 4472, 4473], rfl,
       SynLdr1Arm.fieldsL, by decide +kernel, 64, 64, false, 0#5, 9#5, 0x50#64, by
@@ -312,8 +312,8 @@ attribute [local instance] missingSysValid
 private theorem hypV : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -390,8 +390,8 @@ attribute [local instance] missingSysValid
 private theorem hypVW : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -475,8 +475,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_b : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -574,8 +574,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_h : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -673,8 +673,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_x : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -772,8 +772,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_sb32 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -871,8 +871,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_sb64 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -970,8 +970,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_sh32 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -1069,8 +1069,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_sh64 : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H
@@ -1168,8 +1168,8 @@ attribute [local instance] missingSysValid
 private theorem hypVN_sw : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
     S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
       IsaWitness.Release.Export.FormInventory.fullInventory SynLdr1.stS c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := SynLdr1Arm.startL Rat
   have H := B.H
   rw [SynLdr1.seeReset_stS] at H

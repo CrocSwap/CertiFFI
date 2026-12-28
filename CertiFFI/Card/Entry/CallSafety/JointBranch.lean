@@ -83,9 +83,9 @@ theorem lowBack (k : BitVec 32) : (k.setWidth 64).extractLsb' 0 32 = k := by
 
 /-- MOV Wd, Wm: the upper half of the new register is 0. `Transfer.copyX` for 32 bits. -/
 theorem copyW (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (hm : rm.toNat < 31) :
-    (LogicalShift.result .LogicalOp_ORR false (LogicalShift.Orr.operands ⟨0, 0, rm, 0, 31, rd⟩) (KitL1.onGpr g)).1 =
+    (LogicalShift.result .LogicalOp_ORR false (LogicalShift.Orr.operands ⟨0, 0, rm, 0, 31, rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       BitVec.setWidth 64 (BitVec.setWidth 32 g[rm.toNat]) := by
-  change BitVec.setWidth 64 (0#32 ||| (KitL1.rd32G rm g <<< (0 : Nat))) = _
+  change BitVec.setWidth 64 (0#32 ||| (IsaWitness.Release.Export.KitL1.rd32G rm g <<< (0 : Nat))) = _
   rw [BitVec.shiftLeft_zero, BitVec.zero_or, WordResult.read g rm hm]
   rfl
 

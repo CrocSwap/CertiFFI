@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.Pac.Function
 
 /-! PACIASP and AUTIASP as recorded steps. PACIASP is decoded twice, and the second decoding has a target. AUTIASP is
 decoded once. The proof for AUTIASP asks for the settings of `Signing`. -/
+open IsaWitness.Release.Export.Walk.Pac (see_get)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
@@ -30,7 +31,7 @@ theorem wordHere {s : State} {code : Text} {w w' : BitVec 32} (cur : Cursor code
   obtain ⟨_,_,_,_,eq,bytes⟩ := r.code
   have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
     rw [← eq]
-    exact CodeFetchView.fetchWord_of_code bytes
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code bytes
   obtain ⟨s4,rf,fetch,_⟩ := reach
   obtain ⟨_,ok⟩ := IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H rf fw sc
   rw [ok] at fetch

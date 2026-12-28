@@ -28,7 +28,7 @@ open IsaWitness.Std.UserView.Abi (VA)
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Std.Cycle.Call IsaWitness.Std.UserView.Abi
 open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.CalleeSummary
 open CertiFFI.Card.Rules.Release.Export.UserCallView

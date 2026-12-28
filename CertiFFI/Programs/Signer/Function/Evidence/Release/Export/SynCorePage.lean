@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Tests.State.SynCoreStart
 import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarLStart
 import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWStart
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 import CertiFFI.Card.Bridge.Release.Export.WalkCongr
 /-!
 # Single-transfer card views

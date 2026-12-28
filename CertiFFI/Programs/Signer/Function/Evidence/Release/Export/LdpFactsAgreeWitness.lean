@@ -15,13 +15,14 @@ instruction fetch of `stK true`'s `PC` (`0x80`), `t` being `stK true` with the f
 access-flag update applied to memory.
 -/
 
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public section
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun
 open IsaWitness.Release.TwoRun IsaWitness.Std.Mem.Store IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.Release.TwoRun.LdpScope CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk
+open IsaWitness.Release.TwoRun.LdpReadOk
 open IsaWitness.Std.UserView (NonSecureCycle)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regs_stK secK)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpFactsAgreeWitness
@@ -39,7 +40,7 @@ private theorem fkX : CycleRegFrame.FpKeep (IsaWitness.Std.LdstKit.xFp 0) (stK t
 /-- `x0` is outside `rebuildLocs`. -/
 theorem x0_disj_rebuildLocs :
     CycleRegFrame.Disj (IsaWitness.Std.LdstKit.xFp 0)
-      CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs := by
+      IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs := by
   decide +kernel
 
 /-- The pair's base register `x1` is unchanged at `tX`. -/
@@ -62,7 +63,7 @@ theorem tX_ne : tX.regs.gpr[0] ≠ (stK true).regs.gpr[0] := by
 theorem ldpReadFacts_of_agree_witness :
     ∃ (pubMem : Nat → Prop) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields)
       (s t : State),
-      (Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs) ∧
+      (Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs) ∧
       (t.mem = s.mem) ∧
       (ViewKeep.ViewKeep s t) ∧
       (ldpVA x t.regs = ldpVA x s.regs) ∧
@@ -70,7 +71,7 @@ theorem ldpReadFacts_of_agree_witness :
       (NonSecureCycle t.regs) ∧
       (t.regs.«__ThisInstrEnc» ≠ .__T16) ∧
       (_get_EDSCR_Type_HDE (Register._EDSCR.get t.regs) = 0#1) ∧
-      (LdpReadFacts.LdpReadFacts pubMem x s) := by
+      (IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) := by
   obtain ⟨hoff, hu, ⟨hemu, hed⟩, hbtt⟩ := (retDecodeNoErr_nonvacuous true).2.1
   have hT : tX.regs.«__ThisInstrEnc» = (stK true).regs.«__ThisInstrEnc» := by
     have e := congrArg (fun q : Regs => q.«__ThisInstrEnc»)
@@ -84,7 +85,7 @@ theorem ldpReadFacts_of_agree_witness :
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard.ldpReadFacts_stK true⟩
   · show IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 _ tX.regs + _ =
       IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 _ (stK true).regs + _
-    rw [CertiFFI.Card.Rules.Release.Export.KitL1.rd64_G, CertiFFI.Card.Rules.Release.Export.KitL1.rd64_G]
+    rw [IsaWitness.Release.Export.KitL1.rd64_G, IsaWitness.Release.Export.KitL1.rd64_G]
     congr 1 <;> exact x1_tX
   · show NonSecureCycle rX
     unfold NonSecureCycle rX; rw [regs_stK]; decide +kernel
@@ -98,14 +99,14 @@ theorem ldpReadFacts_fetch_witness :
       (okResult (translate c (memOf s) IsaWitness.Std.UserView.fetchAccess s.regs._PC) =
         some (pa, upd)) ∧
       (t.mem = applyUpdate c.ee s.mem upd) ∧
-      (Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs) ∧
+      (Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs) ∧
       (∀ y, cfgAt t y = cfgAt s y) ∧
       (ldpVA x t.regs = ldpVA x s.regs) ∧
       (UserView.StepReady t) ∧
       (NonSecureCycle t.regs) ∧
       (t.regs.«__ThisInstrEnc» ≠ .__T16) ∧
       (_get_EDSCR_Type_HDE (Register._EDSCR.get t.regs) = 0#1) ∧
-      (LdpReadFacts.LdpReadFacts pubMem x s) := by
+      (IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) := by
   have h := (CT0T6W3.codeAtK true).2.2.2.2.1
   unfold el0FetchPA? at h
   cases hc : cfgAt (stK true) (stK true).regs._PC with

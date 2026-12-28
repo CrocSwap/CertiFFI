@@ -18,6 +18,7 @@ Standard 3 axioms only.
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (Untagged)
 
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -27,7 +28,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Math.Limbs4
 open CertiFFI.Programs.Signer.Function.CTKernel.FE
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtTableSelect
@@ -49,11 +50,11 @@ def tsInfGeVal : GeVal :=
 /-- Saved callee-save slots in `[sp0 - 48, sp0)` (`sp + 80 .. sp + 128`). -/
 def TsFrame128Saved (s : State) (sp0 x29 x30 x22 x21 x20 x19 : BitVec 64) : Prop :=
   (∀ j < 16, el0ReadByte? s (sp0 - 48#64 + BitVec.ofNat 64 j) =
-    some ((SvebM1b.pair16 x29 x30).extractLsb' (8 * j) 8)) ∧
+    some ((IsaWitness.Release.Export.SvebM1b.pair16 x29 x30).extractLsb' (8 * j) 8)) ∧
   (∀ j < 16, el0ReadByte? s (sp0 - 32#64 + BitVec.ofNat 64 j) =
-    some ((SvebM1b.pair16 x22 x21).extractLsb' (8 * j) 8)) ∧
+    some ((IsaWitness.Release.Export.SvebM1b.pair16 x22 x21).extractLsb' (8 * j) 8)) ∧
   (∀ j < 16, el0ReadByte? s (sp0 - 16#64 + BitVec.ofNat 64 j) =
-    some ((SvebM1b.pair16 x20 x19).extractLsb' (8 * j) 8))
+    some ((IsaWitness.Release.Export.SvebM1b.pair16 x20 x19).extractLsb' (8 * j) 8))
 
 /-- Total-correctness entry precondition for `ct_table_select` (`128 + geCmovStack` stack bytes). -/
 structure TableSelectPre (E : Env) (base tblPtr : BitVec 64) (tbl : Nat → GeVal)
@@ -117,8 +118,8 @@ private theorem ts_out_32_24 (p : BitVec 64) : p + 32#64 + 24#64 = p + 56#64 := 
 private theorem ts_out_56_8  (p : BitVec 64) : p + 56#64 + 8#64  = p + 64#64 := by bv_omega
 
 private theorem ts_movz_1_22 (g : Vector (BitVec 64) 31) :
-    KitL1.moveWideG .MoveWideOp_Z (⟨0, 0, 1, 22⟩ : MoveWide.Fields) g = 1#64 := by
-  unfold KitL1.moveWideG MoveWide.moveResult
+    IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z (⟨0, 0, 1, 22⟩ : MoveWide.Fields) g = 1#64 := by
+  unfold IsaWitness.Release.Export.KitL1.moveWideG MoveWide.moveResult
   have h1 : (⟨0, 0, 1, 22⟩ : MoveWide.Fields).sf = 1#1 ↔ False := by decide
   have h2 : (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_N) = true ↔ False := by decide
   have h3 : (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_K) = true ↔ False := by decide
@@ -127,11 +128,11 @@ private theorem ts_movz_1_22 (g : Vector (BitVec 64) 31) :
 private theorem ts_eor_val (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5)
     (hrm : rm.toNat < 31) (hrn : rn.toNat < 31) :
     (LogicalShift.result .LogicalOp_EOR false
-      (LogicalShift.Eor.operands ⟨1, 0, rm, 0, rn, rd⟩) (KitL1.onGpr g)).1 =
+      (LogicalShift.Eor.operands ⟨1, 0, rm, 0, rn, rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] ^^^ g[rm.toNat] := by
-  change KitL1.rd64G rn g ^^^ (KitL1.rd64G rm g <<< (0 : Nat)) = g[rn.toNat] ^^^ g[rm.toNat]
+  change IsaWitness.Release.Export.KitL1.rd64G rn g ^^^ (IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat)) = g[rn.toNat] ^^^ g[rm.toNat]
   rw [BitVec.shiftLeft_zero]
-  simp only [KitL1.rd64G, ite_eq_right (Nat.ne_of_lt hrn), ite_eq_right (Nat.ne_of_lt hrm),
+  simp only [IsaWitness.Release.Export.KitL1.rd64G, ite_eq_right (Nat.ne_of_lt hrn), ite_eq_right (Nat.ne_of_lt hrm),
     Vector.getElem?_eq_getElem hrn, Vector.getElem?_eq_getElem hrm, Option.getD_some]
 
 private theorem ts_sub_add (sp : BitVec 64) (d : Nat) :
@@ -153,7 +154,7 @@ private theorem ts_tbl_notStack {sp0 tblPtr : BitVec 64} {d : Nat}
     exact hF va hva ⟨j - d, by omega, by rw [hq, hj', ← BitVec.add_assoc, ts_sub_add_cancel]⟩
 
 private theorem ts_ubfm_lsr63 (g : Vector (BitVec 64) 31) :
-    KitL1.bitfieldG false true (⟨1, 1, 63, 63, 8, 2⟩ : MaskImmediate.Fields)
+    IsaWitness.Release.Export.KitL1.bitfieldG false true (⟨1, 1, 63, 63, 8, 2⟩ : MaskImmediate.Fields)
       ((Bitfield.masks (⟨1, 1, 63, 63, 8, 2⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1
       ((Bitfield.masks (⟨1, 1, 63, 63, 8, 2⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 g =
       g[8] >>> 63 := by
@@ -162,12 +163,12 @@ private theorem ts_ubfm_lsr63 (g : Vector (BitVec 64) 31) :
   have ht : ((Bitfield.masks (⟨1, 1, 63, 63, 8, 2⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 = 1#64 :=
     BitVec.eq_of_toNat_eq (by decide +kernel)
   rw [hw, ht]
-  unfold KitL1.bitfieldG Forms.Bitfield.result
-  have hop : KitL1.operandG 64 (8#5) g = g[8] := by
-    unfold KitL1.operandG LogicalImm.operand AddSubShift.rd64 KitL1.onGpr; simp
+  unfold IsaWitness.Release.Export.KitL1.bitfieldG Forms.Bitfield.result
+  have hop : IsaWitness.Release.Export.KitL1.operandG 64 (8#5) g = g[8] := by
+    unfold IsaWitness.Release.Export.KitL1.operandG LogicalImm.operand AddSubShift.rd64 IsaWitness.Release.Export.KitL1.onGpr; simp
   change BitVec.setWidth 64
     ((0#64 &&& ~~~1#64) |||
-     ((0#64 &&& ~~~0xffffffffffffffff#64 ||| ArmFull.Functions.ROR (KitL1.operandG 64 8#5 g) 63 &&& 0xffffffffffffffff#64) &&& 1#64)) =
+     ((0#64 &&& ~~~0xffffffffffffffff#64 ||| ArmFull.Functions.ROR (IsaWitness.Release.Export.KitL1.operandG 64 8#5 g) 63 &&& 0xffffffffffffffff#64) &&& 1#64)) =
     g[8] >>> 63
   rw [hop]
   generalize hx : g[8] = x
@@ -221,14 +222,14 @@ private theorem ts_flag_eq (i idx : BitVec 64) (hi1 : 1 ≤ i.toNat) (hi16 : i.t
 private theorem ts_b2_cond (k : Nat) (hk : k < 15) (pc sp : BitVec 64) (g : Vector (BitVec 64) 31)
     (hg22 : g[22] = BitVec.ofNat 64 (k + 2)) :
     condHolds (⟨524278, 1⟩ : Branch.BCond.Fields).cond
-      (KitL1.addSubImmU true (⟨1, 31, 22, 16, 0⟩ : AddSubImm.Fields) (snapRegs pc g sp 0#4)).2 =
+      (IsaWitness.Release.Export.KitL1.addSubImmU true (⟨1, 31, 22, 16, 0⟩ : AddSubImm.Fields) (snapRegs pc g sp 0#4)).2 =
       decide (k + 1 < 15) := by
-  have hfl : (KitL1.addSubImmU true (⟨1, 31, 22, 16, 0⟩ : AddSubImm.Fields) (snapRegs pc g sp 0#4)).2 =
+  have hfl : (IsaWitness.Release.Export.KitL1.addSubImmU true (⟨1, 31, 22, 16, 0⟩ : AddSubImm.Fields) (snapRegs pc g sp 0#4)).2 =
       (ArmFull.Functions.AddWithCarry (BitVec.ofNat 64 (k + 2)) (AddSubImm.opnd2 true 16#64) (AddSubImm.cin true)).2 := by
-    change (ArmFull.Functions.AddWithCarry (KitL1.op64U 22#5 (snapRegs pc g sp 0#4))
+    change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.op64U 22#5 (snapRegs pc g sp 0#4))
       (AddSubImm.opnd2 true (AddSubImm.immOf 16#12 0#1)) (AddSubImm.cin true)).2 = _
-    have hop : KitL1.op64U 22#5 (snapRegs pc g sp 0#4) = BitVec.ofNat 64 (k + 2) := by
-      simp only [KitL1.op64U, snapRegs, show (22#5).toNat < 31 by decide, ↓reduceDIte]
+    have hop : IsaWitness.Release.Export.KitL1.op64U 22#5 (snapRegs pc g sp 0#4) = BitVec.ofNat 64 (k + 2) := by
+      simp only [IsaWitness.Release.Export.KitL1.op64U, snapRegs, show (22#5).toNat < 31 by decide, ↓reduceDIte]
       exact hg22
     rw [hop]; congr 2
   rw [hfl]
@@ -337,17 +338,17 @@ private theorem ts_b0_off14 : LoadStore.StrImmU.offset   (⟨1, 9, 31, 22⟩)   
 private theorem ts_b0_db14  : IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmU.dsz (⟨1, 9, 31, 22⟩)) = 8 := by decide
 
 private theorem storeData_64_xzr (g : Vector (BitVec 64) 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 64 31#5 (KitL1.onGpr g) = 0#64 := by
-  unfold IsaWitness.Forms.Impl.LdstKit.storeData KitL1.onGpr Sail.BitVec.castWidth; simp
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 31#5 (IsaWitness.Release.Export.KitL1.onGpr g) = 0#64 := by
+  unfold IsaWitness.Forms.Impl.LdstKit.storeData IsaWitness.Release.Export.KitL1.onGpr Sail.BitVec.castWidth; simp
 
 private theorem strU64_byte (f : LoadStore.StrImmU.Fields) (hdsz : LoadStore.StrImmU.dsz f = 64)
     (rt : BitVec 5) (g : Vector (BitVec 64) 31) (hr : rt.toNat < 31) (j : Nat) :
     (Sail.BitVec.castWidth (m := IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmU.dsz f) * 8)
-      (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmU.dsz f) rt (KitL1.onGpr g))).extractLsb' (8 * j) 8 =
+      (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmU.dsz f) rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8 =
     g[rt.toNat].extractLsb' (8 * j) 8 := by
   have h1 : ∀ (d : Nat) (hd : d = 64),
       (Sail.BitVec.castWidth (m := IsaWitness.Forms.Impl.LdstKit.dbytes d * 8)
-        (IsaWitness.Forms.Impl.LdstKit.storeData d rt (KitL1.onGpr g))).extractLsb' (8 * j) 8 =
+        (IsaWitness.Forms.Impl.LdstKit.storeData d rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8 =
       g[rt.toNat].extractLsb' (8 * j) 8 := by
     intro d hd; subst hd; rw [storeData_64_onGpr g rt hr]; rfl
   exact h1 _ hdsz
@@ -358,15 +359,15 @@ private theorem ts_b0_mem (base sp0 : BitVec 64) (g0 : Vector (BitVec 64) 31)
     (∀ q, ¬ InRange (sp0 - 128#64) 128 q → b0_V_15 base g0 sp0 fl V0 q = V0 q) ∧
     (∀ off ∈ ([8, 24, 40, 56] : List Nat), ∀ j < 16,
       b0_V_15 base g0 sp0 fl V0 (sp0 - 128#64 + BitVec.ofNat 64 off + BitVec.ofNat 64 j) =
-        some ((SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8)) ∧
+        some ((IsaWitness.Release.Export.SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8)) ∧
     (∀ j < 8, b0_V_15 base g0 sp0 fl V0 (sp0 - 128#64 + 72#64 + BitVec.ofNat 64 j) =
       some ((1#64).extractLsb' (8 * j) 8)) ∧
     (∀ j < 16, b0_V_15 base g0 sp0 fl V0 (sp0 - 48#64 + BitVec.ofNat 64 j) =
-      some ((SvebM1b.pair16 g0[29] g0[30]).extractLsb' (8 * j) 8)) ∧
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 g0[29] g0[30]).extractLsb' (8 * j) 8)) ∧
     (∀ j < 16, b0_V_15 base g0 sp0 fl V0 (sp0 - 32#64 + BitVec.ofNat 64 j) =
-      some ((SvebM1b.pair16 g0[22] g0[21]).extractLsb' (8 * j) 8)) ∧
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 g0[22] g0[21]).extractLsb' (8 * j) 8)) ∧
     (∀ j < 16, b0_V_15 base g0 sp0 fl V0 (sp0 - 16#64 + BitVec.ofNat 64 j) =
-      some ((SvebM1b.pair16 g0[20] g0[19]).extractLsb' (8 * j) 8)) := by
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 g0[20] g0[19]).extractLsb' (8 * j) 8)) := by
   have hsp1 : b0_sp_1 base g0 sp0 fl V0 = sp0 - 128#64 := by
     unfold b0_sp_1; rw [subImm_sp_val (pcAt base 0) sp0 g0 31 128, ts_sp_sub128]
   have h3_22 : (b0_g_3 base g0 sp0 fl V0)[22] = 1#64 := by
@@ -392,18 +393,18 @@ private theorem ts_b0_mem (base sp0 : BitVec 64) (g0 : Vector (BitVec 64) 31)
   rw [hg5] at h5_ne; rw [hg8] at h8_ne; rw [hg10] at h10_22
   have hV15 : ∀ q, b0_V_15 base g0 sp0 fl V0 q =
       patch (patch (patch (patch (patch (patch (patch (patch V0
-        (sp0 - 128#64 + 96#64)  16 (fun j => (SvebM1b.pair16 g0[22] g0[21]).extractLsb' (8 * j) 8))
-        (sp0 - 128#64 + 112#64) 16 (fun j => (SvebM1b.pair16 g0[20] g0[19]).extractLsb' (8 * j) 8))
-        (sp0 - 128#64 + 80#64)  16 (fun j => (SvebM1b.pair16 g0[29] g0[30]).extractLsb' (8 * j) 8))
-        (sp0 - 128#64 + 56#64)  16 (fun j => (SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
-        (sp0 - 128#64 + 40#64)  16 (fun j => (SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
-        (sp0 - 128#64 + 24#64)  16 (fun j => (SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
-        (sp0 - 128#64 + 8#64)   16 (fun j => (SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
+        (sp0 - 128#64 + 96#64)  16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 g0[22] g0[21]).extractLsb' (8 * j) 8))
+        (sp0 - 128#64 + 112#64) 16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 g0[20] g0[19]).extractLsb' (8 * j) 8))
+        (sp0 - 128#64 + 80#64)  16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 g0[29] g0[30]).extractLsb' (8 * j) 8))
+        (sp0 - 128#64 + 56#64)  16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
+        (sp0 - 128#64 + 40#64)  16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
+        (sp0 - 128#64 + 24#64)  16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
+        (sp0 - 128#64 + 8#64)   16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 0#64 0#64).extractLsb' (8 * j) 8))
         (sp0 - 128#64 + 72#64)   8 (fun j => (1#64).extractLsb' (8 * j) 8) q := by
     intro q
     unfold b0_V_15 b0_V_14 b0_V_13 b0_V_12 b0_V_11 b0_V_9 b0_V_6 b0_V_2
     have hstr14 : ∀ j, (Sail.BitVec.castWidth (m := IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmU.dsz (⟨1, 9, 31, 22⟩)) * 8)
-        (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmU.dsz (⟨1, 9, 31, 22⟩)) 22#5 (KitL1.onGpr g10))).extractLsb' (8 * j) 8 =
+        (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmU.dsz (⟨1, 9, 31, 22⟩)) 22#5 (IsaWitness.Release.Export.KitL1.onGpr g10))).extractLsb' (8 * j) 8 =
         (1#64).extractLsb' (8 * j) 8 := by
       intro j; rw [strU64_byte ⟨1, 9, 31, 22⟩ (by decide) 22#5 g10 (by decide) j]
       have e22 : g10[(22#5).toNat] = 1#64 := h10_22; rw [e22]
@@ -966,15 +967,15 @@ private theorem ts_b3_mem (base sp : BitVec 64) (g : Vector (BitVec 64) 31)
     (∀ q, ¬ InRange outPtr 72 q → b3_V_36 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 q = V q) ∧
     (∀ q, ¬ InRange outPtr 72 q → b3_V_38 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 q = V q) ∧
     (∀ j < 16, b3_V_38 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 (outPtr + BitVec.ofNat 64 j) =
-      some ((SvebM1b.pair16 lo33 hi33).extractLsb' (8 * j) 8)) ∧
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 lo33 hi33).extractLsb' (8 * j) 8)) ∧
     (∀ j < 16, b3_V_38 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 (outPtr + 16#64 + BitVec.ofNat 64 j) =
-      some ((SvebM1b.pair16 lo36 hi36).extractLsb' (8 * j) 8)) ∧
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 lo36 hi36).extractLsb' (8 * j) 8)) ∧
     (∀ j < 16, b3_V_38 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 (outPtr + 32#64 + BitVec.ofNat 64 j) =
-      some ((SvebM1b.pair16 lo26 hi26).extractLsb' (8 * j) 8)) ∧
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 lo26 hi26).extractLsb' (8 * j) 8)) ∧
     (∀ j < 8, b3_V_38 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 (outPtr + 48#64 + BitVec.ofNat 64 j) =
       some (lo31.extractLsb' (8 * j) 8)) ∧
     (∀ j < 16, b3_V_38 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 (outPtr + 56#64 + BitVec.ofNat 64 j) =
-      some ((SvebM1b.pair16 hi31 (d27.cast (by decide))).extractLsb' (8 * j) 8)) := by
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 hi31 (d27.cast (by decide))).extractLsb' (8 * j) 8)) := by
   have hr := ts_b3_regs base sp g fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 outPtr hg19
   generalize hg30 : b3_g_30 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 = g30
   generalize hg32 : b3_g_32 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 = g32
@@ -1002,15 +1003,15 @@ private theorem ts_b3_mem (base sp : BitVec 64) (g : Vector (BitVec 64) 31)
     intro q hq; unfold b3_V_38; rw [hg37, hb37, ts_b3_stp37, patch_outside (fun h => hq (hsub (o := 16) (l := 16) (by omega) q h))]; exact h36_out q hq
   have h38 : ∀ q, b3_V_38 base g sp fl V lo26 hi26 d27 lo28 hi28 lo29 hi29 lo31 hi31 lo33 hi33 lo36 hi36 lo38 hi38 q =
       patch (patch (patch (patch (patch V
-        (outPtr + 32#64) 16 (fun j => (SvebM1b.pair16 lo26 hi26).extractLsb' (8 * j) 8))
+        (outPtr + 32#64) 16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 lo26 hi26).extractLsb' (8 * j) 8))
         (outPtr + 48#64)  8 (fun j => lo31.extractLsb' (8 * j) 8))
-        (outPtr + 56#64) 16 (fun j => (SvebM1b.pair16 hi31 (d27.cast (by decide))).extractLsb' (8 * j) 8))
-        (outPtr + 0#64)  16 (fun j => (SvebM1b.pair16 lo33 hi33).extractLsb' (8 * j) 8))
-        (outPtr + 16#64) 16 (fun j => (SvebM1b.pair16 lo36 hi36).extractLsb' (8 * j) 8) q := by
+        (outPtr + 56#64) 16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 hi31 (d27.cast (by decide))).extractLsb' (8 * j) 8))
+        (outPtr + 0#64)  16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 lo33 hi33).extractLsb' (8 * j) 8))
+        (outPtr + 16#64) 16 (fun j => (IsaWitness.Release.Export.SvebM1b.pair16 lo36 hi36).extractLsb' (8 * j) 8) q := by
     intro q
     unfold b3_V_38 b3_V_36 b3_V_35 b3_V_33 b3_V_31
     have hstr32 : ∀ j, (Sail.BitVec.castWidth (m := IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrImmU.dsz (⟨1, 6, 19, 8⟩)) * 8)
-        (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmU.dsz (⟨1, 6, 19, 8⟩)) 8#5 (KitL1.onGpr g32))).extractLsb' (8 * j) 8 =
+        (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrImmU.dsz (⟨1, 6, 19, 8⟩)) 8#5 (IsaWitness.Release.Export.KitL1.onGpr g32))).extractLsb' (8 * j) 8 =
         lo31.extractLsb' (8 * j) 8 := by
       intro j; rw [strU64_byte ⟨1, 6, 19, 8⟩ (by decide) 8#5 g32 (by decide) j]
       have e32_8 : g32[(8#5).toNat] = lo31 := hr.2.2.2.2.1; rw [e32_8]

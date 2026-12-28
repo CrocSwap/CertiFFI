@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtEcdsaSignInnerBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Cursor
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 
 /-! One generated iteration of the signing kernel's conditional copy. -/
 @[expose] public noncomputable section
@@ -38,24 +38,24 @@ theorem store :
   exact congrArg (fun x => Walk.patch V g[19] 1 (fun _ => x &&& lowByte (low g[9]))) (lowByte_load d)
 
 private theorem read19 (pc : BitVec 64) :
-    KitL1.op64U 19#5 (snapRegs pc g sp 0#4) = g[19] := rfl
+    IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs pc g sp 0#4) = g[19] := rfl
 
 theorem cursors :
     let t := block12_out base g sp fl V d
     t.g[22] = g[22] + 1#64 ∧ t.g[19] = g[19] + 1#64 := by
-  simp (disch := decide) [baseOf, read64, KitL1.addSubImmU_val64,read19]
+  simp (disch := decide) [baseOf, read64, IsaWitness.Release.Export.KitL1.addSubImmU_val64,read19]
   exact ⟨rfl,rfl⟩
 
 theorem counter (k : Nat) (count : (g[8].setWidth 32).toNat = k+1) :
     (block12_out base g sp fl V d).g[8] = BitVec.ofNat 64 k ∧
     condHolds 1#4 (b12_fl_117 base g sp fl V d) = (k != 0) := by
-  have h := Walk.Counter.countdown ⟨0,8,8,1,0⟩
+  have h := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,8,8,1,0⟩
     (snapRegs (pcAt base 116) g sp 0#4) k (by decide) rfl count
   constructor
   · simp
     exact h.1
   · unfold condHolds
-    exact Walk.Counter.branch_ne _ k h.2
+    exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ k h.2
 
 theorem preserved (r : Fin 31) (p : r.val ≠ 22) (q : r.val ≠ 19) (c : r.val ≠ 8)
     (tmp : r.val ≠ 10) :

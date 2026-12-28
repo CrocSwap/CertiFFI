@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Entry.CallSafety.PlatformDefs
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import IsaWitness.Release.Export.SveV1ClosedFacts
 
 /-! Walk the unchanged descriptor pages, then obtain bytes from the
 initialized physical page. The checker never evaluates the input bytes. -/

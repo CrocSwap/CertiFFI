@@ -21,13 +21,14 @@ states (`stK true` and `W11.st`):
   with a distinct `s₂` (`s₂.regs ≠ s₁.regs`, writing secret GPR `x8`).
 -/
 
+open IsaWitness.Release.TwoRun (cfgAt_eq_of_walkRegsEqHDE_closed)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun
 open IsaWitness.Release.TwoRun
 open CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Card.Rules.Std.Cycle
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate IsaWitness.Std.Release

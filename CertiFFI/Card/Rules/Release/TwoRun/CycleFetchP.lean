@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchS0
+public import IsaWitness.Release.Export.TwoRunCycleFetchS0
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CyclePubOK
 
 /-!
@@ -17,12 +17,13 @@ The start label is `⟨S.lab, q₀⟩` (`FetchReady` before the fetch only), as 
 `E = S`, `cyclePubE` (`instructionExecute_spair_fetchedW_nu₀_of_P`). Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (UndefLike caughtBlock instructionExecute_spairAt_nu sFetchPairAt_weak₀)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Translate
-open IsaWitness.Std.Mem IsaWitness.Std.Mem.Store IsaWitness.Std.Leak CertiFFI.Grades
+open IsaWitness.Std.Mem IsaWitness.Std.Mem.Store IsaWitness.Std.Leak
 open IsaWitness.Std.Regime IsaWitness.Std.UserView IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.ModelIface.Arch.S3Fetch (pipeReg setReg)
 set_option autoImplicit false

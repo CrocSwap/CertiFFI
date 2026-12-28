@@ -37,7 +37,7 @@ theorem Setup.effect (h : Setup t u 0 0) : Effect t 0 0 u := by
   · intro _ _; rw [h.mem]
 
 private theorem read29 (pc p : BitVec 64) (g : Vector (BitVec 64) 31) :
-    KitL1.op64U 29#5 (snapRegs pc g p 0#4) = g[29] := rfl
+    IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g p 0#4) = g[29] := rfl
 
 private theorem sub40 (p : BitVec 64) :
     p + 400#64 - AddSubImm.immOf 40#12 0#1 = p + 360#64 := by
@@ -82,7 +82,7 @@ theorem setup42 (im : Code E base) (h : Frame s v t)
   · simp (disch := decide) [block9_out,b9_g_46,b9_g_45,b9_g_44,b9_g_43,LogicalShift.Orr.operands]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block9_out,b9_g_46,b9_g_45,b9_g_44,b9_g_43,LogicalShift.Orr.operands]
-  · simp (disch := decide) [block9_out,b9_g_46,b9_g_45,b9_g_44,b9_g_43,LogicalShift.Orr.operands,KitL1.addSubImmU_val64,read29,h.fp,sub136,moveX,delta,read64] <;>
+  · simp (disch := decide) [block9_out,b9_g_46,b9_g_45,b9_g_44,b9_g_43,LogicalShift.Orr.operands,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub136,moveX,delta,read64] <;>
       repeat' first | rfl | constructor
 
 theorem setup47 (im : Code E base) (h : Frame s v t) :
@@ -96,7 +96,7 @@ theorem setup47 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block10_out,b10_g_51,b10_g_50,b10_g_49,b10_g_48]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block10_out,b10_g_51,b10_g_50,b10_g_49,b10_g_48]
-  · simp (disch := decide) [block10_out,b10_g_51,b10_g_50,b10_g_49,b10_g_48,KitL1.addSubImmU_val64,read29,h.fp,sub40,sub136,delta,read64] <;>
+  · simp (disch := decide) [block10_out,b10_g_51,b10_g_50,b10_g_49,b10_g_48,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub40,sub136,delta,read64] <;>
       repeat' first | rfl | constructor
 
 theorem setup52 (im : Code E base) (h : Frame s v t) :
@@ -110,7 +110,7 @@ theorem setup52 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block11_out,b11_g_55,b11_g_54,b11_g_53]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block11_out,b11_g_55,b11_g_54,b11_g_53]
-  · simp (disch := decide) [block11_out,b11_g_55,b11_g_54,b11_g_53,KitL1.addSubImmU_val64,read29,h.fp,sub72] <;>
+  · simp (disch := decide) [block11_out,b11_g_55,b11_g_54,b11_g_53,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub72] <;>
       repeat' first | rfl | constructor
 
 theorem setup56 (im : Code E base) (h : Frame s v t) :
@@ -124,7 +124,7 @@ theorem setup56 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block12_out,b12_g_58,b12_g_57]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block12_out,b12_g_58,b12_g_57]
-  · simp (disch := decide) [block12_out,b12_g_58,b12_g_57,KitL1.addSubImmU_val64,read29,h.fp,sub104] <;>
+  · simp (disch := decide) [block12_out,b12_g_58,b12_g_57,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub104] <;>
       repeat' first | rfl | constructor
 
 theorem setup59 (im : Code E base) (h : Frame s v t) :
@@ -138,7 +138,7 @@ theorem setup59 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block13_out,b13_g_62,b13_g_61,b13_g_60]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block13_out,b13_g_62,b13_g_61,b13_g_60]
-  · simp (disch := decide) [block13_out,b13_g_62,b13_g_61,b13_g_60,KitL1.addSubImmU_val64,read29,h.fp,sub104,sub168] <;>
+  · simp (disch := decide) [block13_out,b13_g_62,b13_g_61,b13_g_60,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub104,sub168] <;>
       repeat' first | rfl | constructor
 
 theorem setup63 (im : Code E base) (h : Frame s v t) :
@@ -152,7 +152,7 @@ theorem setup63 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block14_out,b14_g_64]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block14_out,b14_g_64]
-  · simp (disch := decide) [block14_out,b14_g_64,KitL1.addSubImmU_val64,read29,h.fp,sub168] <;>
+  · simp (disch := decide) [block14_out,b14_g_64,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub168] <;>
       repeat' first | rfl | constructor
 
 theorem setup65 (im : Code E base) (h : Frame s v t) :
@@ -166,7 +166,7 @@ theorem setup65 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block15_out,b15_g_67,b15_g_66]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block15_out,b15_g_67,b15_g_66]
-  · simp (disch := decide) [block15_out,b15_g_67,b15_g_66,KitL1.addSubImmU_val64,read29,h.fp,sub168,delta,read64] <;>
+  · simp (disch := decide) [block15_out,b15_g_67,b15_g_66,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub168,delta,read64] <;>
       repeat' first | rfl | constructor
 
 theorem setup68 (im : Code E base) (h : Frame s v t) :
@@ -180,7 +180,7 @@ theorem setup68 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block16_out,b16_g_71,b16_g_70,b16_g_69,LogicalShift.Orr.operands]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block16_out,b16_g_71,b16_g_70,b16_g_69,LogicalShift.Orr.operands]
-  · simp (disch := decide) [block16_out,b16_g_71,b16_g_70,b16_g_69,LogicalShift.Orr.operands,KitL1.addSubImmU_val64,read29,h.fp,sub168,moveX,read64] <;>
+  · simp (disch := decide) [block16_out,b16_g_71,b16_g_70,b16_g_69,LogicalShift.Orr.operands,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub168,moveX,read64] <;>
       repeat' first | rfl | constructor
 
 theorem setup72 (im : Code E base) (h : Frame s v t) :
@@ -194,7 +194,7 @@ theorem setup72 (im : Code E base) (h : Frame s v t) :
   · simp (disch := decide) [block17_out,b17_g_75,b17_g_74,b17_g_73,LogicalShift.Orr.operands]
   · intro l lo hi ne1 ne2
     simp (disch := omega) [block17_out,b17_g_75,b17_g_74,b17_g_73,LogicalShift.Orr.operands]
-  · simp (disch := decide) [block17_out,b17_g_75,b17_g_74,b17_g_73,LogicalShift.Orr.operands,KitL1.addSubImmU_val64,read29,h.fp,sub168,moveX,read64] <;>
+  · simp (disch := decide) [block17_out,b17_g_75,b17_g_74,b17_g_73,LogicalShift.Orr.operands,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,h.fp,sub168,moveX,read64] <;>
       repeat' first | rfl | constructor
 
 end CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A

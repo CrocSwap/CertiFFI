@@ -12,7 +12,8 @@ noncomputable section
 namespace OpenDoor.unset
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Saved
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Release.Export.Walk (stp_pair)
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export
 open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms

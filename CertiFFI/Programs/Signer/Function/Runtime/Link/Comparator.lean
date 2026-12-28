@@ -7,6 +7,9 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Index
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Advance
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.ExercisePath
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.SveV1Closed (hI0)
+open IsaWitness.Release.Export.SvebM1b (eretTop)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.Paths.Generated
@@ -63,18 +66,18 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 open IsaWitness.Std.UserView.Abi OSWitness.Standard.V1Join
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 
 open CertiFFI.Card.Rules.Std.Cycle
@@ -99,10 +102,10 @@ theorem nextQuiet {a0 a1 a2 a3 b0 b1 b2 b3 : _root_.OSWitness.Machine.VA} {g : R
   have hc0 : ∃ c1, Translate.cfgAt (seeReset s) (seeReset s).regs._PC = some c1 := by
     rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c0, hs.cfg⟩
   obtain ⟨c1, hc1⟩ := hc0
-  obtain ⟨_, hhcr, _⟩ := CardJoinKit.host_of_rebuildAgree hc1 hag
+  obtain ⟨_, hhcr, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hag
   have hh : ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get s.regs := hhcr
   refine ⟨?_, by rw [hh]; exact hq.2⟩
-  rcases GicPendingMono.instrCycle_gicPendingMono hc with h | h
+  rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono hc with h | h
   · exact h
   · rw [h]; exact hq.1
 
@@ -119,8 +122,8 @@ theorem comparator (a0 a1 a2 a3 b0 b1 b2 b3 base : _root_.OSWitness.Machine.VA) 
       (∀ u ∈ s :: ys, ¬ CardReturned g.x30 u) ∧
       (∀ u ∈ ys ++ [z], u.regs._PC ≠ base) ∧
       (∀ u ∈ s :: ys ++ [z], CardEntryS base g.x0 g.x1 u ∧ ResidentX base g.x0 g.x1 u) := by
-  have clean := CanonDraws.canon_seeClean (I := I0) (hI := hI0)
-  have draws := CanonDraws.canon_drawsSafe (I := I0) (hI := hI0) Rat
+  have clean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := I0) (hI := hI0)
+  have draws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := I0) (hI := hI0) Rat
   have safe := card_stepSafeW I0 hI0 Words.invNoLs64 IsaWitness.Export.C2.cfgAtControlLocal
     IsaWitness.Export.S4.s4_fetchInstr ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩ clean draws

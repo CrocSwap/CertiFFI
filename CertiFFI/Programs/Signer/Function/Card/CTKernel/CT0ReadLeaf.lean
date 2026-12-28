@@ -84,7 +84,7 @@ open CT0LdpCard CT0HundCard CT0KernelEnv CT0ScIsZero
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 theorem loadPair {f g : Nat → Bool} {w : BitVec 32} (x : Forms.LoadStore.LdpOffset.Fields)
     (enc : LdpEnc w x) (monoFG : ∀ i, f i = true → g i = true)

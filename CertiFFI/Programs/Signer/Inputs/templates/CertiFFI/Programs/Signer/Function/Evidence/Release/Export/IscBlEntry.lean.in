@@ -3,13 +3,13 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntryContract
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlArm
 public import CertiFFI.Card.Rules.Release.Export.CallBlEntry
-public import CertiFFI.Card.Rules.Release.Export.CardCore
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetry
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Card.Bridge.Cycle.Export.InstrFramePhases
 
 /-!
-# Joint non-vacuity of `CallBlEntry.bl_entry_K` and `blEntryW_cycle` (D2049, Cards 2 Plan 2)
+# Joint non-vacuity of `IsaWitness.Release.Export.CallBlEntry.bl_entry_K` and `blEntryW_cycle` (D2049, Cards 2 Plan 2)
 
 At `IscVarBl.stS` (word 0 `bl #+8` at PC `0x48`, `SP_EL0 = 0`):
 * `cycleBl`: a cycle exists (`CardCore.progress_of_code` with `IscBlArm.bl_arm`);
@@ -27,7 +27,7 @@ open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Ex
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open IsaWitness.Forms.Impl
 open ArmFull.Functions
@@ -48,7 +48,7 @@ theorem cycleBl (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF t : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS c acc
         @site{branchLink}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS @site{branchLink}#32 ∧
       InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS t ∧
       (∀ w' sF, __FetchInstr IscVarBl.stS.regs._PC IscVarBl.stS = .ok (.__A64, w') sF →
@@ -65,16 +65,16 @@ theorem cycleBl (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [IscVarBl.pc]; decide,
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw : fetchWord? IscVarBl.stS IscVarBl.stS.regs._PC = some @site{branchLink}#32 := by
-    rw [← IscBlArm.hwBl]; exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code
+    rw [← IscBlArm.hwBl]; exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code
       IscBlArm.codeBl
   have hq : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend IscVarBl.stS.regs := by
     refine ⟨?_, Or.inl ?_⟩ <;> decide +kernel
-  have hnr : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord @site{branchLink}#32 = true := by
+  have hnr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord @site{branchLink}#32 = true := by
     decide +kernel
-  obtain ⟨t, ht⟩ := CertiFFI.Card.Rules.Release.Export.CardCore.progress_of_code (s := IscVarBl.stS)
+  obtain ⟨t, ht⟩ := IsaWitness.Release.Export.CardCore.progress_of_code (s := IscVarBl.stS)
     B.H B.hcs B.hWR B.hRS (by rw [hst]; exact hq) @site{branchLink}#32 (by rw [hst]; exact hfw)
     (by rw [hst]; exact sc) (by rw [hst]; exact hok) hnr (fun _ _ h => h)
-  have hfw' := CertiFFI.Card.Rules.Release.Export.CodeFetchView.hfw_of_code sc IscBlArm.codeBl
+  have hfw' := IsaWitness.Release.Export.CodeFetchView.hfw_of_code sc IscBlArm.codeBl
   rw [IscBlArm.hwBl] at hfw'
   refine ⟨c, acc, sF, t, B, hok, ?_, hfw'⟩
   have h : InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory
@@ -84,7 +84,7 @@ theorem cycleBl (real : Type) [SailReal real] [SailReal.Laws real] :
 
 /-! ## `bl_entry_K` at a real cycle -/
 
-/-- **Joint non-vacuity of `CallBlEntry.bl_entry_K`**: at `IscVarBl.stS` a cycle of `bl #+8`
+/-- **Joint non-vacuity of `IsaWitness.Release.Export.CallBlEntry.bl_entry_K`**: at `IscVarBl.stS` a cycle of `bl #+8`
 exists and lands at `0x50` with `X30 = 0x4c`, `SP_EL0` and the card frame kept. -/
 theorem blEntry_frame (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ t, InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory IscVarBl.stS t ∧
@@ -111,7 +111,7 @@ theorem blEntry_frame (real : Type) [SailReal real] [SailReal.Laws real] :
   have hbti : ∀ s0 : State, (∃ sF drawn, ReachExec IscVarBl.stS sF s0 drawn @site{branchLink}#32) →
       ∀ s' : State, s'.regs = Register.SEE.set Forms.Branch.BL.form.seeIndex s0.regs →
         btiFault s' = false := fun s0 ⟨sF, drawn, reach⟩ s' hs' => by
-    have h := SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
+    have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
     unfold btiFault at h ⊢
     rw [hs']
     exact h
@@ -129,11 +129,11 @@ theorem blEntry_frame (real : Type) [SailReal real] [SailReal.Laws real] :
     intro t hcyc sX sExec sMid d cs hform hr hmid
     obtain ⟨sF, drawn, hre⟩ := hr
     exact IsaWitness.Std.Cycle.InstrFrame.endAgree H hcs hWR hRS hcyc.1 hre hform hmid
-  obtain ⟨hpc, hlr, hsp, hk⟩ := CallBlEntry.bl_entry_K
+  obtain ⟨hpc, hlr, hsp, hk⟩ := IsaWitness.Release.Export.CallBlEntry.bl_entry_K
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl hCL hS4 hP
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ rfl)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarBl.el
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarBl.el
     @site{branchLink}#32 hfw IscBlArm.clsBl 2#26 (by decide +kernel) hbti hlow (hend t hcyc)
   refine ⟨?_, ?_, hsp, hk⟩
   · rw [hpc]; unfold Forms.Branch.BL.target; rw [IscVarBl.pc]; decide +kernel
@@ -165,7 +165,7 @@ theorem blEntryW_witness (real : Type) [SailReal real] [SailReal.Laws real] :
   have hbti : ∀ s0 : State, (∃ sF drawn, ReachExec IscVarBl.stS sF s0 drawn @site{branchLink}#32) →
       ∀ s' : State, s'.regs = Register.SEE.set Forms.Branch.BL.form.seeIndex s0.regs →
         btiFault s' = false := fun s0 ⟨sF, drawn, reach⟩ s' hs' => by
-    have h := SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
+    have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
     unfold btiFault at h ⊢
     rw [hs']
     exact h
@@ -190,8 +190,8 @@ theorem blEntryW_witness (real : Type) [SailReal real] [SailReal.Laws real] :
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ => rfl) hCL hS4 hP
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ rfl)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H IscVarBl.el
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H IscVarBl.el
     @site{branchLink}#32 hfw IscBlArm.clsBl 2#26 (by decide +kernel) hbti hlow hend
     (by unfold SpAligned; show IscVarBl.stS.regs.SP_EL0.toNat % 16 = 0; decide +kernel)
     (fun _ _ => trivial) (fun _ _ => trivial)

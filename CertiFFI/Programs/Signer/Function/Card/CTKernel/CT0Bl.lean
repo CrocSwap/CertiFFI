@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.BlWord
+public import IsaWitness.Release.Export.TwoRunBlWord
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 
 /-! Paired direct calls from the kernel decode label. -/
+open IsaWitness.Release.TwoRun (blReady blWord bl_decode_post)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Bl
 open CT0ScIsZero
@@ -61,8 +62,8 @@ theorem paired (x : BitVec 26) (g : Nat → Bool) (sec : Nat → Prop) (r0 : Reg
     ImplementationParametersWellFormed s.regs ∧ CensusReady s.regs ∧
     featureAt s.regs .FEAT_PMUv3_ICNTR = false ∧ NonSecureCycle s.regs ∧
     featureAt s.regs .FEAT_BRBE = false
-  have hi : RetBrbeF.RetStepInvF I := by
-    apply RetBrbeF.RetStepInvF.of_parts
+  have hi : IsaWitness.Release.TwoRun.RetBrbeF.RetStepInvF I := by
+    apply IsaWitness.Release.TwoRun.RetBrbeF.RetStepInvF.of_parts
     · intro s t h hf
       obtain ⟨_, prof, impl, census, ic, ns, br⟩ := h
       exact ⟨hf.2.1,

@@ -105,7 +105,7 @@ theorem ct_sc_inv_ret_contract
     · rw [rp.gpr, h.2.1]
     · rw [rp.sp, h.2.2.1]
     · intro q hq
-      rw [Site.el0ReadByte_seeReset, rp.frame q]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, rp.frame q]
       exact h.2.2.2.2 q hq
 
 /-- A caller providing a byte budget can discharge the x28 spill directly. -/

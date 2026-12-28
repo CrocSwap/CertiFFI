@@ -3,7 +3,7 @@ module
 public import CertiFFI.Math.Limbs4
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScIsZeroBlocks
 public import CertiFFI.Card.Walk.SnapshotCall
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Walk.WordResult
 
 /-! Snapshot form of the scalar zero test. Both loads use their actual
@@ -29,15 +29,15 @@ attribute [local simp] b0_g_1 b0_g_2 b0_g_3 b0_g_4 b0_g_5 b0_g_6 b0_g_7
   LogicalShift.Orr.operands Conditional.Csinc.operands
 
 private theorem orX (r : Vector (BitVec 64) 31) (dst x y : BitVec 5) :
-    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,x,y,0#2,0#6⟩ (KitL1.onGpr r)).1 =
-      KitL1.rd64G x r ||| KitL1.rd64G y r := by
-  change KitL1.rd64G x r ||| (KitL1.rd64G y r <<< (0 : Nat)) = _
+    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,x,y,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr r)).1 =
+      IsaWitness.Release.Export.KitL1.rd64G x r ||| IsaWitness.Release.Export.KitL1.rd64G y r := by
+  change IsaWitness.Release.Export.KitL1.rd64G x r ||| (IsaWitness.Release.Export.KitL1.rd64G y r <<< (0 : Nat)) = _
   rw [BitVec.shiftLeft_zero]
 
 private theorem select (pc : BitVec 64) (f : BitVec 4) :
-    KitL1.selectU true false (Conditional.Csinc.operands ⟨0,31,1,31,0⟩)
+    IsaWitness.Release.Export.KitL1.selectU true false (Conditional.Csinc.operands ⟨0,31,1,31,0⟩)
       (snapRegs pc g sp f) = if Sail.BitVec.extractLsb f 2 2 = 1#1 then 1#64 else 0#64 := by
-  unfold KitL1.selectU
+  unfold IsaWitness.Release.Export.KitL1.selectU
   change Conditional.selectValue true false (!(Sail.BitVec.extractLsb f 2 2 == 1#1)) _ _ = _
   split <;> rename_i h
   · rw [beq_iff_eq.mpr h]
@@ -51,10 +51,10 @@ private theorem aggregate :
   simp only [BitVec.or_comm a.d1 a.d0,BitVec.or_assoc]
 
 private theorem selectCmp (p q : BitVec 64) (r : Vector (BitVec 64) 31) :
-    KitL1.selectU true false (Conditional.Csinc.operands ⟨0,31,1,31,0⟩)
-      (snapRegs q r sp (KitL1.addSubImmU true ⟨1,31,8,0,0⟩ (snapRegs p g sp 0#4)).2) =
+    IsaWitness.Release.Export.KitL1.selectU true false (Conditional.Csinc.operands ⟨0,31,1,31,0⟩)
+      (snapRegs q r sp (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1,31,8,0,0⟩ (snapRegs p g sp 0#4)).2) =
       if g[8] = 0#64 then 1#64 else 0#64 := by
-  rw [select,Walk.Counter.subsImm64 _ _ rfl]
+  rw [select,IsaWitness.Release.Export.Walk.Counter.subsImm64 _ _ rfl]
   change (if BitVec.ofBool (g[8] == 0#64) = 1#1 then 1#64 else 0#64) = _
   by_cases h : g[8] = 0#64
   · rw [h]; rfl
@@ -80,8 +80,8 @@ theorem regs (i : Fin 31) (lo : 19 ≤ i.val) :
 
 theorem contract {E : Env} {s₀ : State} (good : E.Safe) (det : CodeDet E.code)
     (code : CodeAt E base)
-    (lo : ReadOK s₀ V g[0] 16 (SvebM1b.pair16 a.d0 a.d1))
-    (hi : ReadOK s₀ V (g[0] + 16#64) 16 (SvebM1b.pair16 a.d2 a.d3)) :
+    (lo : ReadOK s₀ V g[0] 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d0 a.d1))
+    (hi : ReadOK s₀ V (g[0] + 16#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d2 a.d3)) :
     Contract E (pcAt base 0) (pcAt base 7) (atState s₀ g sp fl V)
       (atSnap s₀ (out base g sp fl V a)) := by
   apply block0 E good det s₀ base g sp fl V a.d0 a.d1 a.d2 a.d3 code
@@ -100,8 +100,8 @@ theorem returns {E : Env} {s₀ : State} {w : BitVec 32} (t : StateSnap)
     (good : E.Safe) (det : CodeDet E.code) (code : CodeAt E base)
     (ret : E.code (pcAt base 7) (Gen.CtScIsZero.words 7))
     (resume : E.code t.g[30] w) (low : t.g[30].toNat < 2^55)
-    (lo : ReadOK s₀ t.V t.g[0] 16 (SvebM1b.pair16 a.d0 a.d1))
-    (hi : ReadOK s₀ t.V (t.g[0] + 16#64) 16 (SvebM1b.pair16 a.d2 a.d3)) :
+    (lo : ReadOK s₀ t.V t.g[0] 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d0 a.d1))
+    (hi : ReadOK s₀ t.V (t.g[0] + 16#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d2 a.d3)) :
     Contract E (pcAt base 0) t.g[30] (atSnap s₀ t) (holds s₀ (Post t a)) := by
   have post : Post t a (out base t.g t.sp t.fl t.V a) :=
     ⟨result base t.g t.sp t.fl t.V a,regs base t.g t.sp t.fl t.V a,

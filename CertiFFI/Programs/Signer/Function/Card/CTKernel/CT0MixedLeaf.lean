@@ -8,6 +8,10 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0RegMore
 
 
 /-! Decode and observation frames for leaves using register operations and paired loads, scalar loads and word stores. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.ScalarStore (Facts WriteEvents addr n word)
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -36,7 +40,7 @@ set_option maxHeartbeats 5000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 open IsaWitness.Forms
@@ -136,15 +140,15 @@ theorem baseOne (k : Nat) : (p.rd k).rn = 1 := by
   unfold src
   split <;> rfl
 
-theorem source (k : Nat) (s : State) : CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.addr (p.rd k) s = p.ra k s := by
-  unfold CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.addr ra
+theorem source (k : Nat) (s : State) : IsaWitness.Release.TwoRun.ScalarLoad.addr (p.rd k) s = p.ra k s := by
+  unfold IsaWitness.Release.TwoRun.ScalarLoad.addr ra
   rw [p.baseOne]
   rfl
 
 def extra (r0 : Regs) (sec : Nat → Prop) (k : Nat) (s : State) : Prop :=
   extraFor r0 sec (p.ld k) (p.load k) (k = p.last) s ∧
   (p.store k → Facts (fun a => ¬ sec a) (addr (p.st k) s) 8 s) ∧
-  (p.single k → CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.Facts (fun a => ¬ sec a) (CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.addr (p.rd k) s) s)
+  (p.single k → IsaWitness.Release.TwoRun.ScalarLoad.Facts (fun a => ¬ sec a) (IsaWitness.Release.TwoRun.ScalarLoad.addr (p.rd k) s) s)
 
 structure Checked : Prop where
   count : p.txt.count = p.last + 1
@@ -160,14 +164,14 @@ structure Checked : Prop where
   dest : ∀ k, p.load k → ∀ l ∈ kernelPub p.mask,
     (IsaWitness.Forms.Impl.LdstKit.xFp (p.ld k).Rt).all (fun w => !w.overlaps l) = true ∧
     (IsaWitness.Forms.Impl.LdstKit.xFp (p.ld k).Rt2).all (fun w => !w.overlaps l) = true
-  scalar : ∀ k, p.single k → CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.word (p.rd k) = p.txt.words k ∧
+  scalar : ∀ k, p.single k → IsaWitness.Release.TwoRun.ScalarLoad.word (p.rd k) = p.txt.words k ∧
     Loc.gpr ⟨1,by decide⟩ ∈ kernelPub p.mask ∧ p.mask (p.rd k).rt.toNat = true
   write : ∀ k, p.store k → word (p.st k) = p.txt.words k ∧ Loc.gpr ⟨0,by decide⟩ ∈ kernelPub p.mask
   reg : ∀ k, k < p.last → ¬ p.load k → ¬ p.store k → ¬ p.single k →
     (p.txt.op k).encode = p.txt.words k ∧ CT0Reg.checkMore p.mask (p.txt.op k) = true
 
 theorem decode [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
-    (c : p.Checked) (events : WriteEvents) (reads : CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.ReadEvents) (sec : Nat → Prop) (r0 : Regs)
+    (c : p.Checked) (events : WriteEvents) (reads : IsaWitness.Release.TwoRun.ScalarLoad.ReadEvents) (sec : Nat → Prop) (r0 : Regs)
     (k : Nat) (hk : k < p.txt.count) :
     let D := kernelDLab p.mask sec (p.txt.words k) r0 (p.extra r0 sec k)
     SPairM eraseValue D D (kernelELab p.mask sec (fun _ => True)) Eq
@@ -237,7 +241,7 @@ open IsaWitness.ModelIface.Step.TwoRun
 
 def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (check : p.Checked) (spec : TwoRunTable.CT1ListingSpec p.txt)
-    (events : WriteEvents) (reads : CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.ReadEvents) (sec : Nat → Prop) (r0 : Regs) (P : State → Prop)
+    (events : WriteEvents) (reads : IsaWitness.Release.TwoRun.ScalarLoad.ReadEvents) (sec : Nat → Prop) (r0 : Regs) (P : State → Prop)
     (prog : ∀ k, k < p.txt.count → ∀ s, reached P k s → ∃ t, UserCycle Rat fullInventory s t)
     (auth : ∀ k, k < p.txt.count → ∀ s, reached P k s →
       AuthorityFor sec r0 p.mask (p.txt.words k) (p.extra r0 sec k) s) :
@@ -299,7 +303,7 @@ def cert [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
   exact hh.2
 
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 open CycleKeepsUserSplitPT CycleKeepsUserSplitPL S3RebuildCfg SvebM1b
 open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Forms.Impl.Forms.LoadStore
@@ -308,15 +312,15 @@ variable (p : Shape)
 
 structure Safe : Prop where
   mem : ∀ k, p.load k ∨ p.store k ∨ p.single k →
-    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) (p.txt.words k)
+    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) (p.txt.words k)
   reg : ∀ k, k < p.last → ¬ p.load k → ¬ p.store k → ¬ p.single k →
-    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ (walkLocs ++ g4Locs))
+    FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ (_root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs ++ g4Locs))
       (p.txt.words k)
   read : ∀ k, p.load k →
     classifyForm (p.txt.words k) = some LdpOffset.form ∧
     LdpOffset.encode (p.ld k) = p.txt.words k ∧ (p.ld k).sf = 1#1 ∧
     LdpOffset.ovLDP (p.ld k) = false ∧ (p.ld k).Rt.toNat ≠ 31 ∧ (p.ld k).Rt2.toNat ≠ 31 ∧
-    CardNoRetry.NonRaiserWord (p.txt.words k) = true ∧ (p.ld k).Rn.toNat ≠ 31 ∧
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (p.txt.words k) = true ∧ (p.ld k).Rn.toNat ≠ 31 ∧
     LdpOffset.tc (p.ld k) = true
   scalar : ∀ k, p.single k → classifyForm (p.txt.words k) = some LdrImmU.form
   write : ∀ k, p.store k → classifyForm (p.txt.words k) = some StrImmU.form
@@ -341,7 +345,7 @@ theorem step (check : p.Checked) (safe : p.Safe)
   · obtain ⟨_,lo,hi,view⟩ := v.read hl
     obtain ⟨cf,enc,sf,ov,rt,rt2,nr,rn,tc⟩ := safe.read k hl
     have av := safe.mem k (.inl hl)
-    have drop := CardJoinKit.formAvoidsOkPL_append_drop av
+    have drop := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av
     have ag : Agree g4Locs (seeReset s).regs t.regs := by
       refine pairAgree (x := p.ld k) (lo := lo) (hi := hi) cur.ready
         ⟨cf,enc,sf,ov,rt,rt2,nr,drop,cur.bt,fun e => False.elim (rn e),?_⟩ rn tc last
@@ -365,7 +369,7 @@ theorem step (check : p.Checked) (safe : p.Safe)
       · rw [p.baseZero,p.lenEight]; exact wr.access.low
     have ag := CT0ScalarFrame.storeAgree (p.st k) cur.ready (safe.write k hs)
       (check.write k hs).1 rfl site last
-    exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+    exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
       (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   by_cases hr : p.single k
@@ -383,11 +387,11 @@ theorem step (check : p.Checked) (safe : p.Safe)
       · rw [p.baseOne,p.width]; change (p.ra k s).toNat + 8 ≤ 2 ^ 55; omega
     have ag := CT0LoadFrame.loadAgree (p.rd k) cur.ready (safe.scalar k hr)
       (check.scalar k hr).1 rfl site last
-    exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+    exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
       (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
   have av := safe.reg k hk hl hs hr
-  exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+  exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
     (walkRegStep cur.ready av last hu.walk)
       (CT0ScIsZero.zeroStep cur.ready (safe.zero k hk) last)
 
@@ -401,7 +405,7 @@ structure Entry (E : Env) (pc : Nat → BitVec 64) (sec : Nat → Prop) (r0 : Re
 
 def ofViews [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     (check : p.Checked) (safe : p.Safe) (spec : TwoRunTable.CT1ListingSpec p.txt)
-    (events : WriteEvents) (reads : CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.ReadEvents) (sec : Nat → Prop) (r0 : Regs)
+    (events : WriteEvents) (reads : IsaWitness.Release.TwoRun.ScalarLoad.ReadEvents) (sec : Nat → Prop) (r0 : Regs)
     (E : Env) (pc : Nat → BitVec 64) (start : State → Prop)
     (prog : ∀ k, k < p.txt.count → ∀ s, reached start k s → ∃ t, UserCycle Rat fullInventory s t)
     (views : ∀ k, k < p.txt.count → ∀ a s, start a →
@@ -437,13 +441,13 @@ def ofViews [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
     obtain ⟨_,_,_,b⟩ := cur.ready.start
     rw [p.address]
     change Facts _ (p.va k s) 8 _
-    exact ⟨TwoRunLdpScope.ldpScope_of_ready fr b.H setup.enc 0 (by decide) (by decide),
+    exact ⟨IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H setup.enc 0 (by decide) (by decide),
       b.H.hdataBacked,d,wr.access.low,wr.normal,by simp,al⟩
   · intro hr
     obtain ⟨al,low,rd,_⟩ := v.scalar hr
     obtain ⟨_,_,_,b⟩ := cur.ready.start
     rw [p.source]
-    exact ⟨TwoRunLdpScope.ldpScope_of_ready fr b.H setup.enc _ al low,
+    exact ⟨IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H setup.enc _ al low,
       by simpa [ra,seeReset] using rd 0 (by decide)⟩
 
 end Shape

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.LdpHcallReady
-public import CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame
+public import IsaWitness.Release.Export.TwoRunDataBackedFrame
 
 /-!
 # [X] `Release.Export.CT0LdpHcall`: the `LDP` rule's `hcall` from the word's own state (D2122 E3)
@@ -15,8 +15,11 @@ public import CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun.DataBackedFrame (dataMemoryBacked_leafUpdate dataMemoryBacked_of_cfg_mem dataMemoryBacked_sameRegs dataMemoryBacked_writeX64 littleEndian_of_eqs)
+open IsaWitness.Release.TwoRun.LdpHcallReady (dataMemoryBacked_seeSet inScope_of_ldpScope machineScope_of_inScope)
 public section
-open CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame
+open IsaWitness.Release.TwoRun.DataBackedFrame
 open CertiFFI.Card.Rules.Release.TwoRun.LdpHcallReady
-export CertiFFI.Card.Rules.Release.TwoRun.LdpHcallReady (dataMemoryBacked_seeSet machineScope_of_inScope inScope_of_ldpScope ldp_hcall_of_ready)
-export CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame (littleEndian_of_eqs dataMemoryBacked_of_cfg_mem dataMemoryBacked_sameRegs dataMemoryBacked_writeX64 dataMemoryBacked_leafUpdate)
+export CertiFFI.Card.Rules.Release.TwoRun.LdpHcallReady (ldp_hcall_of_ready)
+export IsaWitness.Release.TwoRun.LdpHcallReady (dataMemoryBacked_seeSet machineScope_of_inScope inScope_of_ldpScope)
+export IsaWitness.Release.TwoRun.DataBackedFrame (littleEndian_of_eqs dataMemoryBacked_of_cfg_mem dataMemoryBacked_sameRegs dataMemoryBacked_writeX64 dataMemoryBacked_leafUpdate)

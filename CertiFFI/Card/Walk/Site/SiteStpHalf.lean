@@ -4,10 +4,12 @@ public import CertiFFI.Card.Walk.Site.StpOffHalf
 public import CertiFFI.Card.Walk.Site.SitesC3
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
 
+open IsaWitness.Release.Export.SvebM1b (site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Std.Mem.Store CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF IsaWitness.Std.Translate
 
@@ -103,7 +105,7 @@ theorem siteStpOffHalf_of_view {canon : InventoryWitnesses} {u : State} {c : Tra
   · obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep hr hm
     have hspt : st.regs.SP_EL0 = u.regs.SP_EL0 := by rw [hr]; exact hsp
     have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
-      KitLdpPost.baseVal_congr x.Rn hg hspt
+      IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hspt
     have h16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
     rw [hbase, h16]
     exact ⟨store_writeReady_normal_af hCL hS4 H reach hr hm hw

@@ -1,12 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.FetchWord
-public import CertiFFI.Card.Rules.Release.TwoRun.CaughtBlockOk
-public import CertiFFI.Card.Rules.Release.TwoRun.FetchReadyPre
+public import IsaWitness.Release.Export.TwoRunFetchWord
+public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPFok
+public import IsaWitness.Release.Export.TwoRunFetchReadyPre
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.SveV1.P.Decode
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCard
 public import CertiFFI.Card.Bridge.Release.TwoRun.DecodeNoErrAlu
-public import CertiFFI.Card.Rules.Release.TwoRun.DecodeNoErrRetK
+public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0RetCard
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard
 
@@ -26,13 +26,14 @@ pre-fetch label `q₀`). Each phase has a normal run, so the whole block has one
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.Export.CodeFetchView (fetchWord_of_code)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0HundCard
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.TwoRun
 open IsaWitness.ModelIface.Step.TwoRun
-open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.ModelIface.Step.TwoRun.WalkCongr
 open IsaWitness.Forms
 set_option autoImplicit false
@@ -59,7 +60,7 @@ private theorem inScope_of_fetchInstrRegs_none [IsaWitness.ModelIface.Step.StepF
   have hcfg : Translate.cfgAt s va =
       Translate.cfgAt
         { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none } va :=
-    CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed (walkRegsEqHDE_of_walkRegsEq
+    IsaWitness.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed (walkRegsEqHDE_of_walkRegsEq
       (walkRegsEq_fetchInstrRegs_none s.regs)) va
   have hrv := fun {α : Type} {m : SailM α} (hm : WalkCongr m) => runVal_eq_of_walkCongr hm hs
   refine {
@@ -90,11 +91,11 @@ private theorem codeAtPC_fetchAddr {s : State} {pc : BitVec 64} {b0 b1 b2 b3 : B
   have hr : ∀ va, Translate.el0ReadByte? { s with regs := fetchAddrSet s.regs } va =
       Translate.el0ReadByte? s va := fun va => by
     unfold Translate.el0ReadByte?
-    rw [CertiFFI.Card.Rules.Release.TwoRun.FetchPre.cfgAt_fetchAddr]; rfl
+    rw [IsaWitness.Release.TwoRun.FetchPre.cfgAt_fetchAddr]; rfl
   have hf : ∀ va, Translate.el0FetchPA? { s with regs := fetchAddrSet s.regs } va =
       Translate.el0FetchPA? s va := fun va => by
     unfold Translate.el0FetchPA?
-    rw [CertiFFI.Card.Rules.Release.TwoRun.FetchPre.cfgAt_fetchAddr]; rfl
+    rw [IsaWitness.Release.TwoRun.FetchPre.cfgAt_fetchAddr]; rfl
   obtain ⟨r0, r1, r2, r3, f0, f1, f2, f3⟩ := h
   exact ⟨(hr _).trans r0, (hr _).trans r1, (hr _).trans r2, (hr _).trans r3,
     (hf _) ▸ f0, (hf _) ▸ f1, (hf _) ▸ f2, (hf _) ▸ f3⟩
@@ -109,7 +110,7 @@ theorem fetchPrefix_ok {pubMem : Nat → Prop} {t : State} {b0 b1 b2 b3 : BitVec
   haveI := IsaWitness.Std.SveV1.stepSupplier
   have ha := userFetchAddr_run' (hF := IsaWitness.Release.Export.SveV1Closed.arch_S3Fetch) t
     hr.a64
-  have hr1 := CertiFFI.Card.Rules.Release.TwoRun.FetchPre.fetchReady_fetchAddrSet hr
+  have hr1 := IsaWitness.Release.TwoRun.FetchPre.fetchReady_fetchAddrSet hr
   have hc1 := codeAtPC_fetchAddr hc
   obtain ⟨acc, c, -, -, hacc, -, -, hin, -⟩ := hr1.inScope
   have hsc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF
@@ -242,9 +243,9 @@ theorem retDecodeExecute_ok {real : Type} [SailReal real] [SailReal.Laws real]
     ∃ t, (__DecodeExecute (real := real) .__A64 (Impl.Forms.Branch.RET.data.encode x) :
       SailM Unit) s = .ok () t := by
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  have hI' : CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF.RetStepInvF I := hI
+  have hI' : IsaWitness.Release.TwoRun.RetBrbeF.RetStepInvF I := hI
   exact decodeExecute_ok (hI'.ready s hs).off fun pc =>
-    CertiFFI.Card.Rules.Release.TwoRun.ret_decode_ok_ready x pc (hI'.userReady hs hsee)
+    IsaWitness.Release.TwoRun.ret_decode_ok_ready x pc (hI'.userReady hs hsee)
       (IsaWitness.Release.TwoRun.btiFault_of_btype hbt) (hI'.ready s hs) hg
 
 /-- From an `LDP` word's read facts (the label of `CT0LdpCard.ldpWord_card`), a `UserReady`
@@ -258,7 +259,7 @@ theorem ldpDecodeExecute_ok {real : Type} [SailReal real] [SailReal.Laws real]
     ∃ t, (__DecodeExecute (real := real) .__A64 w : SailM Unit) s = .ok () t := by
   obtain ⟨rfl, -, hsf, hne, hRn31, -, -⟩ := hx
   exact decodeExecute_ok off fun pc =>
-    CertiFFI.Card.Rules.Release.TwoRun.LdpDecodeOk.ldp_decode_ok x hsf hne hRn31 pc hu
+    IsaWitness.Release.TwoRun.LdpDecodeOk.ldp_decode_ok x hsf hne hRn31 pc hu
       (IsaWitness.Release.TwoRun.btiFault_of_btype hbt _ rfl) hL.2.2.2.1
       (CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.ldpReadFacts_hcall hL)
 

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
 public import CertiFFI.Card.Tests.State.W11.Debug
 
+open IsaWitness.Release.Export.CardProgress (quiet_cycleTakePending)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.Export.CardProgress
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle

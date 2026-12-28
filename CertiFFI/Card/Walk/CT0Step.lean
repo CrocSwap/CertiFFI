@@ -21,6 +21,7 @@ to all four constant-time kernel function classes:
    serial/guarded public-trip-count loops, and system-instruction envelopes.
 -/
 
+open IsaWitness.Release.Export.KitTwoRunStep (sameObs_of_events_eq sameObs_of_events_push)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.CT0Step
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions

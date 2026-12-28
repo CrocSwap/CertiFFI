@@ -21,7 +21,7 @@ open CtScFromBytes CtScFromBytesBlocks
 variable [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
 
 theorem normalSchedule (out : BitVec 64)
-    (reads : LdpExact.NormalEvents) (events : StpWord.WriteEvents)
+    (reads : LdpExact.NormalEvents) (events : IsaWitness.Release.TwoRun.StpWord.WriteEvents)
     {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {base retPC : BitVec 64} {retW : BitVec 32}
     (code : CodeAt E base) (back : E.code retPC retW) (sec : Nat → Prop) (r0 : Regs) :
@@ -50,7 +50,7 @@ structure Input (c : Context) (p q : Point) where
   code : CodeAt E (c.base listing)
   back : E.code c.ret retW
   reads : LdpExact.NormalEvents
-  writes : StpWord.WriteEvents
+  writes : IsaWitness.Release.TwoRun.StpWord.WriteEvents
   enter : (p.lab c).Le (boundary c E out 0)
   exit : ∀ s t, reached p.holds 41 s → reached p.holds 41 t →
     SLow (boundary c E out 41) s t → SLow (q.lab c) s t

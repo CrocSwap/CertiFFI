@@ -21,10 +21,10 @@ set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
 private theorem alloc (pc sp : W) (g : Regs) :
-    (KitL1.addSubImmU true ⟨1, 31, 31, 400, 0⟩ (snapRegs pc g sp 0#4)).1 = sp + (-400#64) := by
-  have hop : KitL1.op64U 31 (snapRegs pc g sp 0#4) = sp := by
-    simp only [KitL1.op64U, snapRegs, show ¬ (31 : BitVec 5).toNat < 31 by decide, ↓reduceDIte]
-  unfold KitL1.addSubImmU
+    (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1, 31, 31, 400, 0⟩ (snapRegs pc g sp 0#4)).1 = sp + (-400#64) := by
+  have hop : IsaWitness.Release.Export.KitL1.op64U 31 (snapRegs pc g sp 0#4) = sp := by
+    simp only [IsaWitness.Release.Export.KitL1.op64U, snapRegs, show ¬ (31 : BitVec 5).toNat < 31 by decide, ↓reduceDIte]
+  unfold IsaWitness.Release.Export.KitL1.addSubImmU
   simp only [hop, AddSubImm.opnd2, AddSubImm.immOf, AddSubImm.cin]
   have h := (awc_sub64_cz sp (BitVec.setWidth 64 400#12)).1
   have h2 : sp - BitVec.setWidth 64 400#12 = sp + (-400#64) := by bv_omega

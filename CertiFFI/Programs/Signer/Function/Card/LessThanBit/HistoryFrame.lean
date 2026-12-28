@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFramed
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferRaw
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)

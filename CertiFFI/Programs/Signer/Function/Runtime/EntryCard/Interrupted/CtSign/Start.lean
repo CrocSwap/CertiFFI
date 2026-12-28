@@ -7,6 +7,9 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedFacts
 instruction in memory. The four bytes lie outside everything that the signer reads or writes, so its
 entry conditions hold as before. -/
 
+open IsaWitness.Release.Export.OS.Standard (Soft)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.S3RebuildStart (EntryRun)
@@ -33,10 +36,10 @@ open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract
 open IsaWitness.Chip IsaWitness.ModelIface.Arch.Export.QuietPoll
-open IsaWitness.Std.Cycle.InstrFrame S3RebuildMem CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Cycle.InstrFrame S3RebuildMem IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release.Export IsaWitness.Std.Regime
 open CertiFFI.Programs.Signer.Function.Card.CTKernel
-open CertiFFI.Card.OS.Standard (Soft)
+open IsaWitness.Release.Export.OS.Standard (Soft)
 open CertiFFI.Programs.Signer.Runtime.Seal CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence
@@ -91,13 +94,13 @@ theorem facts {s t : State} (h : CertiFFI.Card.Entry.Facts s) (m : Interrupted.S
       ⟨by rw [m.regs]; exact h.os.cycleReady.emulatorOff, by rw [m.regs]; exact h.os.cycleReady.edesrZero⟩,
       by rw [m.regs]; exact h.os.syncCfg,
       ⟨by rw [m.regs]; exact h.os.memCfg.lse2, by rw [m.regs]; exact h.os.memCfg.noMTE2,
-        S3RebuildCfg.noAlignCheck_of_agree ag be.1 be.2.2.1 ⟨0, h.os.dataBacked.cfg 0⟩
+        IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree ag be.1 be.2.2.1 ⟨0, h.os.dataBacked.cfg 0⟩
           h.os.memCfg.noAlignCheck⟩,
       (by have z := h.os.pmuUserOff; unfold PerfUserAccessOff at z ⊢; rw [m.regs]; exact z),
       by rw [m.regs]; exact h.os.noStep, data⟩
   obtain ⟨c,acc,_,sc0,small⟩ := h.cfg0
   have cfgT : cfgAt t t.regs._PC = some c := by rw [m.cfg, m.regs]; exact sc0.cfg
-  obtain ⟨regime,_,_⟩ := CardJoinKit.host_of_rebuildAgree sc0.cfg ag
+  obtain ⟨regime,_,_⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree sc0.cfg ag
   have ce : CycleExecReady t :=
     ⟨⟨off, user, os.cycleReady, run.hnoReset⟩, chip.nonSecure⟩
   have first : IsaWitness.Release.Export.CodeFetchView.FetchBacked t t.regs._PC := by rw [m.regs]; exact m.fetchBacked back
@@ -297,7 +300,7 @@ theorem systemStart : CtSignEntryMemOS Shared.layout Shared.args Shared.F (start
   · exact p.os
   · exact p.host
   · exact p.chip
-  · exact Soft.ofMaintained p.os.software
+  · exact IsaWitness.Release.Export.OS.Standard.Soft.ofMaintained p.os.software
   · have e := h.controls.id
     rw [Shared.reset] at e
     refine Eq.trans ?_ e

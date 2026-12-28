@@ -10,7 +10,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVBody
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVDefs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVLaunch
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustVFootprint
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.View
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Rebuild
 public import CertiFFI.Card.OS.Standard.V1Abi
@@ -63,7 +63,7 @@ open IsaWitness.Std.UserView.Abi (Image)
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard

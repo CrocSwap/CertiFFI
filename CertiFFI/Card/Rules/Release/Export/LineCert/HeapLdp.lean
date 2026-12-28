@@ -5,7 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.HeapLdpDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Heap
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Ldp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
+public import IsaWitness.Release.Export.SvebCycleFrame
 
 /-!
 # `Release.Export.LineCert.HeapLdp`: an LDP word keeps the low-half EL0 view (D2286 Ph1 A6)
@@ -19,6 +19,9 @@ Like `MemDep`, `MemOnly` is over the hardware view `el0ReadByte?` (residency on 
 content-view (XC) variant follows D2376 V3b.
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (cfg_of_seeAgree kit_hend_of ldp_gprR)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
@@ -27,13 +30,13 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.SeeResetView
+open IsaWitness.Release.Export.SeeResetView
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView IsaWitness.Release IsaWitness.Std.Release
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open IsaWitness.Forms.Impl
 

@@ -24,9 +24,9 @@ theorem lowWidth (v : BitVec 64) : low v = v.setWidth 32 := by
   rfl
 
 private theorem moveX (u : Vector (BitVec 64) 31) (dst x : BitVec 5) :
-    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,31#5,x,0#2,0#6⟩ (KitL1.onGpr u)).1 =
-      KitL1.rd64G x u := by
-  change 0#64 ||| (KitL1.rd64G x u <<< (0 : Nat)) = _
+    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,31#5,x,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr u)).1 =
+      IsaWitness.Release.Export.KitL1.rd64G x u := by
+  change 0#64 ||| (IsaWitness.Release.Export.KitL1.rd64G x u <<< (0 : Nat)) = _
   rw [BitVec.shiftLeft_zero, BitVec.zero_or]
 
 theorem guard :
@@ -48,17 +48,17 @@ theorem args :
     let t := block5_out base g sp fl V
     t.g[0] = sp + 8#64 ∧ t.g[1] = g[23] := by
   simp (disch := decide) [block5_out,b5_g_52,b5_g_51,LogicalShift.Orr.operands,moveX,
-    read64,KitL1.addSubImmU_val64]
+    read64,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   <;> rfl
 
 theorem cursors :
     let t := block6_out base g sp fl V
     t.g[23] = g[23] + 64#64 ∧ low t.g[24] = low g[24] - 64#32 := by
   simp (disch := decide) [block6_out,b6_g_56,b6_g_55,b6_g_54,
-    KitL1.addSubImmU_val64,KitL1.addSubImmU_val32]
+    IsaWitness.Release.Export.KitL1.addSubImmU_val64,IsaWitness.Release.Export.KitL1.addSubImmU_val32]
   constructor
   · have extract (r : Vector (BitVec 64) 31) :
-        KitL1.op64U 23#5 (snapRegs (pcAt base 54) r sp 0#4) = r[23] := rfl
+        IsaWitness.Release.Export.KitL1.op64U 23#5 (snapRegs (pcAt base 54) r sp 0#4) = r[23] := rfl
     rw [extract]
     simp
     <;> rfl
@@ -85,7 +85,7 @@ theorem small :
 theorem consumed (len : Length (low g[21]).toNat) :
     (block7_out base g sp fl V).g[8] =
       BitVec.ofNat 64 (64 * ((low g[21]).toNat / 64)) := by
-  simp (disch := decide) [block7_out, b7_g_58, KitL1.logicalImmG, KitL1.logicalOperandG,
+  simp (disch := decide) [block7_out, b7_g_58, IsaWitness.Release.Export.KitL1.logicalImmG, IsaWitness.Release.Export.KitL1.logicalOperandG,
     LogicalImm.width, read]
   generalize low g[21] = x at len ⊢
   have eq : BitVec.ofNat 32 x.toNat = x := by simp

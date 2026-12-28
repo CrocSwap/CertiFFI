@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Interrupt.AccessProgram
-public import CertiFFI.Card.Rules.Release.Export.KitLoadPost
-public import CertiFFI.Card.Rules.Release.Export.KitStorePost
+public import IsaWitness.Release.Export.KitLoadPost
+public import IsaWitness.Release.Export.KitStorePost
 
 /-! The descriptor sees the original address on post-indexed scalar accesses.
 The base writeback is a register-only tail after the successful memory call. -/
@@ -32,7 +32,7 @@ theorem AccessProgram.readPost {regsize : Nat} {signed : Bool}
     (sp : n.toNat = 31 → ∀ r, R r → spBad r = false)
     (mem : ∀ r, R r → allow (fun a => Mem.Call.read (baseVal n r) (dbytes dsz) a)) :
     AccessProgram R @allow .MemOp_LOAD
-      (KitLoadPost.loadWbProg l₁ l₂ dsz regsize signed n t off true tc) := by
+      (IsaWitness.Release.Export.KitLoadPost.loadWbProg l₁ l₂ dsz regsize signed n t off true tc) := by
   refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
     .call (fun _ _ _ => rfl) fun _ => ShortReads.setX _ _ (ShortReads.writeback _ _ _)))
   intro r hr
@@ -43,7 +43,7 @@ theorem AccessProgram.writePost
     (mem : ∀ r, R r → ∀ v : BitVec (dbytes dsz * 8),
       allow (fun a => Mem.Call.write (baseVal n r) (dbytes dsz) a v)) :
     AccessProgram R @allow .MemOp_STORE
-      (KitStorePost.storeWbProg l₁ l₂ dsz n t off true tc) := by
+      (IsaWitness.Release.Export.KitStorePost.storeWbProg l₁ l₂ dsz n t off true tc) := by
   refine .bump (.bump (.descriptor (.base sp ?_) fun _ => ShortReads.base _ fun _ =>
     .peek (fun _ _ h => ShortReads.data _ _ h.same) fun _ =>
       .call (fun _ _ _ => rfl) fun _ => ShortReads.writeback _ _ _))

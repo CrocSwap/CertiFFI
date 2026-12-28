@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUMem
+public import CertiFFI.Card.Rules.Release.Export.KitStpGpr
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.WriteReadyProbe

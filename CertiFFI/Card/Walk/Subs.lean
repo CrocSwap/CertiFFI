@@ -4,10 +4,12 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.CardBranchArm
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.KitL1 (addSubImmU addSubImm_hK addSubImm_hW addSubImm_hWf addSubImm_hWg addSubImm_hWx addSubImm_prog)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

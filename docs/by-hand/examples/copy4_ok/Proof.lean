@@ -11,7 +11,8 @@ import CertiFFI.Card.Entry.CallSafety.WorksWrite
 /-! A function that calls a function with vector registers: stp x29, x30, [sp, #-16]!; mov x29, sp; bl copy4; mov w0, #0; ldp x29, x30, [sp], #16; ret.
 It has no vector instruction of its own. But `copy4` changes q0 and q1, so this function can't have `Works` either. It needs `WorksVector`. -/
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Interrupt
+open IsaWitness.Release.Export.Entry.CallSafety
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts

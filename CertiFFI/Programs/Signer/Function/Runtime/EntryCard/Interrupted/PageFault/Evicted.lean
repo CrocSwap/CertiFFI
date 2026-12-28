@@ -369,7 +369,7 @@ theorem data (el : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s.regs) (d : DataMemo
     rw [h.reads v' c' a' hc']
     exact d.tablesProtected v c hc a ha wr alt halt pa attrs ng gp out v' c' hc' a'
   · intro k
-    exact S3RebuildMem.littleEndian_of_agree
+    exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree
       (by rw [h.regs]; exact fun l _ => LocAlg.copy_self l _) el (by rw [h.regs]; exact el)
       d.littleEndian k
 

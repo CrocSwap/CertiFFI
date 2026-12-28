@@ -1,6 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.Run
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl extraKept_trans formAvoidsOkPL_append_left)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -65,7 +70,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 
 open S3Rebuild CycleKeepsUser KitMem
 open OSWitness.Contract
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 
 namespace Table
 variable {a : Table} {s₀ s t u : State} {i j : Nat}
@@ -91,7 +96,7 @@ theorem At.ofFrame (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
   cases List.mem_singleton.mp hx
   exact ⟨fun hit => good.miss i hi (cur.pc.symm.trans hit),
     cur.pc.symm ▸ good.region i hi,e.frame,i,hi,cur.toRow,cur.cur,
-    .refl _,TwoRunRegAgree.agree_refl _ _,extraKept_refl _⟩
+    .refl _,IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _,extraKept_refl _⟩
 
 theorem At.one (cur : a.At s₀ i s) (good : a.Valid) (hi : i < a.len)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid (a.word i))

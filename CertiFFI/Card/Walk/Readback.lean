@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkReadback
 public import CertiFFI.Card.Walk.Advance
 public import CertiFFI.Card.Walk.StpPre
 public import CertiFFI.Card.Walk.LdpPost
@@ -11,15 +12,18 @@ public import CertiFFI.Card.Walk.Site.PairCycle
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
-public import CertiFFI.Card.Rules.Release.Export.CardBlArm
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.CardBlArm
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.Export.LineCert.NextAt
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
 public import IsaWitness.Release.Export.SvebLeafFlags
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import IsaWitness.Release.Export.TwoRunCardJoinKit
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.Walk (stp_pair)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -87,9 +91,6 @@ open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
 
 /-- 64-bit stack-pair source, with the model's handling of XZR. -/
 def source (s : State) (r : BitVec 5) := IsaWitness.Forms.Impl.LdstKit.storeData 64 r s.regs
-
-theorem stp_pair (lo hi : BitVec 64) : KitStp.stpLE lo hi = pair16 lo hi := by
-  rfl
 
 /-- Recover the entire load view from the store, without hypothesizing
 anything about the contents of the intermediate memory. -/

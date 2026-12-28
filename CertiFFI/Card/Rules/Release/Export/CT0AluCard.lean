@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCardDefs
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.AluWord
 public import CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
-public import CertiFFI.Card.Rules.Release.TwoRun.CardFrameSame
+public import IsaWitness.Release.Export.TwoRunCardFrameSame
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CyclePubOK
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.RetOff
 

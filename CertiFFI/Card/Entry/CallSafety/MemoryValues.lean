@@ -237,14 +237,14 @@ theorem patch_two_w (V : Bytes) (p : BitVec 64) {d : BitVec (8 * 8)} {v w : BitV
     have := byte_of (o := 0) (Pair32.pair8 v w) v (two_w_lo v w) j (by omega); simpa using this]
   exact patch_congr _ _ 4 fun j h => byte_of (o := 4) (Pair32.pair8 v w) w (two_w_hi v w) j (by omega)
 /-- `stp x, x`. -/
-theorem patch_two_x (V : Bytes) (p : BitVec 64) {d : BitVec (16 * 8)} {v w : BitVec 64} (e : d = SvebM1b.pair16 v w) :
+theorem patch_two_x (V : Bytes) (p : BitVec 64) {d : BitVec (16 * 8)} {v w : BitVec 64} (e : d = IsaWitness.Release.Export.SvebM1b.pair16 v w) :
     patch V p 16 (fun j => d.extractLsb' (8 * j) 8) =
       patch (patch V p 8 (fun j => v.extractLsb' (8 * j) 8)) (p + BitVec.ofNat 64 8) 8 (fun j => w.extractLsb' (8 * j) 8) := by
   subst e
   refine (patch_split V p 8 8 _ (by decide)).trans ?_
   rw [patch_congr V p 8 (g := fun j => v.extractLsb' (8 * j) 8) fun j h => by
-    have := byte_of (o := 0) (SvebM1b.pair16 v w) v (two_x_lo v w) j (by omega); simpa using this]
-  exact patch_congr _ _ 8 fun j h => byte_of (o := 8) (SvebM1b.pair16 v w) w (two_x_hi v w) j (by omega)
+    have := byte_of (o := 0) (IsaWitness.Release.Export.SvebM1b.pair16 v w) v (two_x_lo v w) j (by omega); simpa using this]
+  exact patch_congr _ _ 8 fun j h => byte_of (o := 8) (IsaWitness.Release.Export.SvebM1b.pair16 v w) w (two_x_hi v w) j (by omega)
 
 /-! ## 6. The end of a run -/
 /-- One struct at the return, in the words of `Works`. -/
@@ -302,9 +302,9 @@ theorem low32 (v : BitVec 64) : v.extractLsb' 0 32 = v.setWidth 32 := by
   apply BitVec.eq_of_toNat_eq; simp [BitVec.extractLsb'_toNat]
 /-- `add wd, wn, #imm` -/
 theorem addImmW (g : Vector (BitVec 64) 31) (pc sp : BitVec 64) (rd rn : BitVec 5) (imm : BitVec 12) (hn : rn.toNat < 31) {n : BitVec 32}
-    (h : g[rn.toNat] = n.setWidth 64) : (KitL1.addSubImmU false ⟨0, rd, rn, imm, 0⟩ (snapRegs pc g sp 0#4)).1 = (n + imm.setWidth 32).setWidth 64 := by
-  rw [KitL1.addSubImmU_val32 _ _ _ (show (0#1 : BitVec 1) ≠ 1#1 by decide)]
-  simp only [KitL1.op64U, dite_eq_left hn]
+    (h : g[rn.toNat] = n.setWidth 64) : (IsaWitness.Release.Export.KitL1.addSubImmU false ⟨0, rd, rn, imm, 0⟩ (snapRegs pc g sp 0#4)).1 = (n + imm.setWidth 32).setWidth 64 := by
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val32 _ _ _ (show (0#1 : BitVec 1) ≠ 1#1 by decide)]
+  simp only [IsaWitness.Release.Export.KitL1.op64U, dite_eq_left hn]
   change ((g[rn.toNat]).setWidth 32 + imm.setWidth 32).setWidth 64 = _
   rw [h]; simp
 
@@ -312,14 +312,14 @@ theorem addImmW (g : Vector (BitVec 64) 31) (pc sp : BitVec 64) (rd rn : BitVec 
 theorem addUxtw (g : Vector (BitVec 64) 31) (sp : BitVec 64) (rm rn rd : BitVec 5) (k : BitVec 3) (small : k.toNat ≤ 4) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     (extendedValue false (IsaWitness.Forms.Impl.Forms.AddSubExtend.Add.operands ⟨1, rm, 2, k, rn, rd⟩) g sp).1 =
       g[rn.toNat] + (((g[rm.toNat]).setWidth 32).setWidth 64) <<< k.toNat := by
-  have l : IsaWitness.Forms.Impl.Forms.AddSubImm.op64 rn { KitL1.onGpr g with SP_EL0 := sp } = g[rn.toNat] := by
-    simp [IsaWitness.Forms.Impl.Forms.AddSubImm.op64, hn, KitL1.onGpr]
-  have r : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rm { KitL1.onGpr g with SP_EL0 := sp } = g[rm.toNat] := by
-    simp [IsaWitness.Forms.Impl.Forms.AddSubShift.rd64, hm, KitL1.onGpr]
+  have l : IsaWitness.Forms.Impl.Forms.AddSubImm.op64 rn { IsaWitness.Release.Export.KitL1.onGpr g with SP_EL0 := sp } = g[rn.toNat] := by
+    simp [IsaWitness.Forms.Impl.Forms.AddSubImm.op64, hn, IsaWitness.Release.Export.KitL1.onGpr]
+  have r : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rm { IsaWitness.Release.Export.KitL1.onGpr g with SP_EL0 := sp } = g[rm.toNat] := by
+    simp [IsaWitness.Forms.Impl.Forms.AddSubShift.rd64, hm, IsaWitness.Release.Export.KitL1.onGpr]
     intro h; omega
   change (ArmFull.Functions.AddWithCarry (IsaWitness.Forms.Impl.Forms.AddSubImm.op64 rn _) (IsaWitness.Forms.Impl.Forms.AddSubImm.opnd2 false
     (IsaWitness.Forms.Impl.Forms.AddSubExtend.regValue (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind 2) k.toNat (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rm _))) _).1 = _
-  rw [KitL1.awc_add64, l, r, CompareValue.uxtw small]
+  rw [IsaWitness.Release.Export.KitL1.awc_add64, l, r, IsaWitness.Release.Export.Entry.CallSafety.CompareValue.uxtw small]
 
 /-! ## 8. Rules that the ways of `memory.py` use -/
 theorem narrow_wide {w : Nat} (h : w ≤ 64) (x : BitVec w) : (x.setWidth 64).setWidth w = x :=
@@ -392,12 +392,12 @@ theorem itemAt_le {n : Nat} (low : (a.place.address s).toNat + a.size * n ≤ 2^
     itemAt s a i ≤ itemAt s a j ↔ i ≤ j := by
   rw [BitVec.le_def, itemAt_toNat low hi, itemAt_toNat low hj, Nat.add_le_add_iff_left, Nat.mul_le_mul_left_iff pos]
 /-- What `stp` stores from a register, and from the zero register. -/
-theorem read_x (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) : KitL1.rd64G r g = v :=
+theorem read_x (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) : IsaWitness.Release.Export.KitL1.rd64G r g = v :=
   (WordResult.read64 g r h).trans e
-theorem read_w (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) : KitL1.rd32G r g = v.extractLsb' 0 32 := by
+theorem read_w (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) : IsaWitness.Release.Export.KitL1.rd32G r g = v.extractLsb' 0 32 := by
   subst e; rw [WordResult.read g r h]; exact (CompareValue.lowPart (w := 64) 32 (by decide) g[r.toNat]).symm
-theorem read_x_zero (g : Vector (BitVec 64) 31) : KitL1.rd64G 31 g = 0#64 := by simp [KitL1.rd64G]
-theorem read_w_zero (g : Vector (BitVec 64) 31) : KitL1.rd32G 31 g = 0#32 := by simp [KitL1.rd32G]
+theorem read_x_zero (g : Vector (BitVec 64) 31) : IsaWitness.Release.Export.KitL1.rd64G 31 g = 0#64 := by simp [IsaWitness.Release.Export.KitL1.rd64G]
+theorem read_w_zero (g : Vector (BitVec 64) 31) : IsaWitness.Release.Export.KitL1.rd32G 31 g = 0#32 := by simp [IsaWitness.Release.Export.KitL1.rd32G]
 /-- The low part of a register, as a result and as an argument. -/
 theorem reg_low (g : Vector (BitVec 64) 31) (r : Nat) (hr : r < 31) {w : Nat} (h : w ≤ 64) : reg w g r = g[r].extractLsb' 0 w := by
   by_cases e : w = 64
@@ -412,8 +412,8 @@ theorem index_offset {k rm : Nat} {opt : BitVec 3} {g : Vector (BitVec 64) 31} {
     (eq : g[rm] = v) : CertiFFI.Card.Walk.OpStep.regOffsetG (BitVec.ofNat 5 rm) opt k g = v <<< k := by
   subst ho
   have same : (BitVec.ofNat 5 rm).toNat = rm := by rw [BitVec.toNat_ofNat]; omega
-  refine Eq.trans (CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx (BitVec.ofNat 5 rm) k hk (KitL1.onGpr g)) ?_
-  change KitL1.rd64G (BitVec.ofNat 5 rm) g <<< k = _
+  refine Eq.trans (CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx (BitVec.ofNat 5 rm) k hk (IsaWitness.Release.Export.KitL1.onGpr g)) ?_
+  change IsaWitness.Release.Export.KitL1.rd64G (BitVec.ofNat 5 rm) g <<< k = _
   rw [WordResult.read64 g _ (by omega)]
   simp only [same, eq]
 theorem congr_two {α β γ : Type} (f : α → β → γ) {a a' : α} {b b' : β} (h : a = a') (k : b = b') : f a b = f a' b' := by rw [h, k]

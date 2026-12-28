@@ -5,6 +5,8 @@ public import CertiFFI.Card.Walk.VectorLoad
 
 /-! Store grants for an individual SIMD element. Distinct addresses in
 a short interval have distinct page offsets, even across page boundaries. -/
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.KitStoreVec (VecWriteCallPost vecWriteCall_post)
 open IsaWitness.Release.Export.Walk.Simd (paOffset)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall_at_exec)
 open IsaWitness.Release.Export.KitMem (WriteNoAlias)
@@ -125,10 +127,10 @@ theorem TransferSite.storeView (site : TransferSite s₀ x s a u pc w see)
   obtain ⟨_, _, reach⟩ := site.exec
   obtain ⟨cfg, rd, sep, alias, -⟩ := Step.st_view IsaWitness.Export.C2.cfgAtControlLocal
     IsaWitness.Export.S4.s4_fetchInstr B.H reach site.sep (er.trans site.regs) (em.trans site.mem)
-  refine ⟨⟨cfg, fun q _ _ => (rd q).trans (Site.el0ReadByte_seeReset s q), ?_⟩, sep,
+  refine ⟨⟨cfg, fun q _ _ => (rd q).trans (IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset s q), ?_⟩, sep,
     fun b k h => alias b k (site.pre.1.1.alias h)⟩
   intro q hq
-  rw [Site.el0ReadByte_seeReset, rd]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, rd]
   exact site.pre.1.2.2.2.2 q hq
 
 def storeBytes (V : Bytes) (va : BitVec 64) (n : Nat) (d : BitVec (n * 8)) : Bytes :=
@@ -141,7 +143,7 @@ theorem StoreView.write {t : State} {V : Bytes} {d : BitVec (n * 8)}
     (na : WriteNoAlias st va n) : StoreView E s t (storeBytes V va n d) := by
   obtain ⟨fr, rb⟩ := post.2.2.2 sep na
   have out : Outside st t va n := fun q lo no =>
-    (fr q lo no).trans (Site.el0ReadByte_seeReset st q).symm
+    (fr q lo no).trans (IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset st q).symm
   refine ⟨fun q => (post.2.2.1 q).trans (v.cfg q), ?_, out.view v.bytes grant.access.low rb⟩
   intro q lo no
   exact (fr q lo (fun hit => no (grant.inW q hit))).trans (v.frame q lo no)
@@ -154,7 +156,7 @@ theorem StoreView.finish {b : State} {V : Bytes} {y : Snap} (v : StoreView E s s
       (fun q => (hc q).trans (v.cfg q).symm) (hm.trans mem)
   refine ⟨fun q lo no => (eq q).trans (v.frame q lo no), ?_⟩
   intro q hq
-  rw [Site.el0ReadByte_seeReset, eq, hv, ← Site.el0ReadByte_seeReset st]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, eq, hv, ← IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset st]
   exact v.bytes q hq
 
 theorem TransferSite.singleStore (site : TransferSite s₀ x s a u pc w see)

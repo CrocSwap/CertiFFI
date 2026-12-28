@@ -29,7 +29,7 @@ theorem sp_eq : (block19_out base g sp fl V).sp = sp := rfl
 theorem args :
     let t := block19_out base g sp fl V
     t.g[0] = sp + 8#64 ∧ t.g[1] = sp + 72#64 := by
-  simp (disch := decide) [KitL1.addSubImmU_val64]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   <;> exact ⟨rfl, rfl⟩
 
 theorem untouched (i : Fin 31) (lo : 10 ≤ i.val) :
@@ -42,18 +42,18 @@ private theorem movz (a : BitVec 2) (b : BitVec 16) (x : BitVec 32) :
 
 theorem fill :
     (b19_g_149 base g sp fl V)[8] = 0x5c5c5c5c5c5c5c5c#64 := by
-  have zr (r : Vector (BitVec 64) 31) : KitL1.rd64G 31#5 r = 0#64 := rfl
-  simp (disch := decide) [KitL1.logicalImmG, KitL1.logicalOperandG, LogicalImm.width, read64, zr]
+  have zr (r : Vector (BitVec 64) 31) : IsaWitness.Release.Export.KitL1.rd64G 31#5 r = 0#64 := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.logicalImmG, IsaWitness.Release.Export.KitL1.logicalOperandG, LogicalImm.width, read64, zr]
   <;> decide +kernel
 
 theorem missing :
     low (b19_g_154 base g sp fl V)[8] = 0xbb67ae85#32 := by
-  simp (disch := decide) [KitL1.moveWideG,read,movz]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
   <;> decide +kernel
 
 end
 
-def fillPair := SvebM1b.pair16 0x5c5c5c5c5c5c5c5c#64 0x5c5c5c5c5c5c5c5c#64
+def fillPair := IsaWitness.Release.Export.SvebM1b.pair16 0x5c5c5c5c5c5c5c5c#64 0x5c5c5c5c5c5c5c5c#64
 
 def push8 (v : Walk.Bytes) (p : BitVec 64) (i : Nat) (w : BitVec 64) :=
   Walk.patch v (p + BitVec.ofNat 64 i) 8 (fun j => w.extractLsb' (8 * j) 8)
@@ -69,12 +69,12 @@ theorem stores :
     let z := push8 b sp 8 0xbb67ae856a09e667#64
     (block19_out base g sp fl V).V = push8 z sp 32 0x5be0cd191f83d9ab#64 := by
   have store (u : Vector (BitVec 64) 31) (a : BitVec 5) (ha : a.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (KitL1.onGpr u) = u[a.toNat] := by
-    change KitL1.rd64G a u = _
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (IsaWitness.Release.Export.KitL1.onGpr u) = u[a.toNat] := by
+    change IsaWitness.Release.Export.KitL1.rd64G a u = _
     exact read64 u a ha
   have word (u : Vector (BitVec 64) 31) (a : BitVec 5) (ha : a.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 32 a (KitL1.onGpr u) = low u[a.toNat] := by
-    change KitL1.rd32G a u = _
+      IsaWitness.Forms.Impl.LdstKit.storeData 32 a (IsaWitness.Release.Export.KitL1.onGpr u) = low u[a.toNat] := by
+    change IsaWitness.Release.Export.KitL1.rd32G a u = _
     exact read u a ha
   have r (i : Nat) (hi : 19 ≤ i) (lt : i < 31) :
       (b19_g_149 base g sp fl V)[i] = g[i] ∧

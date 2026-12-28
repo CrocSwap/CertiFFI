@@ -15,7 +15,7 @@ through `cfgAt_stQ` and `memOf_stQ`; the fetch configuration at the PC, decided 
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.ModelIface.Arch.L3A.Chain
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness (stS)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealIrqWitness

@@ -73,8 +73,8 @@ theorem tail (caller : Layout.Placed plan E base t width)
       rw [dest]
       have := good.low _ _ entry
       omega
-    have nr : CardNoRetry.NonRaiserWord (Branch.B.encode imm) = true := by
-      unfold CardNoRetry.NonRaiserWord
+    have nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (Branch.B.encode imm) = true := by
+      unfold IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
       rw [cf]
       decide +kernel
     obtain ⟨v,run,atV,after,log⟩ := Recorded.jump (P := scope) good det imm mem entry placed

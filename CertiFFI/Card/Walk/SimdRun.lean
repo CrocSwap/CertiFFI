@@ -4,6 +4,11 @@ public import CertiFFI.Card.Walk.Simd
 public import IsaWitness.Release.Export.TwoRunSimdControls
 public import CertiFFI.Card.Walk.CallFrames
 
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl extraKept_trans formAvoidsOkPL_append_left next_btype_s3)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open IsaWitness.Std.Simd (Bank KeepsControls bank)
 @[expose] public noncomputable section
@@ -14,7 +19,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region (Env At Within)
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Card.Rules.Std.Cycle (RunG)
 open KitMem S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 open IsaWitness.Release.Export.FormInventory (fullInventory)
@@ -34,7 +39,7 @@ structure Run (E : Env) (n : Nat) (s t : State) : Prop where
 
 theorem Run.refl (E : Env) (s : State) : Run E 0 s s :=
   ⟨fun main k => ⟨[], [k], [], .nil _ _, rfl, fun _ h => by cases h⟩,
-    .refl _, TwoRunRegAgree.agree_refl _ _, extraKept_refl _, fun _ _ _ => rfl⟩
+    .refl _, IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _, extraKept_refl _, fun _ _ _ => rfl⟩
 
 theorem Run.append {E : Env} {i j : Nat} {s t u : State} (x : Run E i s t) (y : Run E j t u) :
     Run E (i + j) s u := by

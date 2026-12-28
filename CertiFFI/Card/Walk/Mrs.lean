@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.CallFrames
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import IsaWitness.Release.Export.TwoRunRegAgree
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsFrame
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Card.Walk.Unscaled
@@ -13,6 +13,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 eretTop hfw_of_fetch kit_hend_of site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs)
 open IsaWitness.Release.Export.Walk (AtExec)
@@ -76,12 +79,11 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Execution.Proof
 
 theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (rt : BitVec 5) (cf : classifyForm w = some Mrs.form)
     (enc : Mrs.encode (Step.tpidrFields rt) = w) (dst : rt.toNat < 31)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (ne : w.extractLsb' 12 20 ≠ eretTop)
     (bt : BranchOk s) (fg : Step.FgtTpidrOff (seeReset s).regs)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) :
@@ -99,7 +101,7 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
     have h := site_bti hS4 Mrs.form.seeIndex B.H reach bt
     unfold btiFault at h ⊢
     rw [ez]; exact h
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r nr
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r nr
     (Step.mrsTpidr_arm I₀ rfl hS4 H w cf rt enc hb fg)
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
   have fw := hfw_of_fetch B.hfetch
@@ -108,7 +110,7 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w fw cf rt enc hb fg hend
   have hf := Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal hS4 H reach sep hm
     (cfgAt_of_agree ag)
@@ -140,9 +142,9 @@ theorem mrs {s : State} {pc : BitVec 64} {w : BitVec 32}
         have sep : ∀ l ∈ fpLocs, ∀ y ∈ InstrFrame.endFp, y.overlaps l = false := by decide +kernel
         have cp2 := last _ (sep _ hi)
         rw [eq] at cp2
-        exact (TwoRunRegAgree.agree_bank64 cp2 (reg := i) (.head _)).symm.trans
-          (TwoRunRegAgree.agree_bank64 cp1 (reg := i) hi).symm
-      refine KitBranch.userKeptV1_cycle proj (reach_regs hS4 H hre).2.2 r.el ?_ last
+        exact (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 cp2 (reg := i) (.head _)).symm.trans
+          (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 cp1 (reg := i) hi).symm
+      refine IsaWitness.Release.Export.KitBranch.userKeptV1_cycle proj (reach_regs hS4 H hre).2.2 r.el ?_ last
       rw [eq]
       exact ⟨⟨rfl,rfl,rfl,rfl,rfl,rfl,fun _ => rfl⟩,rfl,rfl,rfl,rfl,rfl⟩
   have kept := both.1

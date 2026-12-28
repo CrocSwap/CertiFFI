@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoint
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferWalk
-import CertiFFI.Card.Rules.Release.Export.EntryFetchCfg
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
+import CertiFFI.Card.Interrupt.FetchAt
 import CertiFFI.Card.Bridge.ModelIface.Arch.EntryFetch
 import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFacts
 import CertiFFI.Card.Bridge.ModelIface.Core.Export.ModelFactsAdd
@@ -17,7 +17,7 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformEndpoi
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open CertiFFI.Card.Execution.Cycle.Export.MemFetchAsync
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 attribute [local instance] modelFacts_ForArch arch_ArchFacts_Translate step_S3ExecChain step_S3MemHelpers
 
@@ -33,7 +33,7 @@ theorem fetchAtPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor), ifetchAcc (seeReset b) = some acc ∧
       Translate.InScope (seeReset b) (seeReset b).regs._PC acc c ∧ c.oaBits < 56 := by
   have pend := (envChain_regs chain).seeReset
-  have ready := CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild.kept_of_pend pend
+  have ready := IsaWitness.Release.Export.SvebEnvRebuild.kept_of_pend pend
     prior.chip.nonSecure (kept_of_entry prior)
   have chip := PendFacts.chip_of_pend pend prior.chip
   obtain ⟨c, acc, fetch, scope, width⟩ := prior.cfg0
@@ -59,7 +59,7 @@ theorem fetchAtPre {O : OSContract} {D : DeploymentConstraints O} {tid : O.Tid}
         rw [reset]; exact noReset.hnoReset⟩, chip.nonSecure⟩
   have cfg : Translate.cfgAt (seeReset b) (seeReset b).regs._PC = some c := by
     rw [pc, PendFacts.cfgAt_of_pend pend]; exact scope.cfg
-  obtain ⟨actual, ha, hs⟩ := CertiFFI.Card.Rules.Release.Export.SvebM1b.fetchScopeAt exec cfg (by
+  obtain ⟨actual, ha, hs⟩ := IsaWitness.Release.Export.SvebM1b.fetchScopeAt exec cfg (by
     intro d hd i hi
     rw [pc, walk] at hd
     have old := EntryTransfer.fetch_backed prior.os.dataBacked (fun _ => True) _ trivial c

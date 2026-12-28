@@ -52,7 +52,7 @@ theorem zeros : ∀ i : Fin 4, ∀ j : Fin 8,
   decide +kernel
 theorem word {p : VA} (h : p = comparatorArg0 ∨ p = comparatorArg1) (i : Nat) (hi : i < 4) :
     read64 (CertiFFI.Card.OS.Standard.abiView (userSide sC)) (addr p (8 + 8 * i)) = some 0 := by
-  have := SvebAbiView.read64_of_bytes (0 : BitVec 64) (CertiFFI.Card.OS.Standard.abiView (userSide sC)) 0 (addr p (8 + 8 * i))
+  have := IsaWitness.Release.Export.SvebAbiView.read64_of_bytes (0 : BitVec 64) (CertiFFI.Card.OS.Standard.abiView (userSide sC)) 0 (addr p (8 + 8 * i))
     (fun j hj => by
       rw [Nat.zero_add]
       have z : userMem sC (addr (addr p (8 + 8 * i)) j) = some 0 := by

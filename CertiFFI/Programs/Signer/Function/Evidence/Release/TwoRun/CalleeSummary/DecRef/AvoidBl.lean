@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
+public import CertiFFI.Card.Walk.CallFrames
 /-!
 # `Release.TwoRun.CalleeSummary.DecRef.AvoidBl`: the rebuild avoid obligation at a BL (D2309 C3)
 
@@ -17,7 +17,7 @@ open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL form_mem_filter
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.GcsCallsPT
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg IsaWitness.Release.Export.GcsCallsPT
 open IsaWitness.Release.Export.ProfileCallOk CertiFFI.Card.Rules.Release.Export.SvebM1b
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
 open CertiFFI.Card.Rules.Release.Export

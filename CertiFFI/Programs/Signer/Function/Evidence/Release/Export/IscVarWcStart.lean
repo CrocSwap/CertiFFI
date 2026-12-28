@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWc
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open Sail ArmFull ArmFull.Functions
 /-! ## W3b: the rest of the entry's system side at `stS` -/

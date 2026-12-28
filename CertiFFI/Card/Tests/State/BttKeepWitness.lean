@@ -2,7 +2,7 @@
 module
 public import IsaWitness.Release.Export.FormInventory
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Rules.Release.Export.BttKeep
+public import IsaWitness.Release.Export.BttKeep
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 
 /-!
@@ -15,11 +15,12 @@ start `W11.st` (`seeReset st = st`), at the card's `fullInventory`. Built as
 `L1CycleStartPremises357S`, `CfgScope`, the W11 word's `WitnessedRetry`, `runScope_of_word357S`.
 -/
 
+open IsaWitness.Release.Export.BttKeep (BttBundle)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open OSWitness.Deploy.Execution.Assumptions
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
+open IsaWitness.Release.Export.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 namespace CertiFFI.Card.Rules.Release.Export.BttKeep
 open Sail ArmFull
@@ -59,7 +60,7 @@ theorem bttBundle_witness (real : Type) [SailReal real] :
     exact List.all_eq_true.1 CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.retry_ok f
       (List.mem_filter.2 ⟨List.mem_of_find?_eq_some hab, hm.2⟩)
   have hword := CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.word_of_start start
-  have rs := CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real _ st H.invCanon hword
+  have rs := IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real _ st H.invCanon hword
   exact ⟨c, acc, H, cfgScope, wr, rs⟩
 
 end CertiFFI.Card.Rules.Release.Export.BttKeep

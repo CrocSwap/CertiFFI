@@ -17,7 +17,7 @@ def callOffset (pc : BitVec 64) (w : BitVec 32) :=
 
 def callCheck (pc target : BitVec 64) (w : BitVec 32) : Bool :=
   decide (Branch.BL.encode (w.extractLsb' 0 26) = w) &&
-  wordContinuesOk w && CardNoRetry.NonRaiserWord w &&
+  wordContinuesOk w && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w &&
   decide (classifyForm w = some Branch.BL.form) && decide (callOffset pc w = target)
 
 theorem linkAtOffset {E : Env} {base pc target : BitVec 64} {w : BitVec 32}

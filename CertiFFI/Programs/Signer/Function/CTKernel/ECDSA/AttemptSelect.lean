@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScCmovBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.AttemptScalar
 
 /-! Conditional selection of low s. Track both stores and all untouched bytes. -/
+open IsaWitness.Release.Export.KitL1 (logicalImmG onGpr)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.Inner.A.Select
 open CertiFFI.Card Walk Walk.OpStep Walk.Region Walk.WordResult

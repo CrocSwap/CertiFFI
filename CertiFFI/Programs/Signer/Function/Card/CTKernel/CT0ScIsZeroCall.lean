@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroCert
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Linked
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZero
 open Sail ArmFull
@@ -31,7 +32,7 @@ theorem ScalarReads.call {s t : State} {x : BitVec 26}
     ScalarReads t := by
   have mem : el0ReadByte? (seeReset t) = el0ReadByte? (seeReset s) := by
     funext q
-    rw [Site.el0ReadByte_seeReset, bp.frame]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, bp.frame]
   have ptr : t.regs.gpr[0] = s.regs.gpr[0] := by rw [bp.gpr]; simp
   obtain ⟨al, a, b, c, d, l, h⟩ := r
   unfold ScalarReads

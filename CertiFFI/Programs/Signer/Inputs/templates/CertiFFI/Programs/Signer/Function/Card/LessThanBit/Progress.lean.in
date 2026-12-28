@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Defs
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-public import CertiFFI.Card.Rules.Release.Export.CardRegArm
-public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
-public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
+public import CertiFFI.Card.Rules.Release.Export.KitL1Arm
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Ldp
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsCycle
 public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
@@ -22,8 +22,8 @@ final branch of `LineI` is never in the region.
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry IsaWitness.Release.Export.CardNoRetryG
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
@@ -78,7 +78,7 @@ theorem arm2 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 2 u) : FormRunOkAt real inv u (words 2) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 2)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) rfl u (words 2) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.operands @site{fields2}))
     _ ((@site{fields2} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields)) (by decide +kernel)
@@ -93,7 +93,7 @@ theorem arm3 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 3 u) : FormRunOkAt real inv u (words 3) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 3)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) rfl u (words 3) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true @site{fields3})
     _ ((@site{fields3} : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (by decide +kernel)
@@ -108,7 +108,7 @@ theorem arm4 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 4 u) : FormRunOkAt real inv u (words 4) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 4)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) rfl u (words 4) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.operands @site{fields14}))
     _ ((@site{fields14} : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields)) (by decide +kernel)
@@ -123,7 +123,7 @@ theorem arm5 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 5 u) : FormRunOkAt real inv u (words 5) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 5)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) rfl u (words 5) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND false false (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands @site{fields5}))
     _ ((@site{fields5} : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields)) (by decide +kernel)
@@ -138,7 +138,7 @@ theorem arm6 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 6 u) : FormRunOkAt real inv u (words 6) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 6)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) rfl u (words 6) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.operands @site{fields6}))
     _ ((@site{fields6} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields)) (by decide +kernel)
@@ -153,7 +153,7 @@ theorem arm7 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 7 u) : FormRunOkAt real inv u (words 7) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 7)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) rfl u (words 7) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands @site{fields32}))
     _ ((@site{fields32} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields)) (by decide +kernel)
@@ -168,7 +168,7 @@ theorem arm8 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 8 u) : FormRunOkAt real inv u (words 8) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 8)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) rfl u (words 8) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true @site{fields8})
     _ ((@site{fields8} : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (by decide +kernel)
@@ -183,7 +183,7 @@ theorem arm9 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.C
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 9 u) : FormRunOkAt real inv u (words 9) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 9)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) rfl u (words 9) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.operands @site{fields13}))
     _ ((@site{fields13} : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields)) (by decide +kernel)
@@ -198,7 +198,7 @@ theorem arm10 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 10 u) : FormRunOkAt real inv u (words 10) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 10)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data) rfl u (words 10) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false @site{fields10})
     _ ((@site{fields10} : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (by decide +kernel)
@@ -213,7 +213,7 @@ theorem arm11 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 11 u) : FormRunOkAt real inv u (words 11) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 11)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) rfl u (words 11) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND false false (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands @site{fields11}))
     _ ((@site{fields11} : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields)) (by decide +kernel)
@@ -228,7 +228,7 @@ theorem arm13 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 13 u) : FormRunOkAt real inv u (words 13) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 13)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) rfl u (words 13) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands @site{fields13}))
     _ ((@site{fields13} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields)) (by decide +kernel)
@@ -243,7 +243,7 @@ theorem arm14 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 14 u) : FormRunOkAt real inv u (words 14) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 14)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) rfl u (words 14) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.operands @site{fields14}))
     _ ((@site{fields14} : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields)) (by decide +kernel)
@@ -258,7 +258,7 @@ theorem arm16 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 16 u) : FormRunOkAt real inv u (words 16) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 16)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) rfl u (words 16) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands @site{fields16}))
     _ ((@site{fields16} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields)) (by decide +kernel)
@@ -273,7 +273,7 @@ theorem arm17 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 17 u) : FormRunOkAt real inv u (words 17) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 17)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) rfl u (words 17) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true @site{fields17})
     _ ((@site{fields17} : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (by decide +kernel)
@@ -288,7 +288,7 @@ theorem arm18 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 18 u) : FormRunOkAt real inv u (words 18) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 18)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) rfl u (words 18) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.operands @site{fields18}))
     _ ((@site{fields18} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields)) (by decide +kernel)
@@ -303,7 +303,7 @@ theorem arm19 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 19 u) : FormRunOkAt real inv u (words 19) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 19)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) rfl u (words 19) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.operands @site{fields19}))
     _ ((@site{fields19} : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields)) (by decide +kernel)
@@ -318,7 +318,7 @@ theorem arm20 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 20 u) : FormRunOkAt real inv u (words 20) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 20)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data) rfl u (words 20) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false @site{fields28})
     _ ((@site{fields28} : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (by decide +kernel)
@@ -333,7 +333,7 @@ theorem arm21 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 21 u) : FormRunOkAt real inv u (words 21) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 21)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) rfl u (words 21) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND false false (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands @site{fields29}))
     _ ((@site{fields29} : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields)) (by decide +kernel)
@@ -348,7 +348,7 @@ theorem arm22 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 22 u) : FormRunOkAt real inv u (words 22) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 22)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) rfl u (words 22) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands @site{fields22}))
     _ ((@site{fields22} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields)) (by decide +kernel)
@@ -363,7 +363,7 @@ theorem arm23 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 23 u) : FormRunOkAt real inv u (words 23) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 23)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) rfl u (words 23) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.operands @site{fields31}))
     _ ((@site{fields31} : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields)) (by decide +kernel)
@@ -378,7 +378,7 @@ theorem arm24 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 24 u) : FormRunOkAt real inv u (words 24) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 24)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.Sub.data) rfl u (words 24) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false true @site{fields24})
     _ ((@site{fields24} : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (by decide +kernel)
@@ -393,7 +393,7 @@ theorem arm25 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 25 u) : FormRunOkAt real inv u (words 25) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 25)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) rfl u (words 25) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands @site{fields25}))
     _ ((@site{fields25} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields)) (by decide +kernel)
@@ -408,7 +408,7 @@ theorem arm26 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 26 u) : FormRunOkAt real inv u (words 26) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 26)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.data) rfl u (words 26) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.operands @site{fields26}))
     _ ((@site{fields26} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orn.Fields)) (by decide +kernel)
@@ -423,7 +423,7 @@ theorem arm27 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 27 u) : FormRunOkAt real inv u (words 27) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 27)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) rfl u (words 27) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.operands @site{fields27}))
     _ ((@site{fields27} : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields)) (by decide +kernel)
@@ -438,7 +438,7 @@ theorem arm28 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 28 u) : FormRunOkAt real inv u (words 28) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 28)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.Add.data) rfl u (words 28) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.AddSubShift.writeResult false false @site{fields28})
     _ ((@site{fields28} : IsaWitness.Forms.Impl.Forms.AddSubShift.Fields)) (by decide +kernel)
@@ -453,7 +453,7 @@ theorem arm29 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 29 u) : FormRunOkAt real inv u (words 29) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 29)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.And.data) rfl u (words 29) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND false false (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands @site{fields29}))
     _ ((@site{fields29} : IsaWitness.Forms.Impl.Forms.LogicalShift.And.Fields)) (by decide +kernel)
@@ -468,7 +468,7 @@ theorem arm30 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 30 u) : FormRunOkAt real inv u (words 30) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 30)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) rfl u (words 30) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands @site{fields30}))
     _ ((@site{fields30} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields)) (by decide +kernel)
@@ -483,7 +483,7 @@ theorem arm31 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 31 u) : FormRunOkAt real inv u (words 31) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 31)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.data) rfl u (words 31) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_AND true false (IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.operands @site{fields31}))
     _ ((@site{fields31} : IsaWitness.Forms.Impl.Forms.LogicalShift.Bic.Fields)) (by decide +kernel)
@@ -498,7 +498,7 @@ theorem arm32 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 32 u) : FormRunOkAt real inv u (words 32) := by
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 32)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.data) rfl u (words 32) (by decide +kernel) _ _ _
     (IsaWitness.Forms.Impl.Forms.LogicalShift.writeResult .LogicalOp_ORR false false (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands @site{fields32}))
     _ ((@site{fields32} : IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.Fields)) (by decide +kernel)
@@ -511,13 +511,13 @@ theorem arm33 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (u : State) {c0 : Translate.
     {acc : AccessDescriptor} (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt)
     (H : S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u c0 acc)
     (hsite : Site a0 a1 a2 a3 b0 b1 b2 b3 33 u) : FormRunOkAt real inv u (words 33) := by
-  have hm : (IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).isSome = true := (by decide +kernel)
+  have hm : (IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).isSome = true := (by decide +kernel)
   have hb : ∀ see : Int, ∀ s0 : State, (∃ sF drawn, ReachExec u sF s0 drawn (words 33)) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := hsite
-  exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm I hI H.invCanon _
+  exact IsaWitness.Release.Export.CardRegArm.regArm I hI H.invCanon _
     (IsaWitness.Forms.Impl.Forms.Bitfield.Ubfm.data) rfl u (words 33) (by decide +kernel) _ _ _
-    (IsaWitness.Forms.Impl.Forms.Bitfield.writeResult false true U.ux ((IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).get hm).1 ((IsaWitness.Forms.Impl.Forms.Bitfield.masks U.ux).get hm).2)
-    _ (U.ux) (by decide +kernel)
+    (IsaWitness.Forms.Impl.Forms.Bitfield.writeResult false true IsaWitness.Release.Export.SvebM1b.U.ux ((IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).1 ((IsaWitness.Forms.Impl.Forms.Bitfield.masks IsaWitness.Release.Export.SvebM1b.U.ux).get hm).2)
+    _ (IsaWitness.Release.Export.SvebM1b.U.ux) (by decide +kernel)
     (kit_guardedCases_shape _ _ _ _ _ (by decide +kernel) _ _ _ (kit_bitfield_prog _ _ _ (by decide +kernel) hm) real)
     (fun r => (ubfm_hW _ _ r).2.2)
     (fun sF sX drawn reach s' hs' => hb _ sX ⟨sF, drawn, reach⟩ s' hs') hS4 H

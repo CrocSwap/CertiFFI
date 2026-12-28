@@ -1,20 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitL1Flags32
+public import IsaWitness.Release.Export.Walk.Flags
+public import IsaWitness.Release.Export.KitL1Flags32
 
+open IsaWitness.Release.Export.Walk (nbit32)
 public section
 namespace CertiFFI.Card.Walk
 open IsaWitness.ModelIface.Model
-open CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
-
-/-- The model's N bit at 32 bits is the sign bit. -/
-theorem nbit32 (r : BitVec 32) :
-    BitVec.setWidth 1 (BitVec.join1 [BitVec.access r 31]) = BitVec.ofBool r.msb := by
-  simp only [BitVec.join1, BitVec.access, BitVec.msb, BitVec.getMsbD]
-  rw [getElem!_pos r 31 (by decide)]
-  simp
-  cases r[31] <;> rfl
 
 /-- Unsigned comparison of two nonnegative signed words, with the left
 operand strictly smaller. The result is negative without signed overflow. -/
@@ -41,7 +34,7 @@ theorem sub32_negative {x y : BitVec 32} (lt : x.toNat < y.toNat) (lo : y.toNat 
       BitVec.toInt_eq_msb_cond,sy,BitVec.toNat_not,val,BitVec.toNat_ofNat]
     simp only [↓reduceIte]
     omega
-  rw [KitL1.awc32_flags,sub,nbit32,sign,nz,ite_eq_left carry,ite_eq_left valid]
+  rw [IsaWitness.Release.Export.KitL1.awc32_flags,sub,nbit32,sign,nz,ite_eq_left carry,ite_eq_left valid]
   rfl
 
 end CertiFFI.Card.Walk

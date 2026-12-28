@@ -3,14 +3,14 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Slots
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserTree
 import CertiFFI.Card.Rules.Release.Export.CT0Frame
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 
 open IsaWitness.Release.Export.SveV1Closed (modelFacts_ForArch)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 variable {bt : ProgramWitness.Boot}
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 20000

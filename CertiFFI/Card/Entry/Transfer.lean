@@ -2,15 +2,17 @@
 module
 public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import IsaWitness.Release.Export.TwoRunCardJoinKit
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
 
 /-! Re-establish the cycle-start environment at a different function
 entry. States are at the SEE reset boundary. No execution between the
 two states is required. Instruction data are checked separately. -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_emu)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree cfgCarry_of_agree noAlignCheck_of_agree pstate_IL_of_agree pstate_SS_of_agree rLocs rLocs_sub rebuildLocs)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_nRW agree_tstate answers_unique census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
@@ -158,15 +160,15 @@ theorem transferInitSp {sp : BitVec 64} {dit : BitVec 1} {pc : BitVec 64} {g : V
   have cfg : Translate.cfgAt t t.regs._PC = some c := by
     rw [ht,cfgAt_of_agree ag,SvebViewKeep.cfgAt_sameHalf s _ _ half]
     exact scope.cfg
-  obtain ⟨acc',fetch,sc⟩ := SvebM1b.fetchScopeAt hz cfg (by rw [← ht] at back; exact back c cfg)
-  obtain ⟨regime,_,_⟩ := CardJoinKit.host_of_rebuildAgree scope.cfg ag
+  obtain ⟨acc',fetch,sc⟩ := IsaWitness.Release.Export.SvebM1b.fetchScopeAt hz cfg (by rw [← ht] at back; exact back c cfg)
+  obtain ⟨regime,_,_⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree scope.cfg ag
   have host : Host t :=
     ⟨regime.trans h.host.1,by rw [regs]; exact h.host.2.1,by rw [regs]; exact h.host.2.2⟩
-  have little := S3RebuildMem.littleEndian_of_agree ag
+  have little := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree ag
     ⟨h.run.el0,h.run.aarch64,h.chip.noAArch32Above,h.chip.aa64el0⟩
     ⟨hk.ready.el0,hk.ready.aarch64,hk.ready.noAArch32Above,hk.ready.aa64el0⟩
     h.os.dataBacked.littleEndian
-  have data := S3RebuildMem.dataBacked_of_taken h.os.dataBacked (cfgAt_of_agree ag) mem little
+  have data := IsaWitness.Release.Export.S3RebuildMem.dataBacked_of_taken h.os.dataBacked (cfgAt_of_agree ag) mem little
   have mc : Mem.Store.MemPremises t :=
     ⟨hc.lse2,hc.noMTE2,noAlignCheck_of_agree ag h.run.el0 h.chip.noAArch32Above
       ⟨0,h.os.dataBacked.cfg 0⟩ h.os.memCfg.noAlignCheck⟩
@@ -177,7 +179,7 @@ theorem transferInitSp {sp : BitVec 64} {dit : BitVec 1} {pc : BitVec 64} {g : V
       hc.syncCfg,mc,hc.pmuUserOff,(pstate_SS_of_agree ag).symm.trans h.os.noStep,data⟩,
     ⟨hk.ready.el0,hk.ready.aarch64,hk.ready.seeClean,hk.ready.noTx,he,
       (pstate_IL_of_agree ag).symm.trans h.run.hnoIllegal⟩,hk.scope,hk.emuOff,
-    userP_det _ _ (agree_sub CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub ag) h.user,
+    userP_det _ _ (agree_sub IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub ag) h.user,
     c,acc',fetch,sc,small⟩
 
 /-- Transport also allows the entry builder to initialize PSTATE.DIT. -/

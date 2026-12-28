@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 
 /-! D2712. Register-only edit helpers (`_PC` and `gpr`) preserving memory and translation tables
 across one memory-preserving hop. -/
@@ -9,7 +9,7 @@ public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.ModelIface.Model S3Rebuild S3RebuildCfg ArmFull ArmFull.Functions
+open IsaWitness.ModelIface.Model IsaWitness.Release.Export.S3Rebuild S3RebuildCfg ArmFull ArmFull.Functions
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000

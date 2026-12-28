@@ -6,10 +6,14 @@ public import CertiFFI.Card.Walk.Readback
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.KitL1Sp
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitL1Sp
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_trans formAvoidsOkPL_append_left)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -91,7 +95,7 @@ theorem Walks.trans {s t u : State} (h : Walks s t) (k : Walks t u) : Walks s u 
   | refl => exact h
   | snoc _ hop ih => exact .snoc ih hop
 
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 
 theorem Cursor.advance {code : Text} {s t : State} {pc p : BitVec 64} {w v : BitVec 32}
     (cur : Cursor code s pc w) (hw : Continues w) (cyc : UserCycle Rat fullInventory s t)
@@ -130,7 +134,7 @@ theorem Cursor.advanceWithBti {code : Text} {s t : State} {pc p : BitVec 64} {w 
   exact ⟨⟨r, sm, bt', h2.rdd (h1.rdd cur.sep), img⟩, .snoc (.snoc (.refl _) h1) h2⟩
 
 theorem Cursor.guard {code : Text} {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true) :
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) :
     RegGuard s w := ⟨cur.small, nr, formAvoidsOkPL_append_left hw.av, cur.bt, cur.sep⟩
 
 /-- A no-write chunk preserves all user reads and carries the translation facts

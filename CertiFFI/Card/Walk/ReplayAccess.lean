@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Walk.TimedRows
 public import CertiFFI.Card.Interrupt.Allowed
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import IsaWitness.Release.Export.SeeResetViewFacts
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

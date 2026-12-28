@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryCallSafetyWorksRules
 public import CertiFFI.Card.Entry.CallSafety.Works
 public import CertiFFI.Card.Entry.CallSafety.StoreListWords
 public import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
@@ -13,7 +14,6 @@ open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Memory
-
 
 /-! ## 1. Reading from a block that the caller gives
 Field number k of a block with contents `x` is at `(h.holds r).2 ... .2.1 i hi` with k times `.2`; `i` counts inside a field with
@@ -566,24 +566,14 @@ theorem ArraysAfter.cons_read {size : Nat} {place : Place} {length : Length} {mo
 
 /-! ## 6. What a store instruction stores -/
 open IsaWitness.Forms.Impl.LdstKit in
-theorem stored_x (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) : storeData 64 r (KitL1.onGpr g) = g[r.toNat] := by
-  simp only [storeData, Nat.ne_of_lt h, ↓reduceIte, KitL1.onGpr, Vector.getElem?_eq_getElem h, Option.getD_some]
-  rfl
-open IsaWitness.Forms.Impl.LdstKit in
 theorem stored_w (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) :
-    storeData 32 r (KitL1.onGpr g) = (g[r.toNat]).extractLsb' 0 32 := by
-  simp only [storeData, Nat.ne_of_lt h, ↓reduceIte, KitL1.onGpr, Vector.getElem?_eq_getElem h, Option.getD_some]
-  rfl
-open IsaWitness.Forms.Impl.LdstKit in
-/-- The lowest byte: what a header calls `U8 @ xR`. -/
-theorem stored_byte (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) :
-    storeData 8 r (KitL1.onGpr g) = (g[r.toNat]).extractLsb' 0 8 := by
-  simp only [storeData, Nat.ne_of_lt h, ↓reduceIte, KitL1.onGpr, Vector.getElem?_eq_getElem h, Option.getD_some]
+    storeData 32 r (IsaWitness.Release.Export.KitL1.onGpr g) = (g[r.toNat]).extractLsb' 0 32 := by
+  simp only [storeData, Nat.ne_of_lt h, ↓reduceIte, IsaWitness.Release.Export.KitL1.onGpr, Vector.getElem?_eq_getElem h, Option.getD_some]
   rfl
 open IsaWitness.Forms.Impl.LdstKit in
 /-- `wzr` and `xzr`. -/
 theorem stored_zero (g : Vector (BitVec 64) 31) :
-    storeData 8 31 (KitL1.onGpr g) = 0 ∧ storeData 32 31 (KitL1.onGpr g) = 0 ∧ storeData 64 31 (KitL1.onGpr g) = 0 := by
+    storeData 8 31 (IsaWitness.Release.Export.KitL1.onGpr g) = 0 ∧ storeData 32 31 (IsaWitness.Release.Export.KitL1.onGpr g) = 0 ∧ storeData 64 31 (IsaWitness.Release.Export.KitL1.onGpr g) = 0 := by
   refine ⟨?_, ?_, ?_⟩ <;> rfl
 
 /-- After a store the bytes hold the stored number, in the words of the model (`e`). -/

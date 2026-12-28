@@ -17,7 +17,7 @@ The generic form of the generated witnesses' `bindL`; concurrency's heap mirror 
 * `loadBinds_of_view_w`, `loadBindsB_of_view_w`: `LDR Wt` (32-bit, zero-extended).
 -/
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.KitLoad
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
@@ -100,8 +100,8 @@ theorem loadBinds_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     have hi8 : i < 8 := hi
     exact Option.some.inj ((pv i hi8).symm.trans (hrd i hi8))
   apply BitVec.eq_of_toNat_eq
-  rw [KitLoad.loadVal_x_zx (by omega)]
-  exact (KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_x_zx (by omega)]
+  exact (IsaWitness.Release.Export.KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
 
 /-- **A load's value from the EL0 bytes**, any base (`SP_EL0` for `Rn = 31`). -/
 theorem loadBindsB_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
@@ -118,7 +118,7 @@ theorem loadBindsB_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
     (IsaWitness.Std.SveV1.prefixView hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach).2.2.2.1
-  rw [KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
+  rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
   have hrd : ∀ i < 8, el0ReadByte? st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
       some (val.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
   have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
@@ -129,8 +129,8 @@ theorem loadBindsB_of_view (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     have hi8 : i < 8 := hi
     exact Option.some.inj ((pv i hi8).symm.trans (hrd i hi8))
   apply BitVec.eq_of_toNat_eq
-  rw [KitLoad.loadVal_x_zx (by omega)]
-  exact (KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_x_zx (by omega)]
+  exact (IsaWitness.Release.Export.KitLoad.castWidth_toNat (m := 64) rfl v).trans (by rw [hv])
 
 /-- **A 32-bit load's value from the EL0 bytes**, base `X[Rn]` (`LDR Wt`, zero-extended): the
 four bytes at `X[Rn] + off` are those of `d`; the load gives `d` zero-extended. -/
@@ -163,8 +163,8 @@ theorem loadBinds_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     have hi4 : i < 4 := hi
     exact Option.some.inj ((pv i hi4).symm.trans (hrd i hi4))
   apply BitVec.eq_of_toNat_eq
-  rw [KitLoad.loadVal_w_zx (by omega)]
-  exact (KitLoad.castWidth_toNat (m := 32) rfl v).trans (by
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_w_zx (by omega)]
+  exact (IsaWitness.Release.Export.KitLoad.castWidth_toNat (m := 32) rfl v).trans (by
     rw [hv]; simp only [BitVec.toNat_setWidth]; exact (Nat.mod_eq_of_lt (by omega)).symm)
 
 /-- **A 32-bit load's value from the EL0 bytes**, any base (`SP_EL0` for `Rn = 31`). -/
@@ -182,7 +182,7 @@ theorem loadBindsB_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
     (IsaWitness.Std.SveV1.prefixView hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach).2.2.2.1
-  rw [KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
+  rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
   have hrd : ∀ i < 4, el0ReadByte? st (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
       some (d.extractLsb' (8 * i) 8) := fun i hi => by rw [rd]; exact hb i hi
   have pv := IsaWitness.Release.Export.SvebM1b.plannedRead_view hp dis (fun i hi => by rw [hrd i hi]; rfl)
@@ -193,8 +193,8 @@ theorem loadBindsB_of_view_w (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
     have hi4 : i < 4 := hi
     exact Option.some.inj ((pv i hi4).symm.trans (hrd i hi4))
   apply BitVec.eq_of_toNat_eq
-  rw [KitLoad.loadVal_w_zx (by omega)]
-  exact (KitLoad.castWidth_toNat (m := 32) rfl v).trans (by
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_w_zx (by omega)]
+  exact (IsaWitness.Release.Export.KitLoad.castWidth_toNat (m := 32) rfl v).trans (by
     rw [hv]; simp only [BitVec.toNat_setWidth]; exact (Nat.mod_eq_of_lt (by omega)).symm)
 
 end LdstUView

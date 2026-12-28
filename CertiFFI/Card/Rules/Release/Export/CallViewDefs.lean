@@ -2,11 +2,12 @@
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import CertiFFI.Card.Rules.Cycle.Interface.CallContract
-public import CertiFFI.Card.Rules.Release.Export.AbiProjection
+public import IsaWitness.Release.Export.AbiProjection
 public import IsaWitness.ModelIface.Core.Interface.Vocab
 public import IsaWitness.UserView.Interface.Abi
 
-open CertiFFI.Card.Rules.Release.Export.SvebAbiView
+open IsaWitness.Release.Export.SvebAbiView (abiView)
+open IsaWitness.Release.Export.SvebAbiView
 open CertiFFI.Card.Rules.Std.Cycle
 open CertiFFI.Card.Rules.Std.Cycle.Call
 
@@ -16,7 +17,7 @@ set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.CallView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std CertiFFI.Card.Rules.Std.Cycle.Call
-open IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Release.Export.SvebAbiView
+open IsaWitness.Std.UserView.Abi IsaWitness.Release.Export.SvebAbiView
 @[expose] public section
 
 /-- The call view of a model state: `abiView` and the raw TPIDR_EL0. -/

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.Release.Export.Walk.Straight
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitBranchFrame
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Card.Walk.LoadU
 public import CertiFFI.Card.Walk.Site.Sites2
@@ -12,6 +12,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (case_transfer hfw_of_fetch kit_hend_of)
 open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
@@ -76,8 +79,8 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.CardCycle
 
 /-- The instruction body has a normal result at each reachable execute state.
 The effect can record memory changes as well as register changes. -/
@@ -99,7 +102,7 @@ structure Frame (s t : State) (w : BitVec 32) (a b : State) : Prop where
     t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V
 
 theorem straight {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (r : Ready s pc w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w)
     {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D)
@@ -131,7 +134,7 @@ theorem straight {s : State} {pc : BitVec 64} {w : BitVec 32}
     refine ⟨b, hb, ?_⟩
     rw [post.ps, he, (reach_regs hS4 H hr).2.2]
     exact r.el
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -158,12 +161,12 @@ theorem straight {s : State} {pc : BitVec 64} {w : BitVec 32}
     have hp := projRegs_of_execForm IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H hre hform
     have hbr := IsaWitness.Std.SveV1.reachedPc ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep,
       H.hnoReset, H.hnoIllegal, H.syncCfg, H.nonSecure, H.hdataBacked⟩ hre
     have hps := (reach_regs hS4 H hre).2.2
-    have fl := KitL1.nzcv_of_endAgree (ha hok)
+    have fl := IsaWitness.Release.Export.KitL1.nzcv_of_endAgree (ha hok)
     rw [post.ps, hps] at fl
     refine ⟨a, b, ⟨⟨sF, drawn, hre⟩, hp, hps, ?_, he.memPreserved, cfg, ha hok, fl⟩, post.post⟩
     rw [he.pcAdvance, post.bt, post.pc, hbr.1, show Register.__BranchTaken.get a.regs = false from hbr.2]

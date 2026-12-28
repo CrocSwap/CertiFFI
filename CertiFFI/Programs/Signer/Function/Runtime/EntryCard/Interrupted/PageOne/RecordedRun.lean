@@ -34,7 +34,7 @@ theorem startSnap (s : State) : atSnap s (initial s) s :=
 /-- The snapshot after the mov. -/
 def after0 (t : StateSnap) : StateSnap :=
   ⟨t.g.setIfInBounds (LogicalShift.Orr.operands movX).Rd.toNat
-    (LogicalShift.result .LogicalOp_ORR false (LogicalShift.Orr.operands movX) (KitL1.onGpr t.g)).1,
+    (LogicalShift.result .LogicalOp_ORR false (LogicalShift.Orr.operands movX) (IsaWitness.Release.Export.KitL1.onGpr t.g)).1,
       t.sp, t.fl, t.V⟩
 
 theorem body (s : State) (P : BitVec 64 → Prop) (t : StateSnap) :

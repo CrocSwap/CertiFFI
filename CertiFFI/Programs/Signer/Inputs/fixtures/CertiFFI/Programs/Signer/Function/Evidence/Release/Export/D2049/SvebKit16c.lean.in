@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import CertiFFI.Card.Walk.Checks
 public import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
@@ -30,9 +30,9 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16
 open ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.TwoRun IsaWitness.Std.Translate
 open IsaWitness.ModelIface.Step.TwoRun.WalkCongr
-open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
+open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+open IsaWitness.Release.Export.TwoRunCycleKeep
 open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 
 set_option maxRecDepth 20000
@@ -42,8 +42,8 @@ set_option linter.unusedVariables false
 /-- The W11 user cycle keeps every register of outLocs (shared by the three witnesses below, so
 its kernel checks run once: C4 module time). -/
 private theorem outAgree : ∃ t : IsaWitness.Std.State, Agree outLocs (seeReset st).regs t.regs := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
@@ -63,7 +63,7 @@ private theorem outAgree : ∃ t : IsaWitness.Std.State, Agree outLocs (seeReset
   have outAvoid : FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
       (rebuildAvoid ++ outExtra) 0x@@addZero:x@@#32 :=
     IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
-      (CertiFFI.Card.Rules.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
+      (IsaWitness.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
   have hout : Agree outLocs (seeReset st).regs t.regs :=
     cycle_keeps_outside outReach outEnd B (fun l hl => List.mem_append_left _ (avoidLocs_sub l hl))
       outSub outAvoid hcyc
@@ -93,7 +93,7 @@ theorem w_agree_bankOptIrq :
   obtain ⟨l, hl, hk⟩ := List.any_eq_true.1 hm
   cases l <;> first | exact ⟨_, _, _, hout, _, hl⟩ | simp at hk
 
-/-- D2049 joint witness of: TwoRunCycleKeep.agree_pstate. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate. -/
 theorem w_agree_pstate :
     Exists fun {ls : List IsaWitness.Std.Loc} => Exists fun {r : ArmFull.Regs} => Exists
     fun {r' : ArmFull.Regs} => And (IsaWitness.Std.Agree ls r r') (Exists fun (f :
@@ -101,7 +101,7 @@ theorem w_agree_pstate :
   obtain ⟨t, hout⟩ := outAgree
   exact ⟨_, _, _, hout, .EL, List.mem_append_left _ (rLocs_sub _ (by simp [rLocs]))⟩
 
-/-- D2049 joint witness of: TwoRunCycleKeep.cycle_keeps_outside. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside. -/
 theorem w_cycle_keeps_outside :
     ∀ {real : Type} [Sail.SailReal real] [Sail.SailReal.Laws real], Exists fun {inv :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} =>
@@ -110,7 +110,7 @@ theorem w_cycle_keeps_outside :
     fun {sF : IsaWitness.Std.State} => Exists fun {ls : List IsaWitness.Std.Loc} => Exists
     fun {als : List IsaWitness.Std.Loc} => And (∀ (l : IsaWitness.Std.Loc),
     List.instMembership.mem ls l → ∀ (x : IsaWitness.Std.Loc), List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.cycleFp x → Eq (x.overlaps l) Bool.false)
+    IsaWitness.Release.Export.TwoRunCycleKeep.cycleFp x → Eq (x.overlaps l) Bool.false)
     (And (∀ (l : IsaWitness.Std.Loc), List.instMembership.mem ls l → ∀ (x :
     IsaWitness.Std.Loc), List.instMembership.mem IsaWitness.Std.Cycle.InstrFrame.endFp x →
     Eq (x.overlaps l) Bool.false) (And (IsaWitness.Release.Export.S3Rebuild.Start real inv
@@ -141,11 +141,11 @@ theorem w_cycle_keeps_outside :
   have outAvoid : FormAvoidsOkPL @scallPT userPcall IsaWitness.Release.Export.FormInventory.fullInventory
       (rebuildAvoid ++ outExtra) 0x@@addZero:x@@#32 :=
     IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
-      (CertiFFI.Card.Rules.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
+      (IsaWitness.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
   exact ⟨_, _, _, _, _, _, _, outLocs, rebuildAvoid ++ outExtra, outReach, outEnd, B,
     fun l hl => List.mem_append_left _ (avoidLocs_sub l hl), outSub, outAvoid, hcyc⟩
 
-/-- D2049 joint witness of: TwoRunCycleKeep.enc_a64, TwoRunCycleKeep.feat_keep. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.TwoRunCycleKeep.enc_a64, IsaWitness.Release.Export.TwoRunCycleKeep.feat_keep. -/
 theorem w_next :
     ∀ {real : Type} [Sail.SailReal real] [Sail.SailReal.Laws real], Exists fun {inv :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} =>
@@ -155,7 +155,7 @@ theorem w_next :
     inv s c acc w sF) (And (IsaWitness.Std.Cycle.FormAvoidsOkPL
     (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
     IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (IsaWitness.Std.Cycle.UserCycle
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildAvoid w) (IsaWitness.Std.Cycle.UserCycle
     real inv s t)) := by
   intro real _ _
   obtain ⟨c, acc, sF, t, -, -, -, B, hav, hcyc, -, -⟩ :=
@@ -172,7 +172,7 @@ theorem w_regime_keep :
     inv s c acc w sF) (And (IsaWitness.Std.Cycle.FormAvoidsOkPL
     (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
     IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (And
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildAvoid w) (And
     (IsaWitness.Std.Cycle.UserCycle real inv s t) (Exists fun (c2 :
     IsaWitness.Std.Translate.Cfg) => Eq (IsaWitness.Std.Translate.cfgAt
     (IsaWitness.Std.Cycle.seeReset t) (IsaWitness.Std.Cycle.seeReset t).regs._PC)
@@ -185,7 +185,7 @@ theorem w_regime_keep :
     inv, words, Site, n, Pre, hready, hav, -, hnext, -, k, s, t, hk, hpre, hcyc⟩ := hW
   obtain ⟨c, acc, sF, B⟩ :=
     CertiFFI.Card.Rules.Release.Export.LineCert.start_of_ready I hI _ _ _ k s (hready k s hpre)
-  have havR := CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k hk)
+  have havR := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k hk)
   obtain ⟨e0, e1, e2, e3, -, N⟩ := hnext k s t hk hpre hcyc
   obtain ⟨c2, acc2, -, hIn, -⟩ := N.hcfg
   exact ⟨inv, s, t, c, acc, _, sF, B, havR, hcyc, c2, hIn.cfg⟩

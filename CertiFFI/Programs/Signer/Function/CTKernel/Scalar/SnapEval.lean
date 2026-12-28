@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CondSubN
 (`Vector (BitVec 64) 31` + `BitVec 4` + `Bytes`), powering joined proofs for
 `ct_sc_add`, `ct_sc_from_bytes`, `ct_sc_mul`, `ct_sc_sqr_n`, and `ct_sc_inv`. -/
 
+open IsaWitness.Release.Export.KitL1 (addSubImmU bitfieldG gprVec holdsU logicalImmG logicalOperandG moveWideG onGpr op64U operandG rd64G selectU)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SnapEval
 
@@ -163,7 +164,7 @@ theorem sbcG_xn_xzr (g : Vector (BitVec 64) 31) (c : BitVec 1)
   · rw [h0]; simp only [show (0#1 = 1#1) = False by decide, ↓reduceIte]
     rw [(awc_add64_c (g[rn.toNat]'ln) (-1#64)).1]; exact (BitVec.sub_eq_add_neg _ _).symm
   · rw [h1]; simp only [↓reduceIte]
-    have h := KitL1.awc_sub64 (g[rn.toNat]'ln) 0#64
+    have h := IsaWitness.Release.Export.KitL1.awc_sub64 (g[rn.toNat]'ln) 0#64
     simp only [AddSubImm.opnd2, AddSubImm.cin, ↓reduceIte, hnot0] at h
     rw [h]; exact BitVec.sub_zero _
 
@@ -199,12 +200,12 @@ theorem csincG_hs_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 
     Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, Option.getD_some,
     Conditional.alter]
   have hclear : ∀ p : ProcState, p.C = 0#1 → Conditional.holds 3#4 p = true := by
-    intro p hp; rw [KitL1.holds_nzcv, hp]
+    intro p hp; rw [IsaWitness.Release.Export.KitL1.holds_nzcv, hp]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.V with hv | hv <;> rw [hn, hz, hv] <;> decide
   rcases bit1 (Sail.BitVec.extractLsb fl 1 1) with h0 | h1
   · rw [h0, hclear _ rfl]; simp [onGpr, gprVec]
-  · rw [h1, Lower.carrySet _ rfl]; simp [onGpr, gprVec, AddSubImm.opnd2, Sail.BitVec.addInt]
+  · rw [h1, IsaWitness.Release.Export.Walk.Lower.carrySet _ rfl]; simp [onGpr, gprVec, AddSubImm.opnd2, Sail.BitVec.addInt]
 
 /-- `csinc wd, wzr, wzr, lo` (`cset wd, hs`, `sf = 0, cond = 3#4`) on `snapRegs`. -/
 theorem csinc32G_hs_xzr_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
@@ -217,12 +218,12 @@ theorem csinc32G_hs_xzr_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : B
     AddSubShift.rd32, show (31#5 : BitVec 5).toNat = 31 by decide,
     Conditional.alter, Sail.BitVec.zeroExtend]
   have hclear : ∀ p : ProcState, p.C = 0#1 → Conditional.holds 3#4 p = true := by
-    intro p hp; rw [KitL1.holds_nzcv, hp]
+    intro p hp; rw [IsaWitness.Release.Export.KitL1.holds_nzcv, hp]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.V with hv | hv <;> rw [hn, hz, hv] <;> decide
   rcases bit1 (Sail.BitVec.extractLsb fl 1 1) with h0 | h1
   · rw [h0, hclear _ rfl]; decide
-  · rw [h1, Lower.carrySet _ rfl]; decide
+  · rw [h1, IsaWitness.Release.Export.Walk.Lower.carrySet _ rfl]; decide
 
 /-- `csel xd, xn, xm, mi` (cond `4#4`) on `snapRegs`. -/
 theorem cselG_mi_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
@@ -234,7 +235,7 @@ theorem cselG_mi_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 6
     Nat.ne_of_lt ln, Nat.ne_of_lt lm, Vector.getElem?_eq_getElem ln, Vector.getElem?_eq_getElem lm,
     Option.getD_some, onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
   have hmi : ∀ p : ProcState, Conditional.holds 4#4 p = (if p.N = 1#1 then true else false) := by
-    intro p; rw [KitL1.holds_nzcv]
+    intro p; rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
       rw [hn, hz, hc, hv] <;> decide
@@ -413,7 +414,7 @@ theorem csincG_cc_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 
     Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, Option.getD_some,
     Conditional.alter]
   have hcond : ∀ p : ProcState, Conditional.holds 2#4 p = (if p.C = 1#1 then true else false) := by
-    intro p; rw [KitL1.holds_nzcv]
+    intro p; rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
       rw [hn, hz, hc, hv] <;> decide
@@ -433,7 +434,7 @@ theorem csinc32G_cc_xzr_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : B
     AddSubShift.rd32, show (31#5 : BitVec 5).toNat = 31 by decide,
     Conditional.alter, Sail.BitVec.zeroExtend]
   have hcond : ∀ p : ProcState, Conditional.holds 2#4 p = (if p.C = 1#1 then true else false) := by
-    intro p; rw [KitL1.holds_nzcv]
+    intro p; rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
       rw [hn, hz, hc, hv] <;> decide
@@ -453,7 +454,7 @@ theorem cselG_cc_xzr_val (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitV
     show (31#5 : BitVec 5).toNat = 31 by decide,
     onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
   have hcond : ∀ p : ProcState, Conditional.holds 3#4 p = (if p.C = 0#1 then true else false) := by
-    intro p; rw [KitL1.holds_nzcv]
+    intro p; rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
       rw [hn, hz, hc, hv] <;> decide

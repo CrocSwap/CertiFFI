@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkPacCycle
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3Pac.Body
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Base.Tools.InputDecide
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import IsaWitness.Release.Export.SveV1.Step
@@ -19,6 +20,12 @@ public import IsaWitness.ModelIface.Arch.Export.S3PacWpDet
 public import IsaWitness.ModelIface.Step.Export.Pac.Call
 
 /-! One cycle of an instruction that writes only X30 and scratch registers. -/
+open IsaWitness.Release.Export.CardCycle (userCycle_of_el0)
+open IsaWitness.Release.Export.CardProgress (noNmi_of_intCfg quiet_cycleTakePending)
+open IsaWitness.Release.Export.S3Rebuild (see_rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree cfgCarry_of_agree cfgCarry_of_hyp rebuildLocs rebuildLocs_end rebuildLocs_reach)
+open IsaWitness.Release.Export.SvebM1b (eretTop extraKept_of_endAgree extraKept_of_prefix gpr_of_endAgree hfw_of_fetch hti_of_s3 kit_hend_of userKept_of_endAgree)
+open IsaWitness.Release.Export.Walk.Pac (agree_before no_gpr_rebuild restore_rc)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset seeSet_restore)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -42,7 +49,7 @@ open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Cycle.Proof.S3V2
 open IsaWitness.Std.TwoRun
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
@@ -56,9 +63,9 @@ open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardNoRetryG
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -109,7 +116,6 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-
 
 /-- The kernel's registers that signing depends on: features, switches, traps, top-byte rule, key A. -/
 def kernelLocs : List Loc := [.field .FeatureImpl, .bBitVec_64 .SCTLR_EL1, .bBitVec_64 .SCTLR_EL2, .bBitVec_64 .HCR_EL2,
@@ -162,7 +168,7 @@ theorem onlyLinkCycle {s : State} {pc : BitVec 64} {w : BitVec 32}
   have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
     change fetchWord? (seeReset s) s.regs._PC = some w
     rw [r.atPC, ← eq]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
   have fetchOk := fun s4 drawn (hr : ReachFetch (seeReset s) s4 drawn) =>
     IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H hr fw sc
   have hw0 : ∀ sF sX drawn w', ReachExec (seeReset s) sF sX drawn w' → w' = w := by
@@ -290,7 +296,6 @@ theorem onlyLinkCycle {s : State} {pc : BitVec 64} {w : BitVec 32}
     · exfalso
       rcases hmid with h | ⟨h, _⟩ <;> rw [hok] at h <;> cases h
 
-
 theorem feat_reach {canon : InventoryWitnesses} {u sX : State} {sF : State}
     {drawn : __InstrEnc × BitVec 32} {w : BitVec 32} {c : Translate.Cfg} {acc : AccessDescriptor}
     (H : S3HypFullG canon fullInventory u c acc) (hre : ReachExec u sF sX drawn w) :
@@ -300,15 +305,11 @@ theorem feat_reach {canon : InventoryWitnesses} {u sX : State} {sF : State}
   have h := congrArg (fun q : Regs => q.FeatureImpl) (hAg (.field .FeatureImpl) (by decide))
   simpa [Loc.copy] using h.symm
 
-theorem no_gpr_rebuild : ∀ l ∈ rebuildLocs, ∀ i, (Loc.gpr i).overlaps l = false := by
-  decide +kernel
-
 theorem agree_see_rebuild (k : Int) (r : Regs) :
     Agree rebuildLocs r (Register.SEE.set k r) := by
   intro l hl
   exact IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_of_restore (seeSet_restore k r)
     (fun y hy => by rw [List.mem_singleton] at hy; subst hy; exact see_rebuildLocs l hl) l (by simp)
-
 
 /-! ### What signing needs depends on these registers only -/
 theorem same_kernel {a b : Regs} (h : Agree kernelLocs a b) :
@@ -319,14 +320,14 @@ theorem same_kernel {a b : Regs} (h : Agree kernelLocs a b) :
     have := congrArg (fun q : Regs => q.FeatureImpl) (h (.field .FeatureImpl) (by decide))
     simpa [Loc.copy] using this.symm
   have f : ∀ x, featureAt b x = featureAt a x := fun x => by unfold featureAt; rw [F]
-  have e1 : b.bank_BitVec_64 .SCTLR_EL1 = a.bank_BitVec_64 .SCTLR_EL1 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
-  have e2 : b.bank_BitVec_64 .SCTLR_EL2 = a.bank_BitVec_64 .SCTLR_EL2 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
-  have e3 : b.bank_BitVec_64 .HCR_EL2 = a.bank_BitVec_64 .HCR_EL2 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
-  have e4 : b.bank_BitVec_64 .SCR_EL3 = a.bank_BitVec_64 .SCR_EL3 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
-  have e5 : b.bank_BitVec_64 .TCR_EL1 = a.bank_BitVec_64 .TCR_EL1 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
-  have e6 : b.bank_BitVec_64 .TCR_EL2 = a.bank_BitVec_64 .TCR_EL2 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
-  have e7 : b.bank_BitVec_64 .APIAKeyHi_EL1 = a.bank_BitVec_64 .APIAKeyHi_EL1 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
-  have e8 : b.bank_BitVec_64 .APIAKeyLo_EL1 = a.bank_BitVec_64 .APIAKeyLo_EL1 := (TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e1 : b.bank_BitVec_64 .SCTLR_EL1 = a.bank_BitVec_64 .SCTLR_EL1 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e2 : b.bank_BitVec_64 .SCTLR_EL2 = a.bank_BitVec_64 .SCTLR_EL2 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e3 : b.bank_BitVec_64 .HCR_EL2 = a.bank_BitVec_64 .HCR_EL2 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e4 : b.bank_BitVec_64 .SCR_EL3 = a.bank_BitVec_64 .SCR_EL3 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e5 : b.bank_BitVec_64 .TCR_EL1 = a.bank_BitVec_64 .TCR_EL1 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e6 : b.bank_BitVec_64 .TCR_EL2 = a.bank_BitVec_64 .TCR_EL2 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e7 : b.bank_BitVec_64 .APIAKeyHi_EL1 = a.bank_BitVec_64 .APIAKeyHi_EL1 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
+  have e8 : b.bank_BitVec_64 .APIAKeyLo_EL1 = a.bank_BitVec_64 .APIAKeyLo_EL1 := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h (by decide)).symm
   have g1 : Register.SCTLR_EL1.get b = Register.SCTLR_EL1.get a := e1
   have g2 : Register.SCTLR_EL2.get b = Register.SCTLR_EL2.get a := e2
   have g3 : Register.HCR_EL2.get b = Register.HCR_EL2.get a := e3
@@ -335,7 +336,7 @@ theorem same_kernel {a b : Regs} (h : Agree kernelLocs a b) :
   have g6 : Register.TCR_EL2.get b = Register.TCR_EL2.get a := e6
   have g7 : Register.APIAKeyHi_EL1.get b = Register.APIAKeyHi_EL1.get a := e7
   have g8 : Register.APIAKeyLo_EL1.get b = Register.APIAKeyLo_EL1.get a := e8
-  have g9 : Register.SCR.get b = Register.SCR.get a := (TwoRunRegAgree.agree_bank32 h (reg := .SCR) (by decide)).symm
+  have g9 : Register.SCR.get b = Register.SCR.get a := (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank32 h (reg := .SCR) (by decide)).symm
   have l2 : SimdAccess.el2At b = SimdAccess.el2At a := by
     simp only [SimdAccess.el2At, SimdAccess.hasEL2, SimdAccess.hasEL3, SimdAccess.nonSecure, SimdAccess.secureEL2, SimdAccess.secureEL2Allowed, f, g4]
   have ho : SimdAccess.hostAt b = SimdAccess.hostAt a := by simp only [SimdAccess.hostAt, SimdAccess.hostBits, f, g3, l2]
@@ -390,20 +391,9 @@ theorem signs_at {s z : State} {c0 : Translate.Cfg} {acc : AccessDescriptor} {w 
     ⟨el, rw32, (f _).trans R.aa64el0, n32, par⟩, free K.free⟩
 
 /-! ### The link register is the only thing written -/
-theorem restore_rc (a : Vector (BitVec 64) 5) (r : Regs) : Footprint.restore [.field .RC] r (Register.RC.set a r) = r := by cases r; rfl
-theorem restore_btc (a : Bool) (r : Regs) : Footprint.restore [.field .BTypeCompatible] r (Register.BTypeCompatible.set a r) = r := by cases r; rfl
 /-- The registers after one of the two instructions. -/
 def after (k : Int) (b : Bool) (a : Vector (BitVec 64) 5) (v : BitVec 64) (q : Regs) : Regs :=
   IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 30#5 v (Register.RC.set a (Register.BTypeCompatible.set b (Register.SEE.set k q)))
-theorem agree_before {ls : List Loc}
-    (free : ∀ l ∈ ls, ∀ y ∈ [Loc.bInt .SEE, .field .BTypeCompatible, .field .RC], y.overlaps l = false)
-    (k : Int) (b : Bool) (q : Regs) : Agree ls q (Register.BTypeCompatible.set b (Register.SEE.set k q)) := by
-  intro l hl
-  have A := @IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_of_restore
-  have x1 : Agree [l] q (Register.SEE.set k q) := A (seeSet_restore k q) (fun y hy => free l hl y (by simp at hy; subst hy; simp))
-  have x2 : Agree [l] (Register.SEE.set k q) (Register.BTypeCompatible.set b (Register.SEE.set k q)) :=
-    A (restore_btc b _) (fun y hy => free l hl y (by simp at hy; subst hy; simp))
-  exact agree_comp x1 x2 l (by simp)
 theorem agree_after {ls : List Loc}
     (free : ∀ l ∈ ls, ∀ y ∈ [Loc.bInt .SEE, .field .BTypeCompatible, .field .RC], y.overlaps l = false)
     (gpr : ∀ l ∈ ls, ∀ i, (Loc.gpr i).overlaps l = false)
@@ -414,7 +404,7 @@ theorem agree_after {ls : List Loc}
     rw [List.mem_singleton] at hm; subst hm; exact agree_before free k b q _ hl
   have x3 : Agree [l] (Register.BTypeCompatible.set b (Register.SEE.set k q)) (Register.RC.set a (Register.BTypeCompatible.set b (Register.SEE.set k q))) :=
     A (restore_rc a _) (fun y hy => free l hl y (by simp at hy; subst hy; simp))
-  exact agree_comp x2 (agree_comp x3 (SvebM1b.agree_writeX64 (gpr l hl) 30#5 v _)) l (by simp)
+  exact agree_comp x2 (agree_comp x3 (IsaWitness.Release.Export.SvebM1b.agree_writeX64 (gpr l hl) 30#5 v _)) l (by simp)
 theorem only30 (k : Int) (b : Bool) (a : Vector (BitVec 64) 5) (v : BitVec 64) (q : Regs) :
     Only30 (q.gpr.setIfInBounds 30 v) q (after k b a v q) where
   pc := rfl
@@ -433,19 +423,6 @@ theorem only30 (k : Int) (b : Bool) (a : Vector (BitVec 64) 5) (v : BitVec 64) (
   ker := agree_after (by decide +kernel) (by decide +kernel) k b a v q
 
 /-! ### The programs of the two instructions -/
-theorem rc_back {a b : Regs} (h : Register.RC.set (Register.RC.get a) b = a) : b = Register.RC.set (Register.RC.get b) a := by
-  rw [← h]; cases b; rfl
-
-/-- The end of both programs: call the signing unit, write the link register. -/
-theorem link_run {z : State} {op : PacOp} {v : BitVec 64} (h : IsaWitness.ModelIface.Step.Pac.Ends z op.run z v) :
-    ∃ u a, (Prog.call (fun _ => Call.pac op) fun w => .setRegs (fun _ => IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 30#5 w) [.gpr ⟨30, by decide⟩] .done).run z = .ok () u ∧
-      u.mem = z.mem ∧ u.regs = IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 30#5 v (Register.RC.set a z.regs) := by
-  obtain ⟨y, r, hr, hm, -⟩ := h
-  refine ⟨{ y with regs := IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 30#5 v y.regs }, Register.RC.get y.regs, ?_, hm, ?_⟩
-  · have r' : (Call.pac op).run z = .ok v y := r
-    simp only [Prog.run, Bind.bind, EStateM.bind, get, getThe, MonadStateOf.get, EStateM.get, r']; rfl
-  · show IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 30#5 v y.regs = _
-    rw [← rc_back hr]
 
 end CertiFFI.Card.Walk.Pac
 end

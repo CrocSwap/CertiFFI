@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.ECDSA.ReadScalar
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.CallSafety.ByteReads
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep

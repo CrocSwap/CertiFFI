@@ -7,6 +7,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.NextCode
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0 modelFacts_Model_Regime modelFacts_Model_SimdAccess)
+open IsaWitness.Release.Export.SvebM1b (hti_of_s3 kit_hend_of next_btypeNext)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
@@ -16,7 +18,7 @@ open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export
-open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT SveV1Closed
+open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 
 attribute [local instance] missingSysValid s3V2Top_Facts
@@ -44,7 +46,7 @@ attribute [local instance] arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receip
 attribute [local instance] modelFacts_Model_Regime modelFacts_Model_SimdAccess
 attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
-open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export.CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 
 open CalleeSummary SvebM1b
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
@@ -85,7 +87,7 @@ theorem ret_ready (run : RunG (UserCycle Rat Words.invNoLs64) 35 s t) :
   have ci : Step.CodeImg (seeReset t) s.regs.gpr[30] 4 (Step.img4 e0 e1 e2 e3) := by
     refine Step.CodeImg.keepK all.2.2.1 ?_ (Step.codeImg4 code backed)
     intro i hi
-    rw [SvebM1b.el0_seeReset, SvebM1b.el0_seeReset]
+    rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset, IsaWitness.Release.Export.SvebM1b.el0_seeReset]
     exact all.2.2.2 _ (low i hi)
   have last := frame_step (by decide) line step
   have pcT : (seeReset t).regs._PC = s.regs.gpr[30] + BitVec.ofNat 64 0 := by

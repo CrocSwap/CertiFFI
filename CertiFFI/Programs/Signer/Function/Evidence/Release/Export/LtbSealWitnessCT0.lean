@@ -23,7 +23,7 @@ state where the card's `CardEntryU` / `CardEntryS` witnesses already live:
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.ModelIface.Arch.L3A.Chain
 open IsaWitness.Release.TwoRun (TablesPublic)
 open IsaWitness.ModelIface.Step.TwoRun (fetchInstrRegs)
 @[expose] public noncomputable section

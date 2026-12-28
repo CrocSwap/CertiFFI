@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Entry.RecordedLift
 public import CertiFFI.Card.Walk.ReplayAccess
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

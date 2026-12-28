@@ -57,7 +57,7 @@ theorem record{k} (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ a : Sta
   intro j hj p _ _ pre post mem cursor
   have checked : ∀ z ∈ List.range {n},
       (operands ({start} + z)).encode.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
-      CardNoRetry.NonRaiserWord (operands ({start} + z)).encode = true := by decide +kernel
+      IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (operands ({start} + z)).encode = true := by decide +kernel
   obtain ⟨plain,nr⟩ := checked j (List.mem_range.mpr hj)
   refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩"""]
     for i, tag, rn, buf, off, defs in accesses:

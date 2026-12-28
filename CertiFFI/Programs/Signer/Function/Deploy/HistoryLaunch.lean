@@ -40,7 +40,7 @@ theorem imageAtLaunchP_of_loads
       let value := if j < seg.2.1 then chunkByteAt seg.2.2.2 j else some 0
       (userSide s).mem va = value ∨ ((userSide s).mem va = none ∧ k.stored va = value)) :
     ImageAtLaunchP vvar vdso fa b P k s := by
-  refine ⟨?_, (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s el).trans pc⟩
+  refine ⟨?_, (IsaWitness.Release.Export.SvebAbiView.abiView_pc s el).trans pc⟩
   intro va byte hb
   change ((userSide s).mem va <|> k.stored va) = some byte
   unfold ProgramFacts.stored imageStored at hb
@@ -84,7 +84,7 @@ theorem launchPin_iff {main : Nat} {x : RealRun} {tidOf : Nat → Nat}
     (s.regs._PC = entryPC ∧ LaunchPin vvar vdso fa main entryPC AtLaunch x k ys ks) ↔
     (s.regs._PC = entryPC ∧ AtLaunch k {s with mem := x.init}) := by
   have el := launch_el0 init start
-  have hpc := CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init} el
+  have hpc := IsaWitness.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init} el
   constructor
   · rintro ⟨pc, pin⟩
     have h : (x.start main).map (fun t => {t with mem := x.init}) = some {s with mem := x.init} := by
@@ -105,7 +105,7 @@ theorem launchPin_of_image {main : Nat} {x : RealRun} {tidOf : Nat → Nat}
     s.regs._PC = b + BitVec.ofNat 64 P.entryOff ∧
     LaunchPin vvar vdso fa main (b + BitVec.ofNat 64 P.entryOff)
       (ImageAtLaunchP vvar vdso fa b P) x k ys ks := by
-  have hpc := CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init}
+  have hpc := IsaWitness.Release.Export.SvebAbiView.abiView_pc {s with mem := x.init}
     (launch_el0 (s := s) init start)
   exact (launchPin_iff init start _ _ ys ks).mpr ⟨hpc.symm.trans image.2, image⟩
 

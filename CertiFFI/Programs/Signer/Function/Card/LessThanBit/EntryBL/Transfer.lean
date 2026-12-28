@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL.BlWord
 public import CertiFFI.Card.Bridge.Release.EntryPhases
-public import CertiFFI.Card.Rules.Release.Export.SvebInvSub
+public import IsaWitness.Release.Export.SvebInvSub
 
 /-! The direct predecessor case only. The static scan identifies the actual
 instruction once the source fetch and direct displacement have been justified.
@@ -51,7 +51,7 @@ theorem after_direct {pc : Nat} {lb : BitVec 64} {inv : InventoryWitnesses}
     t.regs.PSTATE.BTYPE = 0#2 ∧ Register.BTypeNext.get t.regs = 0#2 := by
   obtain ⟨_, form, nr, ordinary, avoid, dest⟩ := call_word (direct_iff.mp ⟨src,hit⟩)
   have transition := EntryTransfer.branch_after_fetched start fetched aligned nr
-    (SvebInvSub.formAvoidsOkPL_sub start.H.invCanon avoid) ordinary cycle el
+    (IsaWitness.Release.Export.SvebInvSub.formAvoidsOkPL_sub start.H.invCanon avoid) ordinary cycle el
   exact ⟨form, dest lb _ atPC, transition.1.trans (preserved.trans (pending_of_end prev)), transition.2⟩
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL

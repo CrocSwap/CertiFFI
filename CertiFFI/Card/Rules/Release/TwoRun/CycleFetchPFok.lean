@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Rules.Release.TwoRun.SBridge
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPF
-public import CertiFFI.Card.Rules.Release.TwoRun.CaughtBlockOk
+public import IsaWitness.Release.Export.TwoRunCaughtBlockOk
 
 /-!
 # `Release.TwoRun.CycleFetchPFok`: `nuPF` from normal runs instead of `hund` (D2122 T6 (2a))
@@ -12,6 +13,7 @@ the fetch and of the decode (`CaughtBlockOk`). A card cites the per-phase normal
 `Release.Export.CT0HundCard` for `okff` / `okdec`. Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (UndefLike caughtBlock caughtBlock_ok hund_of_ok sFetchPairAt_weak₀ userMid_ok)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

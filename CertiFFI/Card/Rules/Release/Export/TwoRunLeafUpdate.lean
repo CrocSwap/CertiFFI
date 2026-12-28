@@ -13,7 +13,7 @@ and `StepReady`. For in-step invariant obligations
 of the form `hYup` (`ldp_decodeExecute_spairWX`). Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun.LeafUpdateView (cfgAt_leafUpdate codeAtPC_leafUpdate el0Read_leafUpdate fetchPA_leafUpdate normalLeaf_leafUpdate stepReady_leafUpdate takenInv_leafUpdate upd upd_none)
 public section
-export CertiFFI.Card.Rules.Release.TwoRun.LeafUpdateView (upd upd_none takenInv_leafUpdate
-  cfgAt_leafUpdate readDescDisjoint_leafUpdate fetchPA_leafUpdate normalLeaf_leafUpdate
-  el0Read_leafUpdate codeAtPC_leafUpdate stepReady_leafUpdate)
+export CertiFFI.Card.Rules.Release.TwoRun.LeafUpdateView (readDescDisjoint_leafUpdate)
+export IsaWitness.Release.TwoRun.LeafUpdateView (upd upd_none takenInv_leafUpdate cfgAt_leafUpdate fetchPA_leafUpdate normalLeaf_leafUpdate el0Read_leafUpdate codeAtPC_leafUpdate stepReady_leafUpdate)

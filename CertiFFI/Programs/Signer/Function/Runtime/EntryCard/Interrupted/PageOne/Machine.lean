@@ -97,7 +97,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
@@ -202,7 +202,7 @@ theorem edge {atomic : Edge} {s u : State} {pc : BitVec 64} {w : BitVec 32}
     (h : At P sB s kernel pc w)
     (cyc : SailCycleV42 Rat s u) (el : u.regs.PSTATE.EL = 0#2)
     (bytes : ∀ v, userMem s v = userMem u v)
-    (nr : CardNoRetry.NonRaiserWord w = true) (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
     (low : pc.toNat + 4 ≤ 2^55) (cov : ∀ i < 4, P (pc + BitVec.ofNat 64 i))
     (row : RowEvidence P (step s u) w → FullResidue sB P (step s u) w) :
     ∃ c, (recordedSys record.main atomic).step kernel (step s u) (some c,.user) kernel := by

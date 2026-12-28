@@ -80,7 +80,7 @@ def FrameSigned (bits : Nat) (f : Claim.Code) (kept result frame : Nat)
     let bottom := s.regs.SP_EL0 - BitVec.ofNat 64 frame
     ByteBudget E s bottom frame →
     (frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
-    Claim.Returns plan E s (KitMem.InFootX bottom frame) (steps s) fun t =>
+    Claim.Returns plan E s (IsaWitness.Release.Export.KitMem.InFootX bottom frame) (steps s) fun t =>
       ∃ g V, atState s g s.regs.SP_EL0 none V t ∧ Claim.Kept kept s g ∧
         Versions.Effect (Claim.memory s) V bottom frame ∧ Claim.reg bits g result = value s
 end Claim

@@ -7,7 +7,7 @@ public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.Memory.Lanes.WaitProjection
 public import IsaWitness.Release.Export.FaultVectorKit
 public import IsaWitness.Release.Export.CheckedFpImm
-public import CertiFFI.Card.Execution.Release.Export.WordScope357
+public import IsaWitness.Release.Export.WordScope357Facts
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 import IsaWitness.ModelIface.Step.Export.UserSvc
 import IsaWitness.Release.Export.SveV1.Step

@@ -11,6 +11,11 @@ import OSWitness.Standard.V1CallLinuxDefs   -- `v1QuietK`: `visits` says `∀ ma
 the program (`E.ret`). `comesBack` uses it for a call inside a program: `only` hides all code but that of the callee, so pc + 4
 is outside. The theorem then says that the caller's next instruction is ready to run. It works for every
 certificate that says `Returns`, `comesBackSome` for one that says `Stops`. The function may loop. Not for recursion: there pc + 4 lies inside the function, and `Code.returnsTo` is false. -/
+open IsaWitness.Release.Export.CardCycle (userCycle_of_el0)
+open IsaWitness.Release.Export.CardProgress (noNmi_of_intCfg quiet_cycleTakePending)
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 /-! ## 0. A bare step is a user step
@@ -22,9 +27,9 @@ open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry IsaWitness.Release.Export.Retry
+open IsaWitness.Release.Export.CardNoRetry IsaWitness.Release.Export.Retry
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Forms.Impl
@@ -77,7 +82,7 @@ theorem userCycle {s t : State} {pc : BitVec 64} {w : BitVec 32}
   have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
     change fetchWord? (seeReset s) s.regs._PC = some w
     rw [r.atPC, ← eq]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
   have fetchOk := fun s4 drawn (hr : ReachFetch (seeReset s) s4 drawn) =>
     IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H hr fw sc
   have hw0 : ∀ sF sX drawn v, ReachExec (seeReset s) sF sX drawn v → v = w := by
@@ -244,8 +249,8 @@ theorem land {pc : BitVec 64} {op : Listing.Op} (good : E.Safe) (cur : Cursor E.
     · rcases word (by simp) with h | h <;> exact absurd h (by decide +kernel)
     · cases e
   have user : UserCycle Rat fullInventory a t := CertiFFI.Card.Walk.Bare.userCycle cur.ready (fun hw =>
-    CardNoRetry.not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn x g reach hf =>
-      CardNoRetry.nonRaiser_of_word (nr.ordinary plain) g (hw sF sX drawn x reach ▸ hf))) cycle el
+    IsaWitness.Release.Export.CardNoRetry.not_noTargetRetry (fun _ _ h => h) (fun sF sX drawn x g reach hf =>
+      IsaWitness.Release.Export.CardNoRetry.nonRaiser_of_word (nr.ordinary plain) g (hw sF sX drawn x reach ▸ hf))) cycle el
   have av : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall fullInventory rebuildAvoid op.encode := by
     rcases word ne with ok | ret
     · exact formAvoidsOkPL_append_left (continues_of_ok ok).av
@@ -257,7 +262,7 @@ theorem land {pc : BitVec 64} {op : Listing.Op} (good : E.Safe) (cur : Cursor E.
   have half : next.getLsbD 55 = pc.getLsbD 55 :=
     (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt (by omega)).low.trans (CertiFFI.Card.Rules.Release.Export.KitMem.Untagged.of_lt low).low.symm
   exact ⟨stop, w, resume, (cur.advanceWithBti av user stop half (.inl clear) resume fun q b hq i hi => by
-    rw [CertiFFI.Card.Walk.Site.el0ReadByte_seeReset]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
     exact own _ (codeLow good hq hi) (good.clear q b hq i hi)).1⟩
 
 /-! ## 5. The theorem: four small lemmas and one assembly -/
@@ -312,7 +317,7 @@ theorem lift (good : E.Safe) (image : ∀ q x, E.code q x → FetchAt v q x) {ma
   obtain ⟨⟨_, region, own, _, _, zero⟩, walk, op, d, row, r⟩ := each p m
   have cur : Cursor E.code p.pre p.pre.regs._PC op.encode :=
     ⟨r.cursor.ready, r.cursor.small, r.cursor.bt, r.cursor.sep, fun q x hq => carryFetch (image q x hq) walk fun i hi => by
-      rw [CertiFFI.Card.Walk.Site.el0ReadByte_seeReset, CertiFFI.Card.Walk.Site.el0ReadByte_seeReset]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
       exact same q x hq i hi⟩
   have clear := zero True.intro
   refine ⟨⟨⟨good.miss _ _ r.code.1, region, own, _, cur, fun _ => clear⟩, walk, op, d, row, r.code.1, cur, r.plain, r.nr, ?_⟩,

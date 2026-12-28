@@ -27,7 +27,7 @@ noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn (Returned)

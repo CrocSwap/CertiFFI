@@ -38,8 +38,8 @@ theorem tableClean (block : a.Block s i 1) (row : a.At s i p.pre)
   intro v lo
   have h := row.view v lo
   have post := next.view v lo
-  rw [Site.el0ReadByte_seeReset,same] at h
-  rw [Site.el0ReadByte_seeReset] at post
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,same] at h
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset] at post
   rw [tablePost run edge]
   exact h.trans post.symm
 

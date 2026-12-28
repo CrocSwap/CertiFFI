@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import IsaWitness.Release.Export.TwoRunCardJoinKit
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 /-! Quietness transported across a directly framed instruction. -/
+open IsaWitness.Release.Export.S3Rebuild (see_rebuildLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
@@ -28,11 +30,11 @@ theorem quiet_of_frame {real : Type} [SailReal real] [SailReal.Laws real]
   have hc0 : ∃ c1, Translate.cfgAt (seeReset u) (seeReset u).regs._PC = some c1 := by
     rcases B.H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨_, hs.cfg⟩
   obtain ⟨c1, hc1⟩ := hc0
-  obtain ⟨-, hhcr, -⟩ := CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hag
+  obtain ⟨-, hhcr, -⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc1 hag
   have hh : ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get u.regs := hhcr
   obtain ⟨hq1, hq2⟩ := hq
   refine ⟨?_, by rw [hh]; exact hq2⟩
-  rcases CertiFFI.Card.Rules.Release.Export.GicPendingMono.instrCycle_gicPendingMono hc with h | h
+  rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono hc with h | h
   · exact h
   · rw [h]; exact hq1
 

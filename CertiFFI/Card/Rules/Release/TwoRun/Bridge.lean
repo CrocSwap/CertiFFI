@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunBridge
 public import IsaWitness.Base.Tools.Export.InstructionFacts.TwoRun
 public import CertiFFI.Grades.Interface.Relation
 public import IsaWitness.ModelIface.Core.Interface.ModelFacts.Model.Agree
@@ -12,6 +13,7 @@ A `PairAt` fact from every pair of low-equivalent states is the Grades single-st
 input PC and the write-erased event delta) is equal, and the output label gives the output policy.
 -/
 
+open IsaWitness.Release.TwoRun (ok_iff_of_pairAt)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun CertiFFI.Grades
@@ -45,25 +47,6 @@ theorem twoRunStepP_of_pair [IsaWitness.ModelIface.ModelFacts.Model.Agree.Facts]
   · simp only [gradeCycleObs, hpc₀, gradeEventDelta_of_append a₁, gradeEventDelta_of_append a₂,
       he]
   · exact IsaWitness.ModelIface.ModelFacts.Model.Agree.Facts.agree_PC hl.regs hpc
-
-/-- From related runs, one computation succeeds exactly when the other does. -/
-theorem ok_iff_of_pairAt {er : Event → Event} {Le L' : Lab} {V : Unit → Unit → Prop}
-    {m : SailM Unit} {s s' : State} (h : PairAt er Le L' V m m s s') :
-    (∃ t, m s = .ok () t) ↔ (∃ t', m s' = .ok () t') := by
-  unfold PairAt at h
-  constructor
-  · rintro ⟨t, e⟩
-    rw [e] at h
-    revert h
-    cases m s' with
-    | ok b t' => intro _; exact ⟨t', rfl⟩
-    | error e t' => intro h; exact h.elim
-  · rintro ⟨t', e⟩
-    rw [e] at h
-    revert h
-    cases m s with
-    | ok b t => intro _; exact ⟨t, rfl⟩
-    | error e t => intro h; exact h.elim
 
 /-- A two-run fact for a computation, with a public precondition, is the full Grades contract
 (`TwoRunStepFullP`): the single-step contract and progress equivalence (both runs step or

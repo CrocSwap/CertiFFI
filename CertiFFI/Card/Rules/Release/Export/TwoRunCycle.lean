@@ -15,7 +15,7 @@ public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CycleFetchPair
 public import CertiFFI.Card.Rules.Release.TwoRun.Observation
 public import CertiFFI.Card.Rules.Release.TwoRun.RunPair
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleTop
-public import CertiFFI.Card.Rules.Release.TwoRun.CycleTopNS
+public import IsaWitness.Release.Export.TwoRunCycleTopNS
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0V
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0VR
@@ -23,6 +23,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.StepUpgrade
 
 /-! Paired instruction and composition rules. -/
 
+open IsaWitness.Release.TwoRun (StepKeeps StepPairR hpoll_of_quiet topHandler_spair topHandler_spair_ns topLevel_spair topLevel_spair_ns userBody_eq)
 public section
 namespace CertiFFI.Card.Rules.Release.Export.TwoRunCycle
 export IsaWitness.Release.TwoRun (cycleDraws_spair resetCheck_spair TpiChoicePair
@@ -49,14 +50,9 @@ export IsaWitness.Release.TwoRun (cycleDraws_spair resetCheck_spair TpiChoicePai
   addShift_decodeExecute_spairR subShift_decodeExecute_spairR andShift_decodeExecute_spairR
   bicShift_decodeExecute_spairR ornShift_decodeExecute_spairR orrShift_decodeExecute_spairR
   ubfmShift_decodeExecute_spairR)
-export CertiFFI.Card.Rules.Release.TwoRun (gradeEraseValue_eq
-  StepPair stepPair_of_spairM
-  StepPair.mono runG_pair_from runG_pair runG_pair_const userBody_eq SPairAt.bind_ok
-  topHandler_spair topLevel_spair stepPair_instrCycle stepPair_userCycle SPairAt.tryCatch_ns
-  topHandler_spair_ns topLevel_spair_ns hpoll_of_quiet CT0Claim Lockstep ct0_of_stepPair
-  ct0_chain CT0ClaimV LockstepV ct0V_from ct0V_of_stepPairs ct0V_chain
-  StepPairR StepKeeps PairKeeps stepPairR_of CT0ClaimVR LockstepVR ct0VR_from ct0VR_of_stepPairs
-  SLow.upgrade StepPair.upgrade StepPair.weaken)
+export CertiFFI.Card.Rules.Release.TwoRun (gradeEraseValue_eq StepPair stepPair_of_spairM StepPair.mono runG_pair_from runG_pair runG_pair_const stepPair_instrCycle stepPair_userCycle CT0Claim Lockstep ct0_of_stepPair ct0_chain CT0ClaimV LockstepV ct0V_from ct0V_of_stepPairs ct0V_chain PairKeeps stepPairR_of CT0ClaimVR LockstepVR ct0VR_from ct0VR_of_stepPairs SLow.upgrade StepPair.upgrade StepPair.weaken)
+export IsaWitness.Release.TwoRun (SPairAt.bind_ok SPairAt.tryCatch_ns)
+export IsaWitness.Release.TwoRun (userBody_eq topHandler_spair topLevel_spair topHandler_spair_ns topLevel_spair_ns hpoll_of_quiet StepPairR StepKeeps)
 export IsaWitness.ModelIface.Step.TwoRun (cycleReq cycleDraws_run resetCheck_run
   takePending_false_same prefixDrawn userPrefix_run pipe_frames
   fetchAddrSet fetchAddrFp userFetchAddr_run' fetchAddr_frames fetchAddr_agree

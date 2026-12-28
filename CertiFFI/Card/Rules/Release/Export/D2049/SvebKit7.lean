@@ -1,14 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunD2049SvebKit7
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit7Defs
 public import IsaWitness.Release.Export.FormInventory
 public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Tests.State.CardW11
 public import CertiFFI.Card.Tests.State.BttKeepWitness
-public import CertiFFI.Card.Rules.Release.Export.SvebUserKeptProj
+public import IsaWitness.Release.Export.SvebUserKeptProj
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
-public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
+public import IsaWitness.Release.Export.SvebRetArm
+public import IsaWitness.Release.Export.SvebStepHyps
 public import IsaWitness.Release.Export.SvebReachFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 /-!
@@ -19,12 +20,14 @@ cycle rows at the concrete readable start `W11.st` (word `0x91000000`, `ADD X0, 
 its S3 bundle (`L1CycleStartPremises357S` from `chip`, `maintained`, `code`, `run`), its
 mapped fetch (`S3Fetch.Facts.s4_fetchInstr_mapped`) and its user cycle (`CardW11`).
 -/
+open IsaWitness.Release.Export.CodeFetchView (fetchWord_of_code)
+open IsaWitness.Release.Export.D2049.SvebKit7 (addE ratReal)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open OSWitness.Deploy.Execution.Assumptions
 open CertiFFI.Card.Rules.Release.Export.CardW11
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Std.Cycle
@@ -34,7 +37,7 @@ set_option autoImplicit false
 set_option linter.unusedVariables false
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Translate IsaWitness.Std.Release
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Tests.State.W11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 
@@ -96,20 +99,20 @@ theorem w_line_entryToReturn : ∃ (step : State → State → Prop) (base ret :
 
 theorem w_kit_btiCases_shape : ∃ (F : Type) (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec F)
     (see : Int) (ks : List Nat) (x : F) (sites : List Nat) (Wr : Regs → Regs) (fp : Footprint),
-    E.prog x = CertiFFI.Card.Rules.Release.Export.SvebM1b.regProg sites Wr fp ∧
+    E.prog x = IsaWitness.Release.Export.SvebM1b.regProg sites Wr fp ∧
     ∃ (real : Type) (_ : SailReal real) (c : _),
       c ∈ IsaWitness.Forms.Impl.BtiStep.cases E see ks :=
   ⟨_, addE, 0, [], CertiFFI.Card.Rules.Release.Export.CardW11.addX, [3921, 3922, 3923], addW, addF,
-    CertiFFI.Card.Rules.Release.Export.KitL1.addSubImm_prog false false _, Rat, ratReal, _, List.mem_cons_self⟩
+    IsaWitness.Release.Export.KitL1.addSubImm_prog false false _, Rat, ratReal, _, List.mem_cons_self⟩
 
 theorem w_kit_guardedCases_shape : ∃ (F : Type) (E : IsaWitness.Forms.Impl.BtiStep.ExecSpec F)
     (reject : F → Bool) (see : Int) (ks : List Nat) (x : F), reject x = false ∧
     ∃ (sites : List Nat) (Wr : Regs → Regs) (fp : Footprint),
-    E.prog x = CertiFFI.Card.Rules.Release.Export.SvebM1b.regProg sites Wr fp ∧
+    E.prog x = IsaWitness.Release.Export.SvebM1b.regProg sites Wr fp ∧
     ∃ (real : Type) (_ : SailReal real) (c : _),
       c ∈ IsaWitness.Forms.Impl.GuardedBtiStep.cases E reject see ks :=
   ⟨_, addE, fun _ => false, 0, [], CertiFFI.Card.Rules.Release.Export.CardW11.addX, rfl,
-    [3921, 3922, 3923], addW, addF, CertiFFI.Card.Rules.Release.Export.KitL1.addSubImm_prog false false _, Rat,
+    [3921, 3922, 3923], addW, addF, IsaWitness.Release.Export.KitL1.addSubImm_prog false false _, Rat,
     ratReal, _, List.mem_cons_self⟩
 
 /-! ## The S3 bundle and the fetch at `W11.st` -/
@@ -145,19 +148,6 @@ theorem w_hfw_of_fetch : ∃ (s sF0 : State) (w : BitVec 32),
     ∃ (w' : BitVec 32) (sF : State), __FetchInstr s.regs._PC s = .ok (.__A64, w') sF :=
   let ⟨sF, h⟩ := fetch_st
   ⟨st, sF, _, h, _, sF, h⟩
-
-theorem w_ret_bti_witness : ∃ (_ : IsaWitness.ModelIface.ModelFacts.ForArch),
-    IsaWitness.ModelIface.Arch.S3Fetch.Facts ∧
-    IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts ∧
-    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts ∧
-    IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.PropsWalk.Facts ∧
-    IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts ∧
-    IsaWitness.ModelIface.Step.S3ExecSet.Facts ∧ IsaWitness.ModelIface.Step.S3ExecChain.Facts ∧
-    IsaWitness.ModelIface.Step.S3MemHelpers.Facts ∧ s4_fetchInstr_stmt := by
-  haveI := IsaWitness.Export.S3Fetch.facts
-  exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
-    inferInstance, inferInstance, inferInstance, inferInstance,
-    IsaWitness.Export.S4.s4_fetchInstr⟩
 
 /-! ## The user cycle from `W11.st` -/
 

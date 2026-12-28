@@ -139,7 +139,7 @@ let d{i} := a0[{ix}]?.getD 0
 have loc{i} : {addr} = addr {si.ptr} {ix} := by
   have offset : regOffsetG {f[1]} 3 {shift} {g} = {g}[{f[1]}] <<< ({shift} : Nat) :=
     CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx
-      {f[1]} {shift} (by decide) (KitL1.onGpr {g})
+      {f[1]} {shift} (by decide) (IsaWitness.Release.Export.KitL1.onGpr {g})
   have idx : {g}[{f[1]}].toNat = {ix} := by
     simp [{simp}, BitVec.toNat_add, BitVec.toNat_ushiftRight, BitVec.toNat_sub,
       Nat.shiftRight_eq_div_pow] <;> omega

@@ -214,7 +214,7 @@ private theorem body_L (D : DeploymentConstraints rA.os) :
   intro i0 s0 a0 a1 a2 a3 b0 b1 b2 b3 pa pb ret h0 _ hU _
   obtain ⟨rfl, rfl⟩ := V1LaunchView.launchRun_prevState rA.os h0
   have hpc := hU.pc
-  rw [CertiFFI.Card.OS.Standard.abiView_userSide _ elL, SvebAbiView.abiView_pc _ elL] at hpc
+  rw [CertiFFI.Card.OS.Standard.abiView_userSide _ elL, IsaWitness.Release.Export.SvebAbiView.abiView_pc _ elL] at hpc
   exact (pcL_ne hpc).elim
 
 /-- **`TrustV` at the claims' instance** (`card_v1C'_signer`'s hypothesis), with
@@ -348,15 +348,15 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 /-- The witness's `F₀`: the EL0 ID view of the witness state. -/
@@ -440,14 +440,14 @@ theorem card_v1C'_signer_witness :
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   obtain ⟨k0, ys, ks, hV, ⟨rfl, rfl, hat, hstk⟩, hC⟩ :=
     card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
       (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-      (hClean := CanonDraws.canon_seeClean
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0))
-      (hDraws := CanonDraws.canon_drawsSafe
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
       (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) trustVP_A2
       runR (.inl rfl)
   have hC0 := hC 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp 0
@@ -595,7 +595,7 @@ private theorem body1 :
       (lbW Facts.lessThanBitOff + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL Facts.sealOff (run1 t) [t] [kr1, kr1] := by
   refine Reached.body cardEntryU_R (linuxQuiet_kR _) (rseqIso_kR _)
     cardEntryS_R residentX_R hc he ?_ hs hr
-  rw [CertiFFI.Card.OS.Standard.abiView_userSide _ he, SvebAbiView.abiView_pc _ he, hp]
+  rw [CertiFFI.Card.OS.Standard.abiView_userSide _ he, IsaWitness.Release.Export.SvebAbiView.abiView_pc _ he, hp]
   decide
 
 private theorem trustP1 :
@@ -670,14 +670,14 @@ private theorem signer1 :
   have hB := hD 0 sR _ _ _ _ _ _ _ _ _ _ _ (prev1 t) rfl cardEntryU_R sealed_R
   obtain ⟨k0, ys, ks, hV, ⟨hpin, hsel, _, hat, hstk⟩, hC⟩ :=
     card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
       (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-      (hClean := CanonDraws.canon_seeClean
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0))
-      (hDraws := CanonDraws.canon_drawsSafe
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
       (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) hP
       (run1 t) (.inl rfl)
   obtain ⟨ek, ey, es⟩ := hsel rfl
@@ -813,28 +813,28 @@ private theorem launched1 :
   have hI := imageAtLaunch_L (rA.tidOf rA.main)
   obtain ⟨aL, ysL, ksL, hVL, ⟨hpinL, _, hselL, _, _⟩, hCL⟩ :=
     card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
       (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-      (hClean := CanonDraws.canon_seeClean
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0))
-      (hDraws := CanonDraws.canon_drawsSafe
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
       (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) hP
       runL (.inr rfl)
   obtain ⟨rfl, rfl⟩ := hselL rfl
   have hJ := hpinL sL prev_L (pinPc aL)
   obtain ⟨k0, ys, ks, hV, ⟨hpin, hsel, _, hat, hstk⟩, hC⟩ :=
     card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
       (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-      (hClean := CanonDraws.canon_seeClean
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0))
-      (hDraws := CanonDraws.canon_drawsSafe
-        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe
+        (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
       (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) hP
       (run1 t) (.inl rfl)
   obtain ⟨ek, ey, es⟩ := hsel rfl
@@ -1017,21 +1017,21 @@ theorem card_v1C_launched_closed_witness : phasec_witness_type%
   have hB := body_R DA 0 sR _ _ _ _ _ _ _ _ _ _ _ prev_R rfl cardEntryU_R sealed_R
   have hI := imageAtLaunch_L (rA.tidOf rA.main)
   obtain ⟨k0, ys, ks, hV, ⟨hpin, rfl, rfl, hat, hstk⟩, hC⟩ :=
-    card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+    card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
       (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-      (hClean := CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0))
-      (hDraws := CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
       (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) trustVPL_A2
       runL (.inr rfl)
   obtain ⟨k1, ys1, ks1, hV1, ⟨hpin1, rfl, rfl, -, -⟩, hC1⟩ :=
-    card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
+    card_v1C'P (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (inv := Words.invNoLs64) (real := Rat)
       (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
       (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-      (hClean := CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0))
-      (hDraws := CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) Rat)
+      (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+      (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
       (rA.base + BitVec.ofNat 64 Facts.lessThanBitOff) rA.base imgL rfl Facts.sealOff (signerFootprint_lowHalf rA) trustVPL_A2
       runR (.inl rfl)
   have hC10 := hC1 0 sR _ _ _ _ _ _ _ _ _ _ _ _ prev_R rfl rfl cardEntryU_R sealed_R inFc_fp 0

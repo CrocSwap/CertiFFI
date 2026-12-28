@@ -34,16 +34,16 @@ def _full(rows, pc, head, scalar, width):
     return f"""
 theorem skip{head} (z : Args) (s : State) (g : Vector VA 31) (base sp : VA)
     (live : (g[{reg}].setWidth 32).toNat = z.x{scalar}.toNat)
-    (flags : flagsMatch (some (KitL1.addSubImmU true {fields}
+    (flags : flagsMatch (some (IsaWitness.Release.Export.KitL1.addSubImmU true {fields}
       (snapRegs base g sp 0#4)).2) s) :
     ({guard_term(row)}) ↔ z.x{scalar}.toNat / {width} = 0 := by
-  let fl := (KitL1.addSubImmU true {fields} (snapRegs base g sp 0#4)).2
+  let fl := (IsaWitness.Release.Export.KitL1.addSubImmU true {fields} (snapRegs base g sp 0#4)).2
   have cmp : condHolds 3#4 fl = decide ((g[{reg}].setWidth 32).toNat < {width}) :=
     (Counter.compare32 {fields} (snapRegs base g sp 0#4) (by decide)).1
   have actual : Conditional.holds 3#4 s.regs.PSTATE = condHolds 3#4 fl := by
     change flagsMatch (some fl) s at flags
     simp only [flagsMatch] at flags
-    simp only [Conditional.holds, condHolds, KitL1.holdsU, snapRegs,
+    simp only [Conditional.holds, condHolds, IsaWitness.Release.Export.KitL1.holdsU, snapRegs,
       flags.1, flags.2.1, flags.2.2.1, flags.2.2.2]
   rw [actual,cmp,live,decide_eq_true_eq]
   omega
@@ -80,7 +80,7 @@ theorem blockProgress{edges.head} (z : Args) {{s t : State}} {{base : VA}}
   have remaining : (out[{count}].setWidth 32).toNat = {width} * k + z.x{scalar}.toNat % {width} := by
     have bound := (g[{count}].setWidth 32).isLt
     simp (disch := decide) [out,block{b}_out,b{b}_g_{pc},b{b}_g_{pc-1},b{b}_g_{pc-2},
-      KitL1.addSubImmU_val32]
+      IsaWitness.Release.Export.KitL1.addSubImmU_val32]
     change ((((g[{count}].setWidth 32) - {width}#32).setWidth 64).setWidth 32).toNat = _
     rw [BitVec.toNat_setWidth,BitVec.toNat_setWidth,BitVec.toNat_sub,BitVec.toNat_ofNat]
     omega
@@ -92,16 +92,16 @@ theorem blockProgress{edges.head} (z : Args) {{s t : State}} {{base : VA}}
   rw [snap.2.1]
   refine ⟨?_,remaining,?_⟩
   · simp (disch := decide) [block{b}_out,b{b}_g_{pc},b{b}_g_{pc-1},b{b}_g_{pc-2},
-      KitL1.addSubImmU_val64]
+      IsaWitness.Release.Export.KitL1.addSubImmU_val64]
     have extract (r : Vector VA 31) :
-        KitL1.op64U {ptr}#5 (snapRegs (pcAt base {pc-2}) r sp 0#4) = r[{ptr}] := rfl
+        IsaWitness.Release.Export.KitL1.op64U {ptr}#5 (snapRegs (pcAt base {pc-2}) r sp 0#4) = r[{ptr}] := rfl
     rw [extract]
     simp
     <;> rfl
   · have flags : flagsMatch (some fl) t := snap.2.2.2.1
     simp only [flagsMatch] at flags
     have actual : Conditional.holds 8#4 t.regs.PSTATE = condHolds 8#4 fl := by
-      simp only [Conditional.holds,condHolds,KitL1.holdsU,snapRegs,
+      simp only [Conditional.holds,condHolds,IsaWitness.Release.Export.KitL1.holdsU,snapRegs,
         flags.1,flags.2.1,flags.2.2.1,flags.2.2.2]
     rw [actual,cmp,remaining,decide_eq_true_eq]
     omega

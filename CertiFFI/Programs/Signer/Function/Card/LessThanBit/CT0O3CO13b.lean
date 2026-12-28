@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Card
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
 public import CertiFFI.Card.Rules.Release.Export.CT0Frame
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
 
 /-!
 # `LessThanBit.CT0O3CO13b`: discharges `O3CStmt` and `WalkRegsEqHDE` (`O13b`) for CT0 rev 6.5
@@ -15,6 +15,7 @@ public import CertiFFI.Card.Rules.Release.Export.SeeResetView
 * `o13b_ltbS0`, `o13b_ltbS`, `o13b_ltbM`: `WalkRegsEqHDE` at `ltbS0`, `ltbS`, and `ltbM`.
 -/
 
+open IsaWitness.Release.TwoRun (edscr_hde_eq_of_debugOff_closed edscr_nonHalted_eq_of_debugOff_closed)
 @[expose] public section
 open CertiFFI.Card.Rules.Release.TwoRun
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle

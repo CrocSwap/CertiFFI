@@ -97,7 +97,7 @@ theorem retStepInv_of_parts_witness :
       (∀ s, I s → CensusReady s.regs) :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
-  ⟨CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetBase, CertiFFI.Card.Rules.Release.TwoRun.RetWord.retBase_stepInv.keep, fun _ h => h.1.off,
+  ⟨IsaWitness.Release.TwoRun.RetWord.RetBase, IsaWitness.Release.TwoRun.RetWord.retBase_stepInv.keep, fun _ h => h.1.off,
     fun _ h => h.1.user, fun _ h => h.1.cycle.emulatorOff, fun _ h => h.1.cycle.edesrZero,
     fun _ h => h.1.btt, fun _ h => h.2.1.1, fun _ h => h.2.1.2.2, fun _ h => h.2.2.1,
     fun _ h => h.2.2.2⟩
@@ -117,19 +117,19 @@ theorem retWord_spairP_witness :
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
   have j := TwoRun.cyclePubP_joint
-  ⟨id, CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetBase, TwoRun.cyclePubP, fun _ => True,
+  ⟨id, IsaWitness.Release.TwoRun.RetWord.RetBase, TwoRun.cyclePubP, fun _ => True,
     fun s => Register.SEE.get s.regs = -1, CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetWord.retX30,
-    CertiFFI.Card.Rules.Release.TwoRun.RetWord.retBase_stepInv, fun _ h => h, by decide, by decide, j.2.2.2.2.2.1,
+    IsaWitness.Release.TwoRun.RetWord.retBase_stepInv, fun _ h => h, by decide, by decide, j.2.2.2.2.2.1,
     fun _ => by decide +revert, by decide, j.2.2.2.2.2.2.2.2.2.2.2.1, j.2.2.2.2.2.2.2.2.2.2.2.2,
     j.2.2.1⟩
 
 /-- The readiness base with BRBE absent, a RET closure record (BRBE absent). -/
 theorem retBaseF_stepInvF :
-    RetStepInvF (fun s => CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetBase s ∧ featureAt s.regs .FEAT_BRBE = false) :=
+    RetStepInvF (fun s => IsaWitness.Release.TwoRun.RetWord.RetBase s ∧ featureAt s.regs .FEAT_BRBE = false) :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
-  ⟨fun s t h hf => ⟨CertiFFI.Card.Rules.Release.TwoRun.RetWord.retBase_stepInv.keep s t h.1 hf,
-      (CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_featureAt hf _).trans h.2⟩,
+  ⟨fun s t h hf => ⟨IsaWitness.Release.TwoRun.RetWord.retBase_stepInv.keep s t h.1 hf,
+      (IsaWitness.Release.TwoRun.RetWord.retFrame_featureAt hf _).trans h.2⟩,
     fun _ h => h.1.1, fun _ h => ⟨h.1.2.1.1, h.1.2.1.2.1, h.2⟩, fun _ h => h.1.2.2.1,
     fun _ h => h.1.2.2.2⟩
 
@@ -150,7 +150,7 @@ theorem retStepInvF_of_parts_witness :
 /-- The CT0 example state meets the BRBE-absent base: `FEAT_BRBE = false` is its chip premise
 (`CycleInterruptEntryConfig`), not a register choice. -/
 theorem retBaseF_stK (k : Bool) :
-    CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetBase (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK k) ∧
+    IsaWitness.Release.TwoRun.RetWord.RetBase (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK k) ∧
       featureAt (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK k).regs .FEAT_BRBE = false :=
   ⟨retBase_stK k, (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.chip k).intCfg.1.2.2.2.2.2.2.1⟩
 

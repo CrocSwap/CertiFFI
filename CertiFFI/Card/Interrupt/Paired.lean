@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptPaired
 public import CertiFFI.Card.Interrupt.RegPair
 public import CertiFFI.Card.Interrupt.Descriptor
 public import IsaWitness.Release.Export.TwoRunCallNodes
@@ -7,6 +8,7 @@ public import IsaWitness.Release.Export.TwoRunCallNodes
 /-! The scalar memory calls of a replay under two descriptors. The reference call succeeded. The
 actual call returns the same value and keeps the relation between the runs, or takes a data abort
 from the actual state before the call. What the two states must supply is stated per call. -/
+open IsaWitness.Release.Export.Interrupt (abortedLate)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open Sail ArmFull ArmFull.Functions
@@ -354,16 +356,6 @@ theorem pairedReadX
 
 /-! A data abort of a memory call leaves EL0. One state only: nothing relates it to another
 run, so it applies to a reference run as well. -/
-
-omit [IsaWitness.ModelIface.Step.StepFacts] [IsaWitness.ModelIface.Step.S3SyncEnd.Facts]
-  [IsaWitness.ModelIface.Arch.UserEntryFlags.Facts]
-  [IsaWitness.ModelIface.Arch.UserEntryVlow.Facts] in
-theorem abortedLate {s t : State} {c : Cfg} {acc : AccessDescriptor} {al : Bool}
-    {va : BitVec 64} (h : AbortUserProjectionReady s c acc al va t) :
-    t.regs.PSTATE.EL ≠ 0#2 := by
-  obtain ⟨⟨el, _, hel, _, _, eq, _⟩, _⟩ := h
-  rw [eq]
-  rcases hel with h | h <;> rw [h] <;> decide
 
 section Late
 variable {s t : State} {acc : AccessDescriptor} {c : Cfg}

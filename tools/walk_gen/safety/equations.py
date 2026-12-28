@@ -59,8 +59,8 @@ class Projections:
         if lhs == rhs:
             return f"(show {lhs} = {rhs} from rfl)"
         rules = (*self.defs[i], "baseOf", "Fin.getElem_fin", "Vector.getElem_setIfInBounds",
-                 "↓reduceIte", "Transfer.copyX", "KitL1.addSubImmU_val64",
-                 "KitL1.op64U", "snapRegs")
+                 "↓reduceIte", "Transfer.copyX", "IsaWitness.Release.Export.KitL1.addSubImmU_val64",
+                 "IsaWitness.Release.Export.KitL1.op64U", "snapRegs")
         simp = f"simp (disch := decide +kernel) only [{', '.join(rules)}]"
         return (f"(show {lhs} = {rhs} from by "
                 f"(try {simp}) <;> change {chain} = {rhs} <;> bv_omega)")
@@ -132,7 +132,7 @@ class Projections:
         name = self.gpr(i).lstrip("(").split()[0]
         return (f"(show BitVec.setWidth 32 {self.gpr(i)}[{j}] = BitVec.setWidth 32 {self.g}[{src}] "
                 f"from by rw [{name}, Vector.getElem_setIfInBounds (by decide), "
-                "ite_eq_left (by decide +kernel), CertiFFI.Card.Walk.copyW _ _ _ (by decide), "
+                "ite_eq_left (by decide +kernel), IsaWitness.Release.Export.Walk.copyW _ _ _ (by decide), "
                 "BitVec.setWidth_setWidth_of_le _ (by decide)] <;> rfl)")
 
     def page(self, i, j, proof, addr):
@@ -212,7 +212,7 @@ class Projections:
             base = self.states[k][1] if rn == 31 else f"{self.gpr(k)}[{rn}]"
             steps.append(f"rw [{name}, Vector.getElem_setIfInBounds_self (by decide)]")
             if row.tag == "subImm":
-                steps.append("rw [KitL1.addSubImmU_val64 true _ _ rfl]")
+                steps.append("rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 true _ _ rfl]")
                 steps.append(f"change {base} - {imm}#64 = _")
             else:
                 lemma = "Transfer.addSP" if rn == 31 else "Transfer.addImm"
@@ -273,7 +273,7 @@ class Projections:
         # MOVZ/MOVN discard the old register file. Check the closed expression
         # only after definitional equality with the actual reached write.
         op = "MoveWideOp_Z" if row.tag == "movz" else "MoveWideOp_N"
-        closed = (f"(CertiFFI.Card.Rules.Release.Export.KitL1.moveWideG .{op} "
+        closed = (f"(IsaWitness.Release.Export.KitL1.moveWideG .{op} "
                   f"⟨{sf}, {hw}, {imm}, {rd}⟩ (Vector.replicate 31 0#64)){low}")
         return (f"(show {lhs} = {value}#{width} from by "
                 + "; ".join(steps) + f" <;> change {closed} = _ <;> decide +kernel)")

@@ -7,6 +7,7 @@ public import CertiFFI.Card.Walk.ByteResult
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Frame
 
 /-! Eight length bytes for the HMAC inner digest and initialization of the outer hash. -/
+open IsaWitness.Release.Export.Walk.WordResult (shiftRight)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.SHA.Hmac.LengthStore
 open CertiFFI.Card Walk.OpStep Walk.WordResult
@@ -32,14 +33,14 @@ theorem first :
     (b16_g_91 base g sp fl V)[8] = bits g := by
   simp only [b16_g_91, Vector.getElem_setIfInBounds_self]
   unfold bits
-  rw [← show KitL1.rd64G 21#5 g = g[21] from read64 g 21#5 (by decide)]
+  rw [← show IsaWitness.Release.Export.KitL1.rd64G 21#5 g = g[21] from read64 g 21#5 (by decide)]
   refine insertZero g _ _ _ 21#5 3 rfl (by decide) (by decide) rfl ?_ ?_ <;> apply BitVec.eq_of_toNat_eq <;> decide +kernel
 
 theorem plus :
     (b16_g_96 base g sp fl V)[9] = bits g + 512#64 := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 8#5 (snapRegs (pcAt base 95) r sp 0#4) = r[8] := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get,-b16_g_91]
+      IsaWitness.Release.Export.KitL1.op64U 8#5 (snapRegs (pcAt base 95) r sp 0#4) = r[8] := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,-b16_g_91]
   exact congrArg (· + 512#64) (first base g sp fl V)
 
 theorem shift32 :
@@ -195,8 +196,8 @@ theorem args :
     let t := block16_out base g sp fl V
     t.g[0] = sp + 8#64 ∧ t.g[1] = g[29] - 72#64 := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 29#5 (snapRegs (pcAt base 104) r sp 0#4) = r[29] := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get]
+      IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs (pcAt base 104) r sp 0#4) = r[29] := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get]
   <;> exact ⟨rfl,rfl⟩
 
 theorem saved (r : Fin 31) (lo : 19 ≤ r.val) (range : r.val ≤ 20 ∨ 29 ≤ r.val) :
@@ -217,7 +218,7 @@ private theorem movz (a : BitVec 2) (b : BitVec 16) (x : BitVec 32) :
   rfl
 
 theorem constants : Constants (block16_out base g sp fl V).g := by
-  constructor <;> simp (disch := decide) [KitL1.moveWideG, read, movz] <;> decide +kernel
+  constructor <;> simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG, read, movz] <;> decide +kernel
 
 theorem buffer {m : ByteArray} {a : BitVec 64} (h : Filled m V a)
     (len : Length m.size) (cnt : (low g[21]).toNat = m.size)

@@ -43,7 +43,7 @@ theorem readSlot (h : Saved p fp lr d V) (b : ByteBudget E s₀ p 32) :
     rw [BitVec.toNat_add,BitVec.toNat_ofNat]; omega
 
 theorem readPair (h : Saved p fp lr d V) (b : ByteBudget E s₀ p 32) :
-    ReadOK s₀ (erase V (p + 16#64)) p 16 (SvebM1b.pair16 fp lr) := by
+    ReadOK s₀ (erase V (p + 16#64)) p 16 (IsaWitness.Release.Export.SvebM1b.pair16 fp lr) := by
   obtain ⟨U,hmem⟩ := h
   refine ⟨?_,fun j hj => b.normal _ (by omega),Nat.le_trans (by omega) b.low⟩
   intro j hj

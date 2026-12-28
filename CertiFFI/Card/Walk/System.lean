@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.Step
 public import CertiFFI.Card.Walk.Mrs
 public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
+open IsaWitness.Release.Export.S3RebuildCfg (rLocs rLocs_sub rebuildLocs tc_sub)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

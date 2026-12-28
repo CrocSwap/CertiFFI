@@ -4,6 +4,8 @@ public import CertiFFI.Card.Walk.Access
 public import CertiFFI.Card.Walk.PairOff
 public import CertiFFI.Card.Walk.LdpPost
 public import CertiFFI.Card.Walk.RegOffset
+open IsaWitness.Release.Export.KitL1 (rd64G)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

@@ -111,7 +111,7 @@ public import CertiFFI.Card.Entry.RecordedSnapshotCall
 
 @[expose] public noncomputable section
 {header}
-open CertiFFI.Card.Entry CertiFFI.Card.Walk.CalleeFrame
+open CertiFFI.Card.Entry CertiFFI.Card.Walk.CalleeFrame IsaWitness.Release.Export.Walk.CalleeFrame
 open {program().card} {program().card}.Standalone
 open {program().kernel}.Gen.{name}RecordedBlocks (Scope)
 

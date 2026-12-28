@@ -80,8 +80,8 @@ variable (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31) {v : Bit
   (h : g[r.toNat] = v) (b : BitVec 5)
 include h
 
-private theorem operand : Branch.Compare.gprValue r.toNat (KitL1.onGpr g) = v := by
-  unfold Branch.Compare.gprValue KitL1.onGpr
+private theorem operand : Branch.Compare.gprValue r.toNat (IsaWitness.Release.Export.KitL1.onGpr g) = v := by
+  unfold Branch.Compare.gprValue IsaWitness.Release.Export.KitL1.onGpr
   simp only [hr, ↓reduceDIte]
   exact h
 

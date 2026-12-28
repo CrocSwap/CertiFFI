@@ -2,7 +2,7 @@
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
 public import IsaWitness.Release.Export.KitLdpPostDefs
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUSpDefs
+public import IsaWitness.Release.Export.KitStoreUSpDefs
 public import IsaWitness.Release.Export.SvebLdpReadDefs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.SeeRetryInv
 public import IsaWitness.Forms.Export.Inventory
@@ -23,7 +23,7 @@ open IsaWitness.ModelIface.Model
 
 open IsaWitness.Release.Export.KitLdpPost
 
-open CertiFFI.Card.Rules.Release.Export.KitStore
+open IsaWitness.Release.Export.KitStore
 open IsaWitness.Std IsaWitness.Std.Cycle
 
 open IsaWitness.Release.Export.SvebM1b
@@ -68,10 +68,10 @@ def siteStoreUB (w : BitVec 32) (see : Int) (dsz : Nat) (Rn : BitVec 5) (off : B
     (Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (Register.SEE.set see s0.regs) = false) ∧
     ∀ (st : State) (Dc : AccessDescriptor),
       st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (KitStore.storeVAB Rn off st.regs)
+      IsaWitness.Std.Leak.WriteReady st (IsaWitness.Release.Export.KitStore.storeVAB Rn off st.regs)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false (Rn.toNat != 31) Dc st.regs)
         (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false false ∧
-      isAligned (KitStore.storeVAB Rn off st.regs)
+      isAligned (IsaWitness.Release.Export.KitStore.storeVAB Rn off st.regs)
         (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) = true
 
 section LdstUB

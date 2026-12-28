@@ -10,10 +10,13 @@ public import CertiFFI.Card.Walk.Site.Load
 `siteCbz_of`, `siteBl_of` (as `siteBcond_of`); `siteStpOff_of_view` (as `siteStpPre_of_view`);
 `siteLoadR_of_view` (as `siteLoadUB_of_view`, at `X[Rn] + regOff Rm ext sh`).
 -/
+open IsaWitness.Release.Export.SvebM1b (site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Site (baseVal_rd64 ldr_readReadyN)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_mem site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Std.Mem.Store CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF IsaWitness.Std.Translate
 
@@ -133,7 +136,7 @@ theorem siteStpOff_of_view {canon : InventoryWitnesses} {u : State} {c : Transla
   · obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep hr hm
     have hspt : st.regs.SP_EL0 = u.regs.SP_EL0 := by rw [hr]; exact hsp
     have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
-      KitLdpPost.baseVal_congr x.Rn hg hspt
+      IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hspt
     have h16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
     rw [hbase, h16]
     refine ⟨store_writeReady_af hCL hS4 H reach hr hm hw hal (by decide) (pair := true)
@@ -172,7 +175,7 @@ theorem siteLoadR_of_view {canon : InventoryWitnesses} {u : State} {c : Translat
       IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 R s0.regs =
         IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 R u.regs := fun R hR => by
     rw [← baseVal_rd64 hR, ← baseVal_rd64 hR]
-    exact KitLdpPost.baseVal_congr R hg hsp
+    exact IsaWitness.Release.Export.KitLdpPost.baseVal_congr R hg hsp
   have hbase : IsaWitness.Std.Forms.AddSubShift.rd64 Rn s0.regs + regOff Rm ext sh s0.regs =
       (IsaWitness.Std.Forms.AddSubShift.rd64 Rn u.regs + regOff Rm ext sh u.regs) := by
     unfold regOff

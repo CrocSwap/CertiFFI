@@ -10,6 +10,8 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeMulBlocks
 5-stage `Nat`-sum proof (`p == a*b`, `fold1 == p_lo + p_hi * feC`, `u % feP == (a*b) % feP`)
 and an abstract `ct_fe_norm` callee contract (`MulNormCalleeContract`). -/
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -21,7 +23,7 @@ open CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeMul
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeMulBlocks
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
@@ -150,11 +152,11 @@ private theorem mul_set_ne_of {g : Vector (BitVec 64) 31} {d i : Nat} {v x : Bit
   rw [mul_set_ne hi hne v]; exact h
 
 private theorem mul_rd64G_lt (g : Vector (BitVec 64) 31) (r : BitVec 5) (i : Nat)
-    (h : r.toNat = i) (hi : i < 31) : KitL1.rd64G r g = g[i] := by
-  subst h; simp [KitL1.rd64G, Nat.ne_of_lt hi, hi]
+    (h : r.toNat = i) (hi : i < 31) : IsaWitness.Release.Export.KitL1.rd64G r g = g[i] := by
+  subst h; simp [IsaWitness.Release.Export.KitL1.rd64G, Nat.ne_of_lt hi, hi]
 
-private theorem mul_rd64G_31 (g : Vector (BitVec 64) 31) : KitL1.rd64G 31 g = 0#64 := by
-  simp [KitL1.rd64G]
+private theorem mul_rd64G_31 (g : Vector (BitVec 64) 31) : IsaWitness.Release.Export.KitL1.rd64G 31 g = 0#64 := by
+  simp [IsaWitness.Release.Export.KitL1.rd64G]
 
 private theorem mul_integer_subrange_63_0 (n : Nat) :
     ArmFull.Functions.integer_subrange (n : Int) 63 0 = BitVec.ofNat 64 n := by
@@ -175,21 +177,21 @@ private theorem mul_integer_subrange_127_64 (n : Nat) (hn : n < 2 ^ 128) :
 
 private theorem mul_umulh_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
     mulVal (Multiply.Umulh.op ⟨rm, rn, rd⟩) (Multiply.Umulh.operands ⟨rm, rn, rd⟩) g =
-      BitVec.ofNat 64 ((KitL1.rd64G rn g).toNat * (KitL1.rd64G rm g).toNat / 2 ^ 64) := by
+      BitVec.ofNat 64 ((IsaWitness.Release.Export.KitL1.rd64G rn g).toNat * (IsaWitness.Release.Export.KitL1.rd64G rm g).toNat / 2 ^ 64) := by
   change ArmFull.Functions.integer_subrange
-      (((KitL1.rd64G rn g).toNat : Int) * ((KitL1.rd64G rm g).toNat : Int)) 127 64 = _
+      (((IsaWitness.Release.Export.KitL1.rd64G rn g).toNat : Int) * ((IsaWitness.Release.Export.KitL1.rd64G rm g).toNat : Int)) 127 64 = _
   rw [← Int.natCast_mul]
-  have hlt : (KitL1.rd64G rn g).toNat * (KitL1.rd64G rm g).toNat < 2 ^ 128 := by
-    have h1 := (KitL1.rd64G rn g).isLt
-    have h2 := (KitL1.rd64G rm g).isLt
+  have hlt : (IsaWitness.Release.Export.KitL1.rd64G rn g).toNat * (IsaWitness.Release.Export.KitL1.rd64G rm g).toNat < 2 ^ 128 := by
+    have h1 := (IsaWitness.Release.Export.KitL1.rd64G rn g).isLt
+    have h2 := (IsaWitness.Release.Export.KitL1.rd64G rm g).isLt
     exact Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_lt_of_lt h1 h2) (by decide)
   exact mul_integer_subrange_127_64 _ hlt
 
 private theorem mul_madd0_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5) :
     mulVal (Multiply.Madd.op ⟨1, rm, 31, rn, rd⟩) (Multiply.Madd.operands ⟨1, rm, 31, rn, rd⟩) g =
-      BitVec.ofNat 64 ((KitL1.rd64G rn g).toNat * (KitL1.rd64G rm g).toNat) := by
+      BitVec.ofNat 64 ((IsaWitness.Release.Export.KitL1.rd64G rn g).toNat * (IsaWitness.Release.Export.KitL1.rd64G rm g).toNat) := by
   change ArmFull.Functions.integer_subrange
-      (((KitL1.rd64G 31 g).toNat : Int) + ((KitL1.rd64G rn g).toNat : Int) * ((KitL1.rd64G rm g).toNat : Int)) 63 0 = _
+      (((IsaWitness.Release.Export.KitL1.rd64G 31 g).toNat : Int) + ((IsaWitness.Release.Export.KitL1.rd64G rn g).toNat : Int) * ((IsaWitness.Release.Export.KitL1.rd64G rm g).toNat : Int)) 63 0 = _
   rw [mul_rd64G_31, show ((0#64 : BitVec 64).toNat : Int) = 0 by decide, Int.zero_add, ← Int.natCast_mul]
   exact mul_integer_subrange_63_0 _
 
@@ -241,14 +243,14 @@ private theorem mul_adc64_nat (x y : BitVec 64) (c : Nat) :
 private theorem mul_carryVal_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5)
     {c : Nat} (hc : c ≤ 1) :
     let res := carryVal false (AddSubCarry.Adcs.operands ⟨1, rm, rn, rd⟩) g (BitVec.ofNat 1 c)
-    res.1 = (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) c).1 ∧
-    Sail.BitVec.extractLsb res.2 1 1 = BitVec.ofNat 1 (adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) c).2 := by
+    res.1 = (adc64 (IsaWitness.Release.Export.KitL1.rd64G rn g) (IsaWitness.Release.Export.KitL1.rd64G rm g) c).1 ∧
+    Sail.BitVec.extractLsb res.2 1 1 = BitVec.ofNat 1 (adc64 (IsaWitness.Release.Export.KitL1.rd64G rn g) (IsaWitness.Release.Export.KitL1.rd64G rm g) c).2 := by
   dsimp only
   have hcv : carryVal false (AddSubCarry.Adcs.operands ⟨1, rm, rn, rd⟩) g (BitVec.ofNat 1 c) =
-      ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g) (KitL1.rd64G rm g) (BitVec.ofNat 1 c) := by
+      ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G rn g) (IsaWitness.Release.Export.KitL1.rd64G rm g) (BitVec.ofNat 1 c) := by
     simp [carryVal, AddSubCarry.Adcs.operands, AddSubImm.opnd2]
   rw [hcv]
-  have h := addWithCarry64_eq_adc64 (KitL1.rd64G rn g) (KitL1.rd64G rm g) (BitVec.ofNat 1 c)
+  have h := addWithCarry64_eq_adc64 (IsaWitness.Release.Export.KitL1.rd64G rn g) (IsaWitness.Release.Export.KitL1.rd64G rm g) (BitVec.ofNat 1 c)
   have hcNat : (BitVec.ofNat 1 c).toNat = c := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
   simpa only [hcNat] using h
@@ -256,12 +258,12 @@ private theorem mul_carryVal_eq (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5
 private theorem mul_csinc32_eq (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (fl : BitVec 4) (rd : BitVec 5) {c : Nat} (hc : c ≤ 1)
     (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 c) :
-    KitL1.selectU true false (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩) (snapRegs pc g sp fl) =
+    IsaWitness.Release.Export.KitL1.selectU true false (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩) (snapRegs pc g sp fl) =
       BitVec.ofNat 64 c := by
-  rw [KitL1.selectU_val]
-  have hholds : KitL1.holdsU (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩).condition (snapRegs pc g sp fl) =
+  rw [IsaWitness.Release.Export.KitL1.selectU_val]
+  have hholds : IsaWitness.Release.Export.KitL1.holdsU (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
-    change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
+    change IsaWitness.Release.Export.KitL1.holdsU 3 (snapRegs pc g sp fl) = _
     rw [holdsU_3]; exact congrArg (· == 0#1) hfl
   have hcases : c = 0 ∨ c = 1 := by omega
   rcases hcases with rfl | rfl <;> (rw [hholds]; rfl)
@@ -270,25 +272,25 @@ private theorem mul_csinc64_eq (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp 
     (fl : BitVec 4) (rn rd : BitVec 5) (i : Nat) (hr : rn.toNat = i) (hi : i < 31)
     {v : BitVec 64} (hv : g[i] = v) {c : Nat} (hc : c ≤ 1)
     (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 c) :
-    KitL1.selectU true false (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩) (snapRegs pc g sp fl) =
+    IsaWitness.Release.Export.KitL1.selectU true false (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩) (snapRegs pc g sp fl) =
       v + BitVec.ofNat 64 c := by
-  rw [KitL1.selectU_val]
-  have hholds : KitL1.holdsU (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩).condition (snapRegs pc g sp fl) =
+  rw [IsaWitness.Release.Export.KitL1.selectU_val]
+  have hholds : IsaWitness.Release.Export.KitL1.holdsU (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
-    change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
+    change IsaWitness.Release.Export.KitL1.holdsU 3 (snapRegs pc g sp fl) = _
     rw [holdsU_3]; exact congrArg (· == 0#1) hfl
-  have hrd : KitL1.rd64G rn (KitL1.gprVec (snapRegs pc g sp fl)) = v := by
+  have hrd : IsaWitness.Release.Export.KitL1.rd64G rn (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl)) = v := by
     rw [mul_rd64G_lt _ rn i hr hi]
-    simp only [KitL1.gprVec, snapRegs, Vector.getElem_ofFn]; exact hv
+    simp only [IsaWitness.Release.Export.KitL1.gprVec, snapRegs, Vector.getElem_ofFn]; exact hv
   have hcases : c = 0 ∨ c = 1 := by omega
   rcases hcases with rfl | rfl
-  · change (if true = true then if KitL1.holdsU _ (snapRegs pc g sp fl) = true then
-        KitL1.rd64G rn (KitL1.gprVec (snapRegs pc g sp fl))
-      else Conditional.alter true false (KitL1.rd64G rn (KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
+  · change (if true = true then if IsaWitness.Release.Export.KitL1.holdsU _ (snapRegs pc g sp fl) = true then
+        IsaWitness.Release.Export.KitL1.rd64G rn (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))
+      else Conditional.alter true false (IsaWitness.Release.Export.KitL1.rd64G rn (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
     rw [hholds, hrd]; simp [BitVec.add_zero]
-  · change (if true = true then if KitL1.holdsU _ (snapRegs pc g sp fl) = true then
-        KitL1.rd64G rn (KitL1.gprVec (snapRegs pc g sp fl))
-      else Conditional.alter true false (KitL1.rd64G rn (KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
+  · change (if true = true then if IsaWitness.Release.Export.KitL1.holdsU _ (snapRegs pc g sp fl) = true then
+        IsaWitness.Release.Export.KitL1.rd64G rn (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))
+      else Conditional.alter true false (IsaWitness.Release.Export.KitL1.rd64G rn (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
     rw [hholds, hrd]; rfl
 
 private theorem mul_ofNat_c_toNat {c : Nat} (hc : c ≤ 1) :
@@ -302,26 +304,26 @@ private theorem mul_add_c_noov {v : BitVec 64} {c : Nat} (hv : v.toNat ≤ 2 ^ 6
 private theorem mul_csel_feC (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
     (fl : BitVec 4) (h17 : g[17] = mulC64)
     {c : Nat} (hc : c ≤ 1) (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 c) :
-    KitL1.selectU false false (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩) (snapRegs pc g sp fl) =
+    IsaWitness.Release.Export.KitL1.selectU false false (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩) (snapRegs pc g sp fl) =
       if c = 0 then 0#64 else mulC64 := by
-  rw [KitL1.selectU_val]
-  have hholds : KitL1.holdsU (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩).condition (snapRegs pc g sp fl) =
+  rw [IsaWitness.Release.Export.KitL1.selectU_val]
+  have hholds : IsaWitness.Release.Export.KitL1.holdsU (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩).condition (snapRegs pc g sp fl) =
       (BitVec.ofNat 1 c == 0#1) := by
-    change KitL1.holdsU 3 (snapRegs pc g sp fl) = _
+    change IsaWitness.Release.Export.KitL1.holdsU 3 (snapRegs pc g sp fl) = _
     rw [holdsU_3]; exact congrArg (· == 0#1) hfl
-  have hrd17 : KitL1.rd64G 17 (KitL1.gprVec (snapRegs pc g sp fl)) = mulC64 := by
-    simp [KitL1.rd64G, KitL1.gprVec, snapRegs, h17]
-  have hrd31 : KitL1.rd64G 31 (KitL1.gprVec (snapRegs pc g sp fl)) = 0#64 := by
-    simp [KitL1.rd64G]
+  have hrd17 : IsaWitness.Release.Export.KitL1.rd64G 17 (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl)) = mulC64 := by
+    simp [IsaWitness.Release.Export.KitL1.rd64G, IsaWitness.Release.Export.KitL1.gprVec, snapRegs, h17]
+  have hrd31 : IsaWitness.Release.Export.KitL1.rd64G 31 (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl)) = 0#64 := by
+    simp [IsaWitness.Release.Export.KitL1.rd64G]
   have hcases : c = 0 ∨ c = 1 := by omega
   rcases hcases with rfl | rfl
-  · change (if true = true then if KitL1.holdsU _ (snapRegs pc g sp fl) = true then
-        KitL1.rd64G 31 (KitL1.gprVec (snapRegs pc g sp fl))
-      else Conditional.alter false false (KitL1.rd64G 17 (KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
+  · change (if true = true then if IsaWitness.Release.Export.KitL1.holdsU _ (snapRegs pc g sp fl) = true then
+        IsaWitness.Release.Export.KitL1.rd64G 31 (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))
+      else Conditional.alter false false (IsaWitness.Release.Export.KitL1.rd64G 17 (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
     rw [hholds, hrd31]; rfl
-  · change (if true = true then if KitL1.holdsU _ (snapRegs pc g sp fl) = true then
-        KitL1.rd64G 31 (KitL1.gprVec (snapRegs pc g sp fl))
-      else Conditional.alter false false (KitL1.rd64G 17 (KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
+  · change (if true = true then if IsaWitness.Release.Export.KitL1.holdsU _ (snapRegs pc g sp fl) = true then
+        IsaWitness.Release.Export.KitL1.rd64G 31 (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))
+      else Conditional.alter false false (IsaWitness.Release.Export.KitL1.rd64G 17 (IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl))) else _) = _
     rw [hholds, hrd17]; rfl
 
 private theorem mul_cAdj_toNat {c : Nat} (hc : c ≤ 1) :
@@ -332,17 +334,17 @@ private theorem mul_cAdj_toNat {c : Nat} (hc : c ≤ 1) :
   · simp [mulC64]; decide
 
 private theorem mul_movz_977 (g : Vector (BitVec 64) 31) :
-    KitL1.moveWideG .MoveWideOp_Z ⟨1, 0, 977, 17⟩ g = 977#64 := by
-  change MoveWide.moveResult .MoveWideOp_Z 0 977 (KitL1.rd64G 17 g) = 977#64
+    IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨1, 0, 977, 17⟩ g = 977#64 := by
+  change MoveWide.moveResult .MoveWideOp_Z 0 977 (IsaWitness.Release.Export.KitL1.rd64G 17 g) = 977#64
   unfold MoveWide.moveResult; dsimp only
   rw [ite_eq_right (by decide : ¬ (MoveWideOp.MoveWideOp_Z == MoveWideOp.MoveWideOp_K) = true)]
   decide
 
 private theorem mul_movk_feC {g : Vector (BitVec 64) 31} (h17 : g[17] = 977#64) :
-    KitL1.moveWideG .MoveWideOp_K ⟨1, 2, 1, 17⟩ g = mulC64 := by
-  change MoveWide.moveResult .MoveWideOp_K 2 1 (KitL1.rd64G 17 g) = mulC64
-  have hrd : KitL1.rd64G 17 g = 977#64 := by
-    simp only [KitL1.rd64G, ite_eq_right (by decide : (17 : BitVec 5).toNat ≠ 31),
+    IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_K ⟨1, 2, 1, 17⟩ g = mulC64 := by
+  change MoveWide.moveResult .MoveWideOp_K 2 1 (IsaWitness.Release.Export.KitL1.rd64G 17 g) = mulC64
+  have hrd : IsaWitness.Release.Export.KitL1.rd64G 17 g = 977#64 := by
+    simp only [IsaWitness.Release.Export.KitL1.rd64G, ite_eq_right (by decide : (17 : BitVec 5).toNat ≠ 31),
       Vector.getElem?_eq_getElem (by decide : (17 : BitVec 5).toNat < 31), Option.getD_some]
     exact h17
   rw [hrd]; decide
@@ -375,8 +377,8 @@ private theorem mul_step_adds (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5)
     (hin : in_ < 31) (him : im < 31) (hid : id_ < 31) {vn vm : BitVec 64}
     (hn : g[in_] = vn) (hm : g[im] = vm) :
     ∃ (v : BitVec 64) (c : Nat),
-      (g.setIfInBounds id_ (AddSubShift.result true false (⟨1, 0, rm, 0, rn, rd⟩ : AddSubShift.Fields) (KitL1.onGpr g)).1)[id_] = v ∧
-      Sail.BitVec.extractLsb (AddSubShift.result true false (⟨1, 0, rm, 0, rn, rd⟩ : AddSubShift.Fields) (KitL1.onGpr g)).2 1 1 = BitVec.ofNat 1 c ∧
+      (g.setIfInBounds id_ (AddSubShift.result true false (⟨1, 0, rm, 0, rn, rd⟩ : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr g)).1)[id_] = v ∧
+      Sail.BitVec.extractLsb (AddSubShift.result true false (⟨1, 0, rm, 0, rn, rd⟩ : AddSubShift.Fields) (IsaWitness.Release.Export.KitL1.onGpr g)).2 1 1 = BitVec.ofNat 1 c ∧
       c ≤ 1 ∧ v.toNat + c * 2 ^ 64 = vn.toNat + vm.toNat := by
   have hs := addsShift_eq g rm rn rd
   rw [mul_rd64G_lt g rn in_ hrn hin, mul_rd64G_lt g rm im hrm him, hn, hm] at hs
@@ -454,7 +456,7 @@ private theorem mul_step_csinc32 (pc : BitVec 64) (g : Vector (BitVec 64) 31) (s
     {cin : Nat} (hcin : cin ≤ 1) (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 cin) :
     ∃ v : BitVec 64,
       (g.setIfInBounds (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩).Rd.toNat
-        (KitL1.selectU true false (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩) (snapRegs pc g sp fl)))[id_] = v ∧
+        (IsaWitness.Release.Export.KitL1.selectU true false (Conditional.Csinc.operands ⟨0, 31, 3, 31, rd⟩) (snapRegs pc g sp fl)))[id_] = v ∧
       v.toNat = cin :=
   ⟨BitVec.ofNat 64 cin, by
     change (g.setIfInBounds rd.toNat _)[id_] = _
@@ -467,7 +469,7 @@ private theorem mul_step_csinc64 (pc : BitVec 64) (g : Vector (BitVec 64) 31) (s
     (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 cin) (hle : vn.toNat ≤ 2 ^ 64 - 2) :
     ∃ v : BitVec 64,
       (g.setIfInBounds (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩).Rd.toNat
-        (KitL1.selectU true false (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩) (snapRegs pc g sp fl)))[id_] = v ∧
+        (IsaWitness.Release.Export.KitL1.selectU true false (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩) (snapRegs pc g sp fl)))[id_] = v ∧
       v.toNat = vn.toNat + cin :=
   ⟨vn + BitVec.ofNat 64 cin, by
     change (g.setIfInBounds rd.toNat _)[id_] = _
@@ -481,7 +483,7 @@ private theorem mul_step_csinc64_lt34 (pc : BitVec 64) (g : Vector (BitVec 64) 3
     (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 cin) (hlt : vn.toNat < 2 ^ 34) :
     ∃ v : BitVec 64,
       (g.setIfInBounds (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩).Rd.toNat
-        (KitL1.selectU true false (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩) (snapRegs pc g sp fl)))[id_] = v ∧
+        (IsaWitness.Release.Export.KitL1.selectU true false (Conditional.Csinc.operands ⟨1, rn, 3, rn, rd⟩) (snapRegs pc g sp fl)))[id_] = v ∧
       v.toNat = vn.toNat + cin :=
   mul_step_csinc64 pc g sp fl rn rd in_ id_ hrn hrd hin hid hn hcin hfl (by omega)
 
@@ -490,7 +492,7 @@ private theorem mul_step_csel (pc : BitVec 64) (g : Vector (BitVec 64) 31) (sp :
     (hfl : Sail.BitVec.extractLsb fl 1 1 = BitVec.ofNat 1 cin) :
     ∃ v : BitVec 64,
       (g.setIfInBounds (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩).Rd.toNat
-        (KitL1.selectU false false (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩) (snapRegs pc g sp fl)))[10] = v ∧
+        (IsaWitness.Release.Export.KitL1.selectU false false (Conditional.Csel.operands ⟨1, 17, 3, 31, 10⟩) (snapRegs pc g sp fl)))[10] = v ∧
       v.toNat = cin * feC :=
   ⟨if cin = 0 then 0#64 else mulC64, by
     change (g.setIfInBounds 10 _)[10] = _
@@ -1659,7 +1661,7 @@ theorem ct_fe_mul_contract (E : Env) (good : E.Safe) (hdet : FE.CodeDet E)
       hcode hOk0 s₀ hAt hStart
   have hSp126' : s126.regs.SP_EL0 = sp1 := hSp126.trans hsp1
   have hsd : ∀ (gv : Vector (BitVec 64) 31) (r : BitVec 5) (i : Nat) (h : r.toNat = i) (hi : i < 31),
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 r (KitL1.onGpr gv) = gv[i] := by
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 r (IsaWitness.Release.Export.KitL1.onGpr gv) = gv[i] := by
     intro gv r i h hi
     change (if r.toNat = 31 then 0#64 else gv[r.toNat]?.getD 0) = gv[i]
     subst h; simp [Nat.ne_of_lt hi, hi]

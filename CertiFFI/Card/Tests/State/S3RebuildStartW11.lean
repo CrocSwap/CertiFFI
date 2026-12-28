@@ -14,6 +14,9 @@ The card's entry premises of `start_of_entry` all hold at `W11.st` for its word 
 `CfgScope`, `ModelEmulatorOff`, `userP` and `NextWordFacts`. `CodeAtPC` is decided per byte
 over `memOf st = byte` (`W11.mem`), as `W11.fetch` decides its fetch.
 -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts (h357 hal hcfg hcls hcode hesb himp hldxp hretry)
+open IsaWitness.Release.Export.S3RebuildStart (runPremises_entry)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
@@ -22,13 +25,13 @@ open IsaWitness.Release.Export.Assumptions.RunPremises
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts
 namespace CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.Release
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open CertiFFI.Card.Tests.State.W11
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk

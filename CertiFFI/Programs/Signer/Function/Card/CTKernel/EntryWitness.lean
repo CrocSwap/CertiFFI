@@ -15,6 +15,7 @@ Inhabits `CtSignX L a img F₀ sk msg nd r k s ∧ OnCore s ∧ EntryY.AccessOK 
 directly on a concrete GB10-shaped state derived from `Seal.ArchWitness.stateOf .ctKernel`
 (patching only `SP_EL0` and `gpr[0..4]` to point to mapped, disjoint low-half regions).
 Zero `sorry`, zero axioms; no execution is claimed here (proofs attach in Phase 2e). -/
+open IsaWitness.Release.Export.Bridge.Cycle (FetchBackedScope)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.Assumptions.ChipPremises (aa64el0 census el3SysTrapRes0 gcsEnRes0 implementationParameters intCfg ls64Dep mte4PAuth2 noAArch32Above noMteStoreOnly nonSecure securityEncoding)
 @[expose] public noncomputable section
@@ -30,7 +31,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std
 open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Bridge.Cycle
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.OS.Standard
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
@@ -53,8 +54,8 @@ def patchGprSp (s : State) (sp : BitVec 64) (g : Vector (BitVec 64) 31) : State 
 
 private theorem patchGprSp_agree_rebuild (s : State) (sp : BitVec 64)
     (g : Vector (BitVec 64) 31) :
-    Agree S3RebuildCfg.rebuildLocs s.regs (patchGprSp s sp g).regs := by
-  have hok : ∀ l ∈ S3RebuildCfg.rebuildLocs,
+    Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs (patchGprSp s sp g).regs := by
+  have hok : ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs,
       (match l with
         | .gpr _ | .field .SP_EL0 | .z _ | .vlow _ | .p _ => false
         | _ => true) = true := by
@@ -78,7 +79,7 @@ private theorem patchGprSp_agree_rebuild (s : State) (sp : BitVec 64)
 private theorem patchGprSp_cfgAt (s : State) (sp : BitVec 64) (g : Vector (BitVec 64) 31)
     (va : BitVec 64) :
     Translate.cfgAt (patchGprSp s sp g) va = Translate.cfgAt s va :=
-  S3RebuildCfg.cfgAt_of_agree (patchGprSp_agree_rebuild s sp g) va
+  IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree (patchGprSp_agree_rebuild s sp g) va
 
 private theorem patchGprSp_el0ReadPA? (s : State) (sp : BitVec 64) (g : Vector (BitVec 64) 31)
     (va : BitVec 64) :
@@ -835,11 +836,11 @@ private theorem patchGprSp_osMaintained {s : State} {sp : BitVec 64} {g : Vector
     · rw [eB, ← ew]; exact st
   have hMem : IsaWitness.Std.Mem.Store.MemPremises (patchGprSp s sp g) :=
     ⟨h.memCfg.lse2, h.memCfg.noMTE2,
-      S3RebuildCfg.noAlignCheck_of_agree hA hbe.1 hbe.2.2.1 ⟨0, h.dataBacked.cfg 0⟩
+      IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree hA hbe.1 hbe.2.2.1 ⟨0, h.dataBacked.cfg 0⟩
         h.memCfg.noAlignCheck⟩
   have hDB : DataMemoryBacked (patchGprSp s sp g) :=
     patchGprSp_dataBacked h.dataBacked
-      (S3RebuildMem.littleEndian_of_agree hA hbe hbe h.dataBacked.littleEndian)
+      (IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree hA hbe hbe h.dataBacked.littleEndian)
   exact ⟨kmcB, hOff, h.catchQuiet, ⟨h.cycleReady.emulatorOff, h.cycleReady.edesrZero⟩,
     h.syncCfg, hMem, h.pmuUserOff, h.noStep, hDB⟩
 
@@ -958,7 +959,7 @@ private theorem witness_memOS :
     { hos_full with dataBacked := hDB }
   have hctrl : CertiFFI.Card.OS.Standard.Controls (featureAt (seeReset witnessState).regs)
       (seeReset witnessState) :=
-    ⟨Soft.ofMaintained hos.software, witness_idView⟩
+    ⟨IsaWitness.Release.Export.OS.Standard.Soft.ofMaintained hos.software, witness_idView⟩
   have hnv2 : featureAt witnessRegs .FEAT_NV2 = false := by decide +kernel
   refine ⟨witness_disjoint, hrdd, hwalks, hnorm, hos, ?_, ?_, hctrl, ?_, ?_, ?_, ?_, witness_cfg0,
     witness_hostVhe, witness_e0eZero, witness_cfgUpper, by rw [witness_reset]; rfl, ?_, ?_, ?_, ?_, ?_⟩

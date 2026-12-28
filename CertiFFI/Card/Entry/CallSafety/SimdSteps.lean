@@ -21,7 +21,7 @@ variable {plan : AccessPlan} {E : Env} {scope : VA → Prop} {pc next : VA} {nex
 
 /-- What the kernel computes about the word of one instruction. -/
 def wordOk (op : Listing.Op) : Bool :=
-  wordContinuesOk op.encode && CardNoRetry.NonRaiserWord op.encode && IsaWitness.Std.Simd.checkControls op.encode
+  wordContinuesOk op.encode && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode && IsaWitness.Std.Simd.checkControls op.encode
 
 /-- One load or store: where it is, and what comes after it. -/
 structure Site (plan : AccessPlan) (E : Env) (pc next : VA) (op : Listing.Op) : Prop where
@@ -36,7 +36,7 @@ structure Site (plan : AccessPlan) (E : Env) (pc next : VA) (op : Listing.Op) : 
 namespace Site
 variable {op : Listing.Op}
 theorem word (h : Site plan E pc next op) :
-    Continues op.encode ∧ CardNoRetry.NonRaiserWord op.encode = true ∧ IsaWitness.Std.Simd.KeepsControls op.encode := by
+    Continues op.encode ∧ IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true ∧ IsaWitness.Std.Simd.KeepsControls op.encode := by
   have ok := h.ok
   unfold wordOk at ok
   rw [Bool.and_eq_true, Bool.and_eq_true] at ok

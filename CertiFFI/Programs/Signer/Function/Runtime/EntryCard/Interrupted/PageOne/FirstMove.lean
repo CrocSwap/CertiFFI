@@ -8,6 +8,7 @@ public import CertiFFI.Card.Walk.DirectReady
 
 /-! The first cycle, `mov x0, x1`, from the start state. -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry

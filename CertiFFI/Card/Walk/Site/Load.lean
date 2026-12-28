@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Walk.Site.Load
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstU
-public import CertiFFI.Card.Rules.Release.Export.KitLoadR
+public import IsaWitness.Release.Export.KitLoadR
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.InterruptView
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUB
@@ -13,10 +14,12 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.UFrame
 read-descriptor separation at `seeReset s` and the configuration kept to `t`, every low VA reads
 the same byte at `t` as at `seeReset s`.
 -/
+open IsaWitness.Release.Export.SvebM1b (kit_hend_of)
+open IsaWitness.Release.Export.Walk.Site (baseVal_rd64)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 namespace CertiFFI.Card.Walk.Site
 open CertiFFI.Card.Rules.Release.TwoRun
@@ -27,20 +30,6 @@ open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.Release.Export
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
-
-/-- `seeReset` keeps the EL0 byte view. -/
-theorem el0ReadByte_seeReset [IsaWitness.ModelIface.Step.StepFacts] (t : State) (va : BitVec 64) :
-    Translate.el0ReadByte? (seeReset t) va = Translate.el0ReadByte? t va := by
-  unfold Translate.el0ReadByte?
-  rw [IsaWitness.Std.Leak.AtEL.Irq.cfgAt_seeReset]
-  rfl
-
-theorem baseVal_rd64 {Rn : BitVec 5} (hRn : Rn.toNat ≠ 31) (r : Regs) :
-    IsaWitness.Release.Export.KitLdpPost.baseVal Rn r = IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 Rn r := by
-  unfold IsaWitness.Release.Export.KitLdpPost.baseVal
-  split
-  · exact absurd ‹_› hRn
-  · rfl
 
 section Load
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
@@ -108,18 +97,18 @@ theorem loadStepR (k : Nat) {f : Form} (D : FormData f)
     (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q) :
     t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = s.regs.gpr.setIfInBounds Rt.toNat (val (seeReset s)) ∧
-      SvebM1b.UserKeptV1 s.regs t.regs ∧
+      IsaWitness.Release.Export.SvebM1b.UserKeptV1 s.regs t.regs ∧
       ∀ q : BitVec 64, q.getLsbD 55 = false →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg, hb⟩ :=
-    KitLoad.loadU_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see ks hc x hx
+    IsaWitness.Release.Export.KitLoad.loadU_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see ks hc x hx
       dsz regsz sg Rn Rt off hE hRn hRt IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (val (seeReset s)) (fun s0 h => ⟨(hsl _ hsite s0 h).1, hbind _ hsite s0 h,
           (hsl _ hsite s0 h).2⟩) hend
       sep hcfg
-  have hu := KitLoad.loadU_userV1R I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see
+  have hu := IsaWitness.Release.Export.KitLoad.loadU_userV1R I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see
     ks hc x hx dsz regsz sg Rn Rt off hE hRn
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (hsl _ hsite) hend
   exact ⟨hpc, hg, hu, hb⟩
@@ -141,7 +130,7 @@ theorem ldpStepR (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.
     t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = (s.regs.gpr.setIfInBounds x.Rt.toNat (lo (seeReset s))).setIfInBounds
         x.Rt2.toNat (hi (seeReset s)) ∧
-      SvebM1b.UserKeptV1 s.regs t.regs ∧
+      IsaWitness.Release.Export.SvebM1b.UserKeptV1 s.regs t.regs ∧
       ∀ q : BitVec 64, q.getLsbD 55 = false →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
@@ -150,7 +139,7 @@ theorem ldpStepR (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.
   have htc : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.tc x = true := by simp
       [IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.tc, hRn]
   obtain ⟨_, _, _, _, _, hpc, hg, hb⟩ :=
-    SvebM1b.ldp_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hne hRn
+    IsaWitness.Release.Export.SvebM1b.ldp_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hne hRn
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor hRt hRt2 (lo (seeReset s))
       (hi (seeReset s))
       (fun s0 h => by
@@ -194,7 +183,7 @@ theorem ldpPostStepR (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpPos
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg, hsp, hb⟩ :=
-    KitLdpPost.ldpPost_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hwb hne
+    IsaWitness.Release.Export.KitLdpPost.ldpPost_gprR I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hwb hne
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor hRt hRt2 (lo (seeReset s))
       (hi (seeReset s)) (hsl _ hsite) hend sep hcfg
   exact ⟨hpc, hg, hsp, hb⟩
@@ -219,13 +208,13 @@ theorem loadStepRB (k : Nat) {f : Form} (D : FormData f)
     (hcfg : ∀ q, Translate.cfgAt t q = Translate.cfgAt (seeReset s) q) :
     t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = s.regs.gpr.setIfInBounds Rt.toNat (val (seeReset s)) ∧
-      SvebM1b.UserKeptV1 s.regs t.regs ∧
+      IsaWitness.Release.Export.SvebM1b.UserKeptV1 s.regs t.regs ∧
       ∀ q : BitVec 64, q.getLsbD 55 = false →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, _, hpc, hg⟩ :=
-    KitLoad.loadU_gprB I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see ks hc x hx
+    IsaWitness.Release.Export.KitLoad.loadU_gprB I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see ks hc x hx
       dsz regsz sg Rn Rt off hE hRt IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (val (seeReset s))
       (fun s0 h => ⟨(hsl _ hsite s0 h).1, (hsl _ hsite s0 h).2.1, hbind _ hsite s0 h,
@@ -234,7 +223,7 @@ theorem loadStepRB (k : Nat) {f : Form} (D : FormData f)
     x hx dsz regsz sg Rn Rt off hE IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (hsl _ hsite) hend
   obtain ⟨sExec, st, t1, v, hp, est, mst, ⟨⟨hfr, hc1⟩, -⟩, hmt, -, -⟩ :=
-    KitLoad.loadU_stepB I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see ks hc x hx
+    IsaWitness.Release.Export.KitLoad.loadU_stepB I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf D hdata hcf E see ks hc x hx
       dsz regsz sg Rn Rt off hE IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun _ st t => ((∀ q : BitVec 64, q.getLsbD 55 = false →
           Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q) ∧

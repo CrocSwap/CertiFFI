@@ -1,7 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import CertiFFI.Card.Execution.Release.Export.ClassCycle
+public import IsaWitness.Release.Export.CensusFaultForm
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Execution.Release.Export.CensusErrorCalls
+public import IsaWitness.Release.Export.CensusErrorCalls
 import IsaWitness.ModelIface.Step.Export.UserPacEntry
 import IsaWitness.ModelIface.Arch.Export.S3PacWpDet
 import IsaWitness.ModelIface.Step.Export.UserSvc
@@ -39,41 +41,15 @@ local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
 open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
-open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes CertiFFI.Card.Execution.Memory.Lanes
+open IsaWitness.Release.Export.SystemCases IsaWitness.Release.Instruction.Lanes IsaWitness.Release.Export.Memory.Lanes
 open IsaWitness.Release.Export.Profile
-open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects IsaWitness.Cycle.Proof.User.Faults CertiFFI.Card.Execution.Proof.Faults
+open IsaWitness.Cycle.Proof.User.Effects IsaWitness.Release.Export.Proof.Effects IsaWitness.Cycle.Proof.User.Faults
 open IsaWitness.Release.Export.FaultOrderProfile
-
-theorem loadErrorCalls_of_gapCtx {W : Footprint} {r : State} (ctx : GapCtx fullInventory W r)
-    (term : ∀ {α : Type}, Call α → Prop) : ErrorCalls @ErrorCallQ W [.read, .readP] r @term := by
-  obtain ⟨_, _, _, _, _, _, _, H, reach⟩ := ctx.reach
-  have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
-  have back := (facts.reachExec_execInv H reach).2.1
-  have mem := facts.memPremises_reachExec H reach H.memCfg
-  intro α a u hk
-  rcases List.mem_cons.mp hk with one | pair
-  · exact IsaWitness.Release.Export.ReadCalls.readErrorCalls back mem _ a u (List.mem_singleton.mpr one)
-  exact IsaWitness.Release.Export.ReadCalls.readPairErrorCalls back mem _ a u pair
-
-def CensusFaultForm {g : Form} (wit : FormWitness g) : Prop :=
-  (∀ k ∈ wit.effects.calls, k ∉ [CallKind.sys, .userSys, .sysInstr128,
-    .timedWait, .callSupervisor, .checkSupervisorTrap]) ∧
-  ∀ cs ∈ wit.spec.cases, ∀ (R : Type) [SailReal R] y, FaultOrder (cs.prog R y)
 
 variable {f x r : State} {dr : __InstrEnc × BitVec 32} {w : BitVec 32}
     {d : DecodedForm inv} {cs : Case d.witness.spec.Fields}
 
-theorem CensusFaultForm.at_case (h : CensusFaultForm d.witness)
-    (H : S3HypFullG fullInventory inv s c acc)
-    (reach : ReachExec s f x dr w) (form : ExecForm real inv w x r d cs) :
-    FaultCase real x r d cs := by
-  have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
-  have safe := facts.drawsSafe_s3_free _ _ _ _ H _ _ d.inInv real cs form.1 d.fields
-  have order := h.2 cs form.1 real d.fields
-  exact ⟨(formGapCtx H reach form).2, order.2 _, ErrorOrder.quiet order.1 safe,
-    censusErrorCalls_nonDirect H reach form h.1⟩
-
-theorem CensusFaultForm.exit (h : CensusFaultForm d.witness)
+theorem CensusFaultForm.exit (h : IsaWitness.Release.Export.Faults.CensusFaultForm d.witness)
     (start : L1CycleStartPremises357S fullInventory inv s c acc)
     (reach : ReachExec s f x dr w) (form : ExecForm real inv w x r d cs) :
     Syndrome.ExactFormExit (cs.prog real d.fields) x r := by

@@ -27,16 +27,16 @@ attribute [local simp] block1_out b1_g_15 b1_g_16 b1_g_17 block2_out b2_g_19 b2_
   LogicalShift.Orr.operands
 
 private theorem subRead (r : BitVec 5) (hr : r.toNat < 31) :
-    AddSubShift.rd64 r (KitL1.onGpr g) = g[r.toNat] := read64 g r hr
+    AddSubShift.rd64 r (IsaWitness.Release.Export.KitL1.onGpr g) = g[r.toNat] := read64 g r hr
 
-private theorem one : KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,1#16,24#5⟩ g = 1#64 := by
-  change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,1,24⟩ (Vector.replicate 31 0) = _
+private theorem one : IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,1#16,24#5⟩ g = 1#64 := by
+  change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,1,24⟩ (Vector.replicate 31 0) = _
   decide +kernel
 
 theorem checkArgs (ov : Bool) (ret : g[0] = bit ov) :
     let v := block1_out base g sp fl V
     v.g[24] = 1#64 ∧ v.g[25] = bit (!ov) ∧ v.g[0] = sp + 104#64 := by
-  simp (disch := decide) [one,AddSubShift.result,subRead,ret,KitL1.addSubImmU_val64]
+  simp (disch := decide) [one,AddSubShift.result,subRead,ret,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   refine ⟨?_,rfl⟩
   cases ov <;> decide +kernel
 
@@ -55,13 +55,13 @@ theorem branchRegs (i : Fin 31) (lo : 19 ≤ i.val) :
   simp (disch := omega)
 
 private theorem read29 (pc : BitVec 64) :
-    KitL1.op64U 29#5 (snapRegs pc g sp 0#4) = g[29] := rfl
+    IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g sp 0#4) = g[29] := rfl
 
 theorem initArgs (fp : g[29] = sp + 208#64) :
     let v := block3_out base g sp fl V
     v.g[0] = sp + 140#64 ∧ v.g[1] = g[21] ∧ v.g[2] = g[20] ∧
     v.g[3] = g[23] ∧ low v.g[4] = low g[22] := by
-  simp (disch := decide) [moveX,read64,mov,read,KitL1.addSubImmU_val64,read29,fp]
+  simp (disch := decide) [moveX,read64,mov,read,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read29,fp]
   change sp + 208#64 - 68#64 = _
   bv_omega
 

@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 
+open IsaWitness.Release.Export.CycleKeepsUserSplitPT (formAvoidsOkPL_anti)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)

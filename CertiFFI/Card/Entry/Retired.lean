@@ -23,7 +23,7 @@ inductive AccessIndex where
 
 def AccessIndex.offset (ix : AccessIndex) (g : Vector (BitVec 64) 31) : VA :=
   match ix with
-  | .reg rm => KitL1.rd64G rm g
+  | .reg rm => IsaWitness.Release.Export.KitL1.rd64G rm g
   | .extended rm opt shift => regOffsetG rm opt shift g
 
 structure Access where
@@ -249,22 +249,22 @@ At those rows require the no-retry property at the actual reset pre-state. -/
 def RetrySafe (s : State) (op : Listing.Op) : Prop :=
   match op with
   | .nop | .paciasp | .autiasp => ∀ t, ¬ NoTargetRetryV2 Rat fullInventory (seeReset s) t
-  | _ => CardNoRetry.NonRaiserWord op.encode = true
+  | _ => IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true
 
 theorem RetrySafe.of_word {s : State} {op : Listing.Op}
-    (nr : CardNoRetry.NonRaiserWord op.encode = true) : RetrySafe s op := by
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true) : RetrySafe s op := by
   unfold RetrySafe
   split
-  · rw [show CardNoRetry.NonRaiserWord Listing.Op.nop.encode = false by decide +kernel] at nr
+  · rw [show IsaWitness.Release.Export.CardNoRetry.NonRaiserWord Listing.Op.nop.encode = false by decide +kernel] at nr
     contradiction
-  · rw [show CardNoRetry.NonRaiserWord Listing.Op.paciasp.encode = false by decide +kernel] at nr
+  · rw [show IsaWitness.Release.Export.CardNoRetry.NonRaiserWord Listing.Op.paciasp.encode = false by decide +kernel] at nr
     contradiction
-  · rw [show CardNoRetry.NonRaiserWord Listing.Op.autiasp.encode = false by decide +kernel] at nr
+  · rw [show IsaWitness.Release.Export.CardNoRetry.NonRaiserWord Listing.Op.autiasp.encode = false by decide +kernel] at nr
     contradiction
   · exact nr
 
 theorem RetrySafe.ordinary {s : State} {op : Listing.Op} (h : RetrySafe s op)
-    (ne : ¬ op.single = true) : CardNoRetry.NonRaiserWord op.encode = true := by
+    (ne : ¬ op.single = true) : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true := by
   unfold RetrySafe at h
   split at h
   · exact absurd rfl ne

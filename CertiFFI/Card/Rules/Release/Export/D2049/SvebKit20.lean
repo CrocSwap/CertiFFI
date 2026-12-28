@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Tests.State.CardW11
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import IsaWitness.Release.Export.D2049.RatCarrier
 /-!
 # `Release.Export.D2049.SvebKit20`: D2049 witnesses for `CardCycle` user-cycle rows (D2189 P1)
 
@@ -14,14 +14,14 @@ so its run, its outcome and its EL0 end state meet each joint type.
 -/
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CardW11
-open CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+open IsaWitness.Release.Export.D2049.RatCarrier
 open CertiFFI.Card.Tests.State.W11
 set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.D2049.SvebKit20
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+attribute [local instance] IsaWitness.Release.Export.D2049.RatCarrier.ratReal
 
 /-- The W11 user cycle on `Rat`: its end state, run, outcome and EL0. -/
 private theorem w11 : ∃ t : State,
@@ -29,7 +29,7 @@ private theorem w11 : ∃ t : State,
       (seeReset CertiFFI.Card.Tests.State.W11.st) = .ok () t ∧
     CycleOutcome Rat IsaWitness.Release.Export.FormInventory.fullInventory
       (seeReset CertiFFI.Card.Tests.State.W11.st) t ∧ t.regs.PSTATE.EL = 0#2 := by
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨t, hrun, hout, -, h0⟩ := CertiFFI.Card.Rules.Release.Export.CardW11.userCycle_w11 Rat
   exact ⟨t, hrun, hout, h0⟩
 

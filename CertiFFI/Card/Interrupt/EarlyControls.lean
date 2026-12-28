@@ -10,6 +10,8 @@ import IsaWitness.Release.Export.SveV1.V.Fetch
 import IsaWitness.ModelIface.Step.Export.GprsScope
 import IsaWitness.ModelIface.Step.Export.TwoRunMidSubclass
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_emu)
+open IsaWitness.Release.Export.S3RebuildCfg (noAlignCheck_of_agree pstate_IL_of_agree pstate_SS_of_agree rLocs rLocs_sub rebuildLocs rebuildLocs_end rebuildLocs_reach)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate answers_unique census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 @[expose] public noncomputable section
@@ -304,7 +306,7 @@ theorem keeps {d : __InstrEnc × BitVec 32} {w : BitVec 32}
   refine ⟨fresh,memory hyp.hdataBacked reset ?_,(ef _).symm.trans mem.lse2,
     (ef _).symm.trans mem.noMTE2,noAlignCheck_of_agree ag old.ready.el0 old.ready.noAArch32Above
       ⟨_,hyp.hdataBacked.cfg 0⟩ mem.noAlignCheck⟩
-  exact S3RebuildMem.littleEndian_of_agree ag
+  exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree ag
     ⟨old.ready.el0,old.ready.aarch64,old.ready.noAArch32Above,old.ready.aa64el0⟩
     ⟨fresh.ready.el0,fresh.ready.aarch64,fresh.ready.noAArch32Above,fresh.ready.aa64el0⟩
     hyp.hdataBacked.littleEndian

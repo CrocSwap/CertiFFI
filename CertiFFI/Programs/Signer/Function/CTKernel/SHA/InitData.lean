@@ -67,13 +67,13 @@ theorem copyData (im : Image E base) (h : Start E c) {d : Bytes 32} (hd : c.data
     (r 21 (by decide)).trans pre.data,pre.outside⟩
   have target : w.g[8] = c.buf + 97#64 := by
     have get (r : Vector (BitVec 64) 31) :
-        KitL1.op64U 8#5 (snapRegs (pcAt base 26) r v.sp 0#4) = r[8] := rfl
+        IsaWitness.Release.Export.KitL1.op64U 8#5 (snapRegs (pcAt base 26) r v.sp 0#4) = r[8] := rfl
     unfold Call.buf
     rw [← pre.sp]
-    simp (disch := decide) [w,KitL1.addSubImmU_val64,get]
+    simp (disch := decide) [w,IsaWitness.Release.Export.KitL1.addSubImmU_val64,get]
     <;> rfl
   have count : (w.g[9].setWidth 32).toNat = 32 := by
-    simp (disch := decide) [w,KitL1.moveWideG,read,movz]
+    simp (disch := decide) [w,IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
     <;> decide +kernel
   have data : Buffer w.V w.g[21] d := by
     rw [s.data]

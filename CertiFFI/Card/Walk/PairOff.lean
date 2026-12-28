@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkPairOff
 public import CertiFFI.Card.Walk.LoadU
 public import CertiFFI.Card.Walk.Site.Sites2
 public import CertiFFI.Card.Walk.Site.LdpOffF
@@ -9,6 +10,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_see)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept gpr_of_endAgree gpr_of_projRegs hfw_of_fetch kit_hend_of plannedRead_run see_gpr)
+open IsaWitness.Release.Export.Walk (BranchOk pairState)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -75,21 +80,10 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 open Forms.LoadStore
 open CertiFFI.Card.Walk.Site
 
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 open IsaWitness.Std.Mem.Store
-
-theorem pairState (d e : BitVec 5) (v : BitVec (IsaWitness.Forms.Impl.LdstKit.pbytes2 64 * 8))
-    (r : Regs) : (pairRegs d e v r).PSTATE = r.PSTATE := by
-  unfold pairRegs
-  dsimp only
-  have pair (x y : BitVec 64) :
-      (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 e y
-        (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 d x r)).PSTATE = r.PSTATE :=
-    (KitL1.writeX64_kept e y _).1.trans (KitL1.writeX64_kept d x r).1
-  have spe (q : Regs) : (IsaWitness.Forms.Impl.LdstKit.speGPR q).PSTATE = q.PSTATE := rfl
-  split <;> simp only [spe, pair]
 
 structure PairGuard (s : State) (w : BitVec 32) (x : LdpOffset.Fields) (lo hi : BitVec 64) : Prop where
   cf : classifyForm w = some LdpOffset.form
@@ -98,7 +92,7 @@ structure PairGuard (s : State) (w : BitVec 32) (x : LdpOffset.Fields) (lo hi : 
   ov : LdpOffset.ovLDP x = false
   rt : x.Rt.toNat ≠ 31
   rt2 : x.Rt2.toNat ≠ 31
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   sp : x.Rn.toNat = 31 → (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16) = false
@@ -129,7 +123,7 @@ theorem pairOff {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fiel
   have site := LineCert.siteLdpB_of_view fullInventory hCL hS4 x lo hi w B.H g.bt g.sp g.view
   have arm := LineCert.armLdpB (real := Rat) I₀ rfl fullInventory hS4 (fun _ _ h => h)
     H w g.cf x g.enc g.sf g.ov lo hi site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -140,16 +134,16 @@ theorem pairOff {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fiel
   have hu := ldp_userV1B I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el _ hf g.cf x g.enc g.sf g.ov IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 h => by
       obtain ⟨a, b, c, -, -, f⟩ := site s0 h
       exact ⟨a, b, c, f⟩) hend
   obtain ⟨sExec, st, t1, v, hp, est, mst, ⟨⟨hfr, hc1⟩, hPv, hps, hbe, hlo, hhi⟩, hmt, hpc, ha⟩ :=
-    KitLdpSp.ldp_stepB I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    IsaWitness.Release.Export.KitLdpSp.ldp_stepB I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H cyc r.el _ hf g.cf x g.enc g.sf g.ov IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun v st t => ((∀ q : BitVec 64, q.getLsbD 55 = false →
           Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q) ∧
@@ -181,11 +175,11 @@ theorem pairOff {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpOffset.Fiel
       (fun v st t hpost => by rw [hpost.2.1.1]; exact ⟨rfl, rfl, rfl⟩)
       InstrFrame.endFp hend
   have hg : sExec.regs.gpr = (seeReset s).regs.gpr := gpr_of_projRegs hp
-  have fl := KitL1.nzcv_of_endAgree ha
+  have fl := IsaWitness.Release.Export.KitL1.nzcv_of_endAgree ha
   rw [pairState, hPv.1, hps] at fl
   refine ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hu.1.2.2.2.2.2.2, hu.2, hpc, ?_, hu.1.1,
     fl, fun q hq => ?_⟩
-  · rw [gpr_of_endAgree ha, P.pairRegs_gpr _ _ _ _ (hPv.1 ▸ hbe) g.rt g.rt2, hPv.1, est,
+  · rw [gpr_of_endAgree ha, IsaWitness.Release.Export.SvebM1b.P.pairRegs_gpr _ _ _ _ (hPv.1 ▸ hbe) g.rt g.rt2, hPv.1, est,
       see_gpr, hg, hlo, hhi]
     rfl
   · rw [IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg (fun q => (hcfg q).trans (hc1 q).symm)

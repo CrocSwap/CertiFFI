@@ -28,7 +28,7 @@ def writes (r : Vector (BitVec 64) 31) (s : BitVec 64) (v : Walk.Bytes) : Nat â†
     Walk.patch (writes r s v n) (baseOf r s 19#5 + LoadStore.StrbImmU.offset f)
       (IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrbImmU.dsz f)) (fun j =>
         (Sail.BitVec.castWidth (m := IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrbImmU.dsz f) * 8)
-          (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrbImmU.dsz f) 31#5 (KitL1.onGpr r))).extractLsb' (8*j) 8)
+          (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrbImmU.dsz f) 31#5 (IsaWitness.Release.Export.KitL1.onGpr r))).extractLsb' (8*j) 8)
 
 theorem generated :
     (block9_out base g sp fl V).V = writes (b9_g_42 base g sp fl V) sp V 65 := by

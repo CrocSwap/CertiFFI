@@ -28,7 +28,7 @@ private theorem walked {s t : State} (path : Walks s t) (v : VA)
     (Translate.el0FetchPA? t v).isSome := by
   induction path with
   | refl => exact h
-  | snoc _ hop ih => exact SvebCycleTaken.fetchPA_of_taken hop.1 hop.2 ih
+  | snoc _ hop ih => exact IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken hop.1 hop.2 ih
 
 theorem textAt {s : State} (path : Walks (seeReset state) (seeReset s))
     (mem : ∀ i (hi : i < codeBytes.length),

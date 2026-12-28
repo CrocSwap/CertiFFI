@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.LdpExactFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.StpPreFacts
 
 /-! Register frames for saving and restoring stack pairs. -/
+open IsaWitness.Release.TwoRun.StpPreWord (addr payload seen start)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Stack
 open CT0ScIsZero
@@ -77,11 +78,11 @@ open CertiFFI.Card.Rules.Release.TwoRun
 
 theorem storeSP {s : State} {r0 : Regs} (h : LoadInv r0 s)
     (x : Forms.LoadStore.StpPre.Fields) (rn : x.Rn.toNat = 31) :
-    StpPreWord.postRegs x s =
-      {(StpPreWord.seen s).regs with SP_EL0 := StpPreWord.addr x s} := by
+    IsaWitness.Release.TwoRun.StpPreWord.postRegs x s =
+      {(IsaWitness.Release.TwoRun.StpPreWord.seen s).regs with SP_EL0 := IsaWitness.Release.TwoRun.StpPreWord.addr x s} := by
   have off : Register.SPESampleInFlight.get
-      {(StpPreWord.seen s).regs with SP_EL0 := StpPreWord.addr x s} = false := h.ready.off.speIdle
-  simp only [StpPreWord.postRegs, KitStp.stpRegs, rn, ite_true, off, Bool.false_eq_true, ite_false]
+      {(IsaWitness.Release.TwoRun.StpPreWord.seen s).regs with SP_EL0 := IsaWitness.Release.TwoRun.StpPreWord.addr x s} = false := h.ready.off.speIdle
+  simp only [IsaWitness.Release.TwoRun.StpPreWord.postRegs, IsaWitness.Release.Export.KitStp.stpRegs, rn, ite_true, off, Bool.false_eq_true, ite_false]
 
 open IsaWitness.Forms.TwoRun IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.Forms.Impl.Forms.LoadStore.StpPre
@@ -135,16 +136,16 @@ local notation "I₀" => (IsaWitness.Forms.Export.instance
   (V := IsaWitness.Release.Export.FormInventory.quiet))
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_PairReads
 
-theorem preStoreWith {allow : Nat → Prop} {gate : StpWord.Gate}
-    (events : StpWord.GuardedEvents gate 16 8) (x : Fields) (sf : x.sf = 1#1)
+theorem preStoreWith {allow : Nat → Prop} {gate : IsaWitness.Release.TwoRun.StpWord.Gate}
+    (events : IsaWitness.Release.TwoRun.StpWord.GuardedEvents gate 16 8) (x : Fields) (sf : x.sf = 1#1)
     (good : ovST x = false) (rn : x.Rn.toNat = 31) (f : Nat → Bool)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (a : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → IsaWitness.Forms.Impl.LdstKit.spBad (seen s).regs = false)
-    (facts : ∀ s, X s → StpWord.Facts (fun p => ¬ sec p) (addr x s) s allow)
+    (facts : ∀ s, X s → IsaWitness.Release.TwoRun.StpWord.Facts (fun p => ¬ sec p) (addr x s) s allow)
     (grant : ∀ s t, SLow (kernelDLab f sec (data.encode x) r0 X) s t →
       gate (fun p => ¬ sec p) (start x s) (addr x s) 16 ∧
-      (StoreFrame.Private (fun p => ¬ sec p) (start x s) (addr x s) 16 ∨ payload x s = payload x t)) :
+      (IsaWitness.Release.TwoRun.StoreFrame.Private (fun p => ¬ sec p) (start x s) (addr x s) 16 ∨ payload x s = payload x t)) :
     let D := kernelDLab f sec (data.encode x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
       (__DecodeExecute (real := Rat) .__A64 (data.encode x) : SailM Unit)
@@ -157,7 +158,7 @@ theorem preStoreWith {allow : Nat → Prop} {gate : StpWord.Gate}
     simp only [addr,IsaWitness.Release.Export.KitLdpPost.baseVal,rn,ite_true]
     exact congrArg (fun q => q + offset x) (spAgree (s := s.regs) (t := t.regs) ag)
   letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
-  refine StpPreWord.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
+  refine IsaWitness.Release.TwoRun.StpPreWord.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events hv sf good (fun s h _ => sp s h.2.2) ?_ ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs
     have u := hs.1.user
@@ -174,8 +175,8 @@ theorem preStoreWith {allow : Nat → Prop} {gate : StpWord.Gate}
     refine ⟨⟨ag,h.1.choice,h.1.occ,h.1.mem,trivial,trivial⟩,
       fun l hl => ag l (kernelPub_of_cyclePubE f (CT0Load.sysNs l hl).1 (CT0Load.sysNs l hl).2),
       ?_,same (s := s) (t := t) h.1.regs⟩
-    unfold start KitStpExact.before
-    rw [KitTwoRunStep.skipState_regs,KitTwoRunStep.skipState_regs]
+    unfold start IsaWitness.Release.Export.KitStpExact.before
+    rw [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs,IsaWitness.Release.Export.KitTwoRunStep.skipState_regs]
     exact walkIndex form.seeIndex (kernelD_walk (secGpr := f) (sec := sec) (r0 := r0)
       (w := data.encode x) (DExtra := X) h)
   · intro s t h
@@ -189,12 +190,12 @@ theorem preStoreWith {allow : Nat → Prop} {gate : StpWord.Gate}
     have hs := (loadInv_core r0).2.2.2.2 form.seeIndex s l
     exact ⟨endSP hs (addr x s) eq,trivial⟩
 
-theorem preStore (events : StpWord.WriteEvents) (x : Fields) (sf : x.sf = 1#1)
+theorem preStore (events : IsaWitness.Release.TwoRun.StpWord.WriteEvents) (x : Fields) (sf : x.sf = 1#1)
     (good : ovST x = false) (rn : x.Rn.toNat = 31) (f : Nat → Bool)
     (sec : Nat → Prop) (r0 : Regs) (X : State → Prop)
     (a : ∀ s, X s → AluExtra s)
     (sp : ∀ s, X s → IsaWitness.Forms.Impl.LdstKit.spBad (seen s).regs = false)
-    (facts : ∀ s, X s → StpWord.Facts (fun p => ¬ sec p) (addr x s) s) :
+    (facts : ∀ s, X s → IsaWitness.Release.TwoRun.StpWord.Facts (fun p => ¬ sec p) (addr x s) s) :
     let D := kernelDLab f sec (data.encode x) r0 X
     SPairM eraseValue D D (kernelELab f sec (fun _ => True)) Eq
       (__DecodeExecute (real := Rat) .__A64 (data.encode x) : SailM Unit)

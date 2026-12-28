@@ -3,11 +3,13 @@ module
 public import CertiFFI.Card.Entry.Site
 public import CertiFFI.Card.Walk.Listing
 public import CertiFFI.Card.Walk.Inverted
-import CertiFFI.Card.Interrupt.DecoderReady
-import CertiFFI.Card.Rules.Release.Export.SvebRegForm
-import CertiFFI.Card.Rules.Release.Export.Nop
+import IsaWitness.Release.Export.TwoRunInterruptDecoderReady
+import IsaWitness.Release.Export.SvebRegFormFacts
+import IsaWitness.Release.Export.TwoRunNop
 
 /-! HINT #0 cannot finish a visit through a targetless SEE retry. -/
+open IsaWitness.Release.Export.SvebM1b (btiShape_run site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
@@ -15,7 +17,7 @@ open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open CertiFFI.Card.Rules.Release.Export
-open SvebM1b S3Rebuild CardCycle
+open SvebM1b S3Rebuild IsaWitness.Release.Export.CardCycle
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate
 open IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.Release.Export.FormInventory (fullInventory)
@@ -43,7 +45,7 @@ theorem nopNoRetry {s : State} {code : Text}
   obtain ⟨_,_,_,_,eq,bytes⟩ := r.code
   have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some Listing.Op.nop.encode := by
     rw [← eq]
-    exact CodeFetchView.fetchWord_of_code bytes
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code bytes
   have word : w = Listing.Op.nop.encode := by
     obtain ⟨s4,rf,fetch,_⟩ := reach
     obtain ⟨_,ok⟩ := IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H rf fw sc
@@ -51,7 +53,7 @@ theorem nopNoRetry {s : State} {code : Text}
     cases fetch
     rfl
   subst w
-  have shape := Nop.nop_case (real := Rat) d cl cs hc
+  have shape := IsaWitness.Release.Export.Nop.nop_case (real := Rat) d cl cs hc
   have bt := site_bti IsaWitness.Export.S4.s4_fetchInstr System.Hint.form.seeIndex H reach cur.bt
   obtain ⟨_,run,_⟩ := btiShape_run _ _ _ _ shape sX (fun q h => by
     unfold btiFault at bt ⊢
@@ -72,9 +74,9 @@ theorem nopDecodes {s : State} {pc : BitVec 64} (r : Ready s pc Listing.Op.nop.e
         .ok () b := by
   intro f a drawn reach
   obtain ⟨_,_,_,start⟩ := r.start
-  have ready := CertiFFI.Card.Interrupt.decoderReady (reachFetchHyp start.H) reach
+  have ready := IsaWitness.Release.Export.Interrupt.decoderReady (reachFetchHyp start.H) reach
     System.Hint.form (by decide +kernel) (by decide +kernel)
-  have valid := (IsaWitness.Forms.Export.Inventory.fullInstance IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0).valid
+  have valid := (IsaWitness.Forms.Export.Inventory.fullInstance IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0).valid
     System.Hint.form System.Hint.data rfl
   obtain ⟨c,hc,ctx⟩ := valid.covers a ready
   have step := valid.step
@@ -96,7 +98,7 @@ theorem nopDecodes {s : State} {pc : BitVec 64} (r : Ready s pc Listing.Op.nop.e
 
 /-- The form-wide no-retry check, or exactly HINT #0. -/
 def NoRetryWord (w : BitVec 32) : Prop :=
-  CardNoRetry.NonRaiserWord w = true ∨ w = Listing.Op.nop.encode
+  IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true ∨ w = Listing.Op.nop.encode
 
 open Sail ArmFull ArmFull.Functions OSWitness.Machine in
 /-- Both kinds of word give the same end of the reference decode. -/

@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkPacKeeps
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.Cycle.Internal.S3Pac.Body
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Instruction.Translation.TreeDisjoint
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Base.Tools.InputDecide
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import IsaWitness.Release.Export.SveV1.Step
@@ -19,9 +20,15 @@ public import IsaWitness.ModelIface.Arch.Export.S3PacWpDet
 public import CertiFFI.Card.Walk.Pac.Steps
 public import IsaWitness.ModelIface.Step.Export.RetWriteKeep
 public import IsaWitness.Release.Export.HostRegime
-public import CertiFFI.Card.Rules.Release.Export.Nop
+public import IsaWitness.Release.Export.TwoRunNop
 
 /-! Every step keeps the signing key and the settings. NOP and BTI as steps that say so. -/
+open IsaWitness.Release.Export.CardCycle (userCycle_of_el0)
+open IsaWitness.Release.Export.CardProgress (noNmi_of_intCfg quiet_cycleTakePending)
+open IsaWitness.Release.Export.S3RebuildCfg (avoidLocs_sub rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btiShape_run case_transfer eretTop gpr_of_projRegs hfw_of_fetch kit_hend_of site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Pac (agree_before btc_self execW_scratch link_read link_run next_zero no_bti pad_run rc_back see_get see_self see_twice test_true)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.ModelIface.Step.Pac (Ends NotTrapped ends_bind same_rc tail_off)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
@@ -117,7 +124,7 @@ open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Cycle.Proof.S3V2
 open IsaWitness.Std.TwoRun
 open IsaWitness.Std.Cycle.Proof.S3V2Surge
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Forms.System.Missing11
 open IsaWitness.Release.Export.FormInventory (fullInventory)
@@ -131,9 +138,9 @@ open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardCycle
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardNoRetryG
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -185,10 +192,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrup
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
-
-
-
-open CertiFFI.Card.Rules.Release.Export.MemReadCallOk IsaWitness.Release.Export.ProfileCallOk
+open IsaWitness.Release.Export.MemReadCallOk IsaWitness.Release.Export.ProfileCallOk
 
 /-- What a program may not write: the library's list, and the registers that decide about signing (with key A). -/
 def keepAll : List Loc := rebuildAvoid ++ kernelLocs
@@ -215,7 +219,7 @@ theorem kernel_cycle {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor} 
 
 /-- What the check of one instruction word asks, decided by the kernel of Lean: the forms of the word write none of these
 registers, and they call only the listed parts of the machine description. -/
-def KeepsKey (w : BitVec 32) : Prop := ChecksFor keepAll w ∧ CardNoRetry.NonRaiserWord w = true
+def KeepsKey (w : BitVec 32) : Prop := ChecksFor keepAll w ∧ IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
 
 theorem readSafe : ∀ y ∈ IsaWitness.Std.Mem.CallFootprintOk.memReadOkWrites15, ∀ l ∈ keepAll, y.overlaps l = false := by decide +kernel
 theorem profileSafe : ∀ y ∈ profileWs, ∀ l ∈ keepAll, y.overlaps l = false := by decide +kernel
@@ -258,54 +262,6 @@ local notation "SignProg" => IsaWitness.Forms.Impl.Forms.System.PacAddHint.execu
 local notation "CheckProg" => IsaWitness.Forms.Impl.Forms.System.PacHint.program true IsaWitness.Forms.Impl.Forms.System.PacHint.Mode.sp
 local notation "Pad" => IsaWitness.Forms.Impl.EodCases.eodW
 local notation "Lead" => IsaWitness.Forms.Impl.BtiStep.decodePrefix
-theorem frames_pre (k : Int) (b : Bool) (a : Vector (BitVec 64) 5) :
-    Footprint.Frames [.bInt .SEE, .field .BTypeCompatible, .field .RC]
-      (fun q => Register.RC.set a (Register.BTypeCompatible.set b (Register.SEE.set k q))) := by
-  intro r
-  simp only [Footprint.restore, List.foldl, Loc.copy, Register.SEE, Regs.ref_Int, Register.RC, Register.BTypeCompatible]
-  congr 1
-  funext x
-  by_cases h : x = .SEE <;> simp [h, RegMap.set]
-
-/-- What the kernel must keep does not speak about these three registers. -/
-theorem kmc_scratch {r : Regs} (k : Int) (b : Bool) (v : Vector (BitVec 64) 5) (h : KernelMaintainedCfg r) :
-    KernelMaintainedCfg (Register.RC.set v (Register.BTypeCompatible.set b (Register.SEE.set k r))) := by
-  obtain ⟨atoms, ed, mair, e0⟩ := h
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro a ha
-    have was := atoms a ha
-    simp only [kernelMaintainedCfgAtoms, List.mem_cons, List.not_mem_nil, or_false] at ha
-    rcases ha with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> exact was
-  · exact ed
-  · exact IsaWitness.Release.Export.HostRegime.mair_congr mair rfl rfl rfl rfl rfl rfl
-  · unfold EL0E0pd1 at e0 ⊢
-    exact e0
-
-/-- The scratch registers that the decoder and the signing unit use do not matter for the state in which an instruction runs. -/
-theorem execW_scratch {sX t : State} (hW : ExecW sX sX) (k : Int) (b : Bool) (a : Vector (BitVec 64) 5)
-    (hr : t.regs = Register.RC.set a (Register.BTypeCompatible.set b (Register.SEE.set k sX.regs)))
-    (hm : t.mem = sX.mem) (htg : t.tags = sX.tags) : ExecW sX t := by
-  let F : Footprint := [.bInt .SEE, .field .BTypeCompatible, .field .RC]
-  let g : Regs → Regs := fun q => Register.RC.set a (Register.BTypeCompatible.set b (Register.SEE.set k q))
-  have hfr : Footprint.Frames F g := frames_pre k b a
-  have hgu : g sX.regs = t.regs := hr.symm
-  have dis : ∀ {ls : List Loc}, (∀ k ∈ ls, ∀ l ∈ F, LocAlg.overlap k l = false) → Agree ls sX.regs t.regs := fun hd k hk => by
-    rw [← hgu]
-    exact LocAlg.agreeAt_symm (LocAlg.frames_unchanged hfr (hd k hk) sX.regs)
-  have hBtt : BttNotReset (g sX.regs) := hW.1.1.btt
-  have hCER : CycleExecReady { sX with regs := g sX.regs } :=
-    IsaWitness.Release.Export.SveV1Closed.step_S3ExecSet.cycleExecReady_frames_value F g hfr sX (by decide +kernel) hBtt hW.1
-  refine ⟨?_, ?_, ?_, ?_, fun va => ?_, ?_⟩
-  · rw [hgu] at hCER
-    exact ⟨IsaWitness.Export.RetWriteKeep.stepReady_same_regs (s := { sX with regs := t.regs }) rfl hCER.1, hCER.2⟩
-  · rw [hr]; exact hW.2.1
-  · rw [hr]; exact kmc_scratch k b a hW.2.2.1
-  · rw [hr]; exact hW.2.2.2.1
-  · exact IsaWitness.Export.C2.cfgAtControlLocal sX t va (dis (by decide +kernel))
-  · have hmo : Translate.memOf t = Translate.memOf sX := by unfold Translate.memOf; rw [hm]
-    obtain ⟨htag, hloc, hflag, hdom⟩ := hW.2.2.2.2.2
-    exact ⟨htg.trans htag, fun a ha => hloc a (hm ▸ ha),
-      fun va c acc hc d hd => (by rw [hmo]; exact hflag va c acc hc d hd), fun a ha => hm ▸ hdom a ha⟩
 
 /-- At the point where the instruction calls the signing unit: only scratch registers change, or an exception leaves user mode. -/
 theorem call_any {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w) (K : Signing (seeReset s).regs)
@@ -328,12 +284,6 @@ theorem call_any {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
   have self : ∀ z : State, IsaWitness.ModelIface.Step.S3Pac.RcSame z z := fun z => ⟨by generalize z.regs = r; cases r; rfl, rfl, rfl⟩
   exact ⟨CertiFFI.Card.Walk.Pac.pacia_any cfg free I.2.1 (fun z h => E z (IsaWitness.ModelIface.Step.Pac.same_rc h (self z))) M p q,
     CertiFFI.Card.Walk.Pac.autia_any cfg free I.2.1 E M p q⟩
-
-theorem see_self (r : Regs) : Register.SEE.set (Register.SEE.get r) r = r := by
-  show ({ r with bank_Int := r.bank_Int.set .SEE (r.bank_Int .SEE) } : Regs) = r
-  have : r.bank_Int.set .SEE (r.bank_Int .SEE) = r.bank_Int := by
-    funext x; by_cases h : x = .SEE <;> simp [RegMap.set, h]
-  rw [this]
 
 /-- `P` started at `z` ends normally and leaves the key and the settings as in `q`, or it leaves user mode. -/
 def KeepsOrUp (q : Regs) (P : Prog) (z : State) : Prop :=
@@ -497,9 +447,6 @@ theorem pac_cycle {s t : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc
 /-- `bti`, `bti c`, `bti j`, `bti jc`. -/
 def BtiWord (w : BitVec 32) : Prop := w = 0xD503241F#32 ∨ w = 0xD503245F#32 ∨ w = 0xD503249F#32 ∨ w = 0xD50324DF#32
 
-theorem next_zero {q : Regs} (h : Register.BTypeNext.get q = 0#2) : Register.BTypeNext.set 0#2 q = q := by
-  cases q; simp only [Register.BTypeNext] at h ⊢; rw [← h]
-
 theorem btiForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w) (bt : BranchOk s)
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)) (hint : BitVec 2)
     (cf : classifyForm w = some IsaWitness.Forms.Impl.Forms.Branch.BTI.form)
@@ -581,7 +528,7 @@ theorem nopKeeps {s : State} {pc : BitVec 64} (r : Ready s pc 0xD503201F#32) (bt
         rw [er] at hrun0; cases hrun0
   intro sF sX drawn d cs hre hcl hcs
   obtain ⟨_, _, _, B⟩ := r.start
-  have shape := CertiFFI.Card.Rules.Release.Export.Nop.nop_case (real := Rat) d hcl cs hcs
+  have shape := IsaWitness.Release.Export.Nop.nop_case (real := Rat) d hcl cs hcs
   have hb := site_bti hS4 IsaWitness.Forms.Impl.Forms.System.Hint.form.seeIndex B.H hre bt
   obtain ⟨t, go, regs, mem⟩ := btiShape_run _ _ _ _ shape sX (fun q e => by
     unfold btiFault at hb ⊢
@@ -622,7 +569,7 @@ theorem cycle_of_run {s t : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s
   have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
     change fetchWord? (seeReset s) s.regs._PC = some w
     rw [r.atPC, ← eq]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
   have hw0 : ∀ sF sX drawn w', ReachExec (seeReset s) sF sX drawn w' → w' = w := by
     rintro sF sX drawn w' ⟨s4, hRF, hF, -⟩
     obtain ⟨sF', h⟩ := IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach H hRF fw sc
@@ -651,7 +598,7 @@ theorem step_keeps {s t : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s p
     exfalso
     have hf : classifyForm w = some d.form := IsaWitness.Cycle.Proof.User.classify_form cl
     obtain ⟨f, W, hi, x⟩ := d
-    have := CardNoRetry.noSee_of_nonRaiser (CardNoRetry.nonRaiser_of_word nr f hf) W cs x sX _ e hi hc er
+    have := IsaWitness.Release.Export.CardNoRetry.noSee_of_nonRaiser (IsaWitness.Release.Export.CardNoRetry.nonRaiser_of_word nr f hf) W cs x sX _ e hi hc er
     rw [this] at see; cases see
   · obtain ⟨t', post, ker⟩ := nopKeeps r bt sep
     have a := post.cycle.1
@@ -685,7 +632,7 @@ theorem path_keeps {E : Env} {m : Nat} {k l : LinuxK} {s t : State} {xs : List R
     (K : Signing (seeReset s).regs) : Agree kernelLocs (seeReset s).regs (seeReset t).regs := by
   revert K each
   induction path with
-  | nil => intro _ _; exact TwoRunRegAgree.agree_refl _ _
+  | nil => intro _ _; exact IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _
   | cons pre one tail ih =>
     intro each K
     subst pre
@@ -723,7 +670,7 @@ def keyCheck (w : BitVec 32) : Bool :=
     ((candidates w).all fun f =>
       match fullInventory f with
       | none => true
-      | some W => W.effects.calls.all fun k => decide (k ∈ pathCalls)) && CardNoRetry.NonRaiserWord w) ||
+      | some W => W.effects.calls.all fun k => decide (k ∈ pathCalls)) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w) ||
   decide (w ∈ [0xD503201F#32, 0xD503241F#32, 0xD503245F#32, 0xD503249F#32, 0xD50324DF#32, 0xD503233F#32, 0xD50323BF#32])
 
 theorem keyOk_of_check {w : BitVec 32} (h : keyCheck w = true) : KeyOk w := by

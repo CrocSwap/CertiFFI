@@ -6,6 +6,9 @@ import IsaWitness.Release.Export.UserSveReached
 
 /-! Register branches share a two-successor step. The test depends only on
 the GPR snapshot, and both arms preserve the snapshot and readable bytes. -/
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
+open IsaWitness.Release.Export.KitBranch (ProfKeeps branchProg_run_K notTaken_run_K pc_bt_of_ambient userKeptV1_cycle)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 btiCases_shapeG btiShape_run case_transfer extraKept_of_ambient gpr_of_ambient gpr_of_endAgree gpr_of_projRegs hfw_of_fetch kit_hend_of normAddr_id retWrite site_bti userKeptV1_trans userKept_of_ambient)
 open IsaWitness.Release.Export.Proof (projRegs_of_execForm)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs run_peek run_test site_mem)
@@ -68,12 +71,12 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.CardCycle
 
 
 open IsaWitness.Forms IsaWitness.Cycle.Proof.User
-open CertiFFI.Card.Rules.Release.Export.KitBranch CertiFFI.Card.Rules.Release.Export.ExcCallOk
+open IsaWitness.Release.Export.KitBranch IsaWitness.Release.Export.ExcCallOk
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region
 open IsaWitness.Forms.Impl.Forms
 open KitMem S3Rebuild CycleKeepsUser
@@ -83,7 +86,7 @@ local macro "uk_rfl" : tactic =>
     ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩)
 
 def tbzIsZero (b5 : BitVec 1) (b40 rt : BitVec 5) (g : Vector (BitVec 64) 31) : Bool :=
-  Branch.BitTest.bitMatches 0#1 b5 b40 (Branch.Compare.operand b5 rt.toNat (KitL1.onGpr g))
+  Branch.BitTest.bitMatches 0#1 b5 b40 (Branch.Compare.operand b5 rt.toNat (IsaWitness.Release.Export.KitL1.onGpr g))
 
 private def testProg {n : Nat} (take : Regs → Bool) (imm : BitVec n) : Prog :=
   IsaWitness.Forms.Impl.SimdAccess.testRegs take
@@ -138,11 +141,11 @@ private theorem testStepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {f : Form} (D : FormData f)
     (hdata : IsaWitness.Forms.Export.Inventory.fullData f = some D) (x : D.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hcf : classifyForm w = some f) (hx : D.encode x = w)
     {n : Nat} (imm : BitVec n) (take : Regs → Bool) (cond : Bool)
     (congr : ∀ {a b : Regs}, a.gpr = b.gpr → take a = take b)
-    (hcond : take (KitL1.onGpr g) = cond)
+    (hcond : take (IsaWitness.Release.Export.KitL1.onGpr g) = cond)
     (hc : ∀ k ∈ D.cases, BtiShape f.seeIndex [] (testProg take imm) (k.prog Rat x))
     (hlow : (Table.destination pc imm).toNat < 2 ^ 55)
     (hnext : (if cond then Table.destination pc imm else pc + 4#64) = nextPC) :
@@ -233,7 +236,7 @@ private theorem testStepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     refine ⟨b, hb, ?_⟩
     rw [post.kept.1.2.1, he, (reach_regs hS4 H hr).2.2]
     exact r.el
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B rg.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -259,7 +262,7 @@ private theorem testStepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     have hp := projRegs_of_execForm IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H hre hform
     have hbr := IsaWitness.Std.SveV1.reachedPc ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep,
       H.hnoReset, H.hnoIllegal, H.syncCfg, H.nonSecure, H.hdataBacked⟩ hre
@@ -267,7 +270,7 @@ private theorem testStepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     have hk := userKeptV1_cycle hp hps r.el post.kept (ha hok)
     have hg : a.regs.gpr = s.regs.gpr := gpr_of_projRegs hp
     have ht : take a.regs = cond :=
-      (congr (b := KitL1.onGpr g) (hg.trans hSt.2.1)).trans hcond
+      (congr (b := IsaWitness.Release.Export.KitL1.onGpr g) (hg.trans hSt.2.1)).trans hcond
     have hpc : a.regs._PC = pc := hbr.1.trans atPC
     have htpc : t.regs._PC = nextPC := by
       rw [he.pcAdvance, ← hnext, ← ht]
@@ -284,7 +287,7 @@ private theorem testStepTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     · rw [gpr_of_endAgree (ha hok), post.gpr, hg, hSt.2.1]
     · exact hk.1.1.trans hSt.2.2.1
     · intro q hq
-      rw [Site.el0ReadByte_seeReset, frame q]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, frame q]
       exact hSt.2.2.2.2 q hq
 
 theorem tbz_taken_eq (base entry : BitVec 64) (idx tgt : Nat) (imm14 : BitVec 14)
@@ -300,7 +303,7 @@ theorem stepCbnzTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Branch.CBNZ.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.CBNZ.form)
     (enc : Branch.CBNZ.encode x = w)
     (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
@@ -319,7 +322,7 @@ theorem stepCbnz {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Branch.CBNZ.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.CBNZ.form)
     (enc : Branch.CBNZ.encode x = w)
     (hlow : (Table.destination pc x.imm19).toNat < 2 ^ 55)
@@ -333,7 +336,7 @@ theorem stepTbzTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Branch.TBZ.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.TBZ.form)
     (enc : Branch.TBZ.encode x = w)
     (hlow : (Table.destination pc x.imm14).toNat < 2 ^ 55)
@@ -352,7 +355,7 @@ theorem stepTbz {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Branch.TBZ.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.TBZ.form)
     (enc : Branch.TBZ.encode x = w)
     (hlow : (Table.destination pc x.imm14).toNat < 2 ^ 55)
@@ -366,7 +369,7 @@ theorem stepTbnzTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Branch.TBNZ.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.TBNZ.form)
     (enc : Branch.TBNZ.data.encode x = w)
     (hlow : (Table.destination pc x.imm14).toNat < 2 ^ 55)
@@ -387,7 +390,7 @@ theorem stepTbnz {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : Branch.TBNZ.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cf : classifyForm w = some Branch.TBNZ.form)
     (enc : Branch.TBNZ.data.encode x = w)
     (hlow : (Table.destination pc x.imm14).toNat < 2 ^ 55)

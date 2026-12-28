@@ -13,8 +13,8 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTrust
 public import OSWitness.Standard.V1CallLinuxA
 public import OSWitness.Standard.V1SeqViewProof
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.InterruptView
-public import CertiFFI.Card.Rules.Release.Export.CardExitHcr
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import IsaWitness.Release.Export.TwoRunCardExitHcr
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin (Phase C M1b' J5'/J6; D1746). A `defs` row: NOT citable.
 
@@ -28,6 +28,10 @@ The remaining inputs and their classes are listed at `card_v1X`.
 Scope (reviewer-2, boss (b3)): guaranteed up to the thread's first kernel entry; past it, only
 while the view presents each entry as a resume event. The stop is exactly `Final ∨ EL ≠ 0`.
 -/
+open IsaWitness.Release.Export.CardNoRetry (NonRaiserWord)
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop)
 open OSWitness.Standard.V1Join (BlockStep NoBlockAt NoStopAt ownStep_inv resume_quiet)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -36,8 +40,8 @@ open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Standard.V1Join
 
@@ -113,7 +117,7 @@ theorem userCycle_of_sail (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (k : Nat) (hk : 
   have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p) :=
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, hal, H.ready.cfg.debugOff.mdscr.1,
       ⟨acc, c0, H.hacc, hIn⟩⟩
-  exact CertiFFI.Card.Rules.Release.Export.CardJoinKit.userCycle_of_run I hI H hcs hWR hRS (words k) hw sc
+  exact IsaWitness.Release.Export.CardJoinKit.userCycle_of_run I hI H hcs hWR hRS (words k) hw sc
     (nonRaiser_words k hk) hc hel
 
 /-! ## X: the card's code and data bytes in the EL0 view (boss 10:30Z split, my part)
@@ -240,7 +244,7 @@ Must be proved before anything is called a release claim. -/
 theorem entryQ_of_route {tid : Nat} {F : VA → Prop}
     (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
     (hexit : ∀ p t, Body I hI inv a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
-      CertiFFI.Card.Rules.Release.Export.CardExitHcr.RouteQuiet (seeReset p).regs →
+      IsaWitness.Release.Export.CardExitHcr.RouteQuiet (seeReset p).regs →
       OSWitness.Machine.SailCycleV42 real p t → t.regs.PSTATE.EL ≠ 0#2 →
       ∃ cls, InterruptOutcome cls (seeReset p) t ∧
         ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get (seeReset p).regs)
@@ -266,7 +270,7 @@ theorem entryQ_of_route {tid : Nat} {F : VA → Prop}
 `entryQ_of_route`. -/
 theorem entryMem_of_route (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs)
     (hexit : ∀ p t, Body I hI inv a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
-      CertiFFI.Card.Rules.Release.Export.CardExitHcr.RouteQuiet (seeReset p).regs →
+      IsaWitness.Release.Export.CardExitHcr.RouteQuiet (seeReset p).regs →
       OSWitness.Machine.SailCycleV42 real p t → t.regs.PSTATE.EL ≠ 0#2 →
       ∃ cls, InterruptOutcome cls (seeReset p) t ∧
         ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get (seeReset p).regs)
@@ -631,7 +635,7 @@ private theorem hostCfg_cycle (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : Bi
     rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c0, hs.cfg⟩
   obtain ⟨c0, hc0⟩ := hcfg
   obtain ⟨hreg, hhcr, hscr⟩ :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree hc0 hag
+    IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc0 hag
   refine ⟨hreg ▸ hh, ?_, ?_⟩
   · change ArmFull.Functions._get_HCR_EL2_Type_TGE ((seeReset s').regs.bank_BitVec_64 .HCR_EL2) = _
     rw [hhcr]
@@ -650,7 +654,7 @@ include hS4 in
 cycle ending above EL0 is an interrupt entry that keeps `HCR_EL2`. -/
 theorem exit_of_body (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (base : BitVec 64) (g0 : Rs) :
     ∀ p t, Body I hI inv a0 a1 a2 a3 b0 b1 b2 b3 base g0 p →
-      CertiFFI.Card.Rules.Release.Export.CardExitHcr.RouteQuiet (seeReset p).regs →
+      IsaWitness.Release.Export.CardExitHcr.RouteQuiet (seeReset p).regs →
       OSWitness.Machine.SailCycleV42 real p t → t.regs.PSTATE.EL ≠ 0#2 →
       ∃ cls, InterruptOutcome cls (seeReset p) t ∧
         ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get (seeReset p).regs := by
@@ -748,7 +752,7 @@ theorem card_v1X {vvar vdso : VA}
       FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k) := by
     intro k hk
     by_cases h34 : k + 1 < 35
-    · exact CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k h34)
+    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (hav k h34)
     · have : k = 34 := by omega
       subst this
       exact hav_ret
@@ -965,7 +969,7 @@ theorem card_viewT {vvar vdso : VA}
       Words.invNoLs64 rebuildAvoid (words k) := by
     intro k hk
     by_cases h34 : k + 1 < 35
-    · exact CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (havN k h34)
+    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (havN k h34)
     · have : k = 34 := by omega
       subst this
       exact Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret

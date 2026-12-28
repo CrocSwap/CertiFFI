@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Joi
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Start
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.ExercisePath
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFramed
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_hyp rLocs_sub rebuildLocs)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate_PropsWalk modelFacts_ForArch step_StepFacts)
 public section
@@ -19,7 +20,7 @@ set_option maxHeartbeats 2000000
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export
-open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT SveV1Closed
+open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 attribute [local instance] step_StepFacts modelFacts_ForArch arch_ArchFacts_Translate_PropsWalk
 open ArmFull ArmFull.Functions CertiFFI.Programs.Signer.Runtime.SealWitness.Path
@@ -52,7 +53,7 @@ theorem system {s : State} {base pa pb : VA} {w : BitVec 32}
   have hostNow : HostCfg (seeReset s) := by
     obtain ⟨_,hc⟩ := Option.isSome_iff_exists.mp (dataBacked.cfg 0)
     rw [resetState] at agree
-    obtain ⟨reg,hcr,scr⟩ := CardJoinKit.host_of_rebuildAgree hc agree
+    obtain ⟨reg,hcr,scr⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc agree
     have origin := host (bt := .seal) memory
     refine ⟨reg.trans origin.1,?_,?_⟩
     · change _get_HCR_EL2_Type_TGE ((seeReset s).regs.bank_BitVec_64 .HCR_EL2) = _

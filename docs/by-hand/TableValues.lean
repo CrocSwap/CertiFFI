@@ -6,7 +6,7 @@ import CertiFFI.Card.Entry.CallSafety.TransferOps
 import CertiFFI.Card.Walk.OpStepLoadReg
 import CertiFFI.Card.Walk.WordResult
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Rules.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
 namespace TableValues
 variable {g g' : Vector (BitVec 64) 31}

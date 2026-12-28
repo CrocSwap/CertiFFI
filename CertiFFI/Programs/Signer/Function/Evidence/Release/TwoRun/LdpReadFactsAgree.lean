@@ -5,7 +5,7 @@ public import CertiFFI.Card.Bridge.Release.TwoRun.LdpScope
 public import CertiFFI.Card.Bridge.Release.TwoRun.TablesPres
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.Release.TwoRun.InScopeOwn
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
@@ -21,11 +21,13 @@ frames of `ct0V_of_words` (`hfrR`), whose register steps keep every `rebuildLocs
 (`ldpReadFacts_fetch`) the fetch step of `hfrF`, its access-flag update first.
 -/
 
+open IsaWitness.Release.TwoRun.LdpReadFacts (bigEndPre_of_userCtx)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public section
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Translate
 open IsaWitness.Release.TwoRun IsaWitness.Std.Mem.Store IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.Release.TwoRun.LdpScope CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk
+open IsaWitness.Release.TwoRun.LdpReadOk
 open IsaWitness.Std.UserView (NonSecureCycle)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsAgree
 open CertiFFI.Card.Rules.Release.TwoRun
@@ -42,7 +44,7 @@ private theorem security0_nonSecure' {r : Regs} (h : NonSecureCycle r) :
 
 /-- `LdpScope` across a register change keeping `rebuildLocs`, memory and the EL0 view. -/
 theorem ldpScope_of_agree {pubMem : Nat → Prop} {va : BitVec 64} {s t : State}
-    (hag : Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
+    (hag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hm : t.mem = s.mem) (hv : ViewKeep.ViewKeep s t)
     (hst : UserView.StepReady t) (hns : NonSecureCycle t.regs)
     (hT16 : t.regs.«__ThisInstrEnc» ≠ .__T16)
@@ -60,7 +62,7 @@ theorem ldpScope_of_agree {pubMem : Nat → Prop} {va : BitVec 64} {s t : State}
   have hEL : s.regs.PSTATE.EL = 0#2 := hL.abortReady.phase.1.user.el0
   have hmp : MemPremises t :=
     ⟨by rw [← eF]; exact hL.memPrem.lse2, by rw [← eF]; exact hL.memPrem.noMTE2,
-      CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.noAlignCheck_of_agree hag hEL l3
+      IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree hag hEL l3
         ⟨va, by rw [hc]; rfl⟩ hL.memPrem.noAlignCheck⟩
   have hlc : IsaWitness.Std.Exception.EntryLivenessConfig t.regs := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
@@ -107,19 +109,19 @@ theorem ldpScope_of_agree {pubMem : Nat → Prop} {va : BitVec 64} {s t : State}
 pair's address. -/
 theorem ldpReadFacts_of_agree {pubMem : Nat → Prop}
     {x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields} {s t : State}
-    (hag : Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
+    (hag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hm : t.mem = s.mem) (hv : ViewKeep.ViewKeep s t) (hva : ldpVA x t.regs = ldpVA x s.regs)
     (hst : UserView.StepReady t) (hns : NonSecureCycle t.regs)
     (hT16 : t.regs.«__ThisInstrEnc» ≠ .__T16)
     (hde : _get_EDSCR_Type_HDE (Register._EDSCR.get t.regs) = 0#1)
-    (h : LdpReadFacts.LdpReadFacts pubMem x s) : LdpReadFacts.LdpReadFacts pubMem x t := by
+    (h : IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) : IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x t := by
   letI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
   have eF := IsaWitness.Std.Cycle.InstrFrame.featureAt_of_agree hag (by decide +kernel)
   obtain ⟨hS, hb, sep, hl, hlow, hrd, hn⟩ := h
-  have hle := CertiFFI.Card.Rules.Release.Export.S3RebuildMem.littleEndian_of_agree hag
+  have hle := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree hag
     (bigEndPre_of_userCtx hS.1.abortReady.phase.1.user) (bigEndPre_of_userCtx hst.user)
     hb.littleEndian
-  refine ⟨?_, DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle hb, hv.sep sep,
+  refine ⟨?_, IsaWitness.Release.TwoRun.DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle hb, hv.sep sep,
     by rw [← eF]; exact hl, by rw [hva]; exact hlow, fun i hi => ?_, fun i hi => ?_⟩
   · rw [hva]; exact ldpScope_of_agree hag hm hv hst hns hT16 hde hS
   · rw [hva, hv.readByte]; exact hrd i hi
@@ -145,12 +147,12 @@ theorem ldpReadFacts_fetch {pubMem : Nat → Prop}
     (hok : okResult (translate c (memOf s) IsaWitness.Std.UserView.fetchAccess s.regs._PC) =
       some (pa, upd))
     (htm : t.mem = applyUpdate c.ee s.mem upd)
-    (hag : Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
+    (hag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hct : ∀ y, cfgAt t y = cfgAt s y) (hva : ldpVA x t.regs = ldpVA x s.regs)
     (hst : UserView.StepReady t) (hns : NonSecureCycle t.regs)
     (hT16 : t.regs.«__ThisInstrEnc» ≠ .__T16)
     (hde : _get_EDSCR_Type_HDE (Register._EDSCR.get t.regs) = 0#1)
-    (h : LdpReadFacts.LdpReadFacts pubMem x s) : LdpReadFacts.LdpReadFacts pubMem x t := by
+    (h : IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) : IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x t := by
   letI : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
   obtain ⟨alt, halt, hu⟩ := alt_of_okResult hok
   have hU := ldpReadFacts_leafUpdate hc rfl halt

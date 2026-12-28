@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 import IsaWitness.ModelIface.Step.Export.InterruptView
 public import OSWitness.Deploy.NoResidual
 import IsaWitness.ModelIface.Arch.Export.S3Fetch
@@ -10,7 +10,6 @@ namespace CertiFFI.Card.Interrupt
 open OSWitness.Machine OSWitness.Deploy
 open IsaWitness.Std (State)
 open IsaWitness.Std.Translate IsaWitness.Std.UserView
-open CertiFFI.Card.Rules.Release.Export
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 

@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import IsaWitness.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.SeeResetViewFacts
 /-!
 # `Release.TwoRun.CalleeSummary.Step.CodeImage`: the callee's code across its trace (D2309)
 
@@ -21,7 +21,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
 
 section
@@ -39,7 +39,7 @@ theorem CodeImg.keep {s x t : State} (h1 : Hop s x) (h2 : Hop x t) {base : BitVe
       el0ReadByte? s (base + BitVec.ofNat 64 i))
     (h : CodeImg s base len img) : CodeImg t base len img := fun i hi =>
   ⟨(hb i hi).trans (h i hi).1, Hop.fetchable h2 (Hop.fetchable h1 (h i hi).2.1),
-    FetchBacked.hop h2 (FetchBacked.hop h1 (h i hi).2.2)⟩
+    _root_.CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FetchBacked.hop h2 (_root_.CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FetchBacked.hop h1 (h i hi).2.2)⟩
 end
 
 theorem addr_succ (base : BitVec 64) (k j : Nat) :

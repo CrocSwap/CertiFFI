@@ -39,7 +39,7 @@ theorem poke_regs (s : State) (q : Nat) (b : BitVec 8) : (poke s q b).regs = s.r
 /-- A memory-only edit leaves every translation configuration unchanged. -/
 theorem poke_cfg (s : State) (q : Nat) (b : BitVec 8) (va : BitVec 64) :
     cfgAt (poke s q b) va = cfgAt s va :=
-  S3RebuildCfg.cfgAt_of_agree (a := s) (b := poke s q b)
+  IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree (a := s) (b := poke s q b)
     (fun l _ => IsaWitness.Std.UserView.LocAlg.copy_self l _) va
 
 /-- A one-byte store to an EL0-writable PA of a data-backed state is a hop. -/
@@ -550,7 +550,7 @@ theorem ct0Witness : CT0Witness := by
       writeMapped (bt := .comparator) (mapped_of_page hpg) (by rw [wr, hpg]; rfl)
     have rdS0 : ∀ p, p = comparatorArg0 ∨ p = comparatorArg1 → ∀ i < 32,
         (el0ReadByte? (seeReset compState) (p + 8 + BitVec.ofNat 64 i)).isSome := by
-      intro p hp i hi; rw [SvebM1b.el0_seeReset]; exact compPresent p hp i hi
+      intro p hp i hi; rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset]; exact compPresent p hp i hi
     have pcG : compState.regs._PC = goalPC := by
       change pointer Facts.lessThanBitOff = addr record Facts.lessThanBitOff
       exact (pointer_eq (r := record) rfl Facts.lessThanBitOff).symm
@@ -581,13 +581,13 @@ theorem ct0Witness : CT0Witness := by
   have mem₂ : ∀ v, userMem s₂ v = el0ReadByte? (poke (seeReset s) q (~~~old)) v := by
     intro v
     show el0ReadByte? s₂ v = _
-    rw [← SvebM1b.el0_seeReset, hs₂, seeReset_poke]
+    rw [← IsaWitness.Release.Export.SvebM1b.el0_seeReset, hs₂, seeReset_poke]
   have kp : ∀ v, untag v < 2^31 → (pageClass (vpn v * 4096)).isSome → physAt v ≠ physAt vaA →
       userMem s₂ v = userMem s v := by
     intro v hv hc ne'
     have ne : physAt v ≠ physAt va := by rw [hva]; exact ne'
     rw [mem₂, poke_read_other sys.rdd hr _ v (paNe wk hv hc hq ne)]
-    exact SvebM1b.el0_seeReset s v
+    exact IsaWitness.Release.Export.SvebM1b.el0_seeReset s v
   have present : ∀ p, p = comparatorArg0 ∨ p = comparatorArg1 → ∀ i < 32,
       (userMem s₂ (p + 8 + BitVec.ofNat 64 i)).isSome := by
     intro p hp i hi
@@ -648,7 +648,7 @@ theorem ct0Witness : CT0Witness := by
     have m1 : (CertiFFI.Card.OS.Standard.abiView (userSide s)).mem
         (IsaWitness.Std.UserView.Abi.addr comparatorArg0 (8 + 8 * 0)) = some old := by
       show el0ReadByte? s _ = _
-      rw [← SvebM1b.el0_seeReset]; rw [hva] at hold; exact hold
+      rw [← IsaWitness.Release.Export.SvebM1b.el0_seeReset]; rw [hva] at hold; exact hold
     have m2 : (CertiFFI.Card.OS.Standard.abiView (userSide s₂)).mem
         (IsaWitness.Std.UserView.Abi.addr comparatorArg0 (8 + 8 * 0)) = some (~~~old) := by
       show userMem s₂ _ = _
@@ -665,7 +665,7 @@ theorem ct0Witness : CT0Witness := by
   have pol₁ : Policy (limbSec g0 g1 s) goalPC s := policyAt wk wk sys.rdd rdS
   have pol₂ : Policy (limbSec g0 g1 s) goalPC s₂ := policyAt wk walks₂ sys₂.rdd (by
     intro p hp i hi
-    rw [SvebM1b.el0_seeReset]
+    rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset]
     exact present p hp i hi)
   have secq : limbSec g0 g1 s q := by
     obtain ⟨c,p,u',hc,ho,hr'⟩ := readPA_of_some rd0

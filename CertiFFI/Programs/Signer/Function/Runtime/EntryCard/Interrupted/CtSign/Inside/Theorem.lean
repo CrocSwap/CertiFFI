@@ -77,7 +77,7 @@ theorem computed {x : State} (h : ∃ v, After i hs v ∧ atSysSnap (start i) v 
     rw [BitVec.toNat_add, BitVec.toNat_ofNat, sg]; omega
   have b := buffer j
   rw [dst] at b
-  exact (Site.el0ReadByte_seeReset x _).symm.trans ((snap.1.2.2.2.2 _ low).trans b)
+  exact (IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset x _).symm.trans ((snap.1.2.2.2.2 _ low).trans b)
 
 /-- The example's start meets the conditions that `ctSignPageAddress` puts on the start of a call, for the
 load address `0x400000`: page 1024, of 4096 bytes. -/

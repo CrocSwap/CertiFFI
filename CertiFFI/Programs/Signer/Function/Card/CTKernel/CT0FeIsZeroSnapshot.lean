@@ -40,7 +40,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 open CT0Frames StoreFrame IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open IsaWitness.Forms.Impl
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 variable {E : Env} {base retPC : BitVec 64} {a s : State} {k : Nat}

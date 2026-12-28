@@ -4,6 +4,8 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! `MOVK` as a walker step (the twin of `Immediate.movz` and `MovnAdr.movn`). -/
+open IsaWitness.Release.Export.KitL1 (gprVec hWf_keep hWg_of_gpr moveWideG moveWide_hW moveWide_hWg moveWide_hWx moveWide_kept moveWide_prog userNZCV)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

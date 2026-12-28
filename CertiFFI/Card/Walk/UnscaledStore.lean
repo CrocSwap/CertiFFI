@@ -2,10 +2,10 @@
 module
 public import CertiFFI.Card.Walk.WriteU
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.LdrRegOff
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUGpr
-public import CertiFFI.Card.Rules.Release.Export.KitStoreFrame
+public import IsaWitness.Release.Export.KitStoreUGpr
+public import IsaWitness.Release.Export.KitStoreFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitBranchFrame
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Card.Walk.Straight
 public import CertiFFI.Card.Walk.Site.Sites2
@@ -16,6 +16,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr)
+open IsaWitness.Release.Export.KitMem (PlannedWritePost)
+open IsaWitness.Release.Export.KitStore (storeData_congr storeRegs storeRegs_gpr storeVAB writeCall_post)
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 btiShape_run extraKept_see gpr_of_endAgree gpr_of_projRegs run_call speGPR_frame userKeptV1_trans userKept_see)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
@@ -80,7 +84,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open Forms.LoadStore KitLoad KitLdpPost KitStore KitMem
+open Forms.LoadStore KitLoad IsaWitness.Release.Export.KitLdpPost IsaWitness.Release.Export.KitStore KitMem
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal storeData)
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Card.Walk.Site
@@ -248,13 +252,13 @@ private theorem storeNoWriteback {s : State} {pc : BitVec 64} {w : BitVec 32}
     · rw [hreg]; exact es
     · refine ⟨?_, ?_, fun t hmt hcfg => ?_⟩
       · rw [hreg]
-        exact userKeptV1_trans ⟨userKept_see _ _, extraKept_see _ _⟩ (KitStp.storeRegs_userV1 _)
+        exact userKeptV1_trans ⟨userKept_see _ _, extraKept_see _ _⟩ (IsaWitness.Release.Export.KitStp.storeRegs_userV1 _)
       · rw [hreg, storeRegs_gpr]; rfl
       · exact Step.bytes_of_store hCL hS4 H reach g.sep (est.trans ez) (mst.trans mz) hPW g.na
           (hmt.symm.trans hmem) hcfg
   obtain ⟨t, cyc, a, b, f, post⟩ := straight r g.nr g.av D hdata cf x enc _ shape
     (Stored s va (dbytes sz) dat) go
-  have hk := KitBranch.userKeptV1_cycle f.proj f.ps r.el post.kept f.agree
+  have hk := IsaWitness.Release.Export.KitBranch.userKeptV1_cycle f.proj f.ps r.el post.kept f.agree
   have hg : a.regs.gpr = s.regs.gpr := gpr_of_projRegs f.proj
   have hgb : t.regs.gpr = s.regs.gpr := by rw [gpr_of_endAgree f.agree, post.gpr, hg]
   obtain ⟨fr, rb⟩ := post.post t f.mem.symm f.cfg
@@ -280,7 +284,7 @@ private theorem unscaledStore {s : State} {pc : BitVec 64} {w : BitVec 32}
 /-- The memory offset is computed from the original index, including ZR. -/
 def indexOffset (rm : BitVec 5) (opt : BitVec 3) (shift : Nat)
     (g : Vector (BitVec 64) 31) : BitVec 64 :=
-  IsaWitness.Forms.Impl.Forms.AddSubExtend.regValue (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind opt) shift (KitL1.rd64G rm g)
+  IsaWitness.Forms.Impl.Forms.AddSubExtend.regValue (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind opt) shift (IsaWitness.Release.Export.KitL1.rd64G rm g)
 
 private theorem prepareStoreOffset (sz : Nat) (rn rt rm : BitVec 5) (opt : BitVec 3)
     (shift : Nat) (a : State) (g : Vector (BitVec 64) 31) (ha : a.regs.gpr = g) :
@@ -380,15 +384,15 @@ theorem strbReg {s : State} {pc : BitVec 64} {w : BitVec 32}
     (r : Ready s pc w) (x : StrbReg.Fields) (cf : classifyForm w = some StrbReg.form)
     (enc : StrbReg.encode x = w) (opt : x.opt = 3#3) (scale : x.S = 0#1)
     (rn : x.Rn.toNat ≠ 31)
-    (g : WriteGuard s w x.Rn (storeVAB x.Rn (KitL1.rd64G x.Rm s.regs.gpr) s.regs) (dbytes (StrbReg.dsz x))) :
+    (g : WriteGuard s w x.Rn (storeVAB x.Rn (IsaWitness.Release.Export.KitL1.rd64G x.Rm s.regs.gpr) s.regs) (dbytes (StrbReg.dsz x))) :
     ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
-      WritePost s t (storeVAB x.Rn (KitL1.rd64G x.Rm s.regs.gpr) s.regs) (dbytes (StrbReg.dsz x))
+      WritePost s t (storeVAB x.Rn (IsaWitness.Release.Export.KitL1.rd64G x.Rm s.regs.gpr) s.regs) (dbytes (StrbReg.dsz x))
         (Sail.BitVec.castWidth (storeData (StrbReg.dsz x) x.Rt s.regs)) := by
   -- Keep the original named premise for existing callers. The general step allows SP.
   have sh : StrbReg.shiftOf x = 0 :=
     congrArg (fun bit : BitVec 1 => if bit = 1#1 then (0 : Nat) else 0) scale
   have off : indexOffset x.Rm x.opt (StrbReg.shiftOf x) s.regs.gpr =
-      KitL1.rd64G x.Rm s.regs.gpr := by
+      IsaWitness.Release.Export.KitL1.rd64G x.Rm s.regs.gpr := by
     unfold indexOffset
     rw [opt, sh]
     exact Step.KitLoadReg.regOff_lsl0 x.Rm s.regs

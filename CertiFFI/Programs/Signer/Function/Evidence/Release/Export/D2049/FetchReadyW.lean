@@ -4,9 +4,9 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Fe
 public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
 public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyPair
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 
 /-!
 # `Release.Export.D2049.FetchReadyW`: joint witnesses (D2189) for `LineCert.FetchReadyOfReady`
@@ -19,11 +19,13 @@ come from the entry's fetch premise (`LtbCt0Ready.fetchReady_stK` at `pubK`, thr
 `stK false` (different secret limb byte, `stK_secret_differs`) under `labK`.
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK)
 open IsaWitness.Std.TwoRun (Lab SLab SLow Low)
@@ -157,8 +159,8 @@ theorem w_fetchReady_of_s3 :
           some (pa, upd) → ∀ i < 4, pubMem (pa + i)) ∧
       (∀ c' : Translate.Cfg, Translate.cfgAt u u.regs._PC = some c' →
         c'.regime = .Regime_EL20) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c0, acc, H, -, -, -, -, -, -, hX⟩ := readyK (real := Rat) true
   obtain ⟨-, -, -, -, hw, hal, -⟩ := hX
   exact ⟨_, _, _, c0, acc, _, pubK, H, hw, hal, sideK true⟩
@@ -191,7 +193,7 @@ theorem labK_nonconst : _root_.CertiFFI.Programs.Signer.Function.Evidence.Releas
 
 /-- The two entry states, which differ in a secret limb byte, are low at `labK`. -/
 private theorem lowK : Low labK (stK true) (stK false) :=
-  ⟨CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_refl _
+  ⟨IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.regsK,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK_choice true false,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK_occ true false,

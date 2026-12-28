@@ -12,7 +12,7 @@ and transfers from the run by `hys`. `CardEntryS` holds the system side, from `T
 * `bodyXV_of_entry`: `CardEntryU (userSide s)`, `CardEntryS base pa pb s`, `EL = 0` and the static
   inventory facts give `BodyXV … (XView base g0.x0 g0.x1 …) … base g0 s` with
   `g0 := track s.regs.gpr`. It goes through R5's `h0_of_entry`: the OSWitness ABI view and
-  IsaWitness's `CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s` have the same `mem` (`el0ReadByte?`) and `gpr`. Their `pc`
+  IsaWitness's `IsaWitness.Release.Export.SvebAbiView.abiView s` have the same `mem` (`el0ReadByte?`) and `gpr`. Their `pc`
   agrees at EL0, and an OSWitness-executable byte is fetchable (`V1Abi.abiView_exec`). The
   conditional leaf facts are discharged from the objects' bytes, which are readable.
 * `EL = 0` is a hypothesis: neither half carries it, and `userSide`'s `pc`/`btype` are the live
@@ -54,11 +54,11 @@ private theorem cardEntry_of_split {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {base p
       (inv f).isSome) :
     CardEntry inv a0 a1 a2 a3 b0 b1 b2 b3 base pa pb ret lb img s := by
   have hmem : ∀ va, (CertiFFI.Card.OS.Standard.abiView (userSide s)).mem va =
-      (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s).mem va := fun _ => rfl
+      (IsaWitness.Release.Export.SvebAbiView.abiView s).mem va := fun _ => rfl
   have hr64 : ∀ p, read64 (CertiFFI.Card.OS.Standard.abiView (userSide s)) p =
-      read64 (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s) p := fun p => by
+      read64 (IsaWitness.Release.Export.SvebAbiView.abiView s) p := fun p => by
     unfold read64; rw [readLE_mem_congr hmem]
-  have hcode : CodeAt (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s) lb img := by
+  have hcode : CodeAt (IsaWitness.Release.Export.SvebAbiView.abiView s) lb img := by
     obtain ⟨hl, hb⟩ := hU.code
     exact ⟨hl, fun k hk => ⟨(hb k hk).1, CertiFFI.Card.OS.Standard.abiView_exec s _ (hb k hk).2⟩⟩
   have hA := fun i hi => (hr64 _).symm.trans (hU.objA i hi)
@@ -69,7 +69,7 @@ private theorem cardEntry_of_split {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64} {base p
     simp only [userSide, OSWitness.Machine.userRegs, hEL] at h
     simpa using h
   exact
-    { pc := (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s hEL).symm.trans hU.pc
+    { pc := (IsaWitness.Release.Export.SvebAbiView.abiView_pc s hEL).symm.trans hU.pc
       x0 := hU.x0, x1 := hU.x1, x30 := hU.x30, retOut := hU.retOut
       code := hcode, codeIs := hU.codeIs, start := hU.start, objA := hA, objB := hB
       rdd := hS.rdd

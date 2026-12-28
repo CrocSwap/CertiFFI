@@ -12,8 +12,10 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
 public import CertiFFI.Card.Walk.DirectReady
+open IsaWitness.Release.Export.Walk (keptDirect)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
-export CertiFFI.Card.Walk (keptDirect hopsDirect restart)
+export CertiFFI.Card.Walk (hopsDirect restart)
+export IsaWitness.Release.Export.Walk (keptDirect)
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

@@ -1,21 +1,17 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptDescriptor
 public import CertiFFI.Card.Interrupt.RegPair
 public import CertiFFI.Card.Interrupt.DescriptorBody
 
 /-! Run a descriptor body under two access descriptors. The reference and
 the actual run draw their descriptors independently. They meet again in the
 continuation of the memory call. -/
+open IsaWitness.Release.Export.Interrupt.Replay (bindEq occMemory occRegs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model
 set_option autoImplicit false
-
-theorem occRegs {site : Nat} {r r' : State} {l : ChoiceLabel}
-    (h : (PreSail.occLabel site : SailM ChoiceLabel) r = .ok l r') : r'.regs = r.regs := by
-  unfold PreSail.occLabel at h
-  cases h
-  rfl
 
 theorem skipRegs : ∀ (ks : List Nat) {r r' : State},
     skipSites ks r = .ok () r' → r'.regs = r.regs := by

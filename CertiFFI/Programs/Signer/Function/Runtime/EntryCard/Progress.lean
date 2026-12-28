@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitFrame
 public import CertiFFI.Programs.Signer.Function.SpecProof.Proofs
 public import CertiFFI.Programs.Signer.Function.Runtime.Defs.Launch
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0 modelFacts_Model_Regime modelFacts_Model_SimdAccess)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
@@ -20,7 +21,7 @@ open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std.UserView.Abi (Image)
 open IsaWitness.Std (State)
 open IsaWitness.Std.Cycle (UserCycle)
-open SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 attribute [local instance] missingSysValid s3V2Top_Facts
 attribute [local instance] modelFacts_ForArch modelFacts_Kit_Memory_Security
@@ -144,7 +145,7 @@ theorem lessThanBit : LtbProgress := by
   have lr : (track s.regs.gpr).x30 = ret := entry.x30
   subst lr
   have pc : s.regs._PC = ltbImg.start r.base :=
-    (SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
   obtain ⟨xs,ks,os,t,p,len,within,retFacts,_,frame,_,writes,_⟩ :=
     lessThanBitCall (lb := r.base) (img := ltbImg) (pa := pa) (pb := pb)
       (a := a.w0.toBitVec) (b := a.w1.toBitVec) (c := a.w2.toBitVec) (d := a.w3.toBitVec)
@@ -152,7 +153,7 @@ theorem lessThanBit : LtbProgress := by
       r.main k ⟨entry,sys,al⟩ pc env.level env.pending
   have returned := retFacts.1
   have value := retFacts.2.1.1
-  have el := (SvebM1b.userKept_el frame.1.2.1).trans env.level
+  have el := (IsaWitness.Release.Export.SvebM1b.userKept_el frame.1.2.1).trans env.level
   refine ⟨xs,ks,os,t,p,Nat.le_of_eq len,⟨el,returned⟩,
     fun st mem early => entry.retLine (early.2 ▸ within st mem),
     ⟨?_,CertiFFI.Card.cardFrame_leaf (presV1_of_regFrameV1 env.level frame.1) ?_⟩,writes⟩
@@ -172,14 +173,14 @@ theorem XL.coverage {r : LaunchRecord} {e : LArgs} {k : LinuxK}
   have lr : (track s.regs.gpr).x30 = ret := entry.x30
   subst lr
   have pc : s.regs._PC = ltbImg.start r.base :=
-    (SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
   obtain ⟨_,_,_,t,_,_,_,retFacts,_,frame,_,_,supported⟩ :=
     lessThanBitCall (lb := r.base) (img := ltbImg) (pa := pa) (pb := pb)
       (a := a.w0.toBitVec) (b := a.w1.toBitVec) (c := a.w2.toBitVec) (d := a.w3.toBitVec)
       (e := b.w0.toBitVec) (f := b.w1.toBitVec) (g := b.w2.toBitVec) (h := b.w3.toBitVec)
       r.main k ⟨entry,sys,al⟩ pc env.level env.pending
   have returned := retFacts.1
-  have el := (SvebM1b.userKept_el frame.1.2.1).trans env.level
+  have el := (IsaWitness.Release.Export.SvebM1b.userKept_el frame.1.2.1).trans env.level
   exact coverageOfVisits pureRun (supported _ _ forms) ⟨el,returned⟩
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard

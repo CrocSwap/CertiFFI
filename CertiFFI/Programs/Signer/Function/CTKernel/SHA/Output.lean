@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtSha256CompressBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Setup
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Native
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Walk.WordResult
 
 /-! Feed-forward and output stores in the generated compression block. -/
@@ -34,8 +34,8 @@ def put (v : Walk.Bytes) (addr : BitVec 64) (x : Lanes) (i : Nat) :=
     (fun j => (Walk.WordPrefix.pair (x.view i) (x.view (i+1))).extractLsb' (8 * j) 8)
 
 private theorem pair (u : Vector (BitVec 64) 31) :
-    KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (KitL1.onGpr u))
-      (IsaWitness.Forms.Impl.LdstKit.storeData 32 9#5 (KitL1.onGpr u)) =
+    IsaWitness.Release.Export.KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (IsaWitness.Release.Export.KitL1.onGpr u))
+      (IsaWitness.Forms.Impl.LdstKit.storeData 32 9#5 (IsaWitness.Release.Export.KitL1.onGpr u)) =
       Walk.WordPrefix.pair (low u[8]) (low u[9]) := by
   rfl
 
@@ -83,7 +83,7 @@ theorem restore :
     t.sp = sp + 304#64 ∧ t.g[19] = r[19] ∧ t.g[20] = r[20] ∧ t.g[21] = r[21] ∧
     t.g[22] = r[22] ∧ t.g[23] = r[23] ∧ t.g[29] = r[29] := by
   simp [out, block6_out, b6_sp_98]
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
   rfl
 
 theorem untouched (i : Fin 31) (hi : 24 ≤ i.val) (ne : i.val ≠ 29) :
@@ -107,9 +107,9 @@ open IsaWitness.Std.UserView
 
 structure Saved (s₀ : State) (V : Walk.Bytes) (sp : BitVec 64)
     (r : Vector (BitVec 64) 31) : Prop where
-  top : ReadOK s₀ V (sp + 288#64) 16 (SvebM1b.pair16 r[20] r[19])
-  mid : ReadOK s₀ V (sp + 272#64) 16 (SvebM1b.pair16 r[22] r[21])
-  bot : ReadOK s₀ V (sp + 256#64) 16 (SvebM1b.pair16 r[29] r[23])
+  top : ReadOK s₀ V (sp + 288#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[20] r[19])
+  mid : ReadOK s₀ V (sp + 272#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[22] r[21])
+  bot : ReadOK s₀ V (sp + 256#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[29] r[23])
 
 theorem Saved.transfer {s₀ : State} {v v' : Walk.Bytes} {p : BitVec 64}
     {u : Vector (BitVec 64) 31} (h : Saved s₀ v p u)

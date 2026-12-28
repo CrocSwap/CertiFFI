@@ -12,9 +12,9 @@ public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.CallNoSee
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.ModelCallsNoSee
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 
 /-! # `LessThanBit.CT0EntryWitness`: condition (A)'s hypotheses hold jointly (reviewer-2 MED-1)
 
@@ -37,6 +37,8 @@ the code (PA `0x20080 …`). `CodePAs` is byte-level, so the witness is valid, b
 model-level layout. D-CT0LAYOUT excludes code-page sharing. The same limitation applies to
 the paired model, as `distinct_controls` shows for all 140 code bytes. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -86,15 +88,15 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 theorem limb_stS : ∀ i, i < 32 → ∀ c, Translate.cfgAt stS (0#64 + 8 + BitVec.ofNat 64 i) = some c →
@@ -129,25 +131,25 @@ theorem walkBase_stS : WalkBase stS.regs stS := by
 /-- **Condition (A) at the joint witness** (reviewer-2 MED-1): every hypothesis of `condA` holds at
 `stS` for `secW` and `stS.regs`, so its conclusion does. -/
 theorem condA_witness :
-    CardEntryC IsaWitness.Release.Export.SveV1Closed.I0 CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0
+    CardEntryC IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0
       (real := Rat) 0x80#64 0#64 0#64 secW stS ∧
     LtbScope 0x80#64 0#64 0#64 secW stS.regs 0 stS :=
   CT0EntryBridge.condA (I := IsaWitness.Release.Export.SveV1Closed.I0)
-    (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (real := Rat)
+    (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (real := Rat)
     (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
     (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-    (hClean := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean
+    (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean
       (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0))
-    (hDraws := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+    (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe
       (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) Rat)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
     _ _ _ _ _ _ _ _ _ _ _ _ _ imgW secW stS.regs stS
     cardEntryU_stS cardEntryS_stS CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.el
     limb_stS limb_stS codePAs_stS tables_stS (by decide) (by decide) quietPend_stS walkBase_stS
 
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed (hI0)
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK secK)
 
@@ -208,9 +210,9 @@ theorem ct0C_witness :
       ∃ (s s' t : State)
         (_ : IsaWitness.Std.TwoRun.SLow (ltbLab base pa pb sec r0 0) s s')
         (_ : CardEntryC IsaWitness.Release.Export.SveV1Closed.I0
-          CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s)
+          IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s)
         (_ : CardEntryC IsaWitness.Release.Export.SveV1Closed.I0
-          CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s')
+          IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec s')
         (_ : IsaWitness.Std.Leak.UserContentRegsEq s.regs s'.regs)
         (_ : RunG (UserCycle Rat Words.invNoLs64) 35 s t) (t' : State),
         RunG (UserCycle Rat Words.invNoLs64) 35 s' t' ∧
@@ -219,7 +221,7 @@ theorem ct0C_witness :
           IsaWitness.Std.TwoRun.Low (ltbLab base pa pb sec r0 35).lab t t' := by
   obtain ⟨hLow, hU, ⟨t, hR, -⟩, -⟩ := CT0Run.ct0_runs_discharged
     (I := IsaWitness.Release.Export.SveV1Closed.I0)
-    (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (real := Rat)
+    (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (real := Rat)
   have pair := CT0EntryBridge.condA_pair I0 hI0 (real := Rat)
     CT0WF.cfgAtControlLocal CT0WF.s4_fetchInstr CT0WF.primNoSee
     (CT0WF.canon_seeClean I0 hI0) (CT0WF.canon_drawsSafe I0 hI0 Rat)
@@ -241,18 +243,18 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.R
 /-- Joint input to EntryTransfer.after_cycle at the first cycle of the distinct-operand
 model run. The witness uses the code page for the data and does not supply D-CT0LAYOUT. -/
 theorem first_cycle_input :
-    CardEntryC IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK true) ∧
+    CardEntryC IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) 0x80#64 0#64 0x40#64 secK (stK true) ∧
     ∃ c acc sF t, Start Rat Words.invNoLs64 (stK true) c acc (words 0) sF ∧
       FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words 0) ∧
       UserCycle Rat Words.invNoLs64 (stK true) t := by
   obtain ⟨-, entry, -, -, ⟨_, run⟩, -⟩ := CT0Run.ct0C_nonvacuous
-    (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := SveV1Closed.hI0) (real := Rat)
+    (I := IsaWitness.Release.Export.SveV1Closed.I0) (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (real := Rat)
   obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, inv, -⟩ := entry.1
-  obtain ⟨c, acc, sF, start⟩ := start_of_ready IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0
+  obtain ⟨c, acc, sF, start⟩ := start_of_ready IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0
     Words.invNoLs64 _ _ _ _ _ _ _ _ 0 (stK true) inv.2
   cases run with
   | succ step _ =>
-    exact ⟨entry, c, acc, sF, _, start, CardJoinKit.formAvoidsOkPL_append_drop
+    exact ⟨entry, c, acc, sF, _, start, IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all 0 (by decide))), step⟩
 
 /-- Mutating only the pending branch type at that successor destroys the step. -/

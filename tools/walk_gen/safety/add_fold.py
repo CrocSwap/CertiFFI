@@ -139,10 +139,10 @@ private theorem aligned (p : BitVec 64) (i : Nat) (h : p.toNat % 4 = 0) :
 private theorem storeWord (V : Bytes) (p : BitVec 64) (g : Vector (BitVec 64) 31)
     (r : BitVec 5) (hr : r.toNat < 31) :
     patch V p 4 (fun j => (Sail.BitVec.castWidth (m := 4 * 8)
-      (IsaWitness.Forms.Impl.LdstKit.storeData 32 r (KitL1.onGpr g))).extractLsb' (8*j) 8) =
+      (IsaWitness.Forms.Impl.LdstKit.storeData 32 r (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8*j) 8) =
     write32 V p (WordResult.low g[r.toNat]) := by
-  have data : IsaWitness.Forms.Impl.LdstKit.storeData 32 r (KitL1.onGpr g) = WordResult.low g[r.toNat] := by
-    simp only [IsaWitness.Forms.Impl.LdstKit.storeData, Nat.ne_of_lt hr, ↓reduceIte, KitL1.onGpr,
+  have data : IsaWitness.Forms.Impl.LdstKit.storeData 32 r (IsaWitness.Release.Export.KitL1.onGpr g) = WordResult.low g[r.toNat] := by
+    simp only [IsaWitness.Forms.Impl.LdstKit.storeData, Nat.ne_of_lt hr, ↓reduceIte, IsaWitness.Release.Export.KitL1.onGpr,
       Vector.getElem?_eq_getElem hr, Option.getD_some]
     rfl
   rw [data]
@@ -178,7 +178,7 @@ def _access(plan, j, prev, simp):
         facts += [
             f"  have offset : regOffsetG {ix} 3 2 {g} = {g}[{ix}] <<< (2 : Nat) :=",
             "    CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx",
-            f"      {ix} 2 (by decide) (KitL1.onGpr {g})",
+            f"      {ix} 2 (by decide) (IsaWitness.Release.Export.KitL1.onGpr {g})",
             f"  have idx : {g}[{ix}] = BitVec.ofNat 64 i := by simpa [{simp}] using hindex",
             f"  have ptr : {g}[{w.base}] = {base} s := by simpa [{simp}] using {reg}",
             "  rw [offset, idx]", f"  change {g}[{w.base}] + _ = _",
@@ -218,7 +218,7 @@ def _control(plan, kind, row, j, edges, prev, simp, cmp, lines):
         fields = "⟨" + ",".join(map(str, f)) + "⟩"
         lines += [f"let x : AddSubImm.Fields := {fields}",
                   f"let regs := snapRegs (site img {j}) {prev}.g {prev}.sp 0#4",
-                  "have cnt : (KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
+                  "have cnt : (IsaWitness.Release.Export.KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
                   f"  change {prev}.g[{f[2]}].toNat = _", f"  simpa [{simp}] using hcount",
                   "obtain ⟨dec,test⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
     elif tag == "subsShift":
@@ -229,7 +229,7 @@ def _control(plan, kind, row, j, edges, prev, simp, cmp, lines):
             lines += _compare(plan, cmp, kind, prev, j, f[-1], test)
         else:
             lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds 1#4 fl = {test} := by",
-                      "  refine ⟨(KitL1.addSubImmU true x regs).2, rfl, ?_⟩",
+                      "  refine ⟨(IsaWitness.Release.Export.KitL1.addSubImmU true x regs).2, rfl, ?_⟩",
                       "  rw [test]; simp [edge]"]
     return cmp
 

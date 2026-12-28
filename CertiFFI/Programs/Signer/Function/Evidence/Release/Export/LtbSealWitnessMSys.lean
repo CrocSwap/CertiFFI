@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessM
 public import CertiFFI.Card.Tests.State.W11.Debug
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
@@ -16,10 +16,10 @@ open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessM
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open Sail ArmFull ArmFull.Functions
 /-! ## W3: the system side at `stS` (W11's proofs over `byteC` and `stS.regs`) -/

@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Pa
 /-! The interrupted instruction inside the callee: what the state there has in common with the start, and
 the real return that goes back to it. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (pstate_IL_of_agree rebuildLocs)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Caller
@@ -253,7 +254,7 @@ theorem textKeeps : CtSign.Mask.TextKeeps env := by
   have code := hi.codeAt (k := 0) (by decide)
   rw [BitVec.add_zero] at code
   obtain ⟨b0, b1, b2, b3, word', code'⟩ := cur.ready.code
-  have one := (CodeFetchView.fetchWord_of_code code).symm.trans (CodeFetchView.fetchWord_of_code code')
+  have one := (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code).symm.trans (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code')
   rw [word'] at one
   have same : wordsC.getD i.val 0 = w := word.symm.trans (Option.some.inj one)
   exact same ▸ CtSign.Mask.ordinary_keeps (texts i n)
@@ -280,7 +281,7 @@ theorem reached (r : Run env m sC x) (profile : MachineProfile sC x) (at_ : x.re
   rw [sC_reset] at a
   have e := r.extra
   exact ⟨IsaWitness.Release.Export.CycleKeepsUser.agree_comp a
-    (flip (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (ls := S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile,
+    (flip (IsaWitness.Release.Export.CycleKeepsUser.agree_seeReset (ls := IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs) (by decide +kernel) x)), profile,
     ⟨e.1, e.2.2.2.1, e.2.2.2.2⟩, r.vec, at_, e.2.1.trans (by rw [regs0]; rfl),
     e.2.2.1.trans (by rw [regs0]; rfl), btype, flags.1, flags.2.1, flags.2.2.1, flags.2.2.2⟩
 
@@ -291,7 +292,7 @@ theorem goesBack (runs : Runs f pc) (r : Run env m sC x) (h : Reached f pc x) : 
       have c : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 := by omega
       unfold Apart
       rcases c with rfl | rfl | rfl | rfl <;> decide +kernel
-    exact (Site.el0ReadByte_seeReset x _).trans (byteStill r far))
+    exact (IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset x _).trans (byteStill r far))
   obtain ⟨t, res, regs, mem⟩ := Returned.comes runs
     (Fetch.fetchOk (g := x.regs.gpr) (sp := x.regs.SP_EL0) (fs := x.regs.FPSR) hyp)
   obtain ⟨back, see, idle, _⟩ := h.landing regs mem

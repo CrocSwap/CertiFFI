@@ -21,6 +21,10 @@ The resident case of each `S3RebuildR` claim, at real states:
 The faulting case (`S3RebuildR.FaultStart`) is a conclusion, so it needs no witness here.
 -/
 
+open IsaWitness.Release.Export.CodeFetchView (fetchByte_of_read fetchWord_of_code)
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildR (NextWordFactsR okResult_alts)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
@@ -34,7 +38,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Release IsaWitness.Std.UserView IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildR
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (next0 ls64_s0)
 
 section Closed
@@ -83,14 +87,14 @@ private theorem nwfR_of {inv : InventoryWitnesses} {u : State} {b0 b1 b2 b3 : Bi
     · exact ⟨b2, fetchByte_of_read r2 y2⟩
     · exact ⟨b3, fetchByte_of_read r3 y3⟩
     · omega
-  have hres := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.residuals_nil_of_fetch_ok _ _ _ hok
+  have hres := IsaWitness.Release.Export.WordRunOfCode.residuals_nil_of_fetch_ok _ _ _ hok
   have mmio : ∀ i < 4, isMMIO (pa + i) = false := by
     intro i hi
     obtain ⟨hci, hoki⟩ :=
       IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts.fetchWord_translateLane u _ c
         hIn.cfg N.hal pa up hok i hi
     obtain ⟨b, hb⟩ := hbyte i hi
-    exact CertiFFI.Card.Rules.Release.Export.WordRunOfCode.notMMIO_of_fetchByte hci hoki hb
+    exact IsaWitness.Release.Export.WordRunOfCode.notMMIO_of_fetchByte hci hoki hb
   have backed : ∀ i < 4, ((applyUpdate c.ee u.mem up).get? (pa + i)).isSome := by
     intro i hi
     rcases i with _ | _ | _ | _ | i
@@ -213,7 +217,7 @@ theorem w_s3RebuildR : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
       Start real inv s c acc w sF ∧
       FormAvoidsOkPL (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
         IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
-        CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w ∧
+        IsaWitness.Release.Export.S3RebuildCfg.rebuildAvoid w ∧
       UserCycle real inv s t ∧ DataMemoryBacked (seeReset t) ∧
       NextWordFactsR inv (seeReset t) b0 b1 b2 b3 := by
   intro real _ _

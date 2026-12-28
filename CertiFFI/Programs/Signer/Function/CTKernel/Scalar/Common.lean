@@ -21,6 +21,11 @@ public import CertiFFI.Card.Walk.AddSub
 dischargers, GPR frame helpers, instruction-value evaluators, and 4-limb memory
 predicates for Phase 2 `ct_sc_*` proofs (D2915). -/
 
+open IsaWitness.Release.Export.KitL1 (addSubImmU awc_sub64 gprVec holdsU logicalImmG onGpr op64U selectU)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop formAvoidsOkPL_append_left formAvoidsOkPL_mem pair16)
+open IsaWitness.Release.Export.Walk (maskX)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.KitMem (InFoot)
@@ -38,7 +43,7 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open KitMem KitL1 S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
@@ -175,7 +180,7 @@ theorem at_cursor {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : State}
 /-- Convenience `RegGuard` constructor from `Cursor` and `Continues`. -/
 theorem regGuardOfCursor {code : Text} {s : State} {pc : BitVec 64} {w : BitVec 32}
     (cur : Cursor code s pc w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hw : Continues w) :
     RegGuard s w :=
   ⟨cur.small, nr, avoids_of_continues hw, cur.bt, cur.sep⟩
@@ -243,8 +248,8 @@ theorem csinc_cset_eq (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rd : BitVec 5)
     AddSubShift.rd32, show (31#5 : BitVec 5).toNat = 31 by decide,
     Conditional.alter, Sail.BitVec.zeroExtend]
   rcases bit1 s.regs.PSTATE.Z with h0 | h1
-  · rw [h0, Lower.neTaken _ rfl]; decide
-  · rw [h1, Lower.neFall _ rfl]; decide
+  · rw [h0, IsaWitness.Release.Export.Walk.Lower.neTaken _ rfl]; decide
+  · rw [h1, IsaWitness.Release.Export.Walk.Lower.neFall _ rfl]; decide
 
 /-! ### Pair store (`stp`) and additional ALU value evaluators -/
 
@@ -280,7 +285,7 @@ theorem stepPairStore {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w nextW
 /-- Build a `WriteGuard` for a 16-byte `stp` from `Cursor`, `StoreAccess`, and `Continues`. -/
 theorem writeGuard16 {code : Text} {s : State} {pc : BitVec 64} {w : BitVec 32}
     {rn : BitVec 5} {va : BitVec 64}
-    (cur : Cursor code s pc w) (nr : CardNoRetry.NonRaiserWord w = true) (hw : Continues w)
+    (cur : Cursor code s pc w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hw : Continues w)
     (hacc : StoreAccess s va 16) (hal : IsaWitness.Std.Mem.Store.isAligned va 16 = true)
     (hsp : rn.toNat = 31 → (s.regs.SP_EL0 != ArmFull.Functions.Align_bits s.regs.SP_EL0 16) = false) :
     WriteGuard s w rn va 16 :=
@@ -289,7 +294,7 @@ theorem writeGuard16 {code : Text} {s : State} {pc : BitVec 64} {w : BitVec 32}
 
 /-- `KitStp.stpLE d0 d1` equals `LineCert.pair16 d0 d1` (up to `pbytes2 64 = 16`). -/
 theorem stpLE_eq_pair16 (d0 d1 : BitVec 64) :
-    ∀ j < 16, (KitStp.stpLE d0 d1).extractLsb' (8 * j) 8 =
+    ∀ j < 16, (IsaWitness.Release.Export.KitStp.stpLE d0 d1).extractLsb' (8 * j) 8 =
       (pair16 d0 d1).extractLsb' (8 * j) 8 :=
   fun _ _ => rfl
 
@@ -297,7 +302,7 @@ theorem stpLE_eq_pair16 (d0 d1 : BitVec 64) :
 theorem ldpView_of_pairPost {E : Env} {s t : State} {va d0 d1 : BitVec 64}
     {nextPC : BitVec 64} {nextW : BitVec 32}
     (run : Run E 1 s t) (cur' : Cursor E.code t nextPC nextW)
-    (post : PairPost s t va (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) (KitStp.stpLE d0 d1))
+    (post : PairPost s t va (IsaWitness.Forms.Impl.LdstKit.pbytes2 64) (IsaWitness.Release.Export.KitStp.stpLE d0 d1))
     (hnorm : ∀ j < 16, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) (va + BitVec.ofNat 64 j))
     (hlow : va.toNat + 16 ≤ 2 ^ 55) :
     LineCert.LdpView va d0 d1 (seeReset t) := by

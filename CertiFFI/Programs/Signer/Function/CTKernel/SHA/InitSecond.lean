@@ -67,7 +67,7 @@ theorem oneStore (base : BitVec 64) (t : StateSnap) :
     have wide (v : BitVec 32) :
         MoveWide.moveResult .MoveWideOp_Z 0#2 1#16 v =
         MoveWide.moveResult .MoveWideOp_Z 0#2 1#16 0#32 := rfl
-    simp (disch := decide) [x,KitL1.moveWideG,Walk.WordResult.read,wide]
+    simp (disch := decide) [x,IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,wide]
     <;> rfl
   change Walk.patch t.V (t.sp + 79#64) 1
     (fun j => (x[8].extractLsb' 0 8).extractLsb' (8*j) 8) = _
@@ -92,13 +92,13 @@ theorem secondTag (base : BitVec 64) (start : Start E c) {s : Rfc6979State} (h :
   have p := writeTag start h.toPair (u := z) (by simp only [z,block15_out])
     (reg 19 (by decide)) (fun i lo _ => reg i (by omega)) mem
   have get (pc : BitVec 64) (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
   refine ⟨p,?_,?_,?_,?_,?_,?_,makeInput s 1 h.toPrefix mem p⟩
-  · simp (disch := decide) [KitL1.addSubImmU_val64,get,h.dst]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,h.dst]
     <;> rfl
-  · simp (disch := decide) [KitL1.addSubImmU_val64,get,h.dst]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,h.dst]
     <;> rfl
-  · simp (disch := decide) [KitL1.addSubImmU_val64,h.sp,Call.buf]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,h.sp,Call.buf]
     <;> rfl
   · simp (disch := decide) [mov,Walk.WordResult.read,h.len]
   · simp (disch := decide) [h.len]

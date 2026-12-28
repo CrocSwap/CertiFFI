@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.CT0CycleEndDefs
 public import IsaWitness.ModelIface.Step.Export.CycleEndAgree
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Release.Export.InstructionData.TwoRun.RetOffDefs
 
 /-!
@@ -28,7 +28,7 @@ Config boundary (reviewer-2 C1 (c)): of the 64 `configReads`, only `EDECR`, `BRB
 
 @[expose] public noncomputable section
 
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.UserView.LocAlg
 open IsaWitness.ModelIface.Step.CycleEndAgree

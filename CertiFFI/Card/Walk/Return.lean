@@ -3,6 +3,10 @@ module
 public import CertiFFI.Card.Walk.Step
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Keeps
 public import CertiFFI.Card.Rules.Release.Export.CalleeSummary.Defs
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (next_btypeNext)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -67,7 +71,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 open S3Rebuild IsaWitness.Release.Export.S3RebuildCfg.CfgCarry KitMem
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (Resumes)
-open Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
@@ -108,10 +112,10 @@ theorem At.finish (h : a.At s₀ i s) (good : a.Valid) (last : i+1 = a.len)
   have cfg := hin.cfg
   have ag := next_agree B av e.cycle
   refine ⟨last ▸ run,pc,e.cycle.2.2.2,bt,?_,next_btypeNext e.cycle,?_⟩
-  · obtain ⟨_, hh, _⟩ := CardJoinKit.host_of_rebuildAgree cfg ag
+  · obtain ⟨_, hh, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree cfg ag
     have hreg : Register.HCR_EL2.get t.regs = Register.HCR_EL2.get s.regs := hh
     refine ⟨?_, by rw [hreg]; exact h.cur.ready.quiet.2⟩
-    rcases GicPendingMono.instrCycle_gicPendingMono e.cycle with hq | hq
+    rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono e.cycle with hq | hq
     · exact hq
     · exact hq.trans h.cur.ready.quiet.1
   intro e0 e1 e2 e3 st code back

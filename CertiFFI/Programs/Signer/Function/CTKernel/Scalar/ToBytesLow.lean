@@ -22,7 +22,7 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
 
 theorem keepWide (v : Vector (BitVec 64) 31) (hw : BitVec 2) (imm : BitVec 16)
     (rd : BitVec 5) (lt : rd.toNat < 31) :
-    KitL1.moveWideG .MoveWideOp_K ⟨1#1,hw,imm,rd⟩ v =
+    IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_K ⟨1#1,hw,imm,rd⟩ v =
       MoveWide.moveResult .MoveWideOp_K hw imm v[rd.toNat] := movkG_eq v hw imm rd lt _ rfl
 
 theorem inputs :

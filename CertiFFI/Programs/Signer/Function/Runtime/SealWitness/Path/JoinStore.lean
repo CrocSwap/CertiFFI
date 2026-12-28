@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (ExtraKept formAvoidsOkPL_append_left)
 open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
@@ -73,7 +74,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 open KitL1
 variable {L : Layout} {o s t : State} {p q : Point} {m : Bytes}
 
-open KitMem KitLdpPost Forms.LoadStore IsaWitness.Forms.Impl.LdstKit
+open KitMem IsaWitness.Release.Export.KitLdpPost Forms.LoadStore IsaWitness.Forms.Impl.LdstKit
 
 theorem Visit.writeGuard (h : Visit L o p m s) (e : Ordinary L p q)
     {rn : BitVec 5} {a va : BitVec 64} {n : Nat} (addr : va = a)

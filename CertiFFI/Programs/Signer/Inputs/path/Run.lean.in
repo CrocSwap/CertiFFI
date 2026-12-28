@@ -21,7 +21,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
 set_option autoImplicit false
 
-open SvebM1b
+open SvebM1b IsaWitness.Release.Export.SvebM1b
 theorem ready : Ready stP 0#64 (codeW 0) := by
   refine ⟨pc, el, ⟨by decide +kernel, Or.inl (by decide +kernel)⟩, by decide +kernel,
     by decide, ⟨_, _, _, _, store_word, ?_⟩, ?_, ?_⟩

@@ -14,6 +14,7 @@ crossing LDP sets the first page's access flag and faults on the second page.
 None of these steps needs the next word or its data to be resident.
 -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -40,7 +41,7 @@ theorem rdd_of_cycle_taken [IsaWitness.ModelIface.ModelFacts.ForArch]
     (hc : UserCycle real inv s t) (hsep : ReadDescDisjoint (seeReset s)) :
     ReadDescDisjoint (seeReset t) := by
   obtain ⟨_, fetch, cfgFetch, exec, cfgEnd⟩ :=
-    CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.cycle_taken B hav hc
+    IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B hav hc
   exact CertiFFI.Card.Rules.Release.Export.SvebViewKeep.readDesc_of_taken exec
     (fun va => (cfgEnd va).trans (cfgFetch va).symm)
     (CertiFFI.Card.Rules.Release.Export.SvebViewKeep.readDesc_of_taken fetch cfgFetch hsep)

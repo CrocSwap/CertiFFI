@@ -4,6 +4,10 @@ public import CertiFFI.Card.Rules.Release.TwoRun.ScalarStoreFacts
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 
 /-! Private store facts across the register and fetch frames of a CT0 word. -/
+open IsaWitness.Release.Export.KitStoreExact (before)
+open IsaWitness.Release.Export.KitTwoRunStep (skipState_choiceOcc_congr)
+open IsaWitness.Release.TwoRun.LdpReadFacts (bigEndPre_of_userCtx)
+open IsaWitness.Release.TwoRun.ScalarStore (Facts Op WriteEvents addr n seen start word)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Scalar
 open Sail ArmFull ArmFull.Functions
@@ -24,19 +28,19 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_
 variable {allow : Nat → Prop}
 variable {len alignment : Nat} {s t : State} {w : BitVec 32} {pub : Nat → Prop} {va : BitVec 64}
 
-private theorem free : ∀ l ∈ S3RebuildCfg.rebuildLocs, BookFree l = true := by decide +kernel
+private theorem free : ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs, BookFree l = true := by decide +kernel
 
-theorem move (hag : Agree S3RebuildCfg.rebuildLocs s.regs t.regs)
+theorem move (hag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hm : t.mem = s.mem) (hv : ViewKeep.ViewKeep s t)
     (wc : WordCore w t) (enc : t.regs.«__ThisInstrEnc» ≠ .__T16)
     (h : Facts pub va len s alignment allow) : Facts pub va len t alignment allow := by
   have step : StepReady t := ⟨wc.off,wc.user,⟨wc.emu,wc.edesr⟩,wc.btt⟩
-  have hle := S3RebuildMem.littleEndian_of_agree hag
+  have hle := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree hag
     (bigEndPre_of_userCtx h.scope.1.abortReady.phase.1.user) (bigEndPre_of_userCtx wc.user)
     h.backed.littleEndian
   exact ⟨ldpScope_of_agree hag hm hv step wc.ns enc
     (IsaWitness.Std.Leak.FetchND.V3.hde_of_off wc.off) h.scope,
-    DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle h.backed,
+    IsaWitness.Release.TwoRun.DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle h.backed,
     h.dest.regs hv.cfg hm, h.low, fun i hi => hv.leaf _ (h.normal i hi), h.size, h.align⟩
 
 theorem reg (h : Facts pub va len s alignment allow) (hk : ObsKeep s t) (hm : t.mem = s.mem)
@@ -56,10 +60,10 @@ theorem fetch {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
   have eq : t.mem = u.mem := hm
   exact move (s := u) (fun l hl => hk.out l (free l hl)) eq
     (ViewKeep.viewKeep_of_cfg_mem (fun y => (hk.view.cfg y).trans
-      (cfgAt_with_mem s _ y).symm) eq) wc enc (h.update hc ok old.sep)
+      (cfgAt_with_mem s _ y).symm) eq) wc enc (CertiFFI.Card.Rules.Release.TwoRun.ScalarStore.Facts.update h hc ok old.sep)
 
 open IsaWitness.Forms.TwoRun
-open KitStore KitStoreExact KitTwoRunStep CT0KernelEnv
+open IsaWitness.Release.Export.KitStore IsaWitness.Release.Export.KitStoreExact KitTwoRunStep CT0KernelEnv
 open Sail.ConcurrencyInterfaceV1
 
 theorem agreeSeen (x : Op) {pub : List Loc} (h : Agree pub s.regs t.regs) :
@@ -88,7 +92,7 @@ theorem agreeSeen (x : Op) {pub : List Loc} (h : Agree pub s.regs t.regs) :
 theorem walkStart (x : Op) (h : WalkCongr.WalkRegsEqHDE s.regs t.regs) :
     WalkCongr.WalkRegsEqHDE (start x s).regs (start x t).regs := by
   unfold start before
-  rw [KitTwoRunStep.skipState_regs,KitTwoRunStep.skipState_regs]
+  rw [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs,IsaWitness.Release.Export.KitTwoRunStep.skipState_regs]
   obtain ⟨a,b,c⟩ := h
   refine ⟨⟨a.pstate,a.feat,a.variant,a.tstate,a.b64,a.b128,a.b32,a.b2,?_,a.bBool,
     a.bVecBool32,a.bOptIrq,a.bSignal⟩,b,c⟩
@@ -99,9 +103,9 @@ theorem walkStart (x : Op) (h : WalkCongr.WalkRegsEqHDE s.regs t.regs) :
   · rfl
   exact a.bInt k hk
 
-theorem postEq (x : Op) (h : Debug.Off s) : ScalarStore.postRegs x s = (seen x s).regs := by
+theorem postEq (x : Op) (h : Debug.Off s) : IsaWitness.Release.TwoRun.ScalarStore.postRegs x s = (seen x s).regs := by
   have off : Register.SPESampleInFlight.get (seen x s).regs = false := h.speIdle
-  simp only [ScalarStore.postRegs,KitStore.storeRegs,Bool.false_eq_true,↓reduceIte,off]
+  simp only [IsaWitness.Release.TwoRun.ScalarStore.postRegs,IsaWitness.Release.Export.KitStore.storeRegs,Bool.false_eq_true,↓reduceIte,off]
 
 theorem sysNs : ∀ l ∈ sysReadsNs, l ∈ cyclePubE ∧ ∀ i, l ≠ Loc.gpr i := by
   intro l hl
@@ -140,19 +144,19 @@ theorem pairedAt (events : WriteEvents) (x : Op)
         SailM Unit) s = .ok () u := by
   intro D
   letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
-  refine ScalarStore.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
+  refine IsaWitness.Release.TwoRun.ScalarStore.decode (L := kernelLab f sec) (I := D.sinv) (J := fun s => EndCore s ∧ True)
     events hv ?_ ?_ ?_ ?_ ?_ (fun _ _ => trivial) ?_
   · intro s hs
     have u := hs.1.user
     obtain ⟨_,see,impl,census⟩ := a _ hs.2.2
-    exact (facts s hs.2.2).ready
+    exact CertiFFI.Card.Rules.Release.TwoRun.ScalarStore.Facts.ready (facts s hs.2.2)
       ⟨u.el0,u.aarch64,u.aa64el0,see ▸ lt,(fun k hk => by simp [floor] at hk),
         u.noAArch32Above,impl,u.securityEncoding,census⟩
       hs.1.off (btiFault_of_btype hs.1.btype _ rfl)
   · intro s hs
-    exact (facts s hs.2.2).starting x |>.scope.1
+    exact (CertiFFI.Card.Rules.Release.TwoRun.ScalarStore.Facts.starting x (facts s hs.2.2)).scope.1
   · intro s hs
-    have h := (facts s hs.2.2).starting x
+    have h := (CertiFFI.Card.Rules.Release.TwoRun.ScalarStore.Facts.starting x (facts s hs.2.2))
     exact h.dest.privatePlan h.normal
   · intro s t h
     have ag := agreeSeen x (s := s) (t := t) h.1.regs

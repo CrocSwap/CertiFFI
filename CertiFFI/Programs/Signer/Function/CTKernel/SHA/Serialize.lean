@@ -35,18 +35,18 @@ theorem put_frame (a q : BitVec 64) (i : Nat) (hi : i ≤ 6)
   omega
 
 theorem pair9 (u : Vector (BitVec 64) 31) :
-    KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (KitL1.onGpr u))
-      (IsaWitness.Forms.Impl.LdstKit.storeData 32 9#5 (KitL1.onGpr u)) =
+    IsaWitness.Release.Export.KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (IsaWitness.Release.Export.KitL1.onGpr u))
+      (IsaWitness.Forms.Impl.LdstKit.storeData 32 9#5 (IsaWitness.Release.Export.KitL1.onGpr u)) =
       Walk.WordPrefix.pair (low u[8]) (low u[9]) := rfl
 
 theorem pair10 (u : Vector (BitVec 64) 31) :
-    KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (KitL1.onGpr u))
-      (IsaWitness.Forms.Impl.LdstKit.storeData 32 10#5 (KitL1.onGpr u)) =
+    IsaWitness.Release.Export.KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (IsaWitness.Release.Export.KitL1.onGpr u))
+      (IsaWitness.Forms.Impl.LdstKit.storeData 32 10#5 (IsaWitness.Release.Export.KitL1.onGpr u)) =
       Walk.WordPrefix.pair (low u[8]) (low u[10]) := rfl
 
 theorem pair11 (u : Vector (BitVec 64) 31) :
-    KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (KitL1.onGpr u))
-      (IsaWitness.Forms.Impl.LdstKit.storeData 32 11#5 (KitL1.onGpr u)) =
+    IsaWitness.Release.Export.KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 8#5 (IsaWitness.Release.Export.KitL1.onGpr u))
+      (IsaWitness.Forms.Impl.LdstKit.storeData 32 11#5 (IsaWitness.Release.Export.KitL1.onGpr u)) =
       Walk.WordPrefix.pair (low u[8]) (low u[11]) := rfl
 
 attribute [local simp] b17_g_122 b17_g_123 b17_g_124 b17_g_125 b17_g_127 b17_g_128
@@ -105,7 +105,7 @@ private theorem movz (a : BitVec 2) (b : BitVec 16) (x : BitVec 32) :
 theorem args :
     let t := out base g sp fl V w
     t.sp = sp ∧ t.g[8] = sp + 72#64 ∧ t.g[9] = 32#64 ∧ t.g[10] = 92#64 := by
-  simp (disch := decide) [out,block17_out,KitL1.addSubImmU_val64,KitL1.moveWideG,read,movz]
+  simp (disch := decide) [out,block17_out,IsaWitness.Release.Export.KitL1.addSubImmU_val64,IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
   <;> constructor <;> first | rfl | decide +kernel
 
 structure Space (E : Env) (s₀ : State) (p : BitVec 64) : Prop where

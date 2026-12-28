@@ -4,14 +4,14 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Words
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
 
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.Rebuild
@@ -32,8 +32,8 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL IsaWitness.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT
-open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CodeFetchView IsaWitness.Release
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
+open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
 open IsaWitness.Std.Release
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -152,7 +152,7 @@ theorem site_reg (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) {canon : Invent
     ∀ (see : Int) (s0 : State), (∃ sF drawn, ReachExec u sF s0 drawn w) →
       ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false := by
   rintro see s0 ⟨sF, drawn, reach⟩ s' hs'
-  have h := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4 see H reach hbt
+  have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 see H reach hbt
   have e : btiFault s' = btiFault { s0 with regs := Register.SEE.set see s0.regs } := by
     simp only [btiFault, hs']
   rw [e]
@@ -1210,7 +1210,7 @@ private theorem frame34 (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (s t : S
 /-- **V3: the body's read frame (low half).** A body cycle from a state with the line invariant and
 the view `XView` keeps every low-half EL0 byte read: the fetch prefix sets descriptor flags only
 (`ReadDescDisjoint` from `XView`), register words and RET write no memory, the LDP words' planned
-reads update flags only (`SvebCycleFrame`); the configuration is kept by `S3Rebuild.next_agree`
+reads update flags only (`SvebCycleFrame`); the configuration is kept by `IsaWitness.Release.Export.S3Rebuild.next_agree`
 under `hav`. The LDP read frame is low-half only (`PlannedReadPost`). -/
 theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) :
     ∀ (k : Nat) (s t : State), k < 35 →
@@ -1221,10 +1221,10 @@ theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : R
         Translate.el0ReadByte? t x = Translate.el0ReadByte? s x := by
   intro k s t hk havk hI' hX hc x hx
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
-  have hcfg := CertiFFI.Card.Rules.Release.Export.SvebM1b.cfg_of_seeAgree
-    (CertiFFI.Card.Rules.Release.Export.S3Rebuild.next_agree B havk hc)
+  have hcfg := IsaWitness.Release.Export.SvebM1b.cfg_of_seeAgree
+    (IsaWitness.Release.Export.S3Rebuild.next_agree B havk hc)
   have sep := hX.2.1
-  rw [← CertiFFI.Card.Rules.Release.Export.SvebM1b.el0_seeReset s x]
+  rw [← IsaWitness.Release.Export.SvebM1b.el0_seeReset s x]
   exact match k, hk, hI' with
   | 0, _, h => frame0 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
   | 1, _, h => frame1 I hI inv hCL hS4 hP hClean hDraws a0 a1 a2 a3 b0 b1 b2 b3 g0 s t h hc hcfg sep x hx
@@ -1266,7 +1266,7 @@ theorem body_read_frame (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : R
 /-- **The card's view at the next cycle start** (lessThanBit V3, P2): one body cycle keeps
 `XView`. Bytes: `body_read_frame` (all view bytes are below bit 55). Read/descriptor separation,
 Normal leaves, fetch backing and fetchability: the two flag-only hops of the cycle
-(`SvebCycleTaken.cycle_taken`) with the configuration kept. -/
+(`IsaWitness.Release.Export.SvebCycleTaken.cycle_taken`) with the configuration kept. -/
 private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) :
     ∀ (k : Nat) (s t : State), k < 35 →
       FormAvoidsOkPL @scallPT userPcall inv rebuildAvoid (words k) →
@@ -1278,13 +1278,13 @@ private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 
     g0 k s t hk havk hI' hX hc
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
   obtain ⟨sX, t1, c1, t2, c2⟩ :=
-    CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.cycle_taken B havk hc
+    IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B havk hc
   have c2' : ∀ va, Translate.cfgAt (seeReset t) va = Translate.cfgAt sX va := fun va => (c2 va).trans (c1 va).symm
   have rd : ∀ x : BitVec 64, x.getLsbD 55 = false →
       Translate.el0ReadByte? (seeReset t) x = Translate.el0ReadByte? (seeReset s) x := by
     intro x hx
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.el0_seeReset,
-      CertiFFI.Card.Rules.Release.Export.SvebM1b.el0_seeReset]
+    rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset,
+      IsaWitness.Release.Export.SvebM1b.el0_seeReset]
     exact hR x hx
   have nl : ∀ x, IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) x →
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset t) x := fun x h =>
@@ -1292,8 +1292,8 @@ private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 
       (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken t1 c1 h)
   have fp : ∀ x, (Translate.el0FetchPA? (seeReset s) x).isSome →
       (Translate.el0FetchPA? (seeReset t) x).isSome := fun x h =>
-    CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.fetchPA_of_taken t2 c2'
-      (CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.fetchPA_of_taken t1 c1 h)
+    IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken t2 c2'
+      (IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken t1 c1 h)
   obtain ⟨hC, hD, hA, hB, ha, hb, hF, hbase⟩ := hX
   refine ⟨fun j hj => ?_, ?_, fun i hi => ?_, fun i hi => ?_, ha, hb, ?_, hbase⟩
   · obtain ⟨r0, r1, r2, r3, f0, f1, f2, f3⟩ := hC j hj
@@ -1308,8 +1308,8 @@ private theorem body_xview (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 
     have hcs : Translate.cfgAt (seeReset s) (base + BitVec.ofNat 64 (4 * j)) = some c' :=
       (c2 _).symm.trans hc'
     have hcx : Translate.cfgAt sX (base + BitVec.ofNat 64 (4 * j)) = some c' := (c1 _).trans hcs
-    rw [CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t2 hcx,
-      CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t1 hcs] at ha'
+    rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t2 hcx,
+      IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t1 hcs] at ha'
     obtain ⟨h1, h2⟩ := hF j hj c' hcs a' ha' i hi
     exact ⟨CertiFFI.Card.Rules.Release.Export.SvebViewKeep.dom_of_taken t2 _
       (CertiFFI.Card.Rules.Release.Export.SvebViewKeep.dom_of_taken t1 _ h1), h2⟩
@@ -1347,7 +1347,7 @@ private theorem body_next (base pa pb a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 :
   have hr : (seeReset t).regs._PC.getLsbD 55 = (seeReset s).regs._PC.getLsbD 55 := by
     rw [hpt, hps, l1, l0]
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI inv a0 a1 a2 a3 b0 b1 b2 b3 k s hI'.2
-  obtain ⟨_, _, _, _, c2⟩ := CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.cycle_taken B havk hc
+  obtain ⟨_, _, _, _, c2⟩ := IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B havk hc
   refine ⟨hr, ⟨cb (k + 1) 0, cb (k + 1) 1, cb (k + 1) 2, cb (k + 1) 3, codeWord_cb (k + 1) hk,
     by rw [hpt]; exact hXt.1 (k + 1) hk⟩, ?_⟩
   intro c' hc' a ha i hi

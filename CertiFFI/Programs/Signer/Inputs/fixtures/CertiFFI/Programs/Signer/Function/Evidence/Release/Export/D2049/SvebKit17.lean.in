@@ -1,22 +1,22 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
-public import CertiFFI.Card.Rules.Release.Export.EntryReadsView
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
-public import CertiFFI.Card.Rules.Release.Export.AbiBytes
+public import IsaWitness.Release.Export.EntryReadsView
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
+public import IsaWitness.Release.Export.AbiBytes
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
-public import CertiFFI.Card.Rules.Release.Export.UserMidThisInstr
+public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 /-!
 # `Release.Export.D2049.SvebKit17`: D2049 joint witnesses, view and CT0 card-interface rows
 
 phasec card-interface exports of `LtbCt0Scope`/`LtbCt0Witness`, `SeeResetView`, `EntryReadsView`
 (`views_seeReset`), `CanonDraws`, `AbiBytes` and `UserMidThisInstr`. The CT0 rows at lessThanBit's
 pair `stK true` / `stK false` (the secret limb at VA `0x8`, read PA by `readByte_stK`); the ABI
-rows read that limb through `SvebAbiView.abiView (stK true)` (`read64_of_bytes`); the code view
+rows read that limb through `IsaWitness.Release.Export.SvebAbiView.abiView (stK true)` (`read64_of_bytes`); the code view
 at the CT0 entry (`LineCertS3.codeAt0`); the canonical instance `IsaWitness.Release.Export.SveV1Closed.I0` with the ADD
 form's witness; `userMid` from W11's real ADD cycle (`S3HypFullGBundles.w11Bundle`, its reach).
 Statements are the generated joint types. Not here: `EntryReadsView.psr_*_of_reads` (no landed
@@ -29,7 +29,7 @@ namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKi
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView.Abi
-open CertiFFI.Card.Rules.Release.Export.SvebAbiView CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
+open CertiFFI.Card.Rules.Release.Export.SvebAbiView IsaWitness.Release.Export.SvebAbiView IsaWitness.Release.Export.SveV1Closed
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1000000
@@ -109,7 +109,7 @@ theorem w_limbPAs :
   exact ⟨true, 0#64, 0, rfl, .inl rfl, 0, by decide, c, by rw [e]; exact hc, r.1, r.2,
     by rw [e]; exact hr⟩
 
-/-- D2049 joint witness of: AbiBytes.read64_bytes. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.AbiBytes.read64_bytes. -/
 theorem w_read64_bytes :
     Exists fun {v : IsaWitness.Std.UserView.Abi.View} => Exists fun {p :
     IsaWitness.Std.UserView.Abi.VA} => Exists fun {w : BitVec 64} => And (Eq
@@ -118,10 +118,10 @@ theorem w_read64_bytes :
   have key : ∀ i < 8, addr (0x8#64) i = BitVec.ofNat 64 (0x8 + i) := by
     intro i hi; simp only [addr]; revert i; decide
   have hb : ∀ i < 8, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.secByte true (0x8 + i) =
-      (CertiFFI.Card.Rules.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8 := by decide +kernel
+      (IsaWitness.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8 := by decide +kernel
   have h : ∀ i < 8, (abiView (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK true)).mem
       (addr (0x8#64) i) =
-      some ((CertiFFI.Card.Rules.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8) := by
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8) := by
     intro i hi
     rw [abiView_mem, key i hi, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.readByte_stK true _
       (by omega), hb i hi]
@@ -135,10 +135,10 @@ theorem w_readLE_spec :
   have key : ∀ i < 8, addr (0x8#64) i = BitVec.ofNat 64 (0x8 + i) := by
     intro i hi; simp only [addr]; revert i; decide
   have hb : ∀ i < 8, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.secByte true (0x8 + i) =
-      (CertiFFI.Card.Rules.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8 := by decide +kernel
+      (IsaWitness.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8 := by decide +kernel
   have h : ∀ i < 8, (abiView (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK true)).mem
       (addr (0x8#64) i) =
-      some ((CertiFFI.Card.Rules.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8) := by
+      some ((IsaWitness.Release.Export.SvebM1b.pair16 1 0).extractLsb' (0 + 8 * i) 8) := by
     intro i hi
     rw [abiView_mem, key i hi, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.readByte_stK true _
       (by omega), hb i hi]
@@ -153,7 +153,7 @@ theorem w_codeAtPC_seeReset :
   exact ⟨IsaWitness.Std.SveV1.stepSupplier, _, _, _, _, _, _,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3.codeAt0⟩
 
-/-- D2049 joint witness of: CanonDraws.canon_seeClean. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.CanonDraws.canon_seeClean. -/
 theorem w_canon_seeClean :
     Exists fun {Q : {α : Type} → IsaWitness.Std.State → IsaWitness.Std.Call α → Prop} =>
     Exists fun {V : IsaWitness.Std.Prog → Prop} => Exists fun (I :
@@ -162,7 +162,7 @@ theorem w_canon_seeClean :
     {α : Type} => Q) V) := by
   exact ⟨_, _, I0, hI0, missingSysValid⟩
 
-/-- D2049 joint witness of: CanonDraws.canon_drawsSafe. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.CanonDraws.canon_drawsSafe. -/
 theorem w_canon_drawsSafe :
     Exists fun {Q : {α : Type} → IsaWitness.Std.State → IsaWitness.Std.Call α → Prop} =>
     Exists fun {V : IsaWitness.Std.Prog → Prop} => Exists fun (I :
@@ -173,7 +173,7 @@ theorem w_canon_drawsSafe :
     IsaWitness.Std.Form) => Exists fun (W : IsaWitness.Std.FormWitness f) => And (Eq
     (IsaWitness.Forms.Export.Inventory.canon I hI f) (Option.some W)) (Exists fun (cs :
     IsaWitness.Std.Case W.spec.Fields) => List.instMembership.mem W.spec.cases cs) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
   have hs : (classify IsaWitness.Release.Export.FormInventory.fullInventory 0x@@addZero:x@@#32).isSome :=
     by decide +kernel
   have hc : 0 < ((classify IsaWitness.Release.Export.FormInventory.fullInventory
@@ -188,8 +188,8 @@ theorem w_userMid_thisInstr :
     Exists fun (enc : ArmFull.__InstrEnc) => Exists fun (opcode : BitVec 32) => And
     (IsaWitness.Std.UserView.CycleExecReady sF) (Exists fun {sX : IsaWitness.Std.State} =>
     Eq (IsaWitness.Std.UserView.userMid enc opcode sF) (EStateM.Result.ok Unit.unit sX))) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, t, sF', sX, drawn, B, -, -, -, r⟩ :=
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles.w11Bundle Rat
   obtain ⟨z, rf, fetch, mid⟩ := r

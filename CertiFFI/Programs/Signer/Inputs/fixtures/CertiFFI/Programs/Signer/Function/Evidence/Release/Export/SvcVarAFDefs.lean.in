@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
-public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+public import CertiFFI.Card.Rules.Release.Export.KitMem
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 
 @[expose] public noncomputable section
@@ -15,10 +15,10 @@ open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.M
 open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView IsaWitness.Forms.Impl
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
 open IsaWitness.Release.Export.ReadReadyView
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Release.Export.ReadReadyView
 
 /-- Physical memory of `IscVarWAF.stAF` with `SVC #0` (`0x@@svc:x@@` LE) at `0x20048..0x2004b`. -/
 def byteSvcAF (x : Nat) : BitVec 8 :=

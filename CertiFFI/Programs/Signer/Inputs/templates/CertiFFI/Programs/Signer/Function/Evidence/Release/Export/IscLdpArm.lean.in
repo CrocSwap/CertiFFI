@@ -3,9 +3,9 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscLdpArmFields
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.CardMemArm
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
@@ -18,7 +18,7 @@ At the isCanonical entry state `IscSealWitness.stS`, whose first word is `@site{
 * `start_of_entry_stS`: `IsaWitness.Release.Export.S3Rebuild.Start` at `stS` (the entry premises, as `start_of_entry_W11`);
 * `ldpW0_arm`: `ldpArmB` applies, every hypothesis discharged: the S3 bundle from the start, the
   form and fields of the word, and the per-state Site obligation `hreach` (no BTI fault,
-  `FEAT_LSE2`, and `ReadReady` of the 16 bytes at VA 8 from `SvebM1b.ldp_readReady` with
+  `FEAT_LSE2`, and `ReadReady` of the 16 bytes at VA 8 from `IsaWitness.Release.Export.SvebM1b.ldp_readReady` with
   `stS`'s `readByte`, `normalLeaf` and `readDescDisjoint`).
 -/
 
@@ -113,7 +113,7 @@ theorem va_i (i : Nat) :
 theorem ldpW0_arm (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory stS c acc @site{old_word0}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory stS @site{old_word0}#32 := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -127,7 +127,7 @@ theorem ldpW0_arm (real : Type) [SailReal real] [SailReal.Laws real] :
   rw [seeReset_stS] at H
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have hCL := IsaWitness.Export.C2.cfgAtControlLocal
-  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.ldpArmB
+  exact IsaWitness.Release.Export.CardMemArm.ldpArmB
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
     (fun _ _ h => h) hS4 H @site{old_word0}#32 cls ldpX encode_ldpX rfl (by decide +kernel)
@@ -138,7 +138,7 @@ theorem ldpW0_arm (real : Type) [SailReal real] [SailReal.Laws real] :
           (Register.SEE.set Forms.LoadStore.LdpOffset.form.seeIndex s0.regs) }) rfl rfl
       obtain ⟨-, -, -, -, hlse⟩ :=
         IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.LdpOffset.form.seeIndex H reach
-      refine ⟨SvebM1b.site_bti hS4 _ H reach btype, fun h => absurd h (by decide +kernel), hlse,
+      refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti hS4 _ H reach btype, fun h => absurd h (by decide +kernel), hlse,
         ?_⟩
       intro st D hr hm
       have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal ldpX.Rn s0.regs = 0#64 := by
@@ -149,7 +149,7 @@ theorem ldpW0_arm (real : Type) [SailReal real] [SailReal.Laws real] :
         decide +kernel
       have htc : Forms.LoadStore.LdpOffset.tc ldpX = true := by decide +kernel
       rw [hbase, htc]
-      exact SvebM1b.ldp_readReady hCL hS4 H reach readDescDisjoint hr hm
+      exact IsaWitness.Release.Export.SvebM1b.ldp_readReady hCL hS4 H reach readDescDisjoint hr hm
         (fun i hi => by rw [va_i]; exact (readByte (8 + i) (by omega)).1 ▸ rfl)
         (fun i hi => by
           rw [va_i]

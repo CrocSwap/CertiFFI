@@ -63,7 +63,7 @@ theorem st_offsets : StrbImmPost.offset stPos = 1#64 ∧ StrbImmPost.offset stNe
 
 /-- Register 31 as the transfer register of a byte store stores zero. -/
 theorem st_zero (r : ArmFull.Regs) : storeData 8 31 r = 0 :=
-  CertiFFI.Card.Rules.Release.Export.KitStore.storeData_zr 8 (Or.inl rfl) r
+  IsaWitness.Release.Export.KitStore.storeData_zr 8 (Or.inl rfl) r
 
 private theorem ld_value_at (n : Nat) (h : n = 8) (d : BitVec n) :
     (loadVal 8 32 false (Sail.BitVec.castWidth d)).toNat = d.toNat := by

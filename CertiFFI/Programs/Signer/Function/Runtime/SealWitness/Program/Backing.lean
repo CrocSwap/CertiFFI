@@ -52,7 +52,7 @@ theorem Readback.perms {s : State} (read : Readback s) {v : VA} {w x : Bool}
 theorem Readback.word {s : State} (read : Readback s) (p w : VA)
     (h : ∀ i < 8, let v := p + BitVec.ofNat 64 i
                   mapped v ∧ virtualByte v = octet w i) : WordAt s p w := by
-  have hw := CertiFFI.Card.Rules.Release.Export.SvebAbiView.read64_of_bytes w
+  have hw := IsaWitness.Release.Export.SvebAbiView.read64_of_bytes w
     (CertiFFI.Card.OS.Standard.abiView (userSide s)) 0 p (by
       intro i hi
       rw [Nat.zero_add]

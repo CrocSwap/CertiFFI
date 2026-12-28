@@ -11,7 +11,7 @@ open OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserVi
 set_option autoImplicit false
 
 def blCheck (w : BitVec 32) : Bool :=
-  wordContinuesOk w && CardNoRetry.NonRaiserWord w && decide (classifyForm w = some Branch.BL.form)
+  wordContinuesOk w && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w && decide (classifyForm w = some Branch.BL.form)
 
 theorem placedBL {words : Nat → BitVec 32} {pcs : List Nat}
     (all : pcs.all (fun i => blCheck (words i)) = true)

@@ -1,7 +1,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBitFinal
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Body
-public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsCycle
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -69,6 +69,7 @@ OPEN (not claimed, D1772.2): hypotheses of `card`:
      Ready (k+1) via an SEE reset or an async entry), at least a one-cycle witness at k = 0 with
      h0 and the first ALU step's hRebuild discharged. Until then the card may be vacuous.
 -/
+open IsaWitness.Release.Export.SvebM1b (kit_hend_of ret_gpr_K)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView

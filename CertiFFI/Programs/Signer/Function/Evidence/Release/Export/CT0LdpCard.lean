@@ -12,7 +12,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.ViewKeepRead
 public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.RetWriteKeep
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Rules.Release.TwoRun.WalkNonPubFrame
 
 /-!
@@ -128,15 +128,15 @@ private theorem ldpStepInv_of {pubMem : Nat → Prop} {r₀ : Regs} {J : State �
     walkBase := fun s h => walkNonPubEq_toInt (walk s h.1)
     sameRegs := fun s t hr hm h => ⟨view s t hr (CT0AluCard.viewKeep_sameRegs hr hm) h.1,
       CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.ldpReadFacts_regs_mem hr hm
-        (CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (user s h.1)) h.2⟩
+        (IsaWitness.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (user s h.1)) h.2⟩
     leafUpdate := fun s _ _ _ _ h hc hw halt =>
       ⟨view s _ rfl
         (CT0AluCard.ViewKeep.ofInt (CertiFFI.Card.Rules.Release.TwoRun.ViewKeep.viewKeep_leafUpdate hc halt h.2.2.2.1)) h.1,
         CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.ldpReadFacts_leafUpdate hc hw halt
-          (CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (user s h.1)) h.2⟩
+          (IsaWitness.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (user s h.1)) h.2⟩
     occ := fun s _ h => ⟨view s _ rfl (CT0AluCard.viewKeep_sameRegs rfl rfl) h.1,
       CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.ldpReadFacts_regs_mem (s := s) rfl rfl
-        (CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (user s h.1)) h.2⟩
+        (IsaWitness.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (user s h.1)) h.2⟩
     see := fun s h => ⟨see _ s h.1, CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.ldpReadFacts_seeSet _ h.2⟩ }
 
 /-! ## E2 for the card -/
@@ -189,9 +189,9 @@ theorem ldpWord_card {pub : List Loc} {pubMem : Nat → Prop} {r₀ : Regs} {J R
     (fun l hl => hsub l (ctl_sub l hl).1 (ctl_sub l hl).2) hsub higp
     (ldpStepInv_of (pubMem := pubMem) (x := x) hJ) x hsf hne hRn31 hRn
     (fun v s h => ⟨hY1 v s h.1, CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.ldpReadFacts_writeX64 _ v hn1
-      (CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (hJ.2.1 s h.1)) h.2⟩)
+      (IsaWitness.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (hJ.2.1 s h.1)) h.2⟩)
     (fun v s h => ⟨hY2 v s h.1, CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.ldpReadFacts_writeX64 _ v hn2
-      (CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (hJ.2.1 s h.1)) h.2⟩)
+      (IsaWitness.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx (hJ.2.1 s h.1)) h.2⟩)
     (fun s h => by
       have := h.2.1.2.2
       rw [htc]; exact this)

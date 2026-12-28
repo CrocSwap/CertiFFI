@@ -10,7 +10,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Evidence.Pro
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Program.Loads
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Defs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferResident
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 
 /-! Direct non-vacuity witness for `Words.lessThanBit` (`XL`) on `stateOf .comparator`
 (D2975: built directly from the shared `SealWitness` machine without the retired v2 mimalloc
@@ -63,8 +63,8 @@ theorem comp_eq_edit : compState = edit state comparatorEntry (Vector.ofFn compa
 theorem comp_hop : Step.Hop (seeReset state) (seeReset compState) := by
   rw [comp_eq_edit, seeReset_edit]
   refine ⟨takenInv_edit _ _ _, fun v => ?_⟩
-  exact S3RebuildCfg.cfgAt_of_agree
-    (agree_edit (ls := S3RebuildCfg.rebuildLocs) (seeReset state).regs comparatorEntry (Vector.ofFn comparatorX)
+  exact IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree
+    (agree_edit (ls := IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs) (seeReset state).regs comparatorEntry (Vector.ofFn comparatorX)
       (by decide +kernel) (by decide +kernel)) v
 
 theorem compWalks : CertiFFI.Card.Walk.Walks (seeReset state) (seeReset compState) :=
@@ -76,7 +76,7 @@ theorem compMem {v : VA} (h : mapped v) : userMem compState v = some (virtualByt
 theorem compWord (p w : VA)
     (h : ∀ i : Fin 8, (pageClass (page (p + BitVec.ofNat 64 i.val))).isSome = true ∧
       virtualByte (p + BitVec.ofNat 64 i.val) = octet w i.val) : WordAt compState p w := by
-  have hw := SvebAbiView.read64_of_bytes w
+  have hw := IsaWitness.Release.Export.SvebAbiView.read64_of_bytes w
     (CertiFFI.Card.OS.Standard.abiView (userSide compState)) 0 p (by
       intro i hi
       rw [Nat.zero_add]

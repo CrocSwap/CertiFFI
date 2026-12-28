@@ -18,7 +18,7 @@ open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std.UserView.Abi (Image)
 open IsaWitness.Std (State)
 open IsaWitness.Std.Cycle (UserCycle)
-open SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 attribute [local instance] missingSysValid s3V2Top_Facts
 
@@ -122,7 +122,7 @@ theorem XL.coverageOfSites {r : LaunchRecord} {args : LArgs} (x : XL r args k s)
   have lr : (track s.regs.gpr).x30 = ret := entry.x30
   subst lr
   have pc : s.regs._PC = ltbImg.start r.base :=
-    (SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
   exact sites.forms (lb := r.base) (img := ltbImg) (pa := pa) (pb := pb)
     (a := a.w0.toBitVec) (b := a.w1.toBitVec) (c := a.w2.toBitVec) (d := a.w3.toBitVec)
     (e := b.w0.toBitVec) (f := b.w1.toBitVec) (g := b.w2.toBitVec) (h := b.w3.toBitVec)

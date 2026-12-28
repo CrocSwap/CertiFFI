@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.OpStepScalar
-public import CertiFFI.Card.Walk.Counter
+public import IsaWitness.Release.Export.Walk.Counter
 public import CertiFFI.Card.Walk.WordResult
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bits
 
@@ -22,13 +22,13 @@ def logical {w : Nat} (a : BitVec w) : BitVec 4 := LogicalImm.flags a
 theorem eq32 (a b : BitVec 32) :
     condHolds 0#4 (arithmetic true a b) = (a == b) := by
   change (Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 2 2 == 1#1) = _
-  rw [Counter.sub32]
+  rw [IsaWitness.Release.Export.Walk.Counter.sub32]
   cases (a == b) <;> rfl
 
 theorem eq64 (a b : BitVec 64) :
     condHolds 0#4 (arithmetic true a b) = (a == b) := by
   change (Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 2 2 == 1#1) = _
-  rw [Counter.sub64]
+  rw [IsaWitness.Release.Export.Walk.Counter.sub64]
   cases (a == b) <;> rfl
 
 theorem ne (fl : BitVec 4) : condHolds 1#4 fl = !condHolds 0#4 fl := by rfl
@@ -40,13 +40,13 @@ private theorem carryBit (n z c v : BitVec 1) :
 
 theorem hs64 (a b : BitVec 64) :
     condHolds 2#4 (arithmetic true a b) = decide (b.toNat ≤ a.toNat) := by
-  rw [arithmetic, KitL1.sub64_flags, carryBit]
+  rw [arithmetic, IsaWitness.Release.Export.KitL1.sub64_flags, carryBit]
   cases decide (b.toNat ≤ a.toNat) <;> rfl
 
 theorem hs32 (a b : BitVec 32) :
     condHolds 2#4 (arithmetic true a b) = decide (b.toNat ≤ a.toNat) := by
   change condHolds 2#4 (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 = _
-  rw [KitL1.awc32_flags, carryBit]
+  rw [IsaWitness.Release.Export.KitL1.awc32_flags, carryBit]
   have diff : a + ~~~b + (1#1).setWidth 32 = a - b := by bv_omega
   rw [diff, BitVec.toNat_not]
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
@@ -62,20 +62,20 @@ def operand (g : Vector (BitVec 64) 31) (r : BitVec 5) : BitVec 64 :=
   if h : r.toNat < 31 then g[r.toNat] else 0
 
 theorem readX (g : Vector (BitVec 64) 31) (r : BitVec 5) :
-    KitL1.rd64G r g = operand g r := by
+    IsaWitness.Release.Export.KitL1.rd64G r g = operand g r := by
   unfold operand
   split
   · exact WordResult.read64 g r ‹_›
   · have := r.isLt
-    simp [KitL1.rd64G, show r.toNat = 31 by omega]
+    simp [IsaWitness.Release.Export.KitL1.rd64G, show r.toNat = 31 by omega]
 
 theorem readW (g : Vector (BitVec 64) 31) (r : BitVec 5) :
-    KitL1.rd32G r g = WordResult.low (operand g r) := by
+    IsaWitness.Release.Export.KitL1.rd32G r g = WordResult.low (operand g r) := by
   unfold operand
   split
   · exact WordResult.read g r ‹_›
   · have := r.isLt
-    simp only [KitL1.rd32G, show r.toNat = 31 by omega, ↓reduceIte]
+    simp only [IsaWitness.Release.Export.KitL1.rd32G, show r.toNat = 31 by omega, ↓reduceIte]
     rfl
 
 def carry (wide sub : Bool) (a b : BitVec 64) (fl : BitVec 4) : BitVec 64 × BitVec 4 :=
@@ -100,13 +100,13 @@ def choose (wide inc inv : Bool) (cond fl : BitVec 4) (a b : BitVec 64) : BitVec
 
 theorem select_eq (g : Vector (BitVec 64) 31) (pc sp : BitVec 64)
     (inc inv : Bool) (x : Conditional.Operands) (fl : BitVec 4) :
-    KitL1.selectU inc inv x (snapRegs pc g sp fl) =
+    IsaWitness.Release.Export.KitL1.selectU inc inv x (snapRegs pc g sp fl) =
       choose x.wide inc inv x.condition fl (operand g x.Rn) (operand g x.rhs) := by
-  have regs : KitL1.gprVec (snapRegs pc g sp fl) = g := by
+  have regs : IsaWitness.Release.Export.KitL1.gprVec (snapRegs pc g sp fl) = g := by
     ext i hi
-    simp [KitL1.gprVec, snapRegs]
-  have cond : KitL1.holdsU x.condition (snapRegs pc g sp fl) = condHolds x.condition fl := rfl
-  rw [KitL1.selectU_val, regs, cond]
+    simp [IsaWitness.Release.Export.KitL1.gprVec, snapRegs]
+  have cond : IsaWitness.Release.Export.KitL1.holdsU x.condition (snapRegs pc g sp fl) = condHolds x.condition fl := rfl
+  rw [IsaWitness.Release.Export.KitL1.selectU_val, regs, cond]
   simp only [choose, readX, readW]
 
 theorem selectX (inc : Bool) (cond fl : BitVec 4) (a b : BitVec 64) :

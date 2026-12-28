@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PairSetup
 
 /-! One plan serves both replay and CT0. Check each PC once. Keep the store
 footprint and any additional read headroom at the actual dynamic visit. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Recorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Entry

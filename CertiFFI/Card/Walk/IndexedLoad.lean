@@ -6,6 +6,11 @@ import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 
 /-! A register-offset read always uses a tag-checked descriptor, including
 when the base is SP. A read to WZR or XZR still reads memory. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr baseVal_see)
+open IsaWitness.Release.Export.KitLoad (extraKept_loadRegs loadRegs_frame userKept_loadRegs)
+open IsaWitness.Release.Export.SvebM1b (btiShape_run extraKept_see userKeptV1_trans userKept_see)
+open IsaWitness.Release.Export.Walk (BranchOk loadRegs_all loadRunWithTag)
+open IsaWitness.Release.Export.Walk.Site (ldr_readReadyN)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
@@ -70,7 +75,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open Forms.LoadStore KitLoad KitLdpPost
+open Forms.LoadStore KitLoad IsaWitness.Release.Export.KitLdpPost
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal)
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Card.Walk.Site

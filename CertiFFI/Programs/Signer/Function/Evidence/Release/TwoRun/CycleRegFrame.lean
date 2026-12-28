@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffAgree
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 public import CertiFFI.Card.Bridge.Release.TwoRun.CycleBaseline
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetOffLtb
@@ -148,7 +148,7 @@ theorem FpKeep.bttNotReset (hd : Disj fp [.field .Branchtypetaken] :=
 theorem FpKeep.edesrZero (hd : Disj fp [.bBitVec_32 .EDESR] :=
       by set_option maxRecDepth 30000 in decide) :
     EdesrZero t.regs ↔ EdesrZero s.regs := by
-  have e := CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank32 (h.agree hd) (reg := .EDESR)
+  have e := IsaWitness.Release.Export.TwoRunRegAgree.agree_bank32 (h.agree hd) (reg := .EDESR)
     (by simp)
   simp only [EdesrZero, Register.EDESR, Regs.ref_BitVec_32]
   rw [e]
@@ -183,7 +183,7 @@ theorem FpKeep.census (hd : Disj fp keepLocs :=
 
 private theorem bank64 {reg : Bank_BitVec_64} (hd : Disj fp [.bBitVec_64 reg]) :
     t.regs.bank_BitVec_64 reg = s.regs.bank_BitVec_64 reg :=
-  (CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank64 (h.agree hd) (by simp)).symm
+  (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 (h.agree hd) (by simp)).symm
 
 private theorem bankInt {reg : Bank_Int} (hd : Disj fp [.bInt reg]) :
     t.regs.bank_Int reg = s.regs.bank_Int reg := by
@@ -339,10 +339,10 @@ theorem fpKeep_of_frames {fp : List Loc} {g : Regs → Regs} (fr : Footprint.Fra
       have hA : IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts := inferInstance
       exact hA.agree_of_frames fr (fun w hw => hl w hw) s.regs l (List.mem_singleton_self l)
   have hE : Exception.edscrB (g s.regs) = Exception.edscrB s.regs := by
-    have h1 := CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank32
+    have h1 := IsaWitness.Release.Export.TwoRunRegAgree.agree_bank32
       (fun l hl => hout l (hd l (by simp at hl; simp [hl]))) (reg := ._EDSCR)
       (ls := [.bBitVec_32 ._EDSCR]) (by simp)
-    have h2 := CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank64
+    have h2 := IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64
       (fun l hl => hout l (hd l (by simp at hl; simp [hl]))) (reg := .MDCCSR_EL0)
       (ls := [.bBitVec_64 .MDCCSR_EL0]) (by simp)
     simp only [Exception.edscrB, Register._EDSCR, Register.MDCCSR_EL0, Regs.ref_BitVec_32,
@@ -371,10 +371,10 @@ theorem FpKeep.epilogueReady {fp : List Loc} {s t : State} (h : FpKeep fp s t)
   have hF := h.featureAt (hd.sub (by simp [epilogueLocs]))
   have hEL : t.regs.PSTATE.EL = s.regs.PSTATE.EL := h.pstate .EL (hd.sub (by simp [epilogueLocs]))
   have hSCR : Register.SCR_EL3.get t.regs = Register.SCR_EL3.get s.regs :=
-    (CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank64
+    (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64
       (h.agree (ls := [.bBitVec_64 .SCR_EL3]) (hd.sub (by simp [epilogueLocs]))) (by simp)).symm
   have hMD : Register.MDSCR_EL1.get t.regs = Register.MDSCR_EL1.get s.regs :=
-    (CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank64
+    (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64
       (h.agree (ls := [.bBitVec_64 .MDSCR_EL1]) (hd.sub (by simp [epilogueLocs]))) (by simp)).symm
   have hSP : Register.SPESampleInFlight.get t.regs = Register.SPESampleInFlight.get s.regs := by
     have e := congrArg (fun q : Regs => q.bank_Bool .SPESampleInFlight)

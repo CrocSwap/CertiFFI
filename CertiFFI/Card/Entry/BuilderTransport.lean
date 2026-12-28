@@ -27,9 +27,9 @@ theorem edit (pre : HeapEdit s seed) (w : ∀ q, d.key.contains q → WritablePa
     exact pre.changed q diff
 
 theorem agree (r : seed.regs = s.regs) :
-    Agree S3RebuildCfg.rebuildLocs s.regs (d.build seed bytes).regs := by
+    Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs (d.build seed bytes).regs := by
   rw [← r,regs]
-  have hok : ∀ l ∈ S3RebuildCfg.rebuildLocs,
+  have hok : ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs,
       (match l with
         | .gpr _ | .field .SP_EL0 | .field ._PC | .z _ | .vlow _ | .p _
         | .pstate .DIT | .pstate .SSBS | .pstate .BTYPE => false
@@ -49,7 +49,7 @@ theorem agree (r : seed.regs = s.regs) :
 
 theorem cfg (r : seed.regs = s.regs) :
     ∀ v, cfgAt (d.build seed bytes) v = cfgAt s v :=
-  S3RebuildCfg.cfgAt_of_agree (d.agree bytes r)
+  IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree (d.agree bytes r)
 
 variable (e : HeapEdit s (d.build seed bytes)) (ram : DataMemoryBacked s) (r : seed.regs = s.regs)
 include e ram in
@@ -72,7 +72,7 @@ theorem accessOK {boot : State} {F : BitVec 64 → Prop} {k : OSWitness.Linux.Li
 theorem dataBacked
     (little : ∀ k : ArmFull.AccessType, runVal (ArmFull.Functions.BigEndian k)
       (d.build seed bytes) = some false) : DataMemoryBacked (d.build seed bytes) :=
-  S3RebuildMem.dataBacked_of_taken ram (d.cfg bytes r) (e.taken ram) little
+  IsaWitness.Release.Export.S3RebuildMem.dataBacked_of_taken ram (d.cfg bytes r) (e.taken ram) little
 
 omit e r
 section

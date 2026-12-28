@@ -9,6 +9,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -83,7 +86,7 @@ structure LdpPostGuard (s : State) (w : BitVec 32) (x : LdpPost.Fields) (lo hi :
   stack : x.Rn = 31#5
   rt : x.Rt.toNat ≠ 31
   rt2 : x.Rt2.toNat ≠ 31
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
@@ -116,7 +119,7 @@ theorem ldpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpPost.Fields
     IsaWitness.Export.S4.s4_fetchInstr x lo hi w B.H g.bt (fun _ => g.sp) view
   have arm := LineCert.armLdpPost (real := Rat) I₀ rfl fullInventory
     IsaWitness.Export.S4.s4_fetchInstr (fun _ _ h => h) H w g.cf x g.enc g.sf g.wb g.ov lo hi site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -128,7 +131,7 @@ theorem ldpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpPost.Fields
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x (fun _ => lo) (fun _ => hi) s t g.cf g.enc g.sf g.wb g.ov g.rt g.rt2
     (fun _ h => h) rd cyc g.view.1 cfg
   obtain ⟨hv, he, flags⟩ := ldpPostKeep I₀ rfl fullInventory
@@ -136,7 +139,7 @@ theorem ldpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : LdpPost.Fields
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x (fun _ => lo) (fun _ => hi) s t g.cf g.enc g.sf g.wb g.ov (fun _ h => h) rd cyc
   have rn : x.Rn.toNat = 31 := by rw [g.stack]; rfl
   rw [ite_eq_left rn] at hg hsp

@@ -32,8 +32,8 @@ theorem bits (a : Limbs4) :
   omega
 
 def store (V : Walk.Bytes) (p : BitVec 64) (a : Limbs4) : Walk.Bytes :=
-  Walk.patch (Walk.patch V p 16 (fun j => (KitStp.stpLE a.d0 a.d1).extractLsb' (8 * j) 8))
-    (p + 16#64) 16 (fun j => (KitStp.stpLE a.d2 a.d3).extractLsb' (8 * j) 8)
+  Walk.patch (Walk.patch V p 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE a.d0 a.d1).extractLsb' (8 * j) 8))
+    (p + 16#64) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE a.d2 a.d3).extractLsb' (8 * j) 8)
 
 theorem same (V : Walk.Bytes) (p : BitVec 64) (a : Limbs4) (q : BitVec 64)
     (far : 32 ≤ (q - p).toNat) : store V p a q = V q := by

@@ -242,7 +242,7 @@ theorem samePlace {s : State} (p : Walks s t) {v : VA} {a : Nat} (h : el0ReadPA?
       cases ok : okResult (translate c (memOf b) ⟨false,true,false,true⟩ v) with
       | none => simp [el0ReadPA?, cfg, ok] at h
       | some r =>
-        have k := SvebCycleTaken.data_ok_of_taken e.1 cfg (by rw [ok]; rfl)
+        have k := IsaWitness.Release.Export.SvebCycleTaken.data_ok_of_taken e.1 cfg (by rw [ok]; rfl)
         obtain ⟨⟨pa,u⟩,eq⟩ := Option.isSome_iff_exists.mp k
         have hit : el0ReadPA? d v = some pa := by
           simp only [el0ReadPA?, e.2 v, cfg, Option.bind_eq_bind, Option.bind_some, eq]

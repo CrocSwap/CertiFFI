@@ -11,9 +11,11 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSu
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CloneNext
 public import CertiFFI.Card.Walk.Readback
 
+open IsaWitness.Release.Export.Walk (stp_pair)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
-export CertiFFI.Card.Walk (source stp_pair)
+export CertiFFI.Card.Walk (source)
+export IsaWitness.Release.Export.Walk (stp_pair)
 namespace StpPrePost
 export CertiFFI.Card.Walk.StpPrePost (loadView)
 end StpPrePost

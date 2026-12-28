@@ -6,14 +6,14 @@ public import CertiFFI.Card.Tests.State.W11.Debug
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
-public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
+public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
+public import IsaWitness.Release.Export.SveV1.V.CycleFacts
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 /-!
 # IsaWitness.Release.Export.W1Seal (state, Start, first SVC cycle)
@@ -26,6 +26,8 @@ proofs are re-run here as `LtbSealWitnessSys` re-runs them at `stS`: each regist
 decided on `stP.regs` and each memory fact uses `byteP_tables`.
 -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts (h357 hal hcfg hcls hcode hesb himp hldxp hretry)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
@@ -284,7 +286,7 @@ open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.M
 open IsaWitness.Release.Instruction.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open Sail ArmFull ArmFull.Functions
 
@@ -587,8 +589,8 @@ private theorem svcWord {c : Translate.Cfg} {acc : AccessDescriptor}
     IsaWitness.Std.Release.Boundary.cycleSvcWord stP = some (codeW 0) := by
   have noNmi : featureAt stP.regs .FEAT_NMI = false := by decide +kernel
   obtain ⟨req, s1, draw, poll, _⟩ :=
-    CertiFFI.Card.Rules.Release.Export.CardProgress.quiet_cycleTakePending user noNmi quiet
-  have installed := CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code_stP
+    IsaWitness.Release.Export.CardProgress.quiet_cycleTakePending user noNmi quiet
+  have installed := IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code_stP
   rw [svc_word] at installed
   have aligned : stP.regs._PC.toNat % 4 = 0 := by rw [pc]; rfl
   have obs := (IsaWitness.Std.SveV1.observedView FH draw poll aligned).mpr installed

@@ -10,6 +10,11 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.FE.Static
 supports full `r = a` aliasing and disjoint `r, a`). Joins generated `CtFeCmovWalk.walk_run`
 with `FE.ClangBridge.cmov_clang_eq` and `FE.Spec.FeMemAt`. -/
 
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs formAvoidsOkPL_append_left site_bti)
+open IsaWitness.Release.Export.Walk (maskX)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -21,8 +26,8 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.KitStore (storeVAB)
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.KitStore (storeVAB)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Programs.Signer.Function.CTKernel.FE.Static (StaticAt Frame tlsDest protectedLocs checks staticAt)
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeCmov
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeCmovWalk
@@ -168,7 +173,7 @@ private theorem CmovBase.of_str {E : Env} {rPtr aPtr : BitVec 64} {s₀ s t : St
 private theorem cmov_loadView {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : State}
     {aPtr v : BitVec 64} {k : Nat} (hk : k < 4)
     (cur : Cursor E.code s pc w) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hx1 : s.regs.gpr[1] = aPtr) (haRead : FeReadAccess s aPtr)
     (hword : Word64At s (aPtr + BitVec.ofNat 64 (8 * k)) v) :
     LoadView s w LdrImmU.form.seeIndex 64 1#5 (BitVec.ofNat 64 (8 * k)) v := by
@@ -201,7 +206,7 @@ private theorem cmov_loadView {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : St
 private theorem cmov_writeGuard {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : State}
     {rPtr : BitVec 64} {k : Nat} (hk : k < 4)
     (cur : Cursor E.code s pc w) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hrWrite : FeWrite8Access E s rPtr) :
     WriteGuard s w 0#5 (rPtr + BitVec.ofNat 64 (8 * k)) 8 := by
   have hacc := hrWrite.w8 k hk
@@ -419,14 +424,14 @@ theorem ct_fe_cmov_contract
       have hm : (IsaWitness.Forms.Impl.Forms.LogicalImm.masks ⟨1, 1, 0, 0, 2, 8⟩).isSome = true := by decide +kernel
       obtain ⟨t, _, _, rt⟩ := andImm cur.ready (cur.guard hcont hnr) ⟨1, 1, 0, 0, 2, 8⟩
         (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) hm (by decide)
-      have hval : Sail.BitVec.zeroExtend (KitL1.logicalImmG
+      have hval : Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG
           .LogicalOp_AND 2 ((IsaWitness.Forms.Impl.Forms.LogicalImm.masks ⟨1, 1, 0, 0, 2, 8⟩).get hm).1
-          (KitL1.gprVec (projRegs s))) 64 = cmovBit flag := by
+          (IsaWitness.Release.Export.KitL1.gprVec (projRegs s))) 64 = cmovBit flag := by
         have hmask : ((IsaWitness.Forms.Impl.Forms.LogicalImm.masks ⟨1, 1, 0, 0, 2, 8⟩).get (by decide +kernel)).1 =
             BitVec.ofNat (IsaWitness.Forms.Impl.Forms.LogicalImm.width ⟨1, 1, 0, 0, 2, 8⟩) 1 := by
           decide +kernel
         rw [hmask]
-        change Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND 2 1#64 (KitL1.gprVec (projRegs s))) 64 = _
+        change Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND 2 1#64 (IsaWitness.Release.Export.KitL1.gprVec (projRegs s))) 64 = _
         rw [maskX _ 2 1#64 (by decide), gprVec_projRegs_bv s 2 2 (by decide) rfl, h2]
       refine ⟨8, _, _, t, rt, fun hw => ?_⟩
       have hrLow := hb.rRead.low; have haLow := hb.aRead.low
@@ -521,7 +526,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 8, 0, 9, 9⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 8 9 9 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 9 9 (by decide) rfl, gprVec_projRegs_bv s 8 8 (by decide) rfl, h9, h8]
       · rw [rt.out.2.1, setIfInBounds_ne _ (by omega) (by decide), h12]
@@ -550,7 +555,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 11, 0, 10, 10⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 11 10 10 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 10 10 (by decide) rfl, gprVec_projRegs_bv s 11 11 (by decide) rfl, h10, h11]
       · exact word64At_frame_of_noWrite hframe (by simp [BitVec.toNat_add]; omega) hr2
@@ -575,7 +580,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold orrValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands ⟨1, 0, 9, 0, 10, 9⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [orrX_val _ 9 10 9 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 10 10 (by decide) rfl, gprVec_projRegs_bv s 9 9 (by decide) rfl, h10, h9]
       · rw [rt.out.2.1, setIfInBounds_ne _ (by omega) (by decide), h12]
@@ -602,7 +607,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 8, 0, 12, 10⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 8 12 10 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 12 12 (by decide) rfl, gprVec_projRegs_bv s 8 8 (by decide) rfl, h12, h8]
       · exact word64At_frame_of_noWrite hframe (by simp [BitVec.toNat_add]; omega) hr2
@@ -674,7 +679,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 11, 0, 9, 9⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 11 9 9 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 9 9 (by decide) rfl, gprVec_projRegs_bv s 11 11 (by decide) rfl, h9, h11]
       · exact word64At_frame_of_noWrite hframe (by omega) ho0
@@ -699,7 +704,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold orrValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands ⟨1, 0, 10, 0, 9, 9⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [orrX_val _ 10 9 9 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 9 9 (by decide) rfl, gprVec_projRegs_bv s 10 10 (by decide) rfl, h9, h10]
       · exact word64At_frame_of_noWrite hframe (by omega) ho0
@@ -792,7 +797,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 8, 0, 10, 10⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 8 10 10 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 10 10 (by decide) rfl, gprVec_projRegs_bv s 8 8 (by decide) rfl, h10, h8]
       · rw [rt.out.2.1, setIfInBounds_ne _ (by omega) (by decide), h12]
@@ -815,7 +820,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 8, 0, 12, 8⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 8 12 8 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 12 12 (by decide) rfl, gprVec_projRegs_bv s 8 8 (by decide) rfl, h12, h8]
       · rw [rt.out.2.1, setIfInBounds_ne _ (by omega) (by decide), h11]
@@ -842,7 +847,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 11, 0, 9, 9⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 11 9 9 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 9 9 (by decide) rfl, gprVec_projRegs_bv s 11 11 (by decide) rfl, h9, h11]
       · exact word64At_frame_of_noWrite hframe (by omega) ho0
@@ -865,7 +870,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold orrValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands ⟨1, 0, 10, 0, 9, 9⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [orrX_val _ 10 9 9 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 9 9 (by decide) rfl, gprVec_projRegs_bv s 10 10 (by decide) rfl, h9, h10]
       · exact word64At_frame_of_noWrite hframe (by omega) ho0
@@ -925,7 +930,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold logicalValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_AND false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.And.operands ⟨1, 0, 11, 0, 9, 9⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [andX_val _ 11 9 9 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 9 9 (by decide) rfl, gprVec_projRegs_bv s 11 11 (by decide) rfl, h9, h11]
       · exact word64At_frame_of_noWrite hframe (by omega) ho0
@@ -946,7 +951,7 @@ theorem ct_fe_cmov_contract
       · rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
         unfold orrValue; change (IsaWitness.Forms.Impl.Forms.LogicalShift.result .LogicalOp_ORR false
           (IsaWitness.Forms.Impl.Forms.LogicalShift.Orr.operands ⟨1, 0, 8, 0, 9, 8⟩)
-          (KitL1.onGpr (KitL1.gprVec (projRegs s)))).1 = _
+          (IsaWitness.Release.Export.KitL1.onGpr (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)))).1 = _
         rw [orrX_val _ 8 9 8 (by decide) (by decide)]
         rw [gprVec_projRegs_bv s 9 9 (by decide) rfl, gprVec_projRegs_bv s 8 8 (by decide) rfl, h9, h8]
       · exact word64At_frame_of_noWrite hframe (by omega) ho0

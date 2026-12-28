@@ -16,9 +16,9 @@ There lies the lowest byte of the copy of the guard. What is stored is 0.
 Sections 1 to 4 are the proof of `bytesum`, with the round i = 8 added and without the result. How such a proof works: docs/by-hand/false-claim.md. -/
 noncomputable section
 namespace OpenDoor.bytefar
-open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export
 open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms

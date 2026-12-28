@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitFrameInv
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBitCite
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.FrameV1
 public import CertiFFI.Card.Bridge.Chip.Interface.GB10
-public import CertiFFI.Card.Rules.Release.Export.SvebUserKeptProj
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit7
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBitFrame
 
@@ -16,8 +16,8 @@ card cycle (`frameV1All`), across interrupt + resume (`hRes_user`, `hRes_user_fr
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Standard.V1Join
 open CertiFFI.Card
@@ -42,8 +42,8 @@ theorem presV1_of_regFrameV1 {s t : State} (hs : s.regs.PSTATE.EL = 0#2)
     (hR : RegFrameV1 s.regs t.regs) : PreservedV1 (userSide s) (userSide t) := by
   obtain ⟨hG, hUK, hfc, hdit, hss, htr, htro⟩ := hR
   -- projections, so `UserKept` is never unfolded (sve-c: no `UserKept._proof_2` in the term)
-  have hsp := CertiFFI.Card.Rules.Release.Export.SvebM1b.userKept_sp hUK
-  have hel := CertiFFI.Card.Rules.Release.Export.SvebM1b.userKept_el hUK
+  have hsp := IsaWitness.Release.Export.SvebM1b.userKept_sp hUK
+  have hel := IsaWitness.Release.Export.SvebM1b.userKept_el hUK
   have ht : t.regs.PSTATE.EL = 0#2 := hel.trans hs
   refine ⟨fun i h1 h2 => hG i.val i.isLt ?_, hsp, hfc, ?_, ?_, htr, htro⟩
   · simp only [WriteSet, List.mem_cons, List.not_mem_nil, or_false]

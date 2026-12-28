@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptBtypeFree
 public import CertiFFI.Card.Interrupt.HostReads
 public import CertiFFI.Card.Interrupt.ReplayWrites
 
@@ -7,6 +8,7 @@ public import CertiFFI.Card.Interrupt.ReplayWrites
 instruction of the function it enters. A data abort of that instruction may save BTYPE 0, so the
 retry starts with another BTYPE than the first attempt. The body of the instruction ignores the
 difference: BTYPE can be removed from its read list. -/
+open IsaWitness.Release.Export.Interrupt (copy_btype)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -39,13 +41,6 @@ inductive BtypeFree : Prog → Prop
 
 theorem copy_setBtype {l : Loc} (ne : l ≠ .pstate .BTYPE) (b : BitVec 2) (r t : Regs) :
     l.copy r (setBtype b t) = setBtype b (l.copy r t) := by
-  cases l with
-  | pstate f => cases f <;> first | rfl | exact (ne rfl).elim
-  | field f => cases f <;> rfl
-  | _ => rfl
-
-theorem copy_btype {l : Loc} (ne : l ≠ .pstate .BTYPE) (r t : Regs) :
-    (l.copy r t).PSTATE.BTYPE = t.PSTATE.BTYPE := by
   cases l with
   | pstate f => cases f <;> first | rfl | exact (ne rfl).elim
   | field f => cases f <;> rfl

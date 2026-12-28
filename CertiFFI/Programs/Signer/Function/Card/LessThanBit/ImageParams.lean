@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsConf
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsRest
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ImageParamsImage
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.TrustV
 
@@ -34,7 +34,7 @@ exact-split lemma for `CardEntryS`. No new premise, no axiom.
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std.UserView.Abi OSWitness.Machine OSWitness.Contract OSWitness.Standard

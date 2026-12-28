@@ -4,6 +4,7 @@ public import CertiFFI.Card.Interrupt.Half
 
 /-! Supply both halves of a crossing pair. The low result becomes
 the input relation for the high half, including any descriptor update. -/
+open IsaWitness.Release.Export.Interrupt (halfBounds pairOfScalar)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux

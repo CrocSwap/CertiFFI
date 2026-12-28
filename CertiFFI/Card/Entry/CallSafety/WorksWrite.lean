@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public meta import Lean.Elab.Tactic
+public import IsaWitness.Release.Export.TwoRunEntryCallSafetyWorksWrite
 public import CertiFFI.Card.Entry.CallSafety.WorksRules
 public import CertiFFI.Card.Entry.CallSafety.ReverseValue
 public import CertiFFI.Card.Entry.CallSafety.BranchValue
@@ -10,6 +11,7 @@ public import CertiFFI.Card.Entry.CallSafety.DivideValue
 
 /-! What every generated proof of a function that writes one struct uses: checks that are made once, the value of a field, one lemma for each kind
 of store, and the tactics for "the code computes what the model says". After a store the memory is again just "a memory that holds these contents". -/
+open IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory (stored_x)
 @[expose] public noncomputable section
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -144,52 +146,42 @@ macro "write_gen_index" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(
 /-! ## One store -/
 open IsaWitness.Forms.Impl.LdstKit in
 theorem data_w (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) :
-    Sail.BitVec.castWidth (m := 4 * 8) (storeData 32 r (KitL1.onGpr g)) = v.extractLsb' 0 32 :=
+    Sail.BitVec.castWidth (m := 4 * 8) (storeData 32 r (IsaWitness.Release.Export.KitL1.onGpr g)) = v.extractLsb' 0 32 :=
   (Sail.BitVec.castWidth_eq _).trans ((stored_w g r h).trans (congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) e))
 open IsaWitness.Forms.Impl.LdstKit in
 theorem data_x (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) :
-    Sail.BitVec.castWidth (m := 8 * 8) (storeData 64 r (KitL1.onGpr g)) = v :=
+    Sail.BitVec.castWidth (m := 8 * 8) (storeData 64 r (IsaWitness.Release.Export.KitL1.onGpr g)) = v :=
   (Sail.BitVec.castWidth_eq _).trans ((stored_x g r h).trans e)
-open IsaWitness.Forms.Impl.LdstKit in
-theorem data_b (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) :
-    Sail.BitVec.castWidth (m := 1 * 8) (storeData 8 r (KitL1.onGpr g)) = v.extractLsb' 0 8 :=
-  (Sail.BitVec.castWidth_eq _).trans ((stored_byte g r h).trans (congrArg (fun z : BitVec 64 => z.extractLsb' 0 8) e))
 
 open IsaWitness.Forms.Impl.LdstKit in
 theorem data_h (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) :
-    Sail.BitVec.castWidth (m := 2 * 8) (storeData 16 r (KitL1.onGpr g)) = v.extractLsb' 0 16 := by
+    Sail.BitVec.castWidth (m := 2 * 8) (storeData 16 r (IsaWitness.Release.Export.KitL1.onGpr g)) = v.extractLsb' 0 16 := by
   subst e
   refine (Sail.BitVec.castWidth_eq _).trans ?_
-  simp only [storeData, Nat.ne_of_lt h, ↓reduceIte, KitL1.onGpr, Vector.getElem?_eq_getElem h, Option.getD_some]
+  simp only [storeData, Nat.ne_of_lt h, ↓reduceIte, IsaWitness.Release.Export.KitL1.onGpr, Vector.getElem?_eq_getElem h, Option.getD_some]
   rfl
 
 /-! ### Two registers at once (`stp`): one store of both halves -/
 open IsaWitness.Forms.Impl.LdstKit in
 theorem half_w (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) :
-    storeData 32 r (KitL1.onGpr g) = v.extractLsb' 0 32 :=
+    storeData 32 r (IsaWitness.Release.Export.KitL1.onGpr g) = v.extractLsb' 0 32 :=
   (stored_w g r h).trans (congrArg (fun z : BitVec 64 => z.extractLsb' 0 32) e)
-open IsaWitness.Forms.Impl.LdstKit in
-theorem half_x (g : Vector (BitVec 64) 31) (r : BitVec 5) (h : r.toNat < 31) {v : BitVec 64} (e : g[r.toNat] = v) :
-    storeData 64 r (KitL1.onGpr g) = v := (stored_x g r h).trans e
-theorem two_w {a b x y : BitVec 32} (hx : a = x) (hy : b = y) : (KitStp.stpLEW a b : BitVec (8 * 8)) = Pair32.pair8 x y := by
+theorem two_w {a b x y : BitVec 32} (hx : a = x) (hy : b = y) : (IsaWitness.Release.Export.KitStp.stpLEW a b : BitVec (8 * 8)) = Pair32.pair8 x y := by
   subst hx hy
-  unfold KitStp.stpLEW Pair32.pair8
+  unfold IsaWitness.Release.Export.KitStp.stpLEW Pair32.pair8
   rfl
-theorem two_x {a b x y : BitVec 64} (hx : a = x) (hy : b = y) : (KitStp.stpLE a b : BitVec (16 * 8)) = SvebM1b.pair16 x y := by
-  subst hx hy
-  exact stp_pair a b
 theorem two_w_lo (x y : BitVec 32) : (Pair32.pair8 x y).extractLsb' 0 32 = x := BitVec.extractLsb'_append_eq_right
 theorem two_w_hi (x y : BitVec 32) : (Pair32.pair8 x y).extractLsb' 32 32 = y := BitVec.extractLsb'_append_eq_left
-theorem two_x_lo (x y : BitVec 64) : (SvebM1b.pair16 x y).extractLsb' 0 64 = x := BitVec.extractLsb'_append_eq_right
-theorem two_x_hi (x y : BitVec 64) : (SvebM1b.pair16 x y).extractLsb' 64 64 = y := BitVec.extractLsb'_append_eq_left
+theorem two_x_lo (x y : BitVec 64) : (IsaWitness.Release.Export.SvebM1b.pair16 x y).extractLsb' 0 64 = x := BitVec.extractLsb'_append_eq_right
+theorem two_x_hi (x y : BitVec 64) : (IsaWitness.Release.Export.SvebM1b.pair16 x y).extractLsb' 64 64 = y := BitVec.extractLsb'_append_eq_left
 
 /-- Two loads of 8 bytes side by side, as one of 16 (`ldp`). -/
 theorem two_longs {V : Bytes} {p : BitVec 64} {x y : BitVec 64} (lo : Versions.wordView V p 8 x)
-    (hi : Versions.wordView V (p + BitVec.ofNat 64 8) 8 y) : Versions.wordView V p 16 (SvebM1b.pair16 x y) := by
+    (hi : Versions.wordView V (p + BitVec.ofNat 64 8) 8 y) : Versions.wordView V p 16 (IsaWitness.Release.Export.SvebM1b.pair16 x y) := by
   refine wordView_join (n := 8) (m := 8) rfl ?_ ?_
-  · show Versions.wordView V p 8 ((SvebM1b.pair16 x y).extractLsb' 0 64)
+  · show Versions.wordView V p 8 ((IsaWitness.Release.Export.SvebM1b.pair16 x y).extractLsb' 0 64)
     rw [two_x_lo]; exact lo
-  · show Versions.wordView V (p + BitVec.ofNat 64 8) 8 ((SvebM1b.pair16 x y).extractLsb' 64 64)
+  · show Versions.wordView V (p + BitVec.ofNat 64 8) 8 ((IsaWitness.Release.Export.SvebM1b.pair16 x y).extractLsb' 64 64)
     rw [two_x_hi]; exact hi
 /-- The model gives the struct back, and it is `v`. -/
 theorem some_of {α : Type} {m : Option α} {d v : α} (there : m.isSome = true) (e : v = m.getD d) : some v = m := by

@@ -38,7 +38,7 @@ theorem Reads.move (h : Reads s v sp a) (eq : Same v w sp 32) :
 theorem pairHere (stack : ByteBudget E s sp 496) (i : Nat) (fit : i+16 ≤ 496)
     (v : Walk.Bytes) (a b : BitVec 64) :
     ReadOK s (putPair v (sp + BitVec.ofNat 64 i) a b) (sp + BitVec.ofNat 64 i) 16
-      (SvebM1b.pair16 a b) := by
+      (IsaWitness.Release.Export.SvebM1b.pair16 a b) := by
   constructor
   · intro j hj
     unfold putPair Walk.patch

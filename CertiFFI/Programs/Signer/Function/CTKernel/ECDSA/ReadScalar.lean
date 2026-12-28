@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScFromBytes
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Call
 
 /-! Lift a byte buffer to the two actual LDP reads at a scalar import. -/
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.ECDSA
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

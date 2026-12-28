@@ -5,6 +5,7 @@ public import CertiFFI.Card.Entry.RecordedJoin
 
 /-! Consume the functional projection at a live entry. Both the entry evidence
 and functional input are established on the same reached state. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

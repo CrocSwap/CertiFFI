@@ -240,7 +240,7 @@ class _Walk:
                 self.add(f"  have offset : regOffsetG {w.index} {row.fields[-4]} {shift} {g} = "
                          f"{g}[{w.index}] <<< ({shift} : Nat) :=",
                          "    CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx",
-                         f"      {w.index} {shift} (by decide) (KitL1.onGpr {g})",
+                         f"      {w.index} {shift} (by decide) (IsaWitness.Release.Export.KitL1.onGpr {g})",
                          "  rw [offset]", f"  change {g}[{w.base}] + _ = _")
             else:
                 self.add(f"  change {g}[{w.base}] + {g}[{w.index}] = _")
@@ -371,7 +371,7 @@ class _Walk:
             fields = "⟨" + ",".join(map(str, f)) + "⟩"
             rn, right = f[2], f"{f[3] << 12 * f[4]}#64"
             regs = f"(snapRegs (site img {i}) {g} {src}.sp 0#4)"
-            self.add(f"  refine ⟨(KitL1.addSubImmU true {fields} {regs}).2, rfl, ?_⟩")
+            self.add(f"  refine ⟨(IsaWitness.Release.Export.KitL1.addSubImmU true {fields} {regs}).2, rfl, ?_⟩")
             self.read(rn, f"left{j}", src, names, state)
             self.add(f"have right{j} : {right} = {right} := rfl")
             terms = state[rn].raw, right
@@ -379,7 +379,7 @@ class _Walk:
         else:
             rm, rn = f[2], f[4]
             right = f"{g}[{rm}]"
-            self.add(f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (KitL1.onGpr {g})).2, rfl, ?_⟩")
+            self.add(f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (IsaWitness.Release.Export.KitL1.onGpr {g})).2, rfl, ?_⟩")
             self.read(rn, f"left{j}", src, names, state)
             self.read(rm, f"right{j}", src, names, state)
             terms = state[rn].raw, state[rm].raw

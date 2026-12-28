@@ -1,12 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.InterruptedTwinStart
-public import CertiFFI.Card.Entry.InterruptedTwinShape
+public import IsaWitness.Release.Export.TwoRunEntryInterruptedTwinShape
 public import CertiFFI.Card.Execution.Memory.Translation.AsyncMaintained
 public import IsaWitness.Release.Export.TwoRunEntryFetch
 
 /-! The twin stands ready at the first instruction. The conditions on the real start speak about its registers and about
 the content of the code bytes. The page of the first instruction may be absent there. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted
@@ -110,7 +112,7 @@ theorem Built.at (h : Built (TagClosed P) k s t Page place w x Table) (e : Entry
        rdy.census.pmuCounters⟩, rdy.cfg.cycleReady, prof.early.noReset⟩, prof.early.ns⟩
   have b0 := back 0 (by decide)
   simp only [BitVec.add_zero] at b0
-  obtain ⟨acc, ha, scope⟩ := CertiFFI.Card.Rules.Release.Export.SvebM1b.fetchScopeAt ce cfg (by rw [pcT] at cfg ⊢; exact b0 c cfg)
+  obtain ⟨acc, ha, scope⟩ := IsaWitness.Release.Export.SvebM1b.fetchScopeAt ce cfg (by rw [pcT] at cfg ⊢; exact b0 c cfg)
   rw [← word] at st
   obtain ⟨cls, l, i, e', k', retry, _, _⟩ := st
   have N : NextWordFacts fullInventory (seeReset t) (img 0) (img 1) (img 2) (img 3) :=
@@ -137,7 +139,7 @@ theorem Built.at (h : Built (TagClosed P) k s t Page place w x Table) (e : Entry
       rw [here] at cs
       obtain ⟨_, _, _, hit, _⟩ := h.hit _ c fetchAccess low ((h.cfg _).trans cs) (h.covers _ hv low) (rg cs).1
         (fun _ => ex) (fun f => by cases f)
-      simp [el0FetchGuarded?, (h.cfg _).trans cs, TwinShape.guarded_of hit]
+      simp [el0FetchGuarded?, (h.cfg _).trans cs, IsaWitness.Release.Export.Entry.Interrupted.TwinShape.guarded_of hit]
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp fx
     have m := h.guard pc b hb
     rw [here] at g ⊢

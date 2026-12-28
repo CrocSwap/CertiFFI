@@ -9,6 +9,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsHighCensus
 caller’s return site. Each run has its own scalar words and register snapshot.
 The cursor supplies the interrupt configuration, including absent BRBE. -/
 
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsHigh
 open Sail ArmFull ArmFull.Functions
@@ -24,7 +25,7 @@ open CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CtScIsHighBlocks
 open CT0ScIsZero (Setup zeroStep extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 set_option autoImplicit false
 
 
@@ -113,7 +114,7 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
     by_cases hl : load k
     · obtain ⟨_, lo, hi, view⟩ := pairs hl
       have av := loadAvoid k hl
-      have drop := CardJoinKit.formAvoidsOkPL_append_drop av
+      have drop := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av
       have cases01 : k = 1 ∨ k = 14 := hl
       have ag : Agree g4Locs (seeReset u).regs s.regs := by
         apply pairAgree (x := fields k) (lo := lo) (hi := hi) cur.ready _ _ _ last
@@ -124,7 +125,7 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
       exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
         (zeroStep cur.ready (continuesAt k (by omega)) last)
     · have av := regAvoid k (by omega) (fun e => hl (.inl e)) (fun e => hl (.inr e))
-      exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+      exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkRegStep cur.ready av last hu.walk)
         (zeroStep cur.ready (continuesAt k (by omega)) last)
 

@@ -111,7 +111,7 @@ theorem callVector {steps : State → Option Nat} {Post : State → State → Pr
     (caller : Layout.Placed plan E base t width) (good : E.Safe) (det : CodeDet E.code)
     (loaded : Loaded plan E (f :: reaches)) (live : 0 < f.text.count) (hi : i < t.count)
     (ok : Layout.callOK base t i (f.pc + f.text.entry) = true)
-    (keeps : (CardNoRetry.NonRaiserWord (t.words i) && IsaWitness.Std.Simd.checkControls (t.words i)) = true)
+    (keeps : (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (t.words i) && IsaWitness.Std.Simd.checkControls (t.words i)) = true)
     (back : ∀ c ∈ f :: reaches, c.returnsTo (Layout.pc base t i + 4#64) = true)
     (cursor : At E (Layout.pc base t i) u) (snap : Simd.atSnap s out u)
     (claim : ∀ v, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out.core v → IsaWitness.Std.Simd.bank v = out.v →
@@ -147,7 +147,7 @@ theorem callWorksVector {blocks : List Block} {arrays : List ArrayArg} {inputs :
     (caller : Layout.Placed plan E base t width) (good : E.Safe) (det : CodeDet E.code)
     (loaded : Loaded plan E (f :: reaches)) (live : 0 < f.text.count) (hi : i < t.count)
     (ok : Layout.callOK base t i (f.pc + f.text.entry) = true)
-    (keeps : (CardNoRetry.NonRaiserWord (t.words i) && IsaWitness.Std.Simd.checkControls (t.words i)) = true)
+    (keeps : (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (t.words i) && IsaWitness.Std.Simd.checkControls (t.words i)) = true)
     (back : ∀ c ∈ f :: reaches, c.returnsTo (Layout.pc base t i + 4#64) = true)
     (cursor : At E (Layout.pc base t i) u) (snap : Simd.atSnap s out u)
     (cert : WorksVector f reaches blocks arrays inputs meet free18 kept answer results allowed stack steps value)

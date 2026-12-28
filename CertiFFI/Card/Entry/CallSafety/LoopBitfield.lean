@@ -16,8 +16,8 @@ variable (g : Vector (BitVec 64) 31)
 def narrow (v : BitVec 64) : BitVec 32 := BitVec.extractLsb 31 0 v
 
 private theorem lowRead (r : BitVec 5) :
-    KitL1.rd32G r g = narrow (KitL1.rd64G r g) := by
-  unfold KitL1.rd32G KitL1.rd64G
+    IsaWitness.Release.Export.KitL1.rd32G r g = narrow (IsaWitness.Release.Export.KitL1.rd64G r g) := by
+  unfold IsaWitness.Release.Export.KitL1.rd32G IsaWitness.Release.Export.KitL1.rd64G
   split <;> rfl
 
 def fieldArg (n : Nat) (v : BitVec 64) : BitVec n :=
@@ -25,7 +25,7 @@ def fieldArg (n : Nat) (v : BitVec 64) : BitVec n :=
   else IsaWitness.ModelIface.Model.BitVec.castWidth (narrow v)
 
 private theorem fieldRead (n : Nat) (r : BitVec 5) :
-    KitL1.operandG n r g = fieldArg n (KitL1.rd64G r g) := by
+    IsaWitness.Release.Export.KitL1.operandG n r g = fieldArg n (IsaWitness.Release.Export.KitL1.rd64G r g) := by
   unfold fieldArg
   rw [← lowRead]
   rfl
@@ -38,11 +38,11 @@ def fieldValue (extend clear : Bool) (x : MaskImmediate.Fields)
 
 theorem fieldStep (extend clear : Bool) (x : MaskImmediate.Fields)
     (ok : (Bitfield.masks x).isSome = true) :
-    KitL1.bitfieldG extend clear x ((Bitfield.masks x).get ok).1
+    IsaWitness.Release.Export.KitL1.bitfieldG extend clear x ((Bitfield.masks x).get ok).1
       ((Bitfield.masks x).get ok).2 g =
-    fieldValue extend clear x ok (if clear then 0 else KitL1.rd64G x.Rd g)
-      (KitL1.rd64G x.Rn g) := by
-  unfold KitL1.bitfieldG fieldValue
+    fieldValue extend clear x ok (if clear then 0 else IsaWitness.Release.Export.KitL1.rd64G x.Rd g)
+      (IsaWitness.Release.Export.KitL1.rd64G x.Rn g) := by
+  unfold IsaWitness.Release.Export.KitL1.bitfieldG fieldValue
   rw [fieldRead, fieldRead]
   cases clear <;> rfl
 
@@ -51,17 +51,17 @@ def extractValue (x : Extract.Operands) (a b : BitVec 64) : BitVec 64 :=
   else BitVec.setWidth 64 (BitVec.extractLsb' x.lsb.toNat 32 (narrow a +++ narrow b))
 
 theorem extractStep (x : Extract.Operands) :
-    extrVal x g = extractValue x (KitL1.rd64G x.Rn g) (KitL1.rd64G x.Rm g) := by
+    extrVal x g = extractValue x (IsaWitness.Release.Export.KitL1.rd64G x.Rn g) (IsaWitness.Release.Export.KitL1.rd64G x.Rm g) := by
   unfold extrVal extractValue
   rw [lowRead, lowRead]
 
 /-- Evaluate the public REV operation with its sole input in register zero. -/
 def reverseValue (wide : Bool) (a : BitVec 64) : BitVec 64 :=
-  Reversal.Byte.value (if wide then .X64 else .W32) 0 (KitL1.onGpr (Vector.replicate 31 a))
+  Reversal.Byte.value (if wide then .X64 else .W32) 0 (IsaWitness.Release.Export.KitL1.onGpr (Vector.replicate 31 a))
 
 theorem reverseStep (wide : Bool) (rn : BitVec 5) :
-    Reversal.Byte.value (if wide then .X64 else .W32) rn (KitL1.onGpr g) =
-    reverseValue wide (KitL1.rd64G rn g) := by
+    Reversal.Byte.value (if wide then .X64 else .W32) rn (IsaWitness.Release.Export.KitL1.onGpr g) =
+    reverseValue wide (IsaWitness.Release.Export.KitL1.rd64G rn g) := by
   cases wide
   · -- W reads check WZR before narrowing. Resolve the five-bit index first.
     rcases rn with ⟨⟨n, h⟩⟩
@@ -112,29 +112,29 @@ private theorem reverse16Full (x : BitVec 64) :
 
 /-- `REV16` of a W register. The bytes are written out, so a value goal needs no name from this library. -/
 theorem reverse16W (rn : BitVec 5) :
-    Reversal.Byte.value .W16 rn (KitL1.onGpr g) = BitVec.setWidth 64
-      ((BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 16 8 ++
-       (BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 24 8 ++
-       (BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 0 8 ++
-       (BitVec.setWidth 32 (KitL1.rd64G rn g)).extractLsb' 8 8 :) := by
-  have low : KitL1.rd32G rn g = BitVec.setWidth 32 (KitL1.rd64G rn g) :=
+    Reversal.Byte.value .W16 rn (IsaWitness.Release.Export.KitL1.onGpr g) = BitVec.setWidth 64
+      ((BitVec.setWidth 32 (IsaWitness.Release.Export.KitL1.rd64G rn g)).extractLsb' 16 8 ++
+       (BitVec.setWidth 32 (IsaWitness.Release.Export.KitL1.rd64G rn g)).extractLsb' 24 8 ++
+       (BitVec.setWidth 32 (IsaWitness.Release.Export.KitL1.rd64G rn g)).extractLsb' 0 8 ++
+       (BitVec.setWidth 32 (IsaWitness.Release.Export.KitL1.rd64G rn g)).extractLsb' 8 8 :) := by
+  have low : IsaWitness.Release.Export.KitL1.rd32G rn g = BitVec.setWidth 32 (IsaWitness.Release.Export.KitL1.rd64G rn g) :=
     (lowRead g rn).trans (BitVec.setWidth_eq_extractLsb' (by decide)).symm
-  change BitVec.setWidth 64 (putByte (KitL1.rd32G rn g) 24 16 (putByte (KitL1.rd32G rn g) 16 24
-    (putByte (KitL1.rd32G rn g) 8 0 (putByte (KitL1.rd32G rn g) 0 8 0)))) = _
+  change BitVec.setWidth 64 (putByte (IsaWitness.Release.Export.KitL1.rd32G rn g) 24 16 (putByte (IsaWitness.Release.Export.KitL1.rd32G rn g) 16 24
+    (putByte (IsaWitness.Release.Export.KitL1.rd32G rn g) 8 0 (putByte (IsaWitness.Release.Export.KitL1.rd32G rn g) 0 8 0)))) = _
   rw [low, reverse16Low]
 
 /-- `REV16` of an X register. -/
 theorem reverse16X (rn : BitVec 5) :
-    Reversal.Byte.value .X16 rn (KitL1.onGpr g) = BitVec.setWidth 64
-      ((KitL1.rd64G rn g).extractLsb' 48 8 ++
-       (KitL1.rd64G rn g).extractLsb' 56 8 ++
-       (KitL1.rd64G rn g).extractLsb' 32 8 ++
-       (KitL1.rd64G rn g).extractLsb' 40 8 ++
-       (KitL1.rd64G rn g).extractLsb' 16 8 ++
-       (KitL1.rd64G rn g).extractLsb' 24 8 ++
-       (KitL1.rd64G rn g).extractLsb' 0 8 ++
-       (KitL1.rd64G rn g).extractLsb' 8 8 :) :=
-  (reverse16Full (KitL1.rd64G rn g)).trans (BitVec.setWidth_eq _).symm
+    Reversal.Byte.value .X16 rn (IsaWitness.Release.Export.KitL1.onGpr g) = BitVec.setWidth 64
+      ((IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 48 8 ++
+       (IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 56 8 ++
+       (IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 32 8 ++
+       (IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 40 8 ++
+       (IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 16 8 ++
+       (IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 24 8 ++
+       (IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 0 8 ++
+       (IsaWitness.Release.Export.KitL1.rd64G rn g).extractLsb' 8 8 :) :=
+  (reverse16Full (IsaWitness.Release.Export.KitL1.rd64G rn g)).trans (BitVec.setWidth_eq _).symm
 
 def variableValue (kind : IsaWitness.ModelIface.Model.ShiftType) (wide : Bool)
     (a b : BitVec 64) : BitVec 64 :=
@@ -143,8 +143,8 @@ def variableValue (kind : IsaWitness.ModelIface.Model.ShiftType) (wide : Bool)
     (VariableShift.shift kind (narrow a) ((narrow b).toNat % 32)) 64
 
 theorem variableStep (kind : IsaWitness.ModelIface.Model.ShiftType) (x : VariableShift.Operands) :
-    VariableShift.result kind x (KitL1.onGpr g) =
-      variableValue kind x.wide (KitL1.rd64G x.Rn g) (KitL1.rd64G x.Rm g) := by
+    VariableShift.result kind x (IsaWitness.Release.Export.KitL1.onGpr g) =
+      variableValue kind x.wide (IsaWitness.Release.Export.KitL1.rd64G x.Rn g) (IsaWitness.Release.Export.KitL1.rd64G x.Rm g) := by
   unfold variableValue
   rw [← lowRead, ← lowRead]
   rfl

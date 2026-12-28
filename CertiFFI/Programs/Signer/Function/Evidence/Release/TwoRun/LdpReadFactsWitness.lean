@@ -16,11 +16,13 @@ there: the same-state change, a `SEE` write, an `X[8]` write and `ldpReadFacts_h
 `readPAs_keep_nonvacuous`: `readPAs_keep`'s premises at `stK k` (the PAs of VA `0x48`).
 -/
 
+open IsaWitness.Release.TwoRun.LdpReadFacts (LdpReadFacts bigEndPre_of_userCtx)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpAcc ldpVA seeI)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsWitness
 open CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
+open IsaWitness.Release.TwoRun.LdpReadOk CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 set_option autoImplicit false
 

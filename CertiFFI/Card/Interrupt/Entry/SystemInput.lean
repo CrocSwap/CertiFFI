@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.SystemPair
 public import CertiFFI.Card.Interrupt.Entry.DecoderFeatures
 
+open IsaWitness.Release.Export.Interrupt (decoderReady)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk

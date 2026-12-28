@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import IsaWitness.ModelIface.Core.Interface.Model
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUMemDefs
+public import IsaWitness.Release.Export.KitStoreUMemDefs
 public import IsaWitness.Release.Export.SvebLdpReadDefs
 public import IsaWitness.Cycle.Export.InstructionData.Proof.S3V2.SeeRetryInv
 public import IsaWitness.Forms.Export.Inventory
@@ -20,7 +20,7 @@ open IsaWitness.Release.Export.SvebM1b (PlannedReadPost)
 @[expose] public section
 open IsaWitness.ModelIface.Model
 
-open CertiFFI.Card.Rules.Release.Export.KitStore
+open IsaWitness.Release.Export.KitStore
 open IsaWitness.Std IsaWitness.Std.Cycle
 
 open IsaWitness.Release.Export.SvebM1b
@@ -62,10 +62,10 @@ def siteStoreU (w : BitVec 32) (see : Int) (dsz : Nat) (Rn : BitVec 5) (off : Bi
     btiFault { s0 with regs := Register.SEE.set see s0.regs } = false ∧
     ∀ (st : State) (Dc : AccessDescriptor),
       st.regs = Register.SEE.set see s0.regs → st.mem = s0.mem →
-      IsaWitness.Std.Leak.WriteReady st (KitStore.storeVA Rn off st.regs)
+      IsaWitness.Std.Leak.WriteReady st (IsaWitness.Release.Export.KitStore.storeVA Rn off st.regs)
         (IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_STORE false false true Dc st.regs)
         (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) false false ∧
-      isAligned (KitStore.storeVA Rn off st.regs) (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) = true
+      isAligned (IsaWitness.Release.Export.KitStore.storeVA Rn off st.regs) (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) = true
 
 section LdstU
 end LdstU

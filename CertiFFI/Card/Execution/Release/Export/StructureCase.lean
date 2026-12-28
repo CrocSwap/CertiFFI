@@ -4,7 +4,7 @@ public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.RegisterProjec
 public import OSWitness.Deploy.Execution.Premises
 public import IsaWitness.Release.Export.StructurePrefix
 public import CertiFFI.Card.Execution.Release.Export.VectorCycle
-import CertiFFI.Card.Execution.Release.Export.WordScope357
+import IsaWitness.Release.Export.WordScope357Facts
 import IsaWitness.ModelIface.Arch.Export.UserEntryVlow
 import IsaWitness.ModelIface.Step.Export.UserSvc
 import IsaWitness.Release.Export.SveV1.Step

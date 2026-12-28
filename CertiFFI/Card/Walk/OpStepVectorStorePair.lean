@@ -7,6 +7,9 @@ public import IsaWitness.Cycle.Export.InstructionFacts.Proof.S3V2.StraddleWriteP
 
 /-! STP of two vector registers with no premise about the flags of the page. The first store may set the access flag or
 make a writable page dirty. Its whole effect is one more `TakenInv` step, and a write grant is kept by such a step. -/
+open IsaWitness.Release.Export.KitStoreVec (Ok15Agree VecWriteCallPost cycleExecReady_of_ok15 ok15_debugCounts ok15_rebuildLocs vecWriteCall_post)
+open IsaWitness.Release.Export.S3RebuildCfg (rLocs rLocs_sub rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (run_call)
 open IsaWitness.Release.Export.Walk.Simd (shapeOffset shapePost shapePre)
 open IsaWitness.Release.Export.CycleKeepsUser (census_of_agree keepLocs seeSet_restore)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall_at_exec)
@@ -126,8 +129,8 @@ private theorem nextReadyAny (site : TransferSite s₀ x s a u pc w see) (size :
   have ps : M.regs.PSTATE = U.regs.PSTATE := post.2.1.trans (congrArg Regs.PSTATE hrU)
   have ready : CycleExecReady M := cycleExecReady_of_ok15 eu census okU ps
   have hAg : Agree rebuildLocs st.regs M.regs := ok15_rebuildLocs ok
-  have back : DataMemoryBacked M := S3RebuildMem.dataBacked_of_taken bu hopM.2 hopM.1
-    (S3RebuildMem.littleEndian_of_agree (a := U) (ok15_rebuildLocs okU)
+  have back : DataMemoryBacked M := IsaWitness.Release.Export.S3RebuildMem.dataBacked_of_taken bu hopM.2 hopM.1
+    (IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree (a := U) (ok15_rebuildLocs okU)
       ⟨eu.1.1.1.1.user.el0, eu.1.1.1.1.user.aarch64, eu.1.1.1.1.user.noAArch32Above, eu.1.1.1.1.user.aa64el0⟩
       ⟨ready.1.user.el0, ready.1.user.aarch64, ready.1.user.noAArch32Above, ready.1.user.aa64el0⟩ bu.littleEndian)
   obtain ⟨C, _, I, A, P, -⟩ := wr
@@ -139,7 +142,7 @@ private theorem nextReadyAny (site : TransferSite s₀ x s a u pc w see) (size :
     rfl
   have prem : Mem.Store.MemPremises M :=
     ⟨(eF .FEAT_LSE2).trans P.lse2, (eF .FEAT_MTE2).trans P.noMTE2,
-      S3RebuildCfg.noAlignCheck_of_agree hAg I.execEL0 I.noA32 ⟨va, by rw [I.cfg]; rfl⟩ P.noAlignCheck⟩
+      IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree hAg I.execEL0 I.noA32 ⟨va, by rw [I.cfg]; rfl⟩ P.noAlignCheck⟩
   have machine : IsaWitness.Release.Export.ReadReadyView.MachineScope M
       (IsaWitness.Forms.Impl.Mem.accASIMD0 .MemOp_STORE false tc D st.regs) := {
     s1on := fun y c hc => by
@@ -161,7 +164,7 @@ private theorem nextReadyAny (site : TransferSite s₀ x s a u pc w see) (size :
     (fun i h => IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken hopM.1 hopM.2
       (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken hopU.1 hopU.2 (path.normal (hi.normal i h))))
     rfl size (fun h => Bool.noConfusion h) hi.access.low
-  exact ⟨WriteReadyView.writeReady_congr (s := M) (t := mid) rfl rfl next,
+  exact ⟨IsaWitness.Release.Export.WriteReadyView.writeReady_congr (s := M) (t := mid) rfl rfl next,
     sameSeparation (hopM.rdd (hopU.rdd site.sep)) (hopM.wna (hopU.wna (path.alias hi.access.alias))) cMid rfl⟩
 
 /-- **Two stores, one after the other**, with no premise about the flags of the pages. -/
@@ -233,7 +236,7 @@ def stpVResult (x : Snap) (f : StpOffset.Fields) (sz : VectorPairSize) : Snap :=
 theorem stepStpVAny {E : Env} {pc nextPC : BitVec 64} {w nextW : BitVec 32} {s₀ : State}
     (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : StpOffset.Fields)
     (cf : classifyForm w = some StpOffset.form) (enc : StpOffset.encode f = w)
     (sz : VectorPairSize) (size : pairSize f.opc = some sz) (stack : OpStep.stackOK x.core.sp f.rn)
@@ -250,7 +253,7 @@ theorem stepStpVAny {E : Env} {pc nextPC : BitVec 64} {w nextW : BitVec 32} {s�
 theorem stepStpVPostAny {E : Env} {pc nextPC : BitVec 64} {w nextW : BitVec 32} {s₀ : State}
     (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : StpPost.Fields)
     (cf : classifyForm w = some StpPost.form) (enc : StpPost.encode f = w)
     (sz : VectorPairSize) (size : pairSize f.opc = some sz) (stack : OpStep.stackOK x.core.sp f.rn)
@@ -267,7 +270,7 @@ theorem stepStpVPostAny {E : Env} {pc nextPC : BitVec 64} {w nextW : BitVec 32} 
 theorem stepStpVPreAny {E : Env} {pc nextPC : BitVec 64} {w nextW : BitVec 32} {s₀ : State}
     (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : StpPre.Fields)
     (cf : classifyForm w = some StpPre.form) (enc : StpPre.encode f = w)
     (sz : VectorPairSize) (size : pairSize f.opc = some sz) (stack : OpStep.stackOK x.core.sp f.rn)

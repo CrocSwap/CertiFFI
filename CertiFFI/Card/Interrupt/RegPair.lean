@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptRegPair
 public import CertiFFI.Card.Interrupt.Agreement
 public import CertiFFI.Card.Interrupt.Replay
 
 /-! Record a register frame relative to each run's own decoder input.
 Only designated register locations must agree between runs. -/
+open IsaWitness.Release.Export.Interrupt (agreeFramesPair)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -25,14 +27,6 @@ structure RegPair (obs W : List Loc) (r₀ a₀ : Regs) (r a : State) : Prop whe
     Agree [l] a₀ a.regs ∨ Agree [l] r.regs a.regs
 
 variable {obs R W : List Loc} {r₀ a₀ : Regs} {r a : State}
-
-/-- Two updates that frame the same footprint keep agreement at a location
-outside it. -/
-theorem agreeFramesPair {fp : Footprint} {g g' : Regs → Regs} (fr : fp.Frames g)
-    (fr' : fp.Frames g') {l : Loc} (hl : ∀ w ∈ fp, w.overlaps l = false) {r r' : Regs}
-    (h : Agree [l] r r') : Agree [l] (g r) (g' r') :=
-  Facts.agree_trans (Facts.agree_symm (Facts.agree_of_frames fr hl r))
-    (Facts.agree_trans h (Facts.agree_of_frames fr' hl r'))
 
 theorem Keeps.start (W : List Loc) (r : Regs) : Keeps W r r :=
   fun _ _ => IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl

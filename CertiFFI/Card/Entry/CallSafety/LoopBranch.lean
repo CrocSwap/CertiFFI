@@ -66,7 +66,7 @@ theorem latch (placed : Placed plan E base text width) (good : E.Safe) (det : Co
   unfold atSnap
   rw [flags]
   refine Recorded.bcond good det x mem next row (continues_of_ok cont) plain ?_ cf low ?_ start pre
-  · unfold CardNoRetry.NonRaiserWord
+  · unfold IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
     rw [cf]
     decide +kernel
   · rw [test]
@@ -88,7 +88,7 @@ theorem guardStep (placed : Placed plan E base text width) (good : E.Safe) (det 
   rw [← enc] at cont plain cf
   obtain ⟨mem,row⟩ := placed.instruction hi op
   refine Recorded.cbz good det x mem next row (continues_of_ok cont) plain ?_ cf low ?_ start snap
-  · unfold CardNoRetry.NonRaiserWord
+  · unfold IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
     rw [cf]
     decide +kernel
   · rw [test]

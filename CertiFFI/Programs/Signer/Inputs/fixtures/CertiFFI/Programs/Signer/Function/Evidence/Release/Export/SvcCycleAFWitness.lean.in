@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.FetchUpdateView
+public import CertiFFI.Card.Rules.Release.TwoRun.StoreFrame
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreArmAF
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
+public import IsaWitness.Release.Export.SveV1.V.CycleFacts
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 
 /-!
 # [X] `Release.Export.SvcCycleAFWitness`: AF=0 code-leaf witness for `SvcCycleAF` (Doug D2169)
@@ -20,7 +20,7 @@ lemma in `FetchUpdateView` jointly on the post-cycle state `v`.
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcCycleAFWitness
-open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
@@ -29,11 +29,11 @@ open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.M
 open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView IsaWitness.Forms.Impl
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
 open IsaWitness.Release.Export.ReadReadyView
-open CertiFFI.Card.Rules.Release.Export.FetchUpdateView CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Release.Export.FetchUpdateView IsaWitness.Release.Export.ReadReadyView
 open IsaWitness.Release.TwoRun
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -180,7 +180,7 @@ theorem svcCycle_af_witness (real : Type) [SailReal real] [SailReal.Laws real] :
         alt.update.isSome) ∧
       (∃ alt ∈ (translate c (memOf stSvcAF) (accessOf acc true) stSvcAF.regs._PC).alts,
         v.mem = applyUpdate c.ee stSvcAF.mem alt.update) ∧
-      CertiFFI.Card.Rules.Release.TwoRun.AFOnlyFlagStep c.ee stSvcAF.mem v.mem ∧
+      IsaWitness.Release.TwoRun.AFOnlyFlagStep c.ee stSvcAF.mem v.mem ∧
       el0FetchPA? v 0x48#64 = el0FetchPA? stSvcAF 0x48#64 ∧
       el0ReadPA? v 0x48#64 = el0ReadPA? stSvcAF 0x48#64 ∧
       el0ReadByte? v 0x48#64 = el0ReadByte? stSvcAF 0x48#64 ∧
@@ -247,8 +247,8 @@ theorem svcCycle_af_witness (real : Type) [SailReal real] [SailReal.Laws real] :
     have qp : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend stSvcAF.regs := by
       rw [regs_eq_svc]; refine ⟨?_, Or.inl ?_⟩ <;> decide +kernel
     obtain ⟨req, s1, draw, poll, _⟩ :=
-      CertiFFI.Card.Rules.Release.Export.CardProgress.quiet_cycleTakePending user noNmi qp
-    have installed := CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
+      IsaWitness.Release.Export.CardProgress.quiet_cycleTakePending user noNmi qp
+    have installed := IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
     rw [hwSvc] at installed
     have aligned : stSvcAF.regs._PC.toNat % 4 = 0 := by rw [hpc]; rfl
     have obs := (IsaWitness.Std.SveV1.observedView FH draw poll aligned).mpr installed

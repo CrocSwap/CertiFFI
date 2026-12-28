@@ -38,8 +38,8 @@ attribute [local simp] b18_g_77 b18_g_78 b18_g_79 b18_g_80 b18_g_81 b18_g_82 b18
   LogicalShift.And.operands LogicalShift.Eor.operands
 
 private theorem store (g : Vector (BitVec 64) 31) (i : BitVec 5) (hi : i.toNat < 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (KitL1.onGpr g) = g[i.toNat] := by
-  simp [IsaWitness.Forms.Impl.LdstKit.storeData,KitL1.onGpr,Nat.ne_of_lt hi,hi]
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (IsaWitness.Release.Export.KitL1.onGpr g) = g[i.toNat] := by
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData,IsaWitness.Release.Export.KitL1.onGpr,Nat.ne_of_lt hi,hi]
 
 open V (delta)
 def status (t : StateSnap) : BitVec 64 :=
@@ -53,8 +53,8 @@ def writeByte (w : Walk.Bytes) (p : BitVec 64) (x : BitVec 8) :=
   Walk.patch w p 1 (fun _ => x)
 
 private theorem storeByte (g : Vector (BitVec 64) 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 8 8#5 (KitL1.onGpr g) = (g[8]).setWidth 8 := by
-  simp [IsaWitness.Forms.Impl.LdstKit.storeData,KitL1.onGpr]
+    IsaWitness.Forms.Impl.LdstKit.storeData 8 8#5 (IsaWitness.Release.Export.KitL1.onGpr g) = (g[8]).setWidth 8 := by
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData,IsaWitness.Release.Export.KitL1.onGpr]
   rfl
 
 private theorem short (w : Walk.Bytes) (p : BitVec 64) (x : BitVec 8) :
@@ -68,7 +68,7 @@ private theorem short (w : Walk.Bytes) (p : BitVec 64) (x : BitVec 8) :
   · rfl
 
 private theorem neg (g : Vector (BitVec 64) 31) :
-    (AddSubShift.result false true ⟨1#1,0#2,8#5,0#6,31#5,22#5⟩ (KitL1.onGpr g)).1 =
+    (AddSubShift.result false true ⟨1#1,0#2,8#5,0#6,31#5,22#5⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       0#64 - g[8] := Scalar.SnapEval.subShiftG_xzr_val g 8 22 (by decide)
 
 theorem maskValue :
@@ -81,10 +81,10 @@ theorem maskPointer (fp : t.g[29] = t.sp + 400#64) :
     (masked base t y r x).g[19] = t.g[19] ∧
     (masked base t y r x).g[29] = t.g[29] := by
   have read (g : Vector (BitVec 64) 31) (pc : BitVec 64) :
-      KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
   have out (g : Vector (BitVec 64) 31) (pc : BitVec 64) :
-      KitL1.op64U 19#5 (snapRegs pc g t.sp 0#4) = g[19] := rfl
-  simp (disch := decide) [masked,block18_out,KitL1.addSubImmU_val64,read,out,fp]
+      IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs pc g t.sp 0#4) = g[19] := rfl
+  simp (disch := decide) [masked,block18_out,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read,out,fp]
   <;> first | rfl | constructor
   all_goals first | rfl | (change t.sp + 400#64 - 136#64 = _; bv_omega)
 
@@ -94,10 +94,10 @@ theorem outputBytePatch (off : BitVec 12) (site : off = 0 ∨ off = 65)
       (fun j => (Sail.BitVec.castWidth
         (m := IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.StrbImmU.dsz ⟨off,19,8⟩) * 8)
         (IsaWitness.Forms.Impl.LdstKit.storeData (LoadStore.StrbImmU.dsz ⟨off,19,8⟩) 8#5
-          (KitL1.onGpr g))).extractLsb' (8*j) 8) = writeByte w p (g[8].setWidth 8) := by
+          (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8*j) 8) = writeByte w p (g[8].setWidth 8) := by
   rcases site with rfl | rfl <;>
     change Walk.patch w p 1 (fun j =>
-      (IsaWitness.Forms.Impl.LdstKit.storeData 8 8#5 (KitL1.onGpr g)).extractLsb' (8*j) 8) = _
+      (IsaWitness.Forms.Impl.LdstKit.storeData 8 8#5 (IsaWitness.Release.Export.KitL1.onGpr g)).extractLsb' (8*j) 8) = _
   all_goals rw [storeByte,short]
 
 theorem statusWrite :

@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.LdpReadFactsDef
+public import IsaWitness.Release.Export.TwoRunLdpReadFacts
+public import IsaWitness.Release.Export.TwoRunLdpReadFactsDef
 public import CertiFFI.Card.Rules.Release.TwoRun.LdpHcallReady
-public import CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame
+public import IsaWitness.Release.Export.TwoRunDataBackedFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
 public import IsaWitness.Release.Export.InstructionFacts.TwoRun.CoreFrame
 
@@ -16,23 +17,22 @@ walk's leaf access-flag update (read access); the register-only changes and the 
 `ldp_hcall_of_ready` from the record.
 -/
 
+open IsaWitness.Release.TwoRun.DataBackedFrame (dataMemoryBacked_leafUpdate dataMemoryBacked_sameRegs dataMemoryBacked_writeX64)
+open IsaWitness.Release.TwoRun.LdpHcallReady (dataMemoryBacked_seeSet)
+open IsaWitness.Release.TwoRun.LdpReadFacts (LdpReadFacts ldpVA_writeX64)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpAcc ldpVA seeI)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
 open IsaWitness.Release.TwoRun
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Cycle
 open IsaWitness.Std.TwoRun
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
-open IsaWitness.Release.TwoRun.LdpScope CertiFFI.Card.Rules.Release.TwoRun.DataBackedFrame
+open IsaWitness.Release.TwoRun.LdpReadOk CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
+open IsaWitness.Release.TwoRun.LdpScope IsaWitness.Release.TwoRun.DataBackedFrame
 open CertiFFI.Card.Rules.Release.TwoRun.LdpHcallReady
 open IsaWitness.Forms.Impl.Forms IsaWitness.Std.LdstKit.BigEnd
 set_option autoImplicit false
 
 variable {pubMem : Nat → Prop} {x : LoadStore.LdpOffset.Fields}
-
-/-- `bigEndPre` at an EL0 AArch64 user context. -/
-theorem bigEndPre_of_userCtx {s : State} (h : Debug.UserCtx s) : bigEndPre s.regs :=
-  ⟨h.el0, h.aarch64, h.noAArch32Above, h.aa64el0⟩
 
 /-- The facts move along a `ViewKeep` change with the same registers, given the scope and
 backing at the new state. -/
@@ -70,19 +70,6 @@ theorem ldpReadFacts_seeSet {s : State} (v : Int) (h : LdpReadFacts pubMem x s) 
   · rw [hva]; exact hlow
   · rw [hva, hv.readByte]; exact hrd i hi
   · rw [hva]; exact hv.leaf _ (hn i hi)
-
-/-- The pair's VA is unchanged by an `X[d]` write to another register than the base. -/
-theorem ldpVA_writeX64 (d : BitVec 5) (v : BitVec 64) (r : Regs) (hd : d ≠ x.Rn) :
-    ldpVA x (AddSubShift.writeX64 d v r) = ldpVA x r := by
-  have hdn : d.toNat ≠ x.Rn.toNat := fun e => hd (BitVec.eq_of_toNat_eq e)
-  show AddSubShift.rd64 x.Rn _ + _ = AddSubShift.rd64 x.Rn r + _
-  congr 1
-  unfold AddSubShift.rd64 AddSubShift.writeX64
-  split
-  · rfl
-  · split
-    · rfl
-    · simp only [Vector.getElem?_setIfInBounds_ne hdn]
 
 /-- An `X[d]` write to another register than the base. -/
 theorem ldpReadFacts_writeX64 [IsaWitness.ModelIface.Step.S3Straddle.Facts]

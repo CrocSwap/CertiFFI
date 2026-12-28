@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkOpStepSys
 public import CertiFFI.Card.Walk.OpStepMem
 public import CertiFFI.Card.Walk.StpPost
 public import CertiFFI.Card.Walk.EnvelopeSys
@@ -11,6 +12,8 @@ Leaf extension of `OpStep` / `OpStepMem` for the 5 remaining instructions in
 DIT/SSBS/SB system-instruction envelope sequences (D2936 Step 2b).
 -/
 
+open IsaWitness.Release.Export.SvebM1b (eretTop formAvoidsOkPL_append_left)
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -60,13 +63,6 @@ theorem Region.SysContract.seq {E : Env} {a b c : BitVec 64} {P Q R : State → 
   obtain ⟨n2, t2, r2, hAt2, hR⟩ := h2 t1 hAt1 hQ
   exact ⟨n1 + n2, t2, r1.append r2, hAt2, hR⟩
 
-theorem feat_of_rebuildAgree {s t : State}
-    (h : Agree rebuildLocs (seeReset s).regs (seeReset t).regs) :
-    t.regs.FeatureImpl = s.regs.FeatureImpl := by
-  have hm : Loc.field .FeatureImpl ∈ rebuildLocs := by decide
-  have eq := congrArg (fun q : Regs => q.FeatureImpl) (h (.field .FeatureImpl) hm)
-  simpa [Loc.copy, seeReset] using eq.symm
-
 /-- Lift any normal `Region.Contract` on `atState` into a `Region.SysContract` on `atSysState`. -/
 theorem toSysContract {E : Env} {pc nextPC : BitVec 64} {s₀ : State}
     {g g' : Vector (BitVec 64) 31} {sp sp' : BitVec 64}
@@ -101,7 +97,7 @@ theorem stepStpPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LoadStore.StpPost.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LoadStore.StpPost.form)
     (enc : LoadStore.StpPost.encode x = w)
@@ -116,8 +112,8 @@ theorem stepStpPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
         (if x.Rn.toNat = 31 then b + LoadStore.StpPost.offset x else sp)
         fl
         (patch V b 16 (fun j =>
-          (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
-            (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+          (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))
+            (storeData 64 x.Rt2 (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
@@ -155,7 +151,7 @@ theorem stepStpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LoadStore.StpPost.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LoadStore.StpPost.form)
     (enc : LoadStore.StpPost.encode x = w)
@@ -170,8 +166,8 @@ theorem stepStpPost {E : Env} (good : E.Safe) (det : CodeDet E.code)
         (if x.Rn.toNat = 31 then b + LoadStore.StpPost.offset x else sp)
         fl
         (patch V b 16 (fun j =>
-          (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr g))
-            (storeData 64 x.Rt2 (KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+          (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))
+            (storeData 64 x.Rt2 (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
   Timed.forget (stepStpPostTimed good det x mem nextMem hw nr hnext cf enc sf ov addr hsp wr al)
 
 /-- `sb` (`0xD50330FF`) inside a `SysContract` block (no `Continues` needed). -/
@@ -199,7 +195,7 @@ theorem stepSbSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
     flagsMatch_of_eq hSt.1.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩,
     post.dit.trans hSt.2.1, post.ssbs.trans hSt.2.2.1,
     (feat_of_rebuildAgree run.agree).trans hSt.2.2.2⟩
-  intro q hu; rw [Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
+  intro q hu; rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
 
 /-- `mrs Xt, dit` (`0xD53B42A0 | Rt`) inside a `SysContract` block (no `Continues` needed). -/
 theorem stepMrsDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -229,7 +225,7 @@ theorem stepMrsDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
     post.dit.trans hSt.2.1, post.ssbs.trans hSt.2.2.1,
     (feat_of_rebuildAgree run.agree).trans hSt.2.2.2⟩
   · rw [post.gpr, hSt.1.2.1, hSt.2.1]
-  · intro q hu; rw [Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
+  · intro q hu; rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
 
 /-- `msr dit, #imm` (`op1 = 3, op2 = 2`) inside a `SysContract` block (no `Continues` needed). -/
 theorem stepMsrImmDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -258,7 +254,7 @@ theorem stepMsrImmDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
     flagsMatch_of_eq hSt.1.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩,
     post.dit, post.ssbs.trans hSt.2.2.1,
     (feat_of_rebuildAgree run.agree).trans hSt.2.2.2⟩
-  intro q hu; rw [Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
+  intro q hu; rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
 
 /-- `msr ssbs, #imm` (`op1 = 3, op2 = 1`) inside a `SysContract` block (no `Continues` needed). -/
 theorem stepMsrImmSsbsSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -287,7 +283,7 @@ theorem stepMsrImmSsbsSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
     flagsMatch_of_eq hSt.1.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩,
     post.dit.trans hSt.2.1, post.ssbs,
     (feat_of_rebuildAgree run.agree).trans hSt.2.2.2⟩
-  intro q hu; rw [Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
+  intro q hu; rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
 
 /-- `msr dit, Xt` (`0xD51B42A0 | Rt`) inside a `SysContract` block (no `Continues` needed). -/
 theorem stepMsrDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -303,7 +299,7 @@ theorem stepMsrDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
     Region.SysContract E pc nextPC
       (atSysState s₀ g sp fl dit ssbs V)
       (atSysState s₀ g sp fl
-        (BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access (KitL1.rd64G rt g) 24]))
+        (BitVec.setWidth 1 (Sail.BitVec.join1 [Sail.BitVec.access (IsaWitness.Release.Export.KitL1.rd64G rt g) 24]))
         ssbs V) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
@@ -312,8 +308,8 @@ theorem stepMsrDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
   obtain ⟨t, post⟩ := msrDitStep rt cur'.ready hcf henc hne cur'.bt cur'.sep
   have hp : t.regs._PC = nextPC := by rw [post.pc, atPC, hnext]
   obtain ⟨run, hAt'⟩ := stepSysNoWriteOfPost good mem nextMem atPC cur' post hp
-  have hrd : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s.regs = KitL1.rd64G rt g := by
-    unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 KitL1.rd64G
+  have hrd : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 rt s.regs = IsaWitness.Release.Export.KitL1.rd64G rt g := by
+    unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 IsaWitness.Release.Export.KitL1.rd64G
     by_cases h31 : rt.toNat = 31
     · simp only [h31, ↓reduceIte]
     · simp only [h31, ↓reduceIte, hSt.1.2.1]
@@ -321,7 +317,7 @@ theorem stepMsrDitSys {E : Env} (good : E.Safe) (det : CodeDet E.code)
     flagsMatch_of_eq hSt.1.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩,
     ?_, post.ssbs.trans hSt.2.2.1,
     (feat_of_rebuildAgree run.agree).trans hSt.2.2.2⟩
-  · intro q hu; rw [Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
+  · intro q hu; rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.1.2.2.2.2 q hu]
   · rw [post.dit, hrd]
 
 end CertiFFI.Card.Walk.OpStep

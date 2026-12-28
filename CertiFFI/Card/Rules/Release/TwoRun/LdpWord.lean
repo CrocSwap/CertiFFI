@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Rules.Release.TwoRun.LdpWordDefs
 public import CertiFFI.Card.Rules.Release.TwoRun.Observation
 public import IsaWitness.Release.Export.TwoRunCycleLdpXH
-public import CertiFFI.Card.Rules.Release.TwoRun.LdpDecodeOk
+public import IsaWitness.Release.Export.TwoRunLdpDecodeOk
 public import CertiFFI.Card.Rules.Release.TwoRun.SecKeep
 public import IsaWitness.ModelIface.Step.Export.TwoRunHaltedOff
 
@@ -186,7 +186,7 @@ theorem ldpWord_spair
     Inv.accRegs (fun s h => by simpa [hRn31, hd] using haligned s h) hRn31 hRn
     (fun s h => haltedAt_false_of_debugOff (Inv.debugOff s h)) hready
     (fun pc s e t hI hR herr => ?_)
-  obtain ⟨t', hok⟩ := LdpDecodeOk.ldp_decode_ok (real := real) x hsf hne hRn31 pc
+  obtain ⟨t', hok⟩ := IsaWitness.Release.TwoRun.LdpDecodeOk.ldp_decode_ok (real := real) x hsf hne hRn31 pc
     (hready s hI hR) (hbti s hI hR) (hlse s hI hR) (hcall s hI hR)
   rw [hok] at herr
   cases herr

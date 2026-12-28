@@ -23,8 +23,8 @@ private theorem address_eq (base : BitVec 64) (t u : StateSnap) (s r : Sha256Sta
     (Setup.out base u.g u.sp u.fl u.V r).g[16] := by
   simp [Setup.out, block4_out, b4_g_48, b4_g_47, b4_g_46, b4_g_45, b4_g_44, b4_g_43,
     b4_g_42, b4_g_41, b4_g_40, b4_g_39, b4_g_38]
-  simp (disch := decide) [KitL1.addSubImmU_val64, KitL1.op64U, snapRegs,
-    b4_g_37, AddressRelative.Adrp.operands, KitL1.addrRelU]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64, IsaWitness.Release.Export.KitL1.op64U, snapRegs,
+    b4_g_37, AddressRelative.Adrp.operands, IsaWitness.Release.Export.KitL1.addrRelU]
 
 /-- Evaluate the generated ADRP/ADD result once per image. No relocation
 immediates from the unlinked archive are baked into this definition. -/

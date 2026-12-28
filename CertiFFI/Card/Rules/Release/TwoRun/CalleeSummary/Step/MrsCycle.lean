@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsCycleDefs
-public import CertiFFI.Card.Rules.Release.Export.KitBranchStep
+public import IsaWitness.Release.Export.KitBranchStep
 public import IsaWitness.Release.Export.KeyedSys
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Mrs
 import IsaWitness.Release.Export.UserSveReached
@@ -16,19 +16,18 @@ is `s`'s with `X[rt] := TPIDR_EL0` of `s`, and memory is the executing state's. 
 (`KeyedSys.mrsBody_run`), whose result is `Step.tpidrRead_run`. The decode equation of MRS is the
 `MissingSysValid` instance argument (an existing OPEN class of the inventory), not a new premise.
 -/
+open IsaWitness.Release.Export.SvebM1b (btiShape_run case_transfer gpr_of_endAgree)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs)
 @[expose] public noncomputable section
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.UserView IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.UserView IsaWitness.Release.Export IsaWitness.Release.Export.SvebM1b
 open IsaWitness.Forms.System.Missing11 IsaWitness.Release.KeyedSys
 open IsaWitness.ModelIface.Model IsaWitness.Forms IsaWitness.Forms.Impl
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open ArmFull.Functions IsaWitness.Std.Regime
 
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
-open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
@@ -170,7 +169,7 @@ theorem mrsTpidr_gpr {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog
         (by rw [e']; exact hS) (by rw [e']; exact hH) hFgt
       obtain ⟨u', hu, hr', hm'⟩ := tpidrRead_run rt s' hTme hel h32 h64 hFg
       refine ⟨u', ?_, ?_, ?_, ?_, hm'.trans m'⟩
-      · rw [hrun, mrsTpidr_body_run, SvebM1b.run_call _ _ s' () u' hu]
+      · rw [hrun, mrsTpidr_body_run, IsaWitness.Release.Export.SvebM1b.run_call _ _ s' () u' hu]
         rfl
       · rw [hr', e']; rfl
       · rw [hr', e']; rfl

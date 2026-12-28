@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WF
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Entry
@@ -65,7 +65,7 @@ theorem flow_differs : flow 1 0 0 0 0 0 0 0 ≠ flow 0 0 0 0 1 0 0 0 := by decid
 /-- The two witness states are related at the card's entry label. -/
 theorem slow_stK :
     SLow (ltbLab 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0) (stK true) (stK false) := by
-  refine ⟨⟨CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_refl _ _, rfl, rfl,
+  refine ⟨⟨IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _, rfl, rfl,
     fun p hp => CT0WF.mem_stK_low true false p hp,
     trivial, trivial⟩, ?_, ?_⟩
   · exact CT0Entry.scope_stK true

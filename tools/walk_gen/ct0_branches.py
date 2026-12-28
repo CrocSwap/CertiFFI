@@ -89,11 +89,11 @@ def fl{site} {binder} := nzcv{bits} {sub} op{site} {arg}
 """
         param = "i" if counter else "value"
         fl = f"fl{site} {param}"
-        operand = f"KitL1.op64U op{site}.Rn v"
+        operand = f"IsaWitness.Release.Export.KitL1.op64U op{site}.Rn v"
         if bits == 32:
             operand = f"({operand}).setWidth 32"
         post = f"""(fun u => ∃ v : IsaWitness.Std.UserView.UserRegs, {operand} = {arg} ∧
-      flagsMatch (some (KitL1.addSubImmU {sub} op{site} v).2) u)"""
+      flagsMatch (some (IsaWitness.Release.Export.KitL1.addSubImmU {sub} op{site} v).2) u)"""
         proof = f"""by
     obtain ⟨v,input,snap⟩ := runs.atVisit kernel hu
     exact match{bits} (by decide) input snap"""

@@ -47,8 +47,8 @@ theorem testStep {b : BitVec 64} (r : TestedWord t b u) : Step t u :=
   ⟨r.sp,r.mem,r.regs 29 (by decide) (by decide),r.regs 19 (by decide) (by decide)⟩
 
 private theorem one (g : Vector (BitVec 64) 31) :
-    KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,1#16,21#5⟩ g = 1#64 := by
-  change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,1,21⟩ (Vector.replicate 31 0) = _
+    IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,1#16,21#5⟩ g = 1#64 := by
+  change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,1,21⟩ (Vector.replicate 31 0) = _
   decide +kernel
 
 theorem setup21 (im : Code E base) (h : Frame s v t) :

@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Card.Walk.OpStep
 
+open IsaWitness.Release.Export.KitL1 (extraKept_writeX64S flagWrite_hW gprVec hWf_keep hWg_of_gpr onGpr userNZCV writeX64_gprA writeX64_kept)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -128,13 +130,13 @@ theorem stepCsnegTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : BitVec 4} {V : Bytes}
     (x : Conditional.Csneg.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some Conditional.Csneg.form)
     (enc : Conditional.Csneg.data.encode x = w) :
     Timed 1 E pc nextPC (atState s₀ g sp (some fl) V)
       (atState s₀ (g.setIfInBounds (Conditional.Csneg.operands x).Rd.toNat
-        (KitL1.selectU true true (Conditional.Csneg.operands x) (snapRegs pc g sp fl))) sp (some fl) V) :=
+        (IsaWitness.Release.Export.KitL1.selectU true true (Conditional.Csneg.operands x) (snapRegs pc g sp fl))) sp (some fl) V) :=
   contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := csneg cur.ready (regGuardOf cur hw nr) x cf enc
     rw [selectU_of_atState (pc := pc) cur.ready.el hSt] at rp
@@ -146,13 +148,13 @@ theorem stepLslvTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : VariableShift.Lslv.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some VariableShift.Lslv.form)
     (enc : VariableShift.Lslv.data.encode x = w) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rd.toNat
-        (VariableShift.result .ShiftType_LSL (VariableShift.Lslv.operands x) (KitL1.onGpr g)))
+        (VariableShift.result .ShiftType_LSL (VariableShift.Lslv.operands x) (IsaWitness.Release.Export.KitL1.onGpr g)))
         sp fl V) :=
   contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := lslv cur.ready (regGuardOf cur hw nr) x cf enc
@@ -165,13 +167,13 @@ theorem stepAsrvTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : VariableShift.Asrv.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some VariableShift.Asrv.form)
     (enc : VariableShift.Asrv.data.encode x = w) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rd.toNat
-        (VariableShift.result .ShiftType_ASR (VariableShift.Asrv.operands x) (KitL1.onGpr g)))
+        (VariableShift.result .ShiftType_ASR (VariableShift.Asrv.operands x) (IsaWitness.Release.Export.KitL1.onGpr g)))
         sp fl V) :=
   contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := asrv cur.ready (regGuardOf cur hw nr) x cf enc
@@ -184,13 +186,13 @@ theorem stepRorvTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes}
     (x : VariableShift.Rorv.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some VariableShift.Rorv.form)
     (enc : VariableShift.Rorv.data.encode x = w) :
     Timed 1 E pc nextPC (atState s₀ g sp fl V)
       (atState s₀ (g.setIfInBounds x.Rd.toNat
-        (VariableShift.result .ShiftType_ROR (VariableShift.Rorv.operands x) (KitL1.onGpr g)))
+        (VariableShift.result .ShiftType_ROR (VariableShift.Rorv.operands x) (IsaWitness.Release.Export.KitL1.onGpr g)))
         sp fl V) :=
   contractOfRegKeepTimed good det mem nextMem hw hnext fun s _ cur hSt => by
     obtain ⟨t, hc, hel, rp⟩ := rorv cur.ready (regGuardOf cur hw nr) x cf enc

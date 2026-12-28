@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.VectorMemoryRegs
 
 /-! Vector loads read the current byte view. A post-index address uses
 the old base, then writes the signed displacement back to Xn or SP. -/
+open IsaWitness.Release.Export.SvebM1b (run_call)
 open IsaWitness.Release.Export.Walk.Simd (ldrPostShape)
 open IsaWitness.Std.Simd (KeepsControls readElement singlePrefixRun writeMem writeThen)
 @[expose] public noncomputable section
@@ -45,9 +46,9 @@ theorem TransferSite.readFrame (site : TransferSite s₀ x s a u pc w see)
       el0ReadByte? z q = el0ReadByte? (seeReset s) q := fun q hq =>
     (IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg
       (fun p => (hc p).trans (cfg p).symm) (hm.trans mem) q).trans (rd q hq)
-  refine ⟨fun q hq _ => (eq q hq).trans (Site.el0ReadByte_seeReset s q), ?_⟩
+  refine ⟨fun q hq _ => (eq q hq).trans (IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset s q), ?_⟩
   intro q hq
-  rw [Site.el0ReadByte_seeReset, eq q hq.low, view]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, eq q hq.low, view]
   exact site.pre.1.2.2.2.2 q hq
 
 theorem withBase_view (x : Snap) (wb : Bool) (rn : BitVec 5) (addr : BitVec 64) :
@@ -70,7 +71,7 @@ def ldrVPostResult (x : Snap) (f : SimdFpImmediate.LdrPost.Fields) {bits : Nat} 
 
 theorem stepLdrVPost (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : SimdFpImmediate.LdrPost.Fields)
     (cf : classifyForm w = some SimdFpImmediate.LdrPost.form)
     (enc : SimdFpImmediate.LdrPost.encode f = w)

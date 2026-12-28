@@ -7,6 +7,8 @@ public meta import CertiFFI.Card.Walk.Decode
 /-! Post-index byte load/store at a row whose index need not be a numeral. -/
 public meta section
 namespace CertiFFI.Card.Walk.Decode
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open Lean Meta Elab Tactic
 open CertiFFI.Card.Rules.Release.Export
 open KitL1 S3RebuildCfg SvebM1b

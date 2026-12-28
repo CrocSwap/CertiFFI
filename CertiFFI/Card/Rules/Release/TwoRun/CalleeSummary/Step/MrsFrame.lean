@@ -1,15 +1,17 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsArm
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
+public import IsaWitness.Release.Export.SvebLdpAgree
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsCycle
-public import CertiFFI.Card.Rules.Release.Export.CardCycle
+public import IsaWitness.Release.Export.CardCycle
 public import IsaWitness.Release.Export.KeyedSys
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Mrs
 import IsaWitness.Release.Export.UserSveReached
 /-! Exact frame at the end of a TPIDR_EL0 cycle. The system call kind covers
 writes as well as reads, so the proof uses the decoded instruction's effect directly. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs rebuildLocs_end rebuildLocs_reach)
+open IsaWitness.Release.Export.SvebM1b (agree_writeX64 eretTop hti_of_s3)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp seeSet_restore)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp)
 @[expose] public noncomputable section
@@ -17,7 +19,7 @@ open Sail ArmFull IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Forms.System.Missing11 IsaWitness.Release.KeyedSys
 open IsaWitness.ModelIface.Model IsaWitness.Forms IsaWitness.Forms.Impl
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open ArmFull.Functions IsaWitness.Std.Regime
 
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -91,7 +93,7 @@ theorem mrsTpidr_frame {Q : ∀ {α : Type}, State → Call α → Prop} {V : Pr
         agree_of_restore (seeSet_restore _ _) (fun y hy => by
           rw [List.mem_singleton] at hy
           subst hy
-          exact S3Rebuild.see_rebuildLocs l hl)
+          exact IsaWitness.Release.Export.S3Rebuild.see_rebuildLocs l hl)
       have a3 : Agree [l] (Register.SEE.set Mrs.form.seeIndex sX.regs) sMid.regs := by
         rw [eq]
         have h := agree_writeX64 (no_gpr l hl) rt (Register.TPIDR_EL0.get sX.regs)

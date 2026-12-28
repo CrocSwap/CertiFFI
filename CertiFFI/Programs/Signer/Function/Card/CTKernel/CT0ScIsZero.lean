@@ -21,6 +21,9 @@ the real 8-word `ct_sc_is_zero` listing (`CtScIsZero.listing`):
 - Word 7 (`ret x30`): public return address `x30`.
 -/
 
+open IsaWitness.Release.Export.KitL1 (addSubImm_prog logical_cases selShape_cases)
+open IsaWitness.Release.Export.KitTwoRunStep (agree_of_frames regShape_decodeExecute_spair selExecRegs selExecRegs_frames selShape_decodeExecute_spair)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZero
 open Sail ArmFull ArmFull.Functions

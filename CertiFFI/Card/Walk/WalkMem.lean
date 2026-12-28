@@ -10,6 +10,9 @@ public meta import CertiFFI.Card.Walk.MemoryDecode
 numeral. -/
 public meta section
 namespace CertiFFI.Card.Walk.Decode
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.KitL1 (gprVec_projRegs)
 open Lean Meta Elab Tactic
 open CertiFFI.Card.Rules.Release.Export
 open KitL1 S3RebuildCfg SvebM1b

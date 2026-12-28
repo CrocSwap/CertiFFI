@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (hfw_of_fetch)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
@@ -37,7 +38,7 @@ theorem Ready.line {s : State} {pc : BitVec 64} {w : BitVec 32}
   obtain ⟨b0, b1, b2, b3, eq, code⟩ := r.code
   have fw : fetchWord? (seeReset s) s.regs._PC = some w := by
     rw [r.atPC, ← eq]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
   have H := B.H
   rw [← canon_eq_full I₀ rfl] at H
   exact ⟨c, acc, H, B.hcs, B.hWR, B.hRS, hfw_of_fetch B.hfetch, r.el, hs, fw⟩

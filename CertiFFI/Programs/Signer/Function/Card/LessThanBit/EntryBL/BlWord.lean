@@ -4,6 +4,9 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL.Complet
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferSail
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef.AvoidBl
 
+open IsaWitness.Release.Export.CardNoRetry (NonRaiserWord)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (writesOkL)
@@ -12,7 +15,7 @@ namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryBL
 open CertiFFI.Card.Rules.Release.Export
 open S3RebuildCfg S3Rebuild SvebM1b CycleKeepsUserSplitPL CycleKeepsUserSplitPT
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
-open CardNoRetry
+open IsaWitness.Release.Export.CardNoRetry
 open IsaWitness.ModelIface.Model IsaWitness.Forms.Impl.Forms.Branch
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
 open CertiFFI.Abi.A64Refs

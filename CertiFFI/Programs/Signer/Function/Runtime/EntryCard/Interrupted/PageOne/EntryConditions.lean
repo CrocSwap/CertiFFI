@@ -6,6 +6,8 @@ public import CertiFFI.Card.Interrupt.Entry.ChipReady
 
 /-! The start state with the added bytes meets every entry condition. -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry
@@ -94,7 +96,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 theorem sB_reset : seeReset sB = sB := by rw [sB_mk]; exact reset _
 theorem s0_pre : IsaWitness.Std.LdstKit.BigEnd.bigEndPre s0.regs := by

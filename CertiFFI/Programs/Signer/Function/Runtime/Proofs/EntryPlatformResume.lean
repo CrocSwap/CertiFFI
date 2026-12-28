@@ -3,6 +3,8 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.SealEnvironment
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
 
+open IsaWitness.Release.Export.OsMaintainedSeeReset (agree_rebuild_seeReset)
+open IsaWitness.Release.Export.S3RebuildCfg (noAlignCheck_of_agree)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate modelFacts_Model_LocFrame_Restore step_S3MemHelpers step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.T3
@@ -10,7 +12,7 @@ open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open OSWitness.Machine OSWitness.Deploy OSWitness.Contract OSWitness.Standard OSWitness.Linux
 open IsaWitness.Std IsaWitness.Std.Release IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model ArmFull.Functions

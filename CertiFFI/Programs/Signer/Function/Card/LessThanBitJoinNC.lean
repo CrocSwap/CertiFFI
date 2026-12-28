@@ -11,6 +11,9 @@ Contract phase C3: `card_v1TNC`, the lessThanBit card from the NON-CALL `TrustV`
 inside its own window. The five small `private` helpers of `LessThanBitJoin` it uses are copied
 here (private, same statements and proofs) so the cited module is unchanged.
 -/
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs)
 open OSWitness.Standard.V1Join (NoBlockAt NoStopAt)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -18,8 +21,8 @@ public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Standard.V1Join
 
@@ -115,7 +118,7 @@ private theorem hostCfg_cycle (X : State → Prop) (a0 a1 a2 a3 b0 b1 b2 b3 : Bi
     rcases H.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c0, hs.cfg⟩
   obtain ⟨c0, hc0⟩ := hcfg
   obtain ⟨hreg, hhcr, hscr⟩ :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.host_of_rebuildAgree hc0 hag
+    IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc0 hag
   refine ⟨hreg ▸ hh, ?_, ?_⟩
   · change ArmFull.Functions._get_HCR_EL2_Type_TGE ((seeReset s').regs.bank_BitVec_64 .HCR_EL2) = _
     rw [hhcr]
@@ -293,7 +296,7 @@ theorem card_v1TNC {vvar vdso : VA}
       Words.invNoLs64 rebuildAvoid (words k) := by
     intro k hk
     by_cases h34 : k + 1 < 35
-    · exact CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (havN k h34)
+    · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop (havN k h34)
     · have : k = 34 := by omega
       subst this
       exact Words.formAvoidsOkPL_sub Words.invNoLs64_sub Hav.hav_ret

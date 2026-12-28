@@ -14,14 +14,14 @@ branch target `0x50` is below `2^55`: `blStep`'s hypotheses are met.
 -/
 @[expose] public section
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
-open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteBl Ready)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts cclF s4F pnsF)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarBl (stS)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Bl
-open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
@@ -110,8 +110,8 @@ private theorem hypB : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
       IsaWitness.Release.Export.FormInventory.fullInventory (seeReset stS) c acc := by
   have N := nextB
   obtain ⟨c, acc, hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset stS) hoa
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset stS) hoa
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn os_B.memCfg N.hal hpa
     N.hcode N.hcls N.hldxp N.himp N.hesb N.h357 (fun h => absurd h (by rw [ls64_B]; decide))
     (fun _ _ h => h)
@@ -166,8 +166,8 @@ theorem w_blStep : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
       wordsB, siteB, cclF, s4F, pnsF,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, 2#26, stS, t,
+      IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, 2#26, stS, t,
       IscBlArm.clsBl, by decide +kernel, fun _ h => h, low_B, readyB, hc⟩⟩
 
 end Closed

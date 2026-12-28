@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroCert
 public import CertiFFI.Card.Walk.CallFrames
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_mem)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (callOkUnder_scallPT hk_exc scallPT)
 open IsaWitness.Release.Export.ExcCallOk (ExcCtx excCallOk_bti excCtx_of)
@@ -17,7 +19,7 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.ModelIface.Model
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
 open CycleKeepsUserOk CycleKeepsUserSplitPL CycleKeepsUserSplitPT S3RebuildCfg S3Rebuild SvebM1b
 open IsaWitness.Release.Export.FormInventory (fullInventory)
-open IsaWitness.Release.Export.ProfileCallOk MemReadCallOk
+open IsaWitness.Release.Export.ProfileCallOk IsaWitness.Release.Export.MemReadCallOk
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.step_StepFacts
@@ -25,7 +27,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForA
 def regList := rebuildAvoid ++ (walkLocs ++ g4Locs)
 def memList := rebuildAvoid ++ walkLocs
 
-open GcsCallsPT ExcCallOk IsaWitness.Std.Mem.CallFootprintOk
+open IsaWitness.Release.Export.GcsCallsPT IsaWitness.Release.Export.ExcCallOk IsaWitness.Std.Mem.CallFootprintOk
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.s3V2Top_Facts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileOff

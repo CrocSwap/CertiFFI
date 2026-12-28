@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.CondWord
+public import IsaWitness.Release.Export.TwoRunCondWord
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 
 /-! Paired conditional branches from the kernel decode label. -/
+open IsaWitness.Release.TwoRun (DirectProgram directReady directWord direct_decode_post)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Cond
 open CT0ScIsZero
@@ -50,7 +51,7 @@ def word (x : Forms.Branch.BCond.Fields) := Forms.Branch.BCond.data.encode x
 theorem direct {form : Form} {d : FormData form} (x : d.Fields) (g : Nat → Bool) (sec : Nat → Prop) (r0 : Regs)
     (D : State → Prop)
     (hv : FormValid d (@CensusEncQV2) IsaWitness.Release.Export.FormInventory.quiet)
-    {P : List Loc} (spec : CondPair.Direct d x P) (run : DirectProgram (spec.exec.prog x))
+    {P : List Loc} (spec : IsaWitness.Release.TwoRun.CondPair.Direct d x P) (run : DirectProgram (spec.exec.prog x))
     (incl : ∀ l ∈ kernelPub g, l ∈ P)
     (low : ∀ l ∈ P, l ∈ Loc.nzcv :: pubBound)
     (lift : ∀ s t, D s → D t → Agree (kernelPub g) s.regs t.regs → Agree P s.regs t.regs)
@@ -66,8 +67,8 @@ theorem direct {form : Form} {d : FormData form} (x : d.Fields) (g : Nat → Boo
     ImplementationParametersWellFormed s.regs ∧ CensusReady s.regs ∧
     featureAt s.regs .FEAT_PMUv3_ICNTR = false ∧ NonSecureCycle s.regs ∧
     featureAt s.regs .FEAT_BRBE = false
-  have hi : RetBrbeF.RetStepInvF I := by
-    apply RetBrbeF.RetStepInvF.of_parts
+  have hi : IsaWitness.Release.TwoRun.RetBrbeF.RetStepInvF I := by
+    apply IsaWitness.Release.TwoRun.RetBrbeF.RetStepInvF.of_parts
     · intro s t h hf
       obtain ⟨_, prof, impl, census, ic, ns, br⟩ := h
       exact ⟨hf.2.1,
@@ -133,14 +134,14 @@ theorem paired (x : Forms.Branch.BCond.Fields) (g : Nat → Bool) (sec : Nat →
     List.mem_filter.mpr ⟨m,kernelKeep_of_ne g ng⟩
   have low (l : Loc) (hl : l ∈ Loc.nzcv :: kernelPub g) : l ∈ Loc.nzcv :: pubBound :=
     List.mem_cons.mpr ((List.mem_cons.mp hl).imp_right (kernelPub_bound g l))
-  have br : ∀ l ∈ CondPair.controlReads, l ∈ Loc.nzcv :: kernelPub g := by
-    have b : ∀ l ∈ CondPair.controlReads, l = Loc.nzcv ∨ l ∈ pubBound ∧ ∀ i, l ≠ .gpr i := by
+  have br : ∀ l ∈ IsaWitness.Release.TwoRun.CondPair.controlReads, l ∈ Loc.nzcv :: kernelPub g := by
+    have b : ∀ l ∈ IsaWitness.Release.TwoRun.CondPair.controlReads, l = Loc.nzcv ∨ l ∈ pubBound ∧ ∀ i, l ≠ .gpr i := by
       decide +kernel
     intro l hl
     exact List.mem_cons.mpr ((b l hl).imp_right (fun h => sub l h.1 h.2))
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
     Forms.Branch.BCond.form Forms.Branch.BCond.data rfl
-  refine direct (d := Forms.Branch.BCond.data) x g sec r0 D hv (CondPair.conditional x br) (.cond x.cond x.imm19)
+  refine direct (d := Forms.Branch.BCond.data) x g sec r0 D hv (IsaWitness.Release.TwoRun.CondPair.conditional x br) (.cond x.cond x.imm19)
     (fun _ h => List.mem_cons_of_mem _ h) low ?_ hd
   intro s t hs ht h l hl
   rcases List.mem_cons.mp hl with rfl|m
@@ -164,7 +165,7 @@ theorem pairedJump (x : BitVec 26) (g : Nat → Bool) (sec : Nat → Prop) (r0 :
       .ok () t := by
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
     Forms.Branch.B.form Forms.Branch.B.data rfl
-  refine direct (d := Forms.Branch.B.data) x g sec r0 D hv (CondPair.jump x (kernelPub_pc g) (branchPub g)) (.jump x)
+  refine direct (d := Forms.Branch.B.data) x g sec r0 D hv (IsaWitness.Release.TwoRun.CondPair.jump x (kernelPub_pc g) (branchPub g)) (.jump x)
     (fun _ h => h) (fun l h => List.mem_cons_of_mem _ (kernelPub_bound g l h))
     (fun _ _ _ _ h => h) hd
 
@@ -180,7 +181,7 @@ theorem pairedCbz (x : Forms.Branch.CBZ.Fields) (g : Nat → Bool) (sec : Nat �
       .ok () t := by
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
     Forms.Branch.CBZ.form Forms.Branch.CBZ.data rfl
-  refine direct (d := Forms.Branch.CBZ.data) x g sec r0 D hv (CondPair.cbz x (kernelPub_pc g) ?_ (branchPub g) ?_) (.cbz x.sf x.Rt x.imm19)
+  refine direct (d := Forms.Branch.CBZ.data) x g sec r0 D hv (IsaWitness.Release.TwoRun.CondPair.cbz x (kernelPub_pc g) ?_ (branchPub g) ?_) (.cbz x.sf x.Rt x.imm19)
     (fun _ h => h) (fun l h => List.mem_cons_of_mem _ (kernelPub_bound g l h))
     (fun _ _ _ _ h => h) hd
   · exact List.mem_filter.mpr ⟨by decide +kernel,kernelKeep_of_ne g (by intro i h; cases h)⟩

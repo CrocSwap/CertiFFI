@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.OpStepSys
 
 /-! Keep the exact count and both endpoints at the envelope's system words.
 The intervening states need not have restored DIT and SSBS. -/
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.SysOp
 open Region OpStep Sail ArmFull
@@ -30,7 +31,7 @@ def feature (s : State) : SysOp → Prop
 def after (v : SysSnap) : SysOp → SysSnap
   | .sb => v
   | .readDit rt => {v with g := if rt.toNat < 31 then v.g.setIfInBounds rt.toNat (0#39 +++ v.dit +++ 0#24) else v.g}
-  | .writeDit rt => {v with dit := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (KitL1.rd64G rt v.g) 24])}
+  | .writeDit rt => {v with dit := BitVec.setWidth 1 (BitVec.join1 [BitVec.access (IsaWitness.Release.Export.KitL1.rd64G rt v.g) 24])}
   | .setDit crm => {v with dit := BitVec.access crm 0}
   | .setSsbs crm => {v with ssbs := BitVec.access crm 0}
 
@@ -62,8 +63,8 @@ theorem counted {E : Env} {pc next : BitVec 64} {w : BitVec 32}
       simp only [after,← init.1.2.1,← init.2.1]
       exact msrImmSsbsStep crm cur.ready cf rfl plain cur.bt enabled cur.sep
     | writeDit rt =>
-      have rd : AddSubShift.rd64 rt s.regs = KitL1.rd64G rt v.g := by
-        unfold AddSubShift.rd64 KitL1.rd64G
+      have rd : AddSubShift.rd64 rt s.regs = IsaWitness.Release.Export.KitL1.rd64G rt v.g := by
+        unfold AddSubShift.rd64 IsaWitness.Release.Export.KitL1.rd64G
         rw [init.1.2.1]
       simp only [after,← init.1.2.1,← init.2.2.1]
       rw [← rd]
@@ -79,7 +80,7 @@ theorem counted {E : Env} {pc next : BitVec 64} {w : BitVec 32}
     flagsMatch_of_eq init.1.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2,?_⟩,
     post.dit,post.ssbs,(feat_of_rebuildAgree run.agree).trans init.2.2.2⟩
   intro q hu
-  rw [Site.el0ReadByte_seeReset,post.frame q hu.low,init.1.2.2.2.2 q hu]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,post.frame q hu.low,init.1.2.2.2.2 q hu]
 
 end CertiFFI.Card.Walk.SysOp
 end

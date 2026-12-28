@@ -1,25 +1,28 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.DecodeNoErrRetK
-public import CertiFFI.Card.Rules.Release.TwoRun.RetDecodeRun
-public import CertiFFI.Card.Rules.Release.TwoRun.FetchReadyPre
+public import CertiFFI.Card.Rules.Release.TwoRun.WalkCensusDefs
+public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
+public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
+public import IsaWitness.Release.Export.TwoRunFetchReadyPre
 public import CertiFFI.Card.Bridge.Release.TwoRun.RetOff
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetOffLtb
-public import CertiFFI.Card.Rules.Release.TwoRun.CycleTopNSR
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0VNS
-public import CertiFFI.Card.Rules.Release.TwoRun.CycleInstrNoUndef
+public import CertiFFI.Card.Rules.Release.TwoRun.CT0VNS
+public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchP
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0VL
 public import CertiFFI.Card.Bridge.Release.TwoRun.RetWord
-public import CertiFFI.Card.Rules.Release.TwoRun.WalkCensus
+public import IsaWitness.Release.Export.TwoRunWalkCensus
 public import CertiFFI.Card.Bridge.Release.TwoRun.DecodeNoErrAlu
-public import CertiFFI.Card.Rules.Release.TwoRun.DecodeNoErrRet
-public import CertiFFI.Card.Rules.Release.TwoRun.CoreFrameOff
+public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
+public import IsaWitness.Release.Export.TwoRunCoreFrameOff
 public import CertiFFI.Card.Bridge.Release.TwoRun.FetchReadyFrame
-public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchS0
+public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchP
 public import CertiFFI.Card.Bridge.Release.TwoRun.ReadyCfgFrame
 
 /-! Paired instruction and composition rules. -/
 
+open IsaWitness.Release.TwoRun (atom_holds_gprSet atom_holds_seeSet btiStep_decode_ok_at btiStep_decode_run_at debugOff_seeSet debugOff_transport debugOff_writeX64 execHandler_spair_nu hnsR_of_cycleResult innerNS_of_reach instructionExecute_spairAt_nu instructionExecute_spair_fetchAt_nu instructionExecute_spair_fetchedW_nu instructionExecute_spair_fetchedW_nu₀ kmcAtoms_noSee kmc_gprSet kmc_seeSet pinFields ret_decode_ok ret_decode_ok_ready ret_decode_run sFetchPairAt_walkPair₀ sFetchPairAt_weak₀ topLevel_spair_nsR walk64 walkLocs walkLocs_end walkLocs_reach walkLocs_see walk_memRead walk_next walk_profile)
+open IsaWitness.Release.TwoRun.FetchPre (fetchReady_fetchAddrSet fetchReady_pipeReg)
 public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.TwoRunRetOff
 export IsaWitness.Release.TwoRun (isBranchProf BranchProf BranchProfilePair QuietPB ProfOffInv
@@ -40,17 +43,10 @@ export IsaWitness.Release.TwoRun (isBranchProf BranchProf BranchProfilePair Quie
   debugOff_writeX64' fetchReady_seeSet fetchReady_writeX64 implParams_seeSet census_seeSet
   implParams_writeX64 census_writeX64)
 export CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun (card_writes_avoid_brbe)
-export CertiFFI.Card.Rules.Release.TwoRun (innerNS_of_reach hnsR_of_cycleResult
-  topLevel_spair_nsR ct0V_chain_R ct0V_chain_CR execHandler_spair_nu
-  instructionExecute_spairAt_nu instructionExecute_spair_fetchAt_nu
-  instructionExecute_spair_fetchedW_nu lockstepV_of_top ct0V_chain_RL walk64 pinFields walkLocs
-  walkGicSpe walkLocs_reach walkLocs_end walkLocs_see walk_profile walk_memRead walk_next
-  btiStep_decode_ok_at ret_decode_ok atom_holds_seeSet atom_holds_gprSet kmcAtoms_noSee
-  kmc_seeSet kmc_gprSet debugOff_transport debugOff_seeSet debugOff_writeX64 ret_decode_ok_ready
-  sFetchPairAt_walkPair₀ sFetchPairAt_weak₀ instructionExecute_spair_fetchedW_nu₀
-  btiStep_decode_run_at ret_decode_run)
+export CertiFFI.Card.Rules.Release.TwoRun (ct0V_chain_R ct0V_chain_CR lockstepV_of_top ct0V_chain_RL walkGicSpe)
+export IsaWitness.Release.TwoRun (innerNS_of_reach hnsR_of_cycleResult topLevel_spair_nsR execHandler_spair_nu instructionExecute_spairAt_nu instructionExecute_spair_fetchAt_nu instructionExecute_spair_fetchedW_nu walk64 pinFields walkLocs walkLocs_reach walkLocs_end walkLocs_see walk_profile walk_memRead walk_next btiStep_decode_ok_at ret_decode_ok atom_holds_seeSet atom_holds_gprSet kmcAtoms_noSee kmc_seeSet kmc_gprSet debugOff_transport debugOff_seeSet debugOff_writeX64 ret_decode_ok_ready sFetchPairAt_walkPair₀ sFetchPairAt_weak₀ instructionExecute_spair_fetchedW_nu₀ btiStep_decode_run_at ret_decode_run)
 export IsaWitness.Release.TwoRun.GprScope (gprAll ifetchAcc_gpr inScope_gpr debugOff_gpr)
-export CertiFFI.Card.Rules.Release.TwoRun.FetchPre (fetchReady_pipeReg fetchReady_fetchAddrSet)
+export IsaWitness.Release.TwoRun.FetchPre (fetchReady_pipeReg fetchReady_fetchAddrSet)
 export IsaWitness.ModelIface.Step.TwoRun.ProfileOff (SpeOffR BrbeOffR ProfOffR brbeState
   speOffR_of_answers profOffR_of_off profOffR_agree speBranch_quietR brbeBranch_quietR
   speBranch_occ brbeBranch_run)

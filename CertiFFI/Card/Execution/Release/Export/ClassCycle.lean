@@ -7,7 +7,7 @@ public import CertiFFI.Card.Execution.Release.Export.StaticCycle
 public import CertiFFI.Card.Execution.Release.Export.ActualHostPC
 public import IsaWitness.Cycle.Export.UserSimdStructL5A
 public import CertiFFI.Card.Execution.Cycle.Export.SimdStructL5CP4
-import CertiFFI.Card.Execution.Release.Export.WordScope357
+import IsaWitness.Release.Export.WordScope357Facts
 import IsaWitness.ModelIface.Step.Export.UserSvc
 import IsaWitness.Release.Export.SveV1.Step
 import IsaWitness.Release.Export.InstructionFacts.S3V2Wiring
@@ -46,7 +46,7 @@ omit [SailReal.Laws real] in
 theorem scope357 (start : L1CycleStartPremises357S fullInventory inv s c acc) :
     S3RunScope real @LandScopeQ357S inv s := by
   have H := l1CycleStart357S_toS3HypFullG start
-  apply CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real inv s H.invCanon
+  apply IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real inv s H.invCanon
   rintro f x dr w ⟨b, reach, fetch, mid⟩
   have facts : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory := inferInstance
   obtain ⟨alts, _⟩ := facts.s3_partFetch inv s c acc H b dr reach

@@ -1,15 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry
 public import CertiFFI.Card.Rules.Release.Export.UserCallView
 /-!
 # `Release.Export.D2049.SvebKit22`: D2049 witnesses, D2189 P1 batch 22
 
 The rebuild agreement is a real body cycle's: the W11 bundle (`S3HypFullGBundles.w11Bundle`,
-`ADD X0, X0, #0` at `W11.st`) gives `S3Rebuild.next_agree`, `Agree rebuildLocs` between
+`ADD X0, X0, #0` at `W11.st`) gives `IsaWitness.Release.Export.S3Rebuild.next_agree`, `Agree rebuildLocs` between
 `seeReset W11.st = W11.st` and `seeReset t` for the cycle's end state `t`; the translation
 configuration at the W11 PC is the bundle's fetch scope (`InScope.cfg`).
 
@@ -27,16 +27,16 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Tests.State.W11 (st)
 
-/-- D2049 joint witness of `CardJoinKit.host_of_rebuildAgree`: W11's body cycle. -/
+/-- D2049 joint witness of `IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree`: W11's body cycle. -/
 theorem w_host_of_rebuildAgree : IsaWitness.ModelIface.Step.StepFacts ∧
     ∃ (s s' : State) (va : BitVec 64) (c : Translate.Cfg),
       Translate.cfgAt s va = some c ∧
-      Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs s.regs s'.regs := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+      Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs s'.regs := by
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
   obtain ⟨c, acc, sF, t, -, -, -, B, hav, hcyc, -, -⟩ :=
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles.w11Bundle Rat
@@ -84,8 +84,8 @@ theorem w_blStep_pc : ∃ (St : Type) (proj : St → CertiFFI.Card.Rules.Std.Cyc
     (s u : St),
     CertiFFI.Card.Rules.Std.Cycle.Call.blTarget (proj s).toCallView = some target ∧
       CertiFFI.Card.Rules.Std.Cycle.Call.BlStepW proj calls s u := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨t, -, hpc, -⟩ := CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry.blEntry_frame Rat
   exact ⟨State, CertiFFI.Card.Rules.Release.Export.UserCallView.userCallView,
     [(0x50#64, ⟨Unit, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry.trivC⟩)], 0x50#64,

@@ -11,6 +11,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr baseVal_see)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept btiShape_run extraKept_of_endAgree extraKept_of_prefix extraKept_trans gpr_of_endAgree site_bti userKept_of_proj)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs)
@@ -73,7 +75,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open Forms.SimdFpPair KitLdpPost
+open Forms.SimdFpPair IsaWitness.Release.Export.KitLdpPost
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.Release.Export
 open IsaWitness.Forms.Impl.LdstKit (ldrVectorPairProg)
@@ -158,7 +160,7 @@ theorem ldpQ {s : State} {pc : BitVec 64} {w : BitVec 32}
   obtain ⟨t, cyc, a, b, f, l, h, mem, reg⟩ := straight r g.nr g.av LdpOffset.data rfl
     cf x enc _ (pairShape x opc dup) eff go
   obtain ⟨sf, draw, reach⟩ := f.reach
-  have kept := KitL1.kept_of_endAgree f.agree
+  have kept := IsaWitness.Release.Export.KitL1.kept_of_endAgree f.agree
   have pre := userKept_of_proj f.proj r.el (by rw [f.ps]; exact r.el)
   refine ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, ?_, ?_, f.pc, ?_, ?_, f.flags,
     Step.bytes_of_reach IsaWitness.Export.C2.cfgAtControlLocal hS4 H reach g.sep (f.mem.trans mem) f.cfg⟩

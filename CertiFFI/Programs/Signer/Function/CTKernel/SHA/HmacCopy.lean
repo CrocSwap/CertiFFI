@@ -31,13 +31,13 @@ theorem payload11 :
   · simp (disch := decide) [baseOf, read64] <;> rfl
   · simp (disch := decide) [baseOf, read64] <;> rfl
   · intro k count
-    have h := Walk.Counter.countdown ⟨0,10,10,1,0⟩
+    have h := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,10,10,1,0⟩
       (snapRegs (pcAt base 71) g sp 0#4) k (by decide) rfl count
     constructor
     · simp
       exact h.1
     · unfold condHolds
-      exact Walk.Counter.branch_ne _ k h.2
+      exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ k h.2
 
 theorem keep11 (r : Fin 31) (p : r.val ≠ 9) (q : r.val ≠ 8) (c : r.val ≠ 10)
     (tmp : r.val ≠ 11) :
@@ -83,13 +83,13 @@ theorem payload21 :
   · simp (disch := decide) [baseOf, read64] <;> rfl
   · simp (disch := decide) [baseOf, read64] <;> rfl
   · intro k count
-    have h := Walk.Counter.countdown ⟨0,11,11,1,0⟩
+    have h := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,11,11,1,0⟩
       (snapRegs (pcAt base 166) g sp 0#4) k (by decide) rfl count
     constructor
     · simp
       exact h.1
     · unfold condHolds
-      exact Walk.Counter.branch_ne _ k h.2
+      exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ k h.2
 
 theorem keep21 (r : Fin 31) (p : r.val ≠ 10) (q : r.val ≠ 9) (c : r.val ≠ 11)
     (tmp : r.val ≠ 12) :

@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtTableSelectSeg1
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtTableSelectSeg2
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtTableSelectSeg3
 
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.TableRecorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

@@ -4,6 +4,7 @@ public import CertiFFI.Card.Entry.RecordedLookup
 import CertiFFI.Card.Entry.NopRetry
 public import CertiFFI.Card.Walk.TerminalRet
 
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Recorded
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -56,7 +57,7 @@ theorem noData {pc : BitVec 64} {op : Listing.Op} {align : Nat}
     (run : Run E 1 a b) (det : CodeDet E.code) (start : At E pc a)
     (code : E.code pc op.encode) (placed : plan pc = some (op,align))
     (plain : op.encode.extractLsb' 12 20 ≠ 0xD69F0#20)
-    (nr : CardNoRetry.NonRaiserWord op.encode = true) (nd : shape op = .noData) :
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true) (nd : shape op = .noData) :
     Recorded plan E P 1 a b := by
   apply one run.toSysRun
   intro p pre _

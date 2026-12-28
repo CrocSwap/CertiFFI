@@ -166,7 +166,7 @@ theorem calleeEntry (h : ByteBudget E s b N) (sp' : sp = b + BitVec.ofNat 64 k)
 
 /-- The callee may touch only its own part of the caller's allocation. -/
 theorem calleeScope (eq : sp - BitVec.ofNat 64 m = b + BitVec.ofNat 64 (16*j)) (fit : 16*j + m ≤ N) :
-    ∀ q, KitMem.InFootX (sp - BitVec.ofNat 64 m) m q → KitMem.InFootX b N q := by
+    ∀ q, IsaWitness.Release.Export.KitMem.InFootX (sp - BitVec.ofNat 64 m) m q → IsaWitness.Release.Export.KitMem.InFootX b N q := by
   rw [eq]
   rintro q ⟨a,lt,at'⟩
   exact ⟨16*j + a, by omega, by rw [at', BitVec.add_assoc, ← BitVec.ofNat_add]⟩

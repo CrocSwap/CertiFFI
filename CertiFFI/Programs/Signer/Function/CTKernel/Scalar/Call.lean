@@ -27,7 +27,7 @@ theorem callSnap {E : Env} (good : E.Safe) (det : CodeDet E.code)
     simp [Vector.setIfInBounds, Array.setIfInBounds]; rfl
   · rw [bp.sp, h.2.2.1]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, bp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, bp.frame q]
     exact h.2.2.2.2 q hq
 
 theorem retSnap {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -43,7 +43,7 @@ theorem retSnap {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [rp.gpr, h.2.1]
   · rw [rp.sp, h.2.2.1]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, rp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, rp.frame q]
     exact h.2.2.2.2 q hq
 end CertiFFI.Programs.Signer.Function.CTKernel.Scalar
 end

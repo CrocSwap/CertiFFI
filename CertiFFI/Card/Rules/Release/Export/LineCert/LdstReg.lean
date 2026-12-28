@@ -1,27 +1,29 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
+public import IsaWitness.Release.Export.KitLdpPostFacts
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
-public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
+public import IsaWitness.Release.Export.SvebD2Arms
 public import IsaWitness.Release.Export.DrawsPure
-public import CertiFFI.Card.Rules.Release.Export.CardMemArm
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUGpr
+public import IsaWitness.Release.Export.CardMemArm
+public import IsaWitness.Release.Export.KitStoreUGpr
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUB
 import IsaWitness.Release.Export.UserSveReached
 
 /-! Single-register loads and stores. The classified case fixes the program, including
 the extension and scaling of the index. A site supplies the resulting displacement
 on all reachable execution states, so the existing byte-view bindings apply unchanged. -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal_see)
+open IsaWitness.Release.Export.SvebM1b (case_transfer gpr_of_endAgree gpr_of_projRegs kit_hend_of run_call speGPR_frame writeX64_frame)
 open IsaWitness.Release.Export.KitLdpPost (baseVal run_baseProg)
 open IsaWitness.Release.Export.KitLoad (bumps_run)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost run_bump run_choose run_peek run_setRegs run_skip run_test)
 @[expose] public noncomputable section
-open CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardMemArm
-open CertiFFI.Card.Rules.Release.Export.KitL1
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
-open CertiFFI.Card.Rules.Release.Export.KitLoad
-open CertiFFI.Card.Rules.Release.Export.KitStore
+open IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardMemArm
+open IsaWitness.Release.Export.KitL1
+open IsaWitness.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLoad
+open IsaWitness.Release.Export.KitStore
 open CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -188,7 +190,7 @@ set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
 open IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost (baseVal_see)
+open IsaWitness.Release.Export.KitLdpPost (baseVal_see)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Forms.Impl.LdstKit (loadProg storeProg dbytes)
 open IsaWitness.Forms.Impl.Forms.AddSubExtend (regValue extendSites)
@@ -374,7 +376,7 @@ private theorem finish (k : Nat) {f : Form} (D : FormData f)
       simpa [projRegs] using congrArg UserRegs.sp hp
     obtain ⟨eg, es⟩ := congr sExec.regs s.regs (gpr_of_projRegs hp) hspE
     refine ⟨?_, (gpr_of_endAgree (ha hok)).trans (hg.trans eg),
-      (KitL1.kept_of_endAgree (ha hok)).1.trans (hsp.trans es)⟩
+      (IsaWitness.Release.Export.KitL1.kept_of_endAgree (ha hok)).1.trans (hsp.trans es)⟩
     have adv := he.pcAdvance
     rw [hbt, hpc] at adv
     have hbr := IsaWitness.Std.SveV1.reachedPc ⟨H.ready, H.hacc, H.tr, H.noResidual, H.noStep,
@@ -388,14 +390,14 @@ omit hCL hS4 hP hClean hDraws in
 private theorem sample (a : State) :
     ∃ t, speTail.run a = .ok () t ∧ Result a t a.regs.gpr a.regs.SP_EL0 := by
   have hsp : ∀ q : Regs, (speGPR q).SP_EL0 = q.SP_EL0 := fun _ => rfl
-  have h : (KitStore.storeRegs a.regs).SP_EL0 = a.regs.SP_EL0 := by
-    unfold KitStore.storeRegs
+  have h : (IsaWitness.Release.Export.KitStore.storeRegs a.regs).SP_EL0 = a.regs.SP_EL0 := by
+    unfold IsaWitness.Release.Export.KitStore.storeRegs
     split
     · exact hsp _
     · rfl
-  obtain ⟨hp, hb, hs⟩ := KitStore.storeRegs_frame a.regs
-  refine ⟨{ a with regs := KitStore.storeRegs a.regs }, ?_, hp, hb, hs, KitStore.storeRegs_gpr _, h⟩
-  unfold IsaWitness.Forms.Impl.LdstKit.speTail KitStore.storeRegs
+  obtain ⟨hp, hb, hs⟩ := IsaWitness.Release.Export.KitStore.storeRegs_frame a.regs
+  refine ⟨{ a with regs := IsaWitness.Release.Export.KitStore.storeRegs a.regs }, ?_, hp, hb, hs, IsaWitness.Release.Export.KitStore.storeRegs_gpr _, h⟩
+  unfold IsaWitness.Forms.Impl.LdstKit.speTail IsaWitness.Release.Export.KitStore.storeRegs
   rw [run_test]
   split
   · rename_i he
@@ -450,7 +452,7 @@ private theorem storeRun (m : SingleMode) (see : Int) (ks : List Nat) (dsz : Nat
   have f4 : s4.mem = s.mem := by rw [m4, m3, m2, m1, ma]
   obtain ⟨st, h5, r5, m5⟩ := IsaWitness.Release.Export.KitLdpPost.run_baseProg Rn s4 (fun h => by rw [e4]; exact hsp h)
   obtain ⟨hw, hal⟩ := hc st D (r5.trans e4) (m5.trans f4)
-  obtain ⟨t1, ht, hpost⟩ := KitStore.writeCall_post hw rfl rfl hal
+  obtain ⟨t1, ht, hpost⟩ := IsaWitness.Release.Export.KitStore.writeCall_post hw rfl rfl hal
     (Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData dsz Rt st.regs))
   obtain ⟨t, hok, hp, hb, he, hg, hsp⟩ := storeTail m Rn off t1
   have er := hpost.1.trans (r5.trans e4)
@@ -485,7 +487,7 @@ theorem armLoadSingle
     (hc : ∀ c ∈ D.cases, SingleCase see ks (loadSingleProg m dsz regsz sg Rn Rt) (c.prog real x))
     (_valid : m.valid Rn Rt) (hRt : Rt.toNat ≠ 31)
     (ho : offsetAt m w see off u) (hs : siteLoadSingle m w see dsz Rn off u) :
-    CardCycle.FormRunOkAt real inv u w := by
+    IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv u w := by
   intro sF sX sExec drawn d cs hre hform
   obtain ⟨hes, t, ht, he⟩ := execute I hI inv D hdata hcf x hx hcanon
     (fun a b => b.regs.PSTATE = a.regs.PSTATE) _ hc (fun a hr p hp => by
@@ -494,7 +496,7 @@ theorem armLoadSingle
       exact ⟨y, hy, he⟩) ⟨sF, drawn, hre⟩ hform
   refine ⟨t, ht, ?_⟩
   rw [he, hes]
-  exact CardMemArm.reach_el0 hS4 H hre
+  exact IsaWitness.Release.Export.CardMemArm.reach_el0 hS4 H hre
 
 /-- PC and register effects, including the modular base update for pre/post-index. -/
 theorem loadSingleStep (k : Nat) {f : Form} (D : FormData f)
@@ -518,7 +520,7 @@ theorem loadSingleStep (k : Nat) {f : Form} (D : FormData f)
     (singleSp m Rn off) ?_ ?_
   · intro a b hg hsp
     unfold singleSp
-    rw [KitLdpPost.baseVal_congr Rn hg hsp, hg, hsp]
+    rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg hsp, hg, hsp]
     exact ⟨rfl, rfl⟩
   · intro u hu a hr p hp
     obtain ⟨y, v, hy, hres, hval⟩ :=
@@ -540,7 +542,7 @@ theorem armStoreSingle
     (hc : ∀ c ∈ D.cases, SingleCase see ks (storeSingleProg m dsz Rn Rt) (c.prog real x))
     (_valid : m.valid Rn Rt)
     (ho : offsetAt m w see off u) (hs : siteStoreSingle m w see dsz Rn off u) :
-    CardCycle.FormRunOkAt real inv u w := by
+    IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv u w := by
   intro sF sX sExec drawn d cs hre hform
   obtain ⟨hes, t, ht, he⟩ := execute I hI inv D hdata hcf x hx hcanon
     (fun a b => b.regs.PSTATE = a.regs.PSTATE) _ hc (fun a hr p hp => by
@@ -549,7 +551,7 @@ theorem armStoreSingle
       exact ⟨y, hy, he⟩) ⟨sF, drawn, hre⟩ hform
   refine ⟨t, ht, ?_⟩
   rw [he, hes]
-  exact CardMemArm.reach_el0 hS4 H hre
+  exact IsaWitness.Release.Export.CardMemArm.reach_el0 hS4 H hre
 
 /-- PC and register effects, including the modular base update for pre/post-index. -/
 theorem storeSingleStep (k : Nat) {f : Form} (D : FormData f)
@@ -571,7 +573,7 @@ theorem storeSingleStep (k : Nat) {f : Form} (D : FormData f)
     (singleSp m Rn off) ?_ ?_
   · intro a b hg hsp
     unfold singleSp storeSingleGpr
-    rw [KitLdpPost.baseVal_congr Rn hg hsp, hg, hsp]
+    rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg hsp, hg, hsp]
     exact ⟨rfl, rfl⟩
   · intro u hu a hr p hp
     exact storeRun m see ks dsz Rn Rt off (ho u hu) (hs u hu) a hr p hp

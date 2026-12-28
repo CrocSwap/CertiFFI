@@ -1,14 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferMaintainedWitness
-public import CertiFFI.Card.Rules.Release.Export.QuietOff
+public import IsaWitness.Release.Export.QuietOff
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config)
+open IsaWitness.Release.TwoRun.DataBackedFrame (dataMemoryBacked_of_cfg_mem)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Translate modelFacts_ForArch modelFacts_Model_LocFrame_Restore step_S3MemHelpers step_StepFacts)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.ModelIface.Step.DebugOffAgree
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open OSWitness.Contract OSWitness.Linux OSWitness.Standard OSWitness.Machine OSWitness.Deploy
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessM
 open CertiFFI.Programs.Signer.Function.Deploy
@@ -76,17 +78,17 @@ private theorem changed_inv (tid : Nat) :
         fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
         fun _ _ => rfl, fun _ _ => rfl⟩
   obtain ⟨base, _, keys, cfg, db⟩ := resume_inv_matched tid
-  have hd : ∀ l ∈ S3RebuildCfg.rebuildLocs, separate l := by
+  have hd : ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs, separate l := by
     unfold separate
     decide +kernel
-  have le := S3RebuildMem.littleEndian_of_agree (a := stS) (b := changed n e b stS)
+  have le := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree (a := stS) (b := changed n e b stS)
     (fun l hl => stable n e b stS l (hd l hl))
     ⟨base.1, base.2.1, chip.noAArch32Above, chip.aa64el0⟩
     ⟨base.1, base.2.1, chip.noAArch32Above, chip.aa64el0⟩ db.littleEndian
   exact ⟨⟨base, fun _ _ _ => ⟨V1LaunchK.fullRegion, rfl, fun _ => rfl,
     fun _ => rfl, fun _ => rfl⟩, keys,
     ⟨cfg.edscrNonDebug, cfg.mair, cfg.e0pd1,
-      S3RebuildCfg.noAlignCheck_of_agree (a := stS) (b := changed n e b stS)
+      IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree (a := stS) (b := changed n e b stS)
         (fun l hl => stable n e b stS l (hd l hl)) base.1 chip.noAArch32Above
         ⟨0, db.cfg 0⟩ cfg.noAlignCheck⟩,
     dataMemoryBacked_of_cfg_mem (s := stS) (t := changed n e b stS) hc (mem_eq n e b stS) le db⟩,

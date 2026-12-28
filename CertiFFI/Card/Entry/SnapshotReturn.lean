@@ -5,6 +5,7 @@ public import CertiFFI.Card.Entry.RecordedSnapshotCall
 
 /-! Attach a functional body on the caller's snapshot anchor to the very
 execution recorded from BL through RET. The child walk supplies LR. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -47,7 +48,7 @@ theorem ofWalk {w : BitVec 32} {imm : BitVec 26} {d a : Nat}
       simp [linked,Vector.setIfInBounds,Array.setIfInBounds]
       <;> rfl
     · intro q hq
-      rw [Site.el0ReadByte_seeReset,bp.frame q]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,bp.frame q]
       exact h.2.2.2.2 q hq
   have both := Attach.beforeRet (plan := plan) (attachContract body) k good det
     ret.mem first exit ret.low (walk v atV snap) (by rintro _ rfl; exact snap) (fun _ lr => lr)
@@ -64,7 +65,7 @@ theorem state {g : Vector VA 31} {sp : VA} {fl : Option (BitVec 4)} {V : Walk.By
   intro u v h rp step
   refine ⟨h.1.trans step.walk,rp.gpr.trans h.2.1,rp.sp.trans h.2.2.1,trivial,?_⟩
   intro q hq
-  rw [Site.el0ReadByte_seeReset,rp.frame q]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,rp.frame q]
   exact h.2.2.2.2 q hq
 
 theorem project {A B : StateSnap → Prop}
@@ -76,7 +77,7 @@ theorem project {A B : StateSnap → Prop}
   rintro u v ⟨x,p,h⟩ rp step
   refine ⟨_,post x p,h.1.trans step.walk,rp.gpr.trans h.2.1,rp.sp.trans h.2.2.1,trivial,?_⟩
   intro q hq
-  rw [Site.el0ReadByte_seeReset,rp.frame q]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,rp.frame q]
   exact h.2.2.2.2 q hq
 
 end SnapshotReturn

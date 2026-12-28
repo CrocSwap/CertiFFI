@@ -1,15 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.CardP1RrvDefs
-public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+public import CertiFFI.Card.Rules.Release.Export.KitMem
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebAbiView
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessSys
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0FetchWord
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0LdpScope
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Entry
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
@@ -34,6 +34,8 @@ write (`sB`, `CycleRegFrame.bookKeep_fetchAddr`; `sB_moves`: `ShouldAdvanceSS` f
 every list disjoint from the bookkeeping footprint (decided).
 -/
 
+open IsaWitness.Release.Export.CodeFetchView (fetchWord_of_code)
+open IsaWitness.Release.Export.ReadReadyView (accScope_accGPR0 dataLoadAcc_accGPR0)
 open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Release.Export.ReadReadyView (AccScope MachineScope UnalignedReadOk readReady_of_view unalignedReadOk_of_normal viewPlan)
 open IsaWitness.Std.UserView.Abi (Image)
@@ -47,7 +49,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.
 open IsaWitness.ModelIface.Model
 open IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.Release.Export.ReadReadyView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release.Export.ReadReadyView
 set_option autoImplicit false
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -62,7 +64,7 @@ open IsaWitness.ModelIface.Arch.S3Fetch (pipeReg setReg)
 set_option maxRecDepth 30000
 
 local instance : IsaWitness.ModelIface.Arch.ArchFacts.Debug.Internal.Config.Facts :=
-  CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+  IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 private theorem nonSecure_stS : NonSecureCycle stS.regs := by unfold NonSecureCycle; decide +kernel
 
@@ -257,7 +259,7 @@ private theorem accScopeK : AccScope accK :=
 
 /-- The load's machine scope at `stK true` (from its `FetchReady`, `machineScope_of_ready`). -/
 private theorem machineK : MachineScope (stK true) accK :=
-  CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope.machineScope_of_ready
+  IsaWitness.Release.Export.TwoRunLdpScope.machineScope_of_ready
     (fetchReady_stK true fetchedPA (fun _ h => h)) true default _
     (accRegsOk_stK true)
 
@@ -512,7 +514,7 @@ private theorem addrK (k : Nat) (hk : k < 4) :
   apply BitVec.eq_of_toNat_eq; simp; all_goals omega
 
 private theorem codeAtK :
-    CodeAt (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView (stK true)) 0#64 imgK := by
+    CodeAt (IsaWitness.Release.Export.SvebAbiView.abiView (stK true)) 0#64 imgK := by
   refine ⟨rfl, fun k hk => ?_⟩
   have hk4 : k < 4 := hk
   rw [addrK k hk4]

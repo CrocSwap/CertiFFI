@@ -30,8 +30,8 @@ theorem addSub_hWu (op : Bool) (x : IsaWitness.Forms.Impl.Forms.AddSubShift.Fiel
 
 open IsaWitness.Forms.Impl in
 /-- The UBFM (LSR #63) write keeps the user registers. -/
-theorem ubfm_hWu (wm tm : BitVec (Forms.LogicalImm.width U.ux)) (r : Regs) :
-    UserKept r (Forms.Bitfield.writeResult false true U.ux wm tm r) := by
+theorem ubfm_hWu (wm tm : BitVec (Forms.LogicalImm.width IsaWitness.Release.Export.SvebM1b.U.ux)) (r : Regs) :
+    UserKept r (Forms.Bitfield.writeResult false true IsaWitness.Release.Export.SvebM1b.U.ux wm tm r) := by
   unfold Forms.Bitfield.writeResult; exact userKept_writeX64 _ _ _
 
 end {CARD}

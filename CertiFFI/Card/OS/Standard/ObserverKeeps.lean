@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunOSStandardObserverKeeps
 public import CertiFFI.Card.OS.Standard.ObserverControls
 public import CertiFFI.Card.Interrupt.KeepControls
 import IsaWitness.ModelIface.Arch.Export.CardArch
@@ -12,6 +13,7 @@ import IsaWitness.Forms.Export.InstructionFacts.Common.Data0
 Register frames only: the cycle writes none of the eleven registers under the atoms other than
 EDSCR (whose PipeAdv update preserves HDE and TDA), writes none of the ID view registers or
 feature table, and preserves `PSTATE.nRW`. -/
+open IsaWitness.Release.Export.OS.Standard (Soft idRegs quietRegs)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.OS.Standard
 open OSWitness.Machine IsaWitness.Std IsaWitness.ModelIface.Model
@@ -29,63 +31,7 @@ set_option autoImplicit false
 set_option maxRecDepth 30000
 set_option maxHeartbeats 2000000
 
-/-- The registers under the maintained atoms, other than EDSCR. -/
-def quietRegs : List Loc :=
-  [.bBitVec_32 .EDESR, .bBitVec_32 ._EDECCR, .bBitVec_64 .OSECCR_EL1, .bBitVec_32 .EDECR,
-   .bBitVec_64 .MDSCR_EL1, .bBitVec_64 .PMBLIMITR_EL1, .bBitVec_64 .PMSCR_EL1,
-   .bBitVec_64 .PMSCR_EL2, .bBool .SPESampleInFlight, .bBitVec_64 .BRBCR_EL1,
-   .bBitVec_64 .BRBCR_EL2]
-
 variable {s a t : State} {c : IsaWitness.Std.Translate.Cfg} {r q : Regs}
-
-private theorem w64 (h : Agree quietRegs r q) (x : Bank_BitVec_64)
-    (m : Loc.bBitVec_64 x ∈ quietRegs) : q.bank_BitVec_64 x = r.bank_BitVec_64 x := by
-  have e := congrArg (fun z : Regs => z.bank_BitVec_64 x) (h _ m)
-  simpa [Loc.copy] using! e.symm
-
-private theorem w32 (h : Agree quietRegs r q) (x : Bank_BitVec_32)
-    (m : Loc.bBitVec_32 x ∈ quietRegs) : q.bank_BitVec_32 x = r.bank_BitVec_32 x := by
-  have e := congrArg (fun z : Regs => z.bank_BitVec_32 x) (h _ m)
-  simpa [Loc.copy] using! e.symm
-
-private theorem wBool (h : Agree quietRegs r q) (x : Bank_Bool)
-    (m : Loc.bBool x ∈ quietRegs) : q.bank_Bool x = r.bank_Bool x := by
-  have e := congrArg (fun z : Regs => z.bank_Bool x) (h _ m)
-  simpa [Loc.copy] using! e.symm
-
-/-- The atoms move along agreement of their registers and of the two
-EDSCR halt fields. -/
-theorem Soft.after (h : Soft s) (f : Agree quietRegs s.regs t.regs)
-    (hde : _get_EDSCR_Type_HDE (Register._EDSCR.get t.regs) =
-      _get_EDSCR_Type_HDE (Register._EDSCR.get s.regs))
-    (tda : _get_EDSCR_Type_TDA (Register._EDSCR.get t.regs) =
-      _get_EDSCR_Type_TDA (Register._EDSCR.get s.regs)) : Soft t := by
-  have hde' : (t.regs.bank_BitVec_32 ._EDSCR).extractLsb' 14 1 =
-      (s.regs.bank_BitVec_32 ._EDSCR).extractLsb' 14 1 := hde
-  have tda' : (t.regs.bank_BitVec_32 ._EDSCR).extractLsb' 21 1 =
-      (s.regs.bank_BitVec_32 ._EDSCR).extractLsb' 21 1 := tda
-  intro x hx
-  have old := h x hx
-  simp only [kernelMaintainedCfgAtoms, List.mem_cons, List.not_mem_nil, or_false] at hx
-  rcases hx with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
-    simp only [Atom.holds] at old ⊢
-  · rw [hde']; exact old
-  · rw [tda']; exact old
-  · rw [w32 f _ (by decide)]; exact old
-  · rw [w32 f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
-  · rw [w32 f _ (by decide)]; exact old
-  · rw [w32 f _ (by decide)]; exact old
-  · rw [w32 f _ (by decide)]; exact old
-  · rw [w32 f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
-  · rw [wBool f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
-  · rw [w64 f _ (by decide)]; exact old
 
 private theorem pipeHalt (w : BitVec 32) :
     _get_EDSCR_Type_HDE (_update_EDSCR_Type_PipeAdv w 1#1) = _get_EDSCR_Type_HDE w ∧
@@ -133,10 +79,6 @@ theorem Soft.keeps (h : Soft s) (reach : ReachFrame (resetSeeV42 s) a c)
   refine h.after fields ?_ ?_
   · rw [edT, p.1]; exact ((view _).1).trans (congrArg _ raw)
   · rw [edT, p.2]; exact ((view _).2.1).trans (congrArg _ raw)
-
-/-- The registers under the EL0 ID view. -/
-def idRegs : List Loc :=
-  [.bBitVec_64 .CTR_EL0, .bBitVec_64 .DCZID_EL0, .bBitVec_64 .CNTFRQ_EL0, .field .FeatureImpl]
 
 /-- An ordinary cycle keeps the EL0 ID view. -/
 theorem idKeeps (reach : ReachFrame (resetSeeV42 s) a c) {z t : State}
@@ -195,7 +137,7 @@ theorem Controls.keeps {F₀ : ArmFull.Feature → Bool} (h : Controls F₀ s)
     (frame : ExecFrame a.regs) (it : Register.ShouldAdvanceIT.get a.regs = false) :
     KeepsControls (Controls F₀) s a :=
   fun z u t k sub btt event done post last walk el =>
-    ⟨h.soft.keeps reach frame it z u t k sub btt event done post last walk el,
+    ⟨CertiFFI.Card.OS.Standard.Soft.keeps h.soft reach frame it z u t k sub btt event done post last walk el,
       (idKeeps reach k last).trans h.id⟩
 
 /-- An ordinary cycle keeps `Bridge.EL0.EL0` together with `Controls F₀`. -/

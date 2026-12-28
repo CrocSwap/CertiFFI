@@ -13,6 +13,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Joint
   `entryControls (MachineProfile s)` predicate and `EntryY.Config`, and derives the shared
   EL0 ID view and feature table `F₀` across both sides of `CT0` via `V1Cfg.gb10Chip_agree`.
 - Exhibits joint inhabitation on the concrete entry witnesses (`entryAccessWitness`). -/
+open IsaWitness.Release.Export.OS.Standard (Soft)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard
 open CertiFFI.Card.Interrupt.Entry
@@ -33,7 +34,7 @@ theorem observerControlsOfEntry {s : State}
     (os : IsaWitness.Std.Release.OsMaintainedPremises (seeReset s))
     (run : IsaWitness.Release.Export.S3RebuildStart.EntryRun (seeReset s)) :
     Soft (seeReset s) ∧ ExtDebugQuiet (seeReset s) ∧ EL0.EL0 (seeReset s) := by
-  have soft : Soft (seeReset s) := Soft.ofMaintained os.software
+  have soft : Soft (seeReset s) := IsaWitness.Release.Export.OS.Standard.Soft.ofMaintained os.software
   exact ⟨soft, extDebug_of_maintained os.software, soft.el0 run.el0 run.aarch64⟩
 
 /-- `LessThanBit` entry contract supplies `Soft`, `ExtDebugQuiet`, and `EL0.EL0` at `seeReset s`. -/

@@ -144,7 +144,7 @@ theorem entryRun (m : Memory) : IsaWitness.Release.Export.S3RebuildStart.EntryRu
 end C2
 
 section C3
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open IsaWitness.Std.Leak IsaWitness.Std.UserView IsaWitness.Std.Release
@@ -208,7 +208,7 @@ section C4
 set_option autoImplicit false
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak
+open IsaWitness.Std.Leak
 open IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open Sail ArmFull ArmFull.Functions
@@ -219,8 +219,8 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 theorem memEq : memOf s0 = memOf (stateOf ProgramWitness.Boot.«seal») := by
   unfold memOf; rw [s0_mem]
 theorem cfgEq (v : BitVec 64) : cfgAt s0 v = cfgAt state v :=
-  S3RebuildCfg.cfgAt_of_agree (agree_edit (ls :=
-    S3RebuildCfg.rebuildLocs) state.regs pcC (Vector.ofFn callX)
+  IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree (agree_edit (ls :=
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs) state.regs pcC (Vector.ofFn callX)
     (by decide +kernel) (by decide +kernel)) v
 theorem s0_reset : seeReset s0 = s0 := reset memory
 theorem s0_chip : IsaWitness.Release.Export.Assumptions.ChipPremises s0 := by
@@ -233,14 +233,14 @@ theorem s0_little (k : AccessType) : runVal (BigEndian k) s0 = some false := by
   have old := ArchWitness.entryRun (bt := .seal) memory
   have ch := (ArchWitness.chip (bt := .seal) memory).chip
   rw [ArchWitness.reset] at ch
-  exact S3RebuildMem.littleEndian_of_agree (agree_edit (ls :=
-    S3RebuildCfg.rebuildLocs) state.regs pcC (Vector.ofFn callX)
+  exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree (agree_edit (ls :=
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs) state.regs pcC (Vector.ofFn callX)
     (by decide +kernel) (by decide +kernel))
     ⟨old.el0,old.aarch64,ch.noAArch32Above,ch.aa64el0⟩
     ⟨now.el0,now.aarch64,s0_chip.noAArch32Above,s0_chip.aa64el0⟩ (dataBacked (bt :=
       .seal)).littleEndian k
 theorem s0_data : DataMemoryBacked s0 :=
-  S3RebuildMem.dataBacked_of_taken (dataBacked (bt := .seal)) cfgEq (takenInv_edit _ _ _) s0_little
+  IsaWitness.Release.Export.S3RebuildMem.dataBacked_of_taken (dataBacked (bt := .seal)) cfgEq (takenInv_edit _ _ _) s0_little
 
 end C4
 

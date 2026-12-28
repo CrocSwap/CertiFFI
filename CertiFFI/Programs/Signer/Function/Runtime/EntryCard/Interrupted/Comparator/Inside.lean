@@ -3,11 +3,15 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorStep
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ResumeJoin
 public import CertiFFI.Card.Interrupt.Entry.Interrupted.ReturnList
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 
 /-! The comparator's running state holds again after the kernel ran and returned, at any of its
 instructions. -/
 
+open IsaWitness.Release.Export.CycleKeepsUser (agree_emu)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_agree cfgCarry_of_hyp)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0 modelFacts_Model_Regime modelFacts_Model_SimdAccess)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP_det)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 public section
@@ -18,7 +22,7 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.R
 open IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
 open S3Rebuild S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg.CfgCarry CycleKeepsUser CycleKeepsUserSplitPL
-open CycleKeepsUserSplitPT SveV1Closed S3RebuildStart CycleKeepsUserOk SvebM1b
+open CycleKeepsUserSplitPT IsaWitness.Release.Export.SveV1Closed S3RebuildStart CycleKeepsUserOk SvebM1b
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
 open CertiFFI.Card.Interrupt.Entry.Interrupted.AfterReturn
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk
@@ -73,7 +77,7 @@ theorem Running.returned (line : Running base a0 a1 a2 a3 b0 b1 b2 b3 g k s) (hk
   have el : s.regs.PSTATE.EL = 0#2 := h.el.symm.trans rdy.el0
   obtain ⟨pcs, gpr, bt⟩ := el0_regs_of_userSide el rdy.el0 (congrArg (·.regs) h.side)
   have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
+    fun l hl => ag l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have eS := featureAt_of_agree hS (by decide)
   have hc := cfgCarry_of_agree ag (cfgCarry_of_hyp B.H)
   have hin : InScope (seeReset s) (seeReset s).regs._PC acc c := by cases B.H.tr <;> assumption

@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bitfield
+open IsaWitness.Release.Export.KitL1 (bitfieldG bitfield_hW bitfield_hWg bitfield_hWx bitfield_kept gprVec hWf_keep hWg_of_gpr userNZCV)
+open IsaWitness.Release.Export.SvebM1b (bitfield_prog guardedCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

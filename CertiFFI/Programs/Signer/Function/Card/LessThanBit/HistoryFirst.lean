@@ -9,8 +9,8 @@ public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.History
 open IsaWitness.Std.UserView.Abi IsaWitness.Std.UserView CertiFFI.Card.OS.Standard
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
-open CertiFFI.Card.Rules.Release.Export CardNoRetry CertiFFI.Card.Rules.Std.Cycle
-open SveV1Closed S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export.CardNoRetry CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export.SveV1Closed S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT
 open OSWitness.Standard OSWitness.Contract OSWitness.Machine OSWitness.Linux
 open OSWitness.Deploy OSWitness.Deploy.MemLink
 set_option autoImplicit false

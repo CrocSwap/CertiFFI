@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Walk.Unfaulted
 public import CertiFFI.Card.Walk.EnvelopeSys
 public import CertiFFI.Card.Interrupt.SysSite
-public import CertiFFI.Card.Interrupt.DecoderReady
+public import IsaWitness.Release.Export.TwoRunInterruptDecoderReady
 
 /-! Successful system decodes at a reached decoder input. In particular, the
 selected MSR immediate encodings do not take the generic SEE-raising arm. -/
@@ -63,7 +63,7 @@ private theorem select {s : State} (h : Enabled s) {f : IsaWitness.Std.Form}
     (x : d.Fields) :
     ∃ c ∈ d.cases, (__DecodeA64 (real := Rat) s.regs._PC.toNat (d.encode x) : SailM Unit) s =
       (c.prog Rat x).run s := by
-  have v := (IsaWitness.Forms.Export.Inventory.fullInstance IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0).valid f d data
+  have v := (IsaWitness.Forms.Export.Inventory.fullInstance IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0).valid f d data
   have r := h.ready f floor pos
   obtain ⟨c,hc,ctx⟩ := v.covers s r
   have step := v.step

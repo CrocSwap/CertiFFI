@@ -121,7 +121,7 @@ def nzcv(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
         _, n, r, s, rn, _ = f
         mask = f"{sv.mask_value(sf, n, r, s)}#{width}"
         operand = f"((LogicalImm.masks ({ctor} : MaskImmediate.Fields)).get (by decide +kernel)).1"
-        machine = f"LogicalImm.flags (KitL1.logicalImmG .LogicalOp_AND {rn} {operand} {g})"
+        machine = f"LogicalImm.flags (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND {rn} {operand} {g})"
 
         def expr(v):
             return f"FlagValue.logical ({sv._read(v, rn, sf)} &&& {mask})"
@@ -132,7 +132,7 @@ def nzcv(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
     if t.endswith("Imm"):
         _, _, rn, imm, sh = f
         pc = pc or f"(site img {i})"
-        machine = f"(KitL1.addSubImmU {sub} {ctor} (snapRegs {pc} {g} {sp} 0#4)).2"
+        machine = f"(IsaWitness.Release.Export.KitL1.addSubImmU {sub} {ctor} (snapRegs {pc} {g} {sp} 0#4)).2"
 
         def expr(v):
             return f"FlagValue.arithmetic {sub} {_left(v, rn, sf, sp)} {imm << (12*sh)}#{width}"
@@ -158,9 +158,9 @@ def nzcv(i, row, g, values, *, flags, sp="s.regs.SP_EL0", pc=None):
     if t in ("andsShift", "bicsShift"):
         form, inv = ("Bics", "true") if t == "bicsShift" else ("Ands", "false")
         machine = (f"(LogicalShift.result .LogicalOp_AND {inv} "
-                   f"(LogicalShift.{form}.operands {ctor}) (KitL1.onGpr {g})).2")
+                   f"(LogicalShift.{form}.operands {ctor}) (IsaWitness.Release.Export.KitL1.onGpr {g})).2")
     else:
-        machine = f"(AddSubShift.result true {sub} {ctor} (KitL1.onGpr {g})).2"
+        machine = f"(AddSubShift.result true {sub} {ctor} (IsaWitness.Release.Export.KitL1.onGpr {g})).2"
 
     def expr(v, explicit=False):
         left = sv._read(v, rn, sf)

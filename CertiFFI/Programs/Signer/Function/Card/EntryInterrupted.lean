@@ -176,7 +176,7 @@ theorem comparatorInterrupted {e : LArgs} (C : ChipMemConfig) (init : Comparator
   have out : ∀ v, ComparatorReady r e k v → v.regs._PC ≠ e.ret := by
     rintro v ⟨y,_⟩ back
     exact y.entry.retOut (back.symm.trans
-      ((CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc v y.env.level).symm.trans
+      ((IsaWitness.Release.Export.SvebAbiView.abiView_pc v y.env.level).symm.trans
         y.entry.pc))
   have early : ∀ st ∈ steps.map (·.1) ++ ys, ¬ CardReturned e.ret st.pre := by
     intro st mem

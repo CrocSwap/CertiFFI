@@ -1,17 +1,19 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Tests.State.CardW11
-public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
+public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
-public import CertiFFI.Card.Rules.Release.Export.CardRegArm
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Rules.Release.Export.KitL1Arm
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CloneStart
-public import CertiFFI.Card.Rules.Release.Export.KitL1Step
+public import CertiFFI.Card.Rules.Release.Export.KitL1Val
 public import CertiFFI.Card.Rules.Release.Export.KitL1Arm
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
+open IsaWitness.Release.Export.CardCore (progress_of_code)
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Clone
@@ -19,7 +21,7 @@ open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Forms.Impl
@@ -71,21 +73,21 @@ theorem movCycle (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [hpc]; decide,
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw : fetchWord? stP stP.regs._PC = some (codeW 0) := by
-    rw [← hw]; exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code_stP
+    rw [← hw]; exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code_stP
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have hbt : stP.regs.PSTATE.BTYPE = 0#2 := by decide +kernel
   have hok : FormRunOkAt real IsaWitness.Release.Export.FormInventory.fullInventory stP (codeW 0) :=
-    CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm
+    IsaWitness.Release.Export.CardRegArm.regArm
       (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
         (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
       (fun _ _ h => h) _ Forms.MoveWide.Movz.data rfl stP (codeW 0)
       (by decide +kernel) _ _ [4658]
       (Forms.MoveWide.writeResult .MoveWideOp_Z mov)
       (Forms.MoveWide.footprint mov) mov encode_mov
-      (SvebM1b.btiCases_shape _ _ _ mov _ _ _ (KitL1.moveWide_prog .MoveWideOp_Z mov rfl) real)
-      (KitL1.moveWide_hWel .MoveWideOp_Z mov)
+      (IsaWitness.Release.Export.SvebM1b.btiCases_shape _ _ _ mov _ _ _ (IsaWitness.Release.Export.KitL1.moveWide_prog .MoveWideOp_Z mov rfl) real)
+      (IsaWitness.Release.Export.KitL1.moveWide_hWel .MoveWideOp_Z mov)
       (fun _ _ _ reach s' hs' => by
-        have h := SvebM1b.site_bti hS4
+        have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4
           Forms.MoveWide.Movz.form.seeIndex H reach hbt
         unfold btiFault at h ⊢; rw [hs']; exact h)
       hS4 H
@@ -107,30 +109,30 @@ theorem step {real : Type} [SailReal real] [SailReal.Laws real]
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have hCL := IsaWitness.Export.C2.cfgAtControlLocal
   have hbt : (seeReset stP).regs.PSTATE.BTYPE = 0#2 := by decide +kernel
-  have hf := SvebM1b.hfw_of_fetch B.hfetch
+  have hf := IsaWitness.Release.Export.SvebM1b.hfw_of_fetch B.hfetch
   obtain ⟨m, ⟨f, dr, reach⟩, _, hpc, hm, hg⟩ :=
-    KitL1.regForm_user
+    IsaWitness.Release.Export.KitL1.regForm_user
       (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
         (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl hCL hS4
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl)
-      (CanonDraws.canon_drawsSafe _ rfl real) B.H hcyc el
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl)
+      (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) B.H hcyc el
       (codeW 0) hf _ Forms.MoveWide.Movz.data rfl (by decide +kernel)
       _ _ [4658] (Forms.MoveWide.writeResult .MoveWideOp_Z mov)
       (Forms.MoveWide.footprint mov) mov encode_mov
-      (SvebM1b.btiCases_shape _ _ _ mov _ _ _ (KitL1.moveWide_prog .MoveWideOp_Z mov rfl) real)
+      (IsaWitness.Release.Export.SvebM1b.btiCases_shape _ _ _ mov _ _ _ (IsaWitness.Release.Export.KitL1.moveWide_prog .MoveWideOp_Z mov rfl) real)
       (fun _ ⟨_, _, hr⟩ y hy => by
-        have h := SvebM1b.site_bti hS4 Forms.MoveWide.Movz.form.seeIndex B.H hr hbt
+        have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 Forms.MoveWide.Movz.form.seeIndex B.H hr hbt
         unfold btiFault at h ⊢; rw [hy]; exact h)
-      (KitL1.moveWide_hW .MoveWideOp_Z mov)
+      (IsaWitness.Release.Export.KitL1.moveWide_hW .MoveWideOp_Z mov)
       8 (fun _ => 220#64) (fun m _ => by
-        rw [KitL1.moveWide_hWg]
-        have e : KitL1.moveWideG .MoveWideOp_Z mov m.regs.gpr = 220#64 := by
+        rw [IsaWitness.Release.Export.KitL1.moveWide_hWg]
+        have e : IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z mov m.regs.gpr = 220#64 := by
           change Forms.MoveWide.moveResult .MoveWideOp_Z 0#2 220#16 (0#64) = _
           decide +kernel
         rw [e]; rfl)
-      (SvebM1b.hend_of B.H B.hcs B.hWR B.hRS hcyc.1)
+      (IsaWitness.Release.Export.SvebM1b.hend_of B.H B.hcs B.hWR B.hRS hcyc.1)
   exact ⟨hpc, by rw [hg]; rfl, m, f, dr, reach, hm⟩
 
 end CertiFFI.Programs.Signer.Runtime.Clone

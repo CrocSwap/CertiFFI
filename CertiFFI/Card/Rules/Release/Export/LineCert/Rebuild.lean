@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.CodeFetchView
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
@@ -11,10 +11,10 @@ public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 public import IsaWitness.Release.Export.SvebCanon
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebLeafFlags
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import IsaWitness.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import IsaWitness.Release.Export.SvebSiteMemFacts
 /-!
 # `Release.Export.LineCert.Rebuild`: `Ready k` → `Ready (k+1)` across one user cycle, any line
 
@@ -24,16 +24,20 @@ caller supplies: the word's rebuild obligation (`hav`, over `rebuildAvoid ++ btL
 word (`hw`), the next word's facts (`hN`) and the next site from the rebuilt `Start` with
 `BTYPE = 0` (`hS`). `site_reg` discharges `hS` at register-form indices.
 -/
+open IsaWitness.Release.Export.CodeFetchView (fetchWord_of_code)
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs eretTop formAvoidsOkPL_append_left next_btypeNext next_btype_s3)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts
 open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.S3RebuildMem
@@ -42,7 +46,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView IsaWitness.Release
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Std.Release
 
@@ -155,9 +159,9 @@ theorem rebuild_of_next (n : Nat) (Pre : Nat → State → Prop)
 /-- **A register-form site from `BTYPE = 0`** (the example’s `site_reg`): `siteReg w u`. -/
 theorem siteReg_of (hS4 : IsaWitness.Std.Cycle.s4_fetchInstr_stmt) {canon : InventoryWitnesses}
     {u : State} {c : Translate.Cfg} {acc : AccessDescriptor} (w : BitVec 32)
-    (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u) : siteReg w u := by
+    (H : S3HypFullG canon inv u c acc) (hbt : IsaWitness.Release.Export.Walk.BranchOk u) : siteReg w u := by
   rintro see s0 ⟨sF, drawn, reach⟩ s' hs'
-  have h := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4 see H reach hbt
+  have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 see H reach hbt
   have e : btiFault s' = btiFault { s0 with regs := Register.SEE.set see s0.regs } := by
     simp only [btiFault, hs']
   rw [e]

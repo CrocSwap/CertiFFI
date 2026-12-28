@@ -286,13 +286,13 @@ theorem callFrame {bits kept' result' frame : Nat} {steps : State → Nat} {valu
     (room : frame ≤ out.sp.toNat ∧ out.sp.toNat ≤ 2^55 ∧ out.sp.toNat % 16 = 0) :
     ∃ v d w, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v ∧
       Run E (steps v + 1) u d ∧
-      Recorded plan E (KitMem.InFootX (out.sp - BitVec.ofNat 64 frame) frame) (steps v + 1) u d ∧
+      Recorded plan E (IsaWitness.Release.Export.KitMem.InFootX (out.sp - BitVec.ofNat 64 frame) frame) (steps v + 1) u d ∧
       At E (Layout.pc base t i + 4#64) d ∧ atSnap s w d ∧ w.sp = out.sp ∧ w.fl = none ∧
       Effect out.V w.V (out.sp - BitVec.ofNat 64 frame) frame ∧ Claim.reg bits w.g result' = value v ∧
       (∀ j (hj : j < 31), kept' ≤ j → j ≠ 30 → w.g[j] = out.g[j]) ∧ w.g[30] = Layout.pc base t i + 4#64 := by
   have claim : ∀ v, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v →
       Claim.Returns plan (Claim.only E (f :: reaches) (Layout.pc base t i + 4#64)) v
-        (KitMem.InFootX (out.sp - BitVec.ofNat 64 frame) frame) (steps v) fun z =>
+        (IsaWitness.Release.Export.KitMem.InFootX (out.sp - BitVec.ofNat 64 frame) frame) (steps v) fun z =>
           ∃ g V, atState v g v.regs.SP_EL0 none V z ∧ Claim.Kept kept' v g ∧
             Effect (Claim.memory v) V (out.sp - BitVec.ofNat 64 frame) frame ∧
             Claim.reg bits g result' = value v := by

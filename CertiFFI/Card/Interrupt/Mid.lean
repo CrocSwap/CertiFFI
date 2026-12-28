@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptMid
 public import CertiFFI.Card.Interrupt.Ram
 public import CertiFFI.Card.Interrupt.Stores
 public import IsaWitness.ModelIface.Step.Export.RetWriteKeep
@@ -7,6 +8,7 @@ public import IsaWitness.ModelIface.Step.Export.RetWriteKeep
 /-! The state between the two halves of a crossing pair. After the low half the high half is
 again in scope, ready, configured and backed, so the crossing nodes get their premises from facts
 at the state before the call. -/
+open IsaWitness.Release.Export.Interrupt (applyUpdate_isSome pairOfScalar readyOfRegs storeBytes_isSome)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Machine
@@ -21,24 +23,6 @@ set_option maxRecDepth 20000
 
 variable {P : VA → Prop} {s t : State} {v w : VA} {c : Cfg} {acc : ArmFull.AccessDescriptor}
   {n al : Nat}
-
-/-- A byte store removes no byte. -/
-theorem storeBytes_isSome {n : Nat} (m : Std.ExtHashMap Nat (BitVec 8)) (pa : Nat)
-    (x : BitVec (8 * n)) {a : Nat} (h : (m.get? a).isSome = true) :
-    ((storeBytes m pa x).get? a).isSome = true := by
-  unfold storeBytes
-  generalize (List.ofFn fun i : Fin n => (pa + i.val, x.extractLsb' (8 * i.val) 8)) = l
-  induction l generalizing m with
-  | nil => exact h
-  | cons p l ih =>
-    apply ih
-    rw [Std.ExtHashMap.get?_eq_getElem?, Std.ExtHashMap.getElem?_insert]
-    split
-    · rfl
-    · rw [← Std.ExtHashMap.get?_eq_getElem?]; exact h
-
-theorem readyOfRegs (regs : t.regs = s.regs) (h : CycleExecReady s) : CycleExecReady t :=
-  ⟨IsaWitness.Export.RetWriteKeep.stepReady_same_regs regs h.1, by rw [regs]; exact h.2⟩
 
 /-- What another access at `w` keeps across a step that keeps the walks, the registers and
 every present byte. -/

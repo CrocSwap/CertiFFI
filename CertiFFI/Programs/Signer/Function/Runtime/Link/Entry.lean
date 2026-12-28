@@ -10,6 +10,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Index
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Advance
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.ExercisePath
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
@@ -66,18 +67,18 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 open IsaWitness.Std.UserView.Abi OSWitness.Standard.V1Join
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 
 open CertiFFI.Card.Rules.Std.Cycle
@@ -114,12 +115,12 @@ theorem jointAtEntry {g : Setup} {a : Input} (r : LaunchRecord) (D : DeploymentC
   have body := bodyXV_of_entry I0 hI0 Words.invNoLs64 (real := Rat)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean I0 hI0) (CanonDraws.canon_drawsSafe I0 hI0 Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 Rat)
     _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ent sys el
     (fun _ f hf => Words.invNoLs64_ls64 f hf) Words.invNoLs64_sub Words.invNoLs64_of_full
   obtain ⟨⟨j,hj,pc,inv,xv⟩,_⟩ := body
   have atZero : e.regs._PC = addr r Facts.lessThanBitOff + BitVec.ofNat 64 (4*0) := by
-    simpa using (SvebAbiView.abiView_pc e el).symm.trans ent.pc
+    simpa using (IsaWitness.Release.Export.SvebAbiView.abiView_pc e el).symm.trans ent.pc
   have eq := idx_inj hj (by decide : 0 < 35) (pc.symm.trans atZero)
   subst j
   obtain ⟨ys,z,run,_,returned,first,late,ok⟩ :=

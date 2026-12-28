@@ -7,11 +7,12 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitFrame
 
 /-! D2712. From a returned walk of the warm allocation's table and its last row to the
 contract's conclusion. -/
+open IsaWitness.Release.Export.SvebM1b (ExtraKept)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Callees
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame SysFrame Resumes)
-open CertiFFI.Card.Rules.Release.Export.SvebM1b (ExtraKept)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept)
 open CertiFFI.Card.Walk
 open CertiFFI.Card (CardFrame PreservedV1)
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -41,7 +42,7 @@ theorem preserved {s t : State} (hs : s.regs.PSTATE.EL = 0#2) (abi : AbiFrame s 
 /-- An unchanged kernel and a low-byte frame give the card frame. -/
 theorem cardFrame {r : LaunchRecord} {k : LinuxK} {s t : State} {W : VA → Prop}
     (hs : s.regs.PSTATE.EL = 0#2) (abi : AbiFrame s t) (ex : ExtraKept s.regs t.regs)
-    (frame : KitMem.OwnWritesView s t W) :
+    (frame : IsaWitness.Release.Export.KitMem.OwnWritesView s t W) :
     CardFrame r.os.space Low W 0 k (userSide s) k (userSide t) := by
   refine ⟨preserved hs abi ex, fun va lo out _ => ?_⟩
   have e : (userSide t).mem va = (userSide s).mem va := frame va lo out

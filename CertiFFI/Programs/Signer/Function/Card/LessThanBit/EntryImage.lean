@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.View
-public import CertiFFI.Card.Rules.Release.Export.AbiBytes
+public import IsaWitness.Release.Export.AbiBytes
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryImage
 
@@ -12,12 +12,14 @@ join's `DataImage`, and `XView`'s data clauses) from the ABI entry facts:
 - the code from `CodeAt (abiView s0) base img` with `img.code = codeBytes`;
 - the data from the objects' field reads (`ObjAt`'s `read64` clause, via `AbiBytes.read64_bytes`).
 -/
+open IsaWitness.Release.Export.CodeFetchView (codeAtPC_of_codeAt)
+open IsaWitness.Release.Export.SvebAbiView (abiView abiView_exec abiView_mem)
 open IsaWitness.Std.UserView.Abi (CodeAt)
 open IsaWitness.Std.UserView.Abi (Image)
 @[expose] public section
 open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.UserView.Abi IsaWitness.Std.Translate
-open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebAbiView
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.SvebAbiView
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
@@ -76,7 +78,7 @@ theorem x_of_entry {s0 : State} {base : VA} {img : Image}
         (∀ q < 4, read64 (abiView s0) (addr p (8 + 8 * q)) = some ([w0, w1, w2, w3].getD q 0)) →
         el0ReadByte? s0 (p + 8 + BitVec.ofNat 64 i) = some (limbByte w0 w1 w2 w3 i) := by
       intro p w0 w1 w2 w3 hr
-      have hbytes := CertiFFI.Card.Rules.Release.Export.AbiBytes.read64_bytes (hr (i / 8) hq) (i % 8)
+      have hbytes := IsaWitness.Release.Export.AbiBytes.read64_bytes (hr (i / 8) hq) (i % 8)
         (by omega)
       rw [abiView_mem, addr_addr, show 8 + 8 * (i / 8) + i % 8 = 8 + i by omega, addr_eq]
         at hbytes

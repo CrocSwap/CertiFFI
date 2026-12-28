@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24Defs
+public import IsaWitness.Release.Export.TwoRunD2049SvebKit24
+public import IsaWitness.Release.Export.D2049.SvebKit24Defs
 public import CertiFFI.Card.Tests.State.W11.ReadableStart
 public import IsaWitness.Release.Export.FormInventory
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import IsaWitness.Release.Export.TwoRunCardNoRetryG
+public import IsaWitness.Release.Export.SveV1ClosedFacts
+public import IsaWitness.Release.Export.D2049.RatCarrier
 /-!
 # `Release.Export.D2049.SvebKit24`: D2049 witnesses for `noSee_of_nonRaiser(G)` (D2189 P1)
 
@@ -15,9 +16,10 @@ implement `FEAT_HBC`, so the program sets SEE, takes the `FEAT_HBC` test's else 
 `Error_Undefined` (an UNDEFINED, not a SEE). The form's witness is the inventory's own entry
 (`fullInventory`, and `canon I0 hI0` for the generic statement via `SvebM1b.canon_eq_full`).
 -/
+open IsaWitness.Release.Export.D2049.SvebKit24 (bcCond_notRaiser caseOff_mem csOff fullInventory_bcCond wBC)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Tests.State.W11
 set_option autoImplicit false
@@ -25,26 +27,6 @@ set_option autoImplicit false
 namespace CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Forms.Impl
 open IsaWitness.Release.Export.Retry
-
-/-- `BC.cond`'s inventory entry is its form data's witness. -/
-theorem fullInventory_bcCond : fullInventory Forms.Branch.BCCond.form =
-    some (fullInstance.valid Forms.Branch.BCCond.form Forms.Branch.BCCond.data rfl).toWitness := by
-  have eq : fullInstance.data Forms.Branch.BCCond.form = some Forms.Branch.BCCond.data := rfl
-  unfold fullInventory IsaWitness.Forms.Api.Instance.inventory
-  split
-  · rename_i d' hd
-    cases Option.some.inj (hd.symm.trans eq)
-    rfl
-  · rename_i hd
-    rw [eq] at hd
-    cases hd
-
-/-- The `FEAT_BTI = false` case is one of `BC.cond`'s cases. -/
-theorem caseOff_mem : IsaWitness.Std.EodCases.caseB Forms.Branch.BCCond.body
-    Forms.Branch.BCCond.form.seeIndex [] false ∈
-    (fullInstance.valid Forms.Branch.BCCond.form Forms.Branch.BCCond.data
-      rfl).toWitness.spec.cases :=
-  List.mem_cons_self
 
 /-- At `W11.st` (no `FEAT_HBC`) the case raises `Error_Undefined`, for every `real`. -/
 theorem caseOff_run {real : Type} [Sail.SailReal real] : ∃ (s1 : State) (e : ArmFull.exception),
@@ -58,11 +40,6 @@ theorem caseOff_run {real : Type} [Sail.SailReal real] : ∃ (s1 : State) (e : A
   · rename_i h
     exact absurd h (by decide +kernel)
   · exact ⟨_, _, IsaWitness.Std.Prog.run_raise _ _⟩
-
-/-- `BC.cond` is not a SEE raiser. -/
-theorem bcCond_notRaiser :
-    Forms.Branch.BCCond.form ∉ IsaWitness.Forms.Export.SeeClean.seeRaiserForms18 := by
-  decide
 
 /-- D2049 joint witness of `CardNoRetry.noSee_of_nonRaiser`. -/
 theorem w_noSee_of_nonRaiser {real : Type} [Sail.SailReal real] [Sail.SailReal.Laws real] :
@@ -89,10 +66,10 @@ theorem w_noSee_of_nonRaiserG {real : Type} [Sail.SailReal real] [Sail.SailReal.
   obtain ⟨s1, e, run⟩ := caseOff_run (real := real)
   haveI := IsaWitness.Release.Export.SveV1Closed.missingSysValid
   have hc : IsaWitness.Forms.Export.Inventory.canon IsaWitness.Release.Export.SveV1Closed.I0
-      CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 = fullInventory :=
+      IsaWitness.Release.Export.SveV1Closed.hI0 = fullInventory :=
     IsaWitness.Release.Export.SvebM1b.canon_eq_full _ _
   refine ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0,
-    CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+    IsaWitness.Release.Export.SveV1Closed.hI0,
     IsaWitness.Release.Export.SveV1Closed.missingSysValid, Forms.Branch.BCCond.form,
     bcCond_notRaiser, wBC, csOff, (⟨0, 0⟩ : Forms.Branch.BCCond.Fields),
     CertiFFI.Card.Tests.State.W11.st, s1, e, ?_, caseOff_mem, run⟩

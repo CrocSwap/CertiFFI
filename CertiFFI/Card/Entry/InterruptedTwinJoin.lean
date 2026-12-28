@@ -1,12 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryInterruptedTwinJoin
 public import CertiFFI.Card.Entry.InterruptedTwinResult
 public import CertiFFI.Card.Entry.InterruptedTwinBuilt
 public import CertiFFI.Card.Entry.InterruptedTwinReadable
-public import CertiFFI.Card.Entry.InterruptedTwinShape
+public import IsaWitness.Release.Export.TwoRunEntryInterruptedTwinShape
 
 /-! The memory of the twin: the tables of a plan and the declared bytes of the real start. It provides everything that
 `Built` asks for. The conditions on the real start are `Real`, those on the places `Roomy`. -/
+open IsaWitness.Release.Export.Entry.Interrupted.TwinPlan (base_in granule_ge)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted.TwinPlan
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard
@@ -107,14 +109,6 @@ theorem place_alias (h : L.Good) (g : Geometry c) (o : Open c L.kind) (r : L.Roo
     simp only [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (Nat.le_of_lt g.big))] at off
     unfold Plan.place; rw [n, off]
 
-theorem base_in {f G j i : Nat} (al : f % 4096 = 0) (big : ∃ q, G = 4096 * q) (hj : j < G) (hi : i < 4096) :
-    ∃ j' < G, pageBase (f + j) + i = f + j' := by
-  obtain ⟨q, rfl⟩ := big
-  refine ⟨j / 4096 * 4096 + i, ?_, ?_⟩
-  · have : j / 4096 < q := Nat.div_lt_of_lt_mul hj
-    omega
-  · unfold pageBase; omega
-
 /-- The memory of the twin provides what the certificate needs. -/
 theorem built (h : L.Good) (g : Geometry c) (o : Open c L.kind) (r : L.Roomy) (real : Real F k s L) :
     Built F k s (twin F k s h g) (On L) L.place
@@ -201,10 +195,10 @@ theorem built (h : L.Good) (g : Geometry c) (o : Open c L.kind) (r : L.Roomy) (r
       | true =>
         rw [cfgs] at e
         have b := real.upper v d e up
-        obtain ⟨_, _, _, _, got⟩ := TwinShape.guarded_inv got
+        obtain ⟨_, _, _, _, got⟩ := IsaWitness.Release.Export.Entry.Interrupted.TwinShape.guarded_inv got
         simp [translate, b] at got
     obtain rfl := low lo e
-    obtain ⟨pa, attrs, nG, u, alts⟩ := TwinShape.guarded_inv got
+    obtain ⟨pa, attrs, nG, u, alts⟩ := IsaWitness.Release.Export.Entry.Interrupted.TwinShape.guarded_inv got
     obtain ⟨on, rg, al⟩ := good (a := UserView.fetchAccess) ⟨_, by rw [alts]; exact List.mem_singleton_self _, _, _, _, _, rfl⟩
     obtain ⟨at', n, res, _⟩ := hit lo ⟨lo, on, range_low o lo rg⟩ rg al
     rw [alts] at res

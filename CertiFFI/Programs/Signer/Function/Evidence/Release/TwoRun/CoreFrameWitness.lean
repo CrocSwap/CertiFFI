@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.CoreFrameOff
+public import IsaWitness.Release.Export.TwoRunCoreFrameOff
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 
 /-!
@@ -13,8 +13,7 @@ Non-vacuity (D2049) for `debugOff_seeSet` / `debugOff_writeX64`: the CT0 witness
 
 public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun
-open CertiFFI.Card.Rules.Release.TwoRun
-open CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.TwoRun
 open IsaWitness.Std IsaWitness.Std.UserView
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
 set_option autoImplicit false

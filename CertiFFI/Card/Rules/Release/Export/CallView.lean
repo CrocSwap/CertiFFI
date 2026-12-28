@@ -26,6 +26,7 @@ Wires `Cycle.Interface.CallContract` into the shipped cone, with its basic facts
   `satisfies_of_stepTerminal` (a callee every step of which ends terminal meets every contract).
 -/
 
+open IsaWitness.Release.Export.SvebAbiView (abiView)
 open IsaWitness.Std.UserView.Abi (Preserved)
 open CertiFFI.Card.Rules.Release.Export.SvebAbiView
 open CertiFFI.Card.Rules.Std.Cycle

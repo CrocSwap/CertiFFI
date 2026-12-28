@@ -36,7 +36,7 @@ theorem user {s : State} {pa pb ret : VA}
     (code i (by rw [codeBytes_length] at hi; exact hi)).trans (congrArg some (comparatorBytes i hi)))
   have el : s.regs.PSTATE.EL = 0#2 := sys.run.el0
   have il : s.regs.PSTATE.IL = 0#1 := sys.run.hnoIllegal
-  exact ⟨a0,a1,a2,a3,b0,b1,b2,b3,(SvebAbiView.abiView_pc s sys.run.el0).trans pc,a,b,lr,
+  exact ⟨a0,a1,a2,a3,b0,b1,b2,b3,(IsaWitness.Release.Export.SvebAbiView.abiView_pc s sys.run.el0).trans pc,a,b,lr,
     fun h => out ⟨0,by decide,by simp [h]⟩,out,low,executable,rfl,rfl,hA,hB,by omega,by omega,
     by decide +kernel,by decide +kernel,by simp [userSide,userRegs,el,bt],by simp [userSide,userRegs,el,il]⟩
 

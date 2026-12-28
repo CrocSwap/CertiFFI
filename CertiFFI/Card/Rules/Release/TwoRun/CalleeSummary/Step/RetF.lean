@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
-public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1
+public import IsaWitness.Release.Export.SvebCycleFrame
+public import IsaWitness.Release.Export.SvebUserFrameV1
 /-!
 # `Release.TwoRun.CalleeSummary.Step.RetF`: the `RET` step with its frames (D2309 C1)
 
@@ -11,14 +11,14 @@ from `Ready k (seeReset s)` lands at `X30` with the GPR file kept, the user regi
 (`UserKeptV1`), and `t`'s memory that of an executing state reached from `seeReset s`. The twin of
 `bcondStepF` (`Step.Branch`), from `SvebM1b.ret_gpr_KR` and `SvebM1b.ret_userV1_K`.
 -/
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1 kit_hend_of ret_gpr_KR ret_userV1_K)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Release.Export.SvebM1b
 
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false

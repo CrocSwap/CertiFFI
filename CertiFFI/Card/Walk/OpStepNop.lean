@@ -4,6 +4,7 @@ public import CertiFFI.Card.Walk.OpStep
 public import CertiFFI.Card.Walk.EnvelopeSys
 
 /-! NOP is the HINT #0 case of the pinned inventory. -/
+open IsaWitness.Release.Export.SvebM1b (eretTop)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -35,7 +36,7 @@ theorem stepNopTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     post.gpr.trans hSt.2.1, post.sp.trans hSt.2.2.1,
     flagsMatch_of_eq hSt.2.2.2.1 post.flags.1 post.flags.2.1 post.flags.2.2.1 post.flags.2.2.2, ?_⟩
   intro q hu
-  rw [Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.2.2.2.2 q hu]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, post.frame q hu.low, hSt.2.2.2.2 q hu]
 
 theorem stepNop {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}

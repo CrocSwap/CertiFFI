@@ -9,7 +9,7 @@ public import CertiFFI.Card.Entry.CallSafety.PlatformStart
 public import CertiFFI.Card.Entry.CallSafety.PlatformTree
 public import CertiFFI.Card.Entry.CallSafety.Static
 public import OSWitness.Deploy.Execution.Premises
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import CertiFFI.Card.Tests.State.SynCore
 public import CertiFFI.Card.Tests.State.SynCoreSysDefs
 public import CertiFFI.Card.Tests.State.W11.Debug
@@ -22,6 +22,7 @@ public import CertiFFI.Card.Walk.ByteBudget
 
 /-! An example machine with signing switched on, for examples of proofs by hand. It is the library's example machine (PlatformMap to
 PlatformStack) with one change, `turn`: key A in its registers and the kernel's switch for it on. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions IsaWitness.Std

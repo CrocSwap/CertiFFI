@@ -127,7 +127,7 @@ private theorem enabledOfAlt {m : Translate.PhysMem} {a : Translate.Access}
 private theorem enabledOfAttrs {m : Translate.PhysMem} {a : Translate.Access}
     {p : Nat} {attrs : Attrs} (got : okAttrs (translate c m a v) = some (p, attrs))
     (normal : attrs.device = false) : Enabled c := by
-  obtain ⟨n, g, u, alts⟩ := TwinShape.attrs_inv got
+  obtain ⟨n, g, u, alts⟩ := IsaWitness.Release.Export.Entry.Interrupted.TwinShape.attrs_inv got
   have mem : Alt.mk (.ok p attrs n g) u ∈ (translate c m a v).alts := by simp [alts]
   exact enabledOfAlt mem rfl normal
 

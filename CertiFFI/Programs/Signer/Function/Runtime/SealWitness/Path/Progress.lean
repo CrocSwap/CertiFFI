@@ -3,10 +3,11 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Ready
 public import CertiFFI.Card.Walk.Progress
 
+open IsaWitness.Release.Export.Walk.Ready (progress)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 namespace Ready
-export CertiFFI.Card.Walk.Ready (progress)
+export IsaWitness.Release.Export.Walk.Ready (progress)
 end Ready
 namespace Steps
 export CertiFFI.Card.Walk.Steps (prepend)

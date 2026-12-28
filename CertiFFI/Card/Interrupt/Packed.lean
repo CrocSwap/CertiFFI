@@ -63,7 +63,7 @@ theorem RefRun.ofDecoded {inv : InventoryWitnesses} {p : RunStep} {w : BitVec 32
 /-- A ready reference state whose given cycle returns to EL0. -/
 theorem RefRun.ofReady {p : RunStep} {pc : BitVec 64} {w : BitVec 32}
     (ready : IsaWitness.Release.Export.Walk.Ready p.pre pc w)
-    (plain : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord w = true)
+    (plain : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (cycle : SailCycleV42 Rat p.pre p.post) (el : p.post.regs.PSTATE.EL = 0#2)
     (late : ∀ (a x : State) (d : DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory),
       (∃ f drawn, ReachExec (resetSeeV42 p.pre) f a drawn w) →

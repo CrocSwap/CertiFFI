@@ -4,12 +4,14 @@ public import CertiFFI.Card.Walk.Visits
 public import CertiFFI.Card.Interrupt.Entry.Transfer
 public import CertiFFI.Card.Interrupt.Entry.Supply
 
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
 @[expose] public section
 namespace CertiFFI.Card.Interrupt.Entry
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard.SealStep
 open CertiFFI.Card.Walk (Visits Table cycleEdge)
 open IsaWitness.Std (State)
-open CertiFFI.Card.Rules.Release.Export.KitMem (OwnWritesView TagClosed)
+open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
 set_option autoImplicit false
 
 

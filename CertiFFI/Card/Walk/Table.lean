@@ -1,13 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.Cursor
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
-public import CertiFFI.Card.Rules.Release.Export.SvebUserFrameV1
+public import IsaWitness.Release.Export.TwoRunRegAgree
+public import IsaWitness.Release.Export.SvebUserFrameV1
 public import CertiFFI.Card.Rules.Release.Export.KitMem
 
 /-! A symbolic instruction schedule. Every field may depend on the input.
 The table describes expected values only. A step must still produce a
 machine successor and prove that it realizes the next row. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
@@ -67,7 +70,7 @@ theorem entry (row : a.Row 0 s) (ready : Ready s (a.pc 0) (a.word 0))
     (sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s))
     (text : ∀ j < a.len, FetchAt s (a.pc j) (a.word j)) :
     a.At s 0 s := by
-  refine ⟨row,⟨ready,sm,bt,sep,?_⟩,.refl _,TwoRunRegAgree.agree_refl _ _,extraKept_refl _⟩
+  refine ⟨row,⟨ready,sm,bt,sep,?_⟩,.refl _,IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _,extraKept_refl _⟩
   rintro _ _ ⟨j,hj,rfl,rfl⟩
   exact text j hj
 

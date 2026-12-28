@@ -133,7 +133,7 @@ theorem resumeView {u : State} {l : Nat} {k n depth : Nat}
   refine ⟨⟨u.regs.gpr,t.sp,none,V⟩,⟨h.1.trans run.walk,rfl,saved.2.trans h.2.2.1,trivial,?_⟩,
     ⟨⟨rfl,?_⟩,?_,?_⟩⟩
   · intro q l
-    rw [Walk.Site.el0ReadByte_seeReset]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
     exact (ite_eq_left l).symm
   · intro i lo hi
     have eq := saved.1 i.val lo (by omega)

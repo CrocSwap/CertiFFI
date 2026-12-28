@@ -46,7 +46,7 @@ theorem MachineProfile.noGic (h : MachineProfile entry s) {v : VA} {p : Nat}
   simp only [cfg,Option.bind_eq_bind,Option.bind_some,Option.bind_eq_some_iff] at tr
   obtain ⟨⟨a,u⟩,res,eq⟩ := tr
   cases eq
-  obtain ⟨attrs,n,g,alts⟩ := S3RebuildR.okResult_alts res
+  obtain ⟨attrs,n,g,alts⟩ := IsaWitness.Release.Export.S3RebuildR.okResult_alts res
   have ram := (h.backing.pageBacked v c cfg ⟨false,true,false,true⟩ rfl
     ⟨.ok a attrs n g,u⟩ (by rw [alts]; exact .head _) a attrs n g rfl).2 (a % 4096) (by omega)
   rw [show pageBase a + a % 4096 = a by unfold pageBase; omega] at ram

@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Entry.InterruptedTwinStartConditions
 public import CertiFFI.Card.Entry.CallSafety.Access
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import IsaWitness.Release.Export.SeeResetViewFacts
 
 /-! Entry grants for a generated certificate, using only At, Twin and
 Ready at its start. No read or write translation is required at the real

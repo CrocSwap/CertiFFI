@@ -11,6 +11,8 @@ Use `with_gpr` to prove unchanged registers explicitly for stores on recursive t
 The application must still tie its address and effect to the symbolic rows. -/
 public meta section
 namespace CertiFFI.Card.Walk.Decode
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open Lean Meta Elab Tactic
 open CertiFFI.Card.Rules.Release.Export
 open S3RebuildCfg SvebM1b

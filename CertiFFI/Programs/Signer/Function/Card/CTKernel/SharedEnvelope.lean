@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtEcdsaSignEnvelope
 
 /-! Establish the common entry values and the writable public destinations
 for the envelope saves under either shared entry. -/
+open IsaWitness.Release.TwoRun.StoreFrame (WriteFootprint)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 open Sail
@@ -90,11 +91,11 @@ theorem entrySaveView (i : Fin 2)
   pairView (s := state i) rfl wr (savedPair i (.refl _)) (commonSaves i).1 (commonSaves i).2.1
 
 private theorem slotAddr (rt : BitVec 5) (s : State) :
-    ScalarIndex.addr (ScalarIndex.Write.str ⟨1,2,31,rt⟩) (seeReset s) =
+    IsaWitness.Release.TwoRun.ScalarIndex.addr (IsaWitness.Release.TwoRun.ScalarIndex.Write.str ⟨1,2,31,rt⟩) (seeReset s) =
       s.regs.SP_EL0 + 16#64 := by
-  unfold ScalarIndex.addr ScalarIndex.base ScalarIndex.seen
-  rw [KitTwoRunStep.skipState_regs]
-  simp only [ScalarIndex.Write.str,Bool.false_eq_true,ite_false]
+  unfold IsaWitness.Release.TwoRun.ScalarIndex.addr IsaWitness.Release.TwoRun.ScalarIndex.base IsaWitness.Release.TwoRun.ScalarIndex.seen
+  rw [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs]
+  simp only [IsaWitness.Release.TwoRun.ScalarIndex.Write.str,Bool.false_eq_true,ite_false]
   change s.regs.SP_EL0 + IsaWitness.Forms.Impl.Forms.LoadStore.StrImmU.offset ⟨1,2,31,rt⟩ = _
   exact congrArg (s.regs.SP_EL0 + ·) (by unfold IsaWitness.Forms.Impl.Forms.LoadStore.StrImmU.offset; dsimp; decide +kernel)
 
@@ -104,8 +105,8 @@ private theorem slotView {s : State} (i : Fin 2) (w : Walks (seeReset (state i))
     (rt : BitVec 5) (v : BitVec 64) (val : Saved rt v s) :
     (saveScalar ⟨1,2,31,rt⟩ v).view {signer with r0 := r} E s := by
   simp only [saveScalar,slotAddr]
-  have size : ScalarIndex.n (ScalarIndex.Write.str ⟨1,2,31,rt⟩) = 8 := by
-    simp only [ScalarIndex.n,ScalarIndex.Write.str,IsaWitness.Forms.Impl.Forms.LoadStore.StrImmU.dsz]
+  have size : IsaWitness.Release.TwoRun.ScalarIndex.n (IsaWitness.Release.TwoRun.ScalarIndex.Write.str ⟨1,2,31,rt⟩) = 8 := by
+    simp only [IsaWitness.Release.TwoRun.ScalarIndex.n,IsaWitness.Release.TwoRun.ScalarIndex.Write.str,IsaWitness.Forms.Impl.Forms.LoadStore.StrImmU.dsz]
     change IsaWitness.Forms.Impl.LdstKit.dbytes 64 = 8
     decide +kernel
   rw [size]

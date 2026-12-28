@@ -86,7 +86,7 @@ theorem pointTable :
   rw [getElem_setIfInBounds_eq _ (by decide), EC.addImm_gpr_val _ _ _ _ _ _ (by decide)]
   unfold CtTableSelectBlocks.b0_g_4
   rw [getElem_setIfInBounds_eq' _ (by decide) (by decide)]
-  unfold KitL1.addrRelU
+  unfold IsaWitness.Release.Export.KitL1.addrRelU
   simp only [snapRegs, ite_true]
   rw [pc]
   show _ = BitVec.ofNat 64 (L.bias + Facts.ct.gTable) + BitVec.ofNat 64 72
@@ -103,8 +103,8 @@ theorem shaTable :
   unfold Compression.tableAddress
   simp [Setup.out, block4_out, b4_g_48, b4_g_47, b4_g_46, b4_g_45, b4_g_44, b4_g_43,
     b4_g_42, b4_g_41, b4_g_40, b4_g_39, b4_g_38]
-  simp (disch := decide) [KitL1.addSubImmU_val64, KitL1.op64U, snapRegs,
-    b4_g_37, AddressRelative.Adrp.operands, KitL1.addrRelU]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64, IsaWitness.Release.Export.KitL1.op64U, snapRegs,
+    b4_g_37, AddressRelative.Adrp.operands, IsaWitness.Release.Export.KitL1.addrRelU]
   rw [pc]
   show _ = BitVec.ofNat 64 (L.bias + Facts.ct.gTable) + BitVec.ofNat 64 witnessLayout.sha256KOff
   rw [BitVec.ofNat_add]

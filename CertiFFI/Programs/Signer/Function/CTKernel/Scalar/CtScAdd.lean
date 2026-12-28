@@ -9,6 +9,8 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Math
 joins the D2936-generated `CtScAddBlocks.block0` directly to `Scalar.Math.scAdd`
 with full AAPCS64 callee-saved register, `SP_EL0`, and memory-frame preservation. -/
 
+open IsaWitness.Release.Export.KitL1 (onGpr)
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScAdd
 
@@ -522,8 +524,8 @@ private theorem eval_phase2 (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp :
 
 /-- Byte view after writing a `Limbs4` value at `[rPtr .. rPtr+31]`. -/
 def patchLimbs4 (V : Bytes) (rPtr : BitVec 64) (v : Limbs4) : Bytes :=
-  patch (patch V rPtr 16 (fun j => (KitStp.stpLE v.d0 v.d1).extractLsb' (8 * j) 8))
-    (rPtr + 16#64) 16 (fun j => (KitStp.stpLE v.d2 v.d3).extractLsb' (8 * j) 8)
+  patch (patch V rPtr 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v.d0 v.d1).extractLsb' (8 * j) 8))
+    (rPtr + 16#64) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v.d2 v.d3).extractLsb' (8 * j) 8)
 
 theorem ct_sc_add_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)
     (base : BitVec 64) (hCode : Gen.CtScAddBlocks.CodeAt E base)

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.CallFrames
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Track
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Sites2
@@ -12,6 +12,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_trans formAvoidsOkPL_append_left next_btype_s3)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -126,7 +127,7 @@ structure Edge (L : Layout) (p q : Point) : Prop where
 
 structure Ordinary (L : Layout) (p q : Point) : Prop extends Edge L p q where
   cont : Continues p.word
-  nr : CardNoRetry.NonRaiserWord p.word = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord p.word = true
   clear : p.clear = true
   fpSafe : KeepsFP p.word
 
@@ -135,11 +136,11 @@ theorem Visit.fpNext (h : Visit L o p m s) (fpSafe : KeepsFP p.word)
     ∀ i : ArmFull.Bank_BitVec_64, Loc.bBitVec_64 i ∈ fpLocs →
       t.regs.bank_BitVec_64 i = o.regs.bank_BitVec_64 i := by
   obtain ⟨_,_,_,B⟩ := h.track.ready.start
-  have ag := TwoRunCycleKeep.cycle_keeps_outside (ls := fpLocs) (by decide +kernel)
+  have ag := IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside (ls := fpLocs) (by decide +kernel)
     (by decide +kernel) B (fun _ e => List.mem_append_left _ (List.mem_append_left _ e))
     (fun _ e => List.mem_append_right _ e) fpSafe cyc
   intro i hi
-  exact (TwoRunRegAgree.agree_bank64 ag (reg := i) hi).symm.trans (h.fp i hi)
+  exact (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 ag (reg := i) hi).symm.trans (h.fp i hi)
 
 theorem Visit.guard (h : Visit L o p m s) (e : Ordinary L p q) : RegGuard s p.word :=
   ⟨h.track.small, e.nr, formAvoidsOkPL_append_left e.cont.av, h.bt e.clear, h.track.sep⟩

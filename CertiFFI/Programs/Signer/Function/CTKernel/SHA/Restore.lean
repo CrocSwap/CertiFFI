@@ -90,7 +90,7 @@ theorem regs (i : Fin 31) (lo : 19 ≤ i.val) :
   rcases split with h|h|h|h|h|h|h|h|h|h|h|h <;> simp [out,block23_out,h]
 
 theorem stack : (out base g sp fl V w r).sp = sp + 304#64 := by
-  simp [out,block23_out,b23_sp_207,KitL1.addSubImmU_val64]
+  simp [out,block23_out,b23_sp_207,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   <;> rfl
 
 structure Space (E : Env) (s₀ : State) (sp dst : BitVec 64) : Prop where

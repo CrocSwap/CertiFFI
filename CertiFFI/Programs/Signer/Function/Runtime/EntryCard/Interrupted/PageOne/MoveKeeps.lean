@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.Move
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
 
 /-! What the `mov` cycle leaves unchanged. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (avoidLocs_sub rebuildAvoid rebuildLocs rebuildLocs_end rebuildLocs_reach rebuildLocs_sub)
+open IsaWitness.Release.Export.SvebM1b (calls_of_btiL)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -115,9 +117,9 @@ theorem keepsI {s t : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     (cyc : UserCycle Rat fullInventory s t) : t.regs.PSTATE.I = s.regs.PSTATE.I := by
   obtain ⟨c, a, f, B⟩ := r.start
   have ag : Agree iLocs (seeReset s).regs t.regs :=
-    CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.cycle_keeps_outside iReach iEnd B
+    IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside iReach iEnd B
       (fun l hl => List.mem_append_left _ (avoidLocs_sub l hl)) iSub av cyc
-  exact (CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.agree_pstate ag .I
+  exact (IsaWitness.Release.Export.TwoRunCycleKeep.agree_pstate ag .I
     (List.mem_append_right _ (by simp))).symm
 theorem movAvoidsI : FormAvoidsOkPL @scallPT userPcall fullInventory iAvoid movWord :=
   formAvoidsOkPL_of_checkL (by decide +kernel) (calls_of_btiL (by decide +kernel))

@@ -52,9 +52,9 @@ theorem setup13 (im : Code E base) (h : Frame s v t) :
   · refine ⟨⟨h.sp,h.frame⟩,?_,?_,h.saves⟩ <;>
       simp (disch := decide) [block1_out,b1_g_16,b1_g_15,b1_g_14,LogicalShift.Orr.operands,h.fp,h.out]
   · have rd (pc : BitVec 64) (g : Vector (BitVec 64) 31) :
-        KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
+        IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
     simp (disch := decide) [block1_out,b1_g_16,b1_g_15,b1_g_14,LogicalShift.Orr.operands,
-      moveX,read64,KitL1.addSubImmU_val64,rd,h.fp]
+      moveX,read64,IsaWitness.Release.Export.KitL1.addSubImmU_val64,rd,h.fp]
     change t.sp + 400#64 - 104#64 = _; bv_omega
 
 theorem setup17 (im : Code E base) (h : Frame s v t) :
@@ -66,9 +66,9 @@ theorem setup17 (im : Code E base) (h : Frame s v t) :
   · refine ⟨⟨h.sp,h.frame⟩,?_,?_,h.saves⟩ <;>
       simp (disch := decide) [block2_out,b2_g_20,b2_g_19,b2_g_18,LogicalShift.Orr.operands,h.fp,h.out]
   · have rd (pc : BitVec 64) (g : Vector (BitVec 64) 31) :
-        KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
+        IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
     simp (disch := decide) [block2_out,b2_g_20,b2_g_19,b2_g_18,LogicalShift.Orr.operands,
-      moveX,read64,KitL1.addSubImmU_val64,rd,h.fp]
+      moveX,read64,IsaWitness.Release.Export.KitL1.addSubImmU_val64,rd,h.fp]
     change t.sp + 400#64 - 72#64 = _; bv_omega
 
 def input (b : Bytes 32) := part b 0 (by decide)

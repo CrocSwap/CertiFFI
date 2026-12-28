@@ -29,14 +29,14 @@ private theorem setup106 (im : Code E base) (fp : t.g[29] = t.sp + 400#64) :
     ∃ u, Contract E (pcAt base 106) (pcAt base 108) (atSnap s t) (atSnap s u) ∧
       Restored t u ∧ u.V = t.V ∧ u.g[0] = t.g[19] + 33#64 ∧ u.g[1] = t.sp + 232#64 := by
   have read (g : Vector (BitVec 64) 31) (pc : BitVec 64) :
-      KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
   have out (g : Vector (BitVec 64) 31) (pc : BitVec 64) :
-      KitL1.op64U 19#5 (snapRegs pc g t.sp 0#4) = g[19] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs pc g t.sp 0#4) = g[19] := rfl
   refine ⟨_,block19 E im.good im.det s base t.g t.sp t.fl t.V im.code ⟨trivial⟩,
     ⟨rfl,?_⟩,rfl,?_⟩
   · intro j lo hi
     simp (disch := omega) [block19_out,b19_g_108,b19_g_107]
-  · simp (disch := decide) [block19_out,b19_g_108,b19_g_107,KitL1.addSubImmU_val64,read,out,fp]
+  · simp (disch := decide) [block19_out,b19_g_108,b19_g_107,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read,out,fp]
     <;> first | rfl | constructor
     all_goals first | rfl | (change t.sp + 400#64 - 168#64 = _; bv_omega)
 

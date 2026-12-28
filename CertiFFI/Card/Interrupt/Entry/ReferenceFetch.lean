@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Card.Interrupt.Entry.Dispatch
 import IsaWitness.Release.Export.SvebReachFrame
-import CertiFFI.Card.Rules.Release.Export.InstructionFetchView
+import IsaWitness.Release.Export.InstructionFetchView
 
 public section
 namespace CertiFFI.Card.Interrupt.Entry
@@ -18,7 +18,7 @@ theorem OpenEvidence.fetch {P : VA → Prop} {p : RunStep} {w : BitVec 32}
   refine ⟨c,acc,IsaWitness.Release.Export.SvebM1b.reachFetchHyp start.H,?_⟩
   obtain ⟨_,_,_,_,eq,code⟩ := row.ref.code
   rw [← eq]
-  exact CodeFetchView.fetchWord_of_code code
+  exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
 
 end CertiFFI.Card.Interrupt.Entry
 end

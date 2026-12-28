@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZeroSnapsho
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZeroViews
 
 /-! Derive all caller memory views from the generated block obligations. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZero
 open Sail ArmFull ArmFull.Functions
@@ -38,7 +39,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 open CT0Frames StoreFrame IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open IsaWitness.Forms.Impl
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 variable {E : Env} {base retPC : BitVec 64} {a s : State} {k : Nat}
 

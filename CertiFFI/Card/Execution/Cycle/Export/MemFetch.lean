@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.MemFetch
+public import IsaWitness.Release.Export.Assumptions.MemFetch
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.FlatMapFrame
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.FetchReadAgree
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.S3FetchWord
@@ -15,7 +15,9 @@ Exports `UserMemFetchFacts` instance plus `FlatMapFrame`, `FetchReadAgree`, `S3F
 `WalkFold`, `WalkDisjoint`, and `AsyncDesc`.
 -/
 
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions (UserMemFetchFacts)
+open IsaWitness.Release.Export.Assumptions.UserMemFetchFacts (fetchWord_of_reachExec flatMapFrame_desc flatMapFrame_inj)
+open IsaWitness.Release.Export.Assumptions
 namespace CertiFFI.Card.Execution.Cycle.Export.MemFetch
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Leak
 open IsaWitness.Cycle.Proof.User.Translation

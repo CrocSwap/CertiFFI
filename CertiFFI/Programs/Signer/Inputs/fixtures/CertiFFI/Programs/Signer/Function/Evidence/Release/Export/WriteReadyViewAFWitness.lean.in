@@ -33,7 +33,7 @@ theorem store_writeReady_af_at_iscVarW (real : Type) [SailReal real] [SailReal.L
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory
         IscVarW.stS c acc 0x@@writeReady:x@@#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarW.stS 0x@@writeReady:x@@#32 := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -48,7 +48,7 @@ theorem store_writeReady_af_at_iscVarW (real : Type) [SailReal real] [SailReal.L
   have hCL := IsaWitness.Export.C2.cfgAtControlLocal
   have hoff : Forms.LoadStore.StrImmU.offset IscStoreArm.strX = 0x140#64 := by decide +kernel
   have hd : IsaWitness.Forms.Impl.LdstKit.dbytes 64 = 8 := rfl
-  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.storeUArm
+  exact IsaWitness.Release.Export.CardMemArm.storeUArm
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
     (fun _ _ h => h) hS4 H 0x@@writeReady:x@@#32 Forms.LoadStore.StrImmU.data rfl IscStoreArm.clsW
@@ -56,11 +56,11 @@ theorem store_writeReady_af_at_iscVarW (real : Type) [SailReal real] [SailReal.L
     IscStoreArm.strX (by decide +kernel) 64 0#5 8#5 0x140#64 (by rw [← hoff]; rfl)
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 ⟨sF, drawn, reach⟩ => by
-      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarW.btype, fun h => absurd h (by decide), ?_⟩
+      refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti hS4 _ H reach IscVarW.btype, fun h => absurd h (by decide), ?_⟩
       intro st D hr hm
       obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view hCL hS4 H reach IscVarW.readDescDisjoint hr hm
-      have hbase : KitStore.storeVAB 0#5 0x140#64 st.regs = 0x140#64 := by
-        unfold KitStore.storeVAB IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
+      have hbase : IsaWitness.Release.Export.KitStore.storeVAB 0#5 0x140#64 st.regs = 0x140#64 := by
+        unfold IsaWitness.Release.Export.KitStore.storeVAB IsaWitness.Release.Export.KitLdpPost.baseVal IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
         rw [hg]
         have h31 : ¬ (0#5 : BitVec 5).toNat = 31 := by decide
         simp only [h31, ite_false]

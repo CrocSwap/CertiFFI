@@ -1,13 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryPlatformAlignment
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.High.Controls
 public import CertiFFI.Card.OS.Standard.V1W11M.Debug
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
 @[expose] public noncomputable section
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate
 open IsaWitness.Std.Leak IsaWitness.Std.UserView IsaWitness.Std.Release

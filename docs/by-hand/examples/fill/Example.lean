@@ -10,6 +10,7 @@ open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Entry.CallSafety.Claim CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Library
+open IsaWitness.Release.Export.Entry.CallSafety.Claim.Library (Frame)
 open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
 open KitMem (InFootX)
 open IsaWitness.Release.Export.KitMem (Untagged)

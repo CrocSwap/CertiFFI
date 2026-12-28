@@ -14,6 +14,7 @@ public import CertiFFI.Card.Walk.BitfieldMore
 public import CertiFFI.Card.Walk.Ubfm
 public import CertiFFI.Card.Walk.Csel
 
+open IsaWitness.Release.Export.KitL1 (bitfieldG gprVec moveWideG userNZCV)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScIsCanonical
 

@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.PageOne.FirstMove
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
+public import IsaWitness.Release.Export.SveV1.V.CycleFacts
 
 /-! The cycle `mov x0, x1` from any state that is ready for it. The start memory does not matter. -/
 
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry
@@ -89,7 +90,7 @@ open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 def movX : LogicalShift.Orr.Fields :=
     { sf := 1#1, shift := 0#2, Rm := 1#5, imm6 := 0#6, Rn := 31#5, Rd := 0#5 }
 theorem movContinues : Continues movWord := OpStep.continues_of_ok (by decide +kernel)
-theorem movNR : CardNoRetry.NonRaiserWord movWord = true := by decide +kernel
+theorem movNR : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord movWord = true := by decide +kernel
 
 section
 open CertiFFI.Card.Interrupt.Replay
@@ -103,7 +104,7 @@ theorem movSite (kit : Kit Rel Stop R replayWrites @okCall) (sub : openReads dec
 end
 
 theorem byteReset (s : State) (v : BitVec 64) : el0ReadByte? (seeReset s) v = el0ReadByte? s v :=
-  CertiFFI.Card.Walk.Site.el0ReadByte_seeReset s v
+  IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset s v
 theorem atFetch {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w) :
     OSWitness.Deploy.NoResidual.AtFetch s := by
   obtain ⟨c,acc,_,start⟩ := r.start
@@ -130,7 +131,7 @@ theorem movCycle {P : VA → Prop} {e s : State} {k : LinuxK} {tid : Nat}
     (facts : CoreFacts e.regs)
     (covers : ∀ j < 4, P (pcA + BitVec.ofNat 64 j)) :
     ∃ t, SailCycleV42 Rat s t ∧ At P e t k (pcA + 4#64) retWord ∧
-      RegPost s t movWord 0 (orrValue s movX) (KitL1.userNZCV (projRegs s)) := by
+      RegPost s t movWord 0 (orrValue s movX) (IsaWitness.Release.Export.KitL1.userNZCV (projRegs s)) := by
   have guard : RegGuard s movWord :=
     ⟨h.small, movNR, formAvoidsOkPL_append_left movContinues.av, h.bt, h.sep⟩
   obtain ⟨t, cyc, el, post⟩ :=

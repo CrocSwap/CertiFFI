@@ -21,7 +21,7 @@ theorem joint {real : Type} [SailReal real] [SailReal.Laws real] :
       s.regs._PC.toNat % 4 = 0 ∧ IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint s ∧
       (∀ x c', Translate.cfgAt s x = some c' → c'.regime = .Regime_EL20) ∧
       s.regs.PSTATE.BTYPE = 0#2 ∧ fetchWord? s s.regs._PC = some w ∧
-      CardNoRetry.NonRaiserWord w = true ∧
+      IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true ∧
       classifyForm w = some Forms.LoadStore.LdpOffset.form ∧
       ∃ x : Forms.LoadStore.LdpOffset.Fields, Forms.LoadStore.LdpOffset.encode x = w ∧
         x.sf = 1#1 ∧ Forms.LoadStore.LdpOffset.ovLDP x = false ∧ x.Rn.toNat ≠ 31 ∧

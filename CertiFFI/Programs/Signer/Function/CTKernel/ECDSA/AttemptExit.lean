@@ -36,19 +36,19 @@ theorem exitRegs (base : BitVec 64) (v t : StateSnap) (i : Fin 31) (lo : 19 ≤ 
   rcases split with e|e|e|e|e|e|e|e|e|e|e|e <;> simp [e] <;> rfl
 
 theorem exitSP (h : t.sp = v.sp - 496#64) : (exitSnap base v t).sp = v.sp := by
-  simp [b20_sp_119,KitL1.addSubImmU_val64]
+  simp [b20_sp_119,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   change t.sp + 496#64 = v.sp
   rw [h]
   bv_omega
 
 private theorem and32 (g : Vector (BitVec 64) 31) :
-    (LogicalShift.result .LogicalOp_AND false ⟨0#1,8#5,22#5,20#5,0#2,0#6⟩ (KitL1.onGpr g)).1 =
+    (LogicalShift.result .LogicalOp_AND false ⟨0#1,8#5,22#5,20#5,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       ((g[22].setWidth 32) &&& (g[20].setWidth 32)).setWidth 64 := by
   change ((g[22].setWidth 32) &&& ((g[20].setWidth 32) <<< (0 : Nat))).setWidth 64 = _
   rw [BitVec.shiftLeft_zero]
 
 private theorem two (g : Vector (BitVec 64) 31) :
-    Sail.BitVec.zeroExtend (KitL1.logicalImmG .LogicalOp_AND 8#5
+    Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG .LogicalOp_AND 8#5
       ((LogicalImm.masks (⟨0#1,0#1,0#6,1#6,8#5,8#5⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 g) 64 =
       (g[8].setWidth 2).setWidth 64 := by
   have hm : (fun a : BitVec 32 => a) ((LogicalImm.masks

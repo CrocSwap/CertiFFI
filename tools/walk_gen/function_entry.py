@@ -18,6 +18,7 @@ public import {program().card}.WindowFacts
 
 @[expose] public noncomputable section
 open CertiFFI.Card.Walk IsaWitness.Release.Export.Walk CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Walk.Region
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk.OpStep
 open {program().kernel} {program().gen}
 open {program().card} {program().card}.Shared {program().card}.Standalone
@@ -887,7 +888,7 @@ theorem blockBind_{pc} {{E : Env}} {{P : VA → Prop}} {{a : Args}} {{s : State}
                 require(row.tag == "movz", "expected MOVZ")
                 fields = ", ".join(map(str, row.fields))
                 text += "    rw [getElem_setIfInBounds_eq' _ (by decide) (by decide)]\n"
-                text += f"    change (CertiFFI.Card.Rules.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨{fields}⟩ "
+                text += f"    change (IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨{fields}⟩ "
                 text += f"(Vector.replicate 31 0#64)).extractLsb' 0 {scalar.bits} = _\n    decide +kernel\n"
                 break
             text += "    rw [getElem_setIfInBounds_ne _ (by decide) (by decide)]\n"

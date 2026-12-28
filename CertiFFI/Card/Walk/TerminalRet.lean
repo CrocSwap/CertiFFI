@@ -5,6 +5,11 @@ public import CertiFFI.Card.Walk.OpStepSys
 
 /-! Terminal RET for an external return address. Retain the full snapshot,
 including the NZCV field, without requiring another fetch in the region. -/
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
+open IsaWitness.Release.Export.Walk.Region (ownWrites_of_noWrite)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.Region CalleeFrame
@@ -45,7 +50,7 @@ theorem terminalRet {E : Env} {pc : BitVec 64} {s₀ : State} {v : StateSnap}
   refine ⟨t,run,by rw [r.pc,h.2.1],h.1.trans run.walk,r.gpr.trans h.2.1,r.sp.trans h.2.2.1,
     flagsMatch_of_eq h.2.2.2.1 r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2,?_⟩
   intro q hq
-  rw [Site.el0ReadByte_seeReset,r.frame]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,r.frame]
   exact h.2.2.2.2 q hq
 
 end CertiFFI.Card.Walk.OpStep

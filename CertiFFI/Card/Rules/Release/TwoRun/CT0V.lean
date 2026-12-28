@@ -19,6 +19,7 @@ step `hbody`: B3 + M3).
 Nothing here is the CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (hpoll_of_quiet topLevel_spair_ns)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

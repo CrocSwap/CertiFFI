@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeMixed
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.EntryPlacement
 public import CertiFFI.Card.Entry.RecordedContract
 
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.EnvelopeRows
 open CertiFFI.Card.Interrupt.Entry

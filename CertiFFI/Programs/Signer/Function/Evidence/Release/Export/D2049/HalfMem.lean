@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SynStpOffW
-public import CertiFFI.Card.Rules.Release.Export.KitStpHalf
+public import CertiFFI.Card.Rules.Release.Export.KitStpW
+open IsaWitness.Release.Export.SvebM1b (kit_hend_of)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.HalfMem
@@ -10,9 +11,9 @@ open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open IsaWitness.Std.Mem.Store
-open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitLdpPost
-open CertiFFI.Card.Rules.Release.Export.KitMem CertiFFI.Card.Rules.Release.Export.KitStore
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Forms.Impl CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.KitLdpPost
+open CertiFFI.Card.Rules.Release.Export.KitMem IsaWitness.Release.Export.KitStore
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 
 theorem half_mem : ∀ {real : Type} [SailReal real] [SailReal.Laws real],

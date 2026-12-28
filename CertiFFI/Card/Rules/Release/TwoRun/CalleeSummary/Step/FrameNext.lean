@@ -1,14 +1,16 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Next
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildFetchFrame
+public import IsaWitness.Release.Export.S3RebuildFetchFrame
 /-! Word facts after an instruction with a directly proved frame. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView IsaWitness.Release
+open IsaWitness.Release.Export.CodeFetchView IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Std.Release
 
@@ -80,7 +82,7 @@ theorem nextWordFacts_of_frame
     cases B.H.tr <;> assumption
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hoaR, -⟩ := hR
   obtain ⟨hcls, hl, hi, he, h3, hr, hn1, hn2⟩ := hst
-  have hcfg := S3RebuildFromFrame.hcfg B hraw hc (hoaR c hIn.cfg) hrange
+  have hcfg := IsaWitness.Release.Export.S3RebuildFromFrame.hcfg B hraw hc (hoaR c hIn.cfg) hrange
     (hdesc c hIn.cfg)
   obtain ⟨f, h1, h2⟩ := hcls
   refine ⟨hcfg, ?_, hcode, ⟨f, h1, hinv f (hn1 f h1) h2⟩, hl, hi, he, h3,

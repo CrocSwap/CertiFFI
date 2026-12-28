@@ -5,6 +5,9 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Line
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0 modelFacts_Model_Regime modelFacts_Model_SimdAccess)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
@@ -16,7 +19,7 @@ open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export
-open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT SveV1Closed
+open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 
 attribute [local instance] missingSysValid s3V2Top_Facts
@@ -44,7 +47,7 @@ attribute [local instance] arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receip
 attribute [local instance] modelFacts_Model_Regime modelFacts_Model_SimdAccess
 attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
-open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export.CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 
 open CalleeSummary SvebM1b
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
@@ -68,7 +71,7 @@ theorem running_start
 theorem avoids (hk : k < 35) :
     FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words k) := by
   by_cases h : k + 1 < 35
-  · exact CardJoinKit.formAvoidsOkPL_append_drop
+  · exact IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all k h))
   · have : k = 34 := by omega
     subst k
@@ -83,7 +86,7 @@ theorem quiet_step (hk : k < 35)
   obtain ⟨c, _, h, _⟩ := line.1.2
   have cfg : Translate.cfgAt (seeReset u) (seeReset u).regs._PC = some c := by
     rcases h.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact hs.cfg
-  obtain ⟨_, hcr, _⟩ := CardJoinKit.host_of_rebuildAgree cfg agree
+  obtain ⟨_, hcr, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree cfg agree
   have eq : ArmFull.Register.HCR_EL2.get t.regs = ArmFull.Register.HCR_EL2.get u.regs := hcr
   refine ⟨?_, by rw [eq]; exact q.2⟩
   rcases CT0WF.instrCycle_gicPendingMono step with clear | same

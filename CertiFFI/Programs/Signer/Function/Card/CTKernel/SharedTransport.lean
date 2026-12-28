@@ -62,7 +62,7 @@ theorem dataBacked : DataMemoryBacked (state i) := by
   have ch : IsaWitness.Release.Export.Assumptions.ChipPremises (seeReset (stateOf .ctKernel)) := (chip (bt := .ctKernel) (memoryOf .ctKernel)).chip
   rw [resetState] at ch
   apply descriptor.dataBacked (keyBytes i) (edit i) ram rfl
-  exact S3RebuildMem.littleEndian_of_agree (descriptor.agree (keyBytes i) (s := cs) (seed := seed) rfl)
+  exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree (descriptor.agree (keyBytes i) (s := cs) (seed := seed) rfl)
     ⟨run.el0,run.aarch64,ch.noAArch32Above,ch.aa64el0⟩
     ⟨run.el0,run.aarch64,ch.noAArch32Above,ch.aa64el0⟩ ram.littleEndian
 

@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.HalfOutput
 connects the D2907-generated `CtScCmovWalk.walk_run` directly to `Limbs4.cmov r a flag`
 with full AAPCS64 callee-saved register, `SP_EL0`, and write-footprint preservation. -/
 
+open IsaWitness.Release.Export.KitL1 (addSubImmU gprVec logicalImmG onGpr)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScCmov
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy

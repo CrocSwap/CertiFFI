@@ -31,7 +31,7 @@ theorem resident_of_entry {a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64}
       (reads : ∀ q < 4, read64 (abiView (userSide s)) (addr p (8 + 8 * q)) = some (w q))
       (i : Nat) (hi : i < 32) :
       (el0ReadByte? s (p + 8 + BitVec.ofNat 64 i)).isSome := by
-    have byte := CertiFFI.Card.Rules.Release.Export.AbiBytes.read64_bytes
+    have byte := IsaWitness.Release.Export.AbiBytes.read64_bytes
       (reads (i / 8) (by omega)) (i % 8) (by omega)
     rw [addr_addr, show 8 + 8 * (i / 8) + i % 8 = 8 + i by omega, addr_eq] at byte
     exact Option.isSome_iff_exists.mpr ⟨_, byte⟩

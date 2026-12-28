@@ -74,7 +74,7 @@ theorem pairW {V : Bytes} {p : BitVec 64} {off : Nat} {lo hi : BitVec 32}
 theorem pairX {V : Bytes} {p : BitVec 64} {off : Nat} {lo hi : BitVec 64}
     (l : Versions.wordView V (p + BitVec.ofNat 64 off) 8 lo)
     (h : Versions.wordView V (p + BitVec.ofNat 64 (off + 8)) 8 hi) :
-    Versions.wordView V (p + BitVec.ofNat 64 off) 16 (SvebM1b.pair16 lo hi) := by
+    Versions.wordView V (p + BitVec.ofNat 64 off) 16 (IsaWitness.Release.Export.SvebM1b.pair16 lo hi) := by
   rw [BitVec.ofNat_add, ← BitVec.add_assoc] at h
   exact Saved.Spill.pair l h
 

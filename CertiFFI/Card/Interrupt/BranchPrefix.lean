@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Card.Interrupt.ReplayAt
 
+open IsaWitness.Release.Export.Interrupt.Replay (bindEq skipMem)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model

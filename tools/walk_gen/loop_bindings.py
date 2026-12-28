@@ -250,7 +250,7 @@ def _replay(plan, rows, count_term, *, child_steps=None):
         "public import " + n for n in [
             ns+"Prefix", ns+("Live" if timing.live else "Placement"), ns+"Tail", program().card+".RecordedReturn",
             *(["CertiFFI.Card.Entry.RecordedCount"] if timing.live else []),
-            "CertiFFI.Card.Entry.RecordedJoin", "CertiFFI.Card.Walk.Counter",
+            "CertiFFI.Card.Entry.RecordedJoin", "CertiFFI.Card.Walk.Compare",
             *(f"{program().gen}.{name}Record{b}" for b in (1,2,3))]))
     text = hdr + f"""
 namespace {ns}
@@ -304,7 +304,7 @@ private theorem body{timing.args} (h : Ready env P z s₀) (rows : Rows plan)
   have args : {args_post} := by
     rw [snap.2.1,snap.2.2.1]
     simp [block2_out,{setup},Vector.setIfInBounds,
-      KitL1.addSubImmU_val64,KitL1.op64U,snapRegs,AddSubImm.immOf] <;> decide
+      IsaWitness.Release.Export.KitL1.addSubImmU_val64,IsaWitness.Release.Export.KitL1.op64U,snapRegs,AddSubImm.immOf] <;> decide
   obtain ⟨{"n," if not timing.live else ""}t,r,pos,res,rec2⟩ := child u atCall tu wu {projections}
   have sv : SpanAt P (z.stack + {slot}#64) 16 8 :=
     h.frame.subspan {slot} (by decide) rfl (by decide) (by decide)
@@ -341,13 +341,13 @@ private theorem latchStep{timing.args} (h : Ready env P z s₀) (rows : Rows pla
   change atState s g s.regs.SP_EL0 (some fl) V u at snap
   have dst : g[{dst}] = s.regs.gpr[{dst}] := by simp [g,b3_g_{latch},Vector.setIfInBounds]
   have lo := z.x{src}.isLt
-  obtain ⟨dec,bit⟩ := Counter.countdown ⟨0,{reg},{reg},1,0⟩
+  obtain ⟨dec,bit⟩ := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,{reg},{reg},1,0⟩
     (snapRegs (pcAt origin {latch-1}) s.regs.gpr s.regs.SP_EL0 0#4) k (by decide) (by decide) (by
       change (s.regs.gpr[{reg}].setWidth 32).toNat = _
       rw [count,BitVec.toNat_setWidth,BitVec.toNat_ofNat]
       omega)
   have flag : condHolds 1#4 fl = (k != 0) := by
-    apply Counter.branch_ne
+    apply IsaWitness.Release.Export.Walk.Counter.branch_ne
     exact bit
   have val : g[{reg}] = BitVec.ofNat 64 k := by
     simp only [g,b3_g_{latch},Vector.setIfInBounds]
@@ -371,7 +371,7 @@ private theorem skipTest {{s : State}} (front : Front P z s₀ s) :
     cbzIsZero 0#1 {src}#5 s.regs.gpr = ({count_term} == 0) := by
   rw [← front.2.2]
   simp [cbzIsZero,Branch.Compare.operand,Branch.Compare.gprValue,
-    KitL1.onGpr,ArmFull.Functions.IsZero,BitVec.extractLsb']
+    IsaWitness.Release.Export.KitL1.onGpr,ArmFull.Functions.IsZero,BitVec.extractLsb']
   apply Bool.eq_iff_iff.mpr
   rw [beq_iff_eq,beq_iff_eq,← BitVec.toNat_inj]
   change (s.regs.gpr[{src}].setWidth 32).toNat = 0 ↔ _

@@ -3,21 +3,11 @@ module
 public import CertiFFI.Card.Entry.Retired
 public import CertiFFI.Card.Interrupt.Entry.MemorySites
 public import CertiFFI.Card.Interrupt.Entry.Dispatch
-
-public section
-namespace CertiFFI.Card.Interrupt.Entry
-theorem alignedStack {sp : BitVec 64}
-    (h : (sp != ArmFull.Functions.Align_bits sp 16) = false) : sp.toNat % 16 = 0 := by
-  have eq : ArmFull.Functions.Align_bits sp 16 = sp := by symm; simpa using h
-  have low := IsaWitness.Std.Mem.Store.alignBits16_toNat sp
-  rw [eq] at low
-  omega
-end CertiFFI.Card.Interrupt.Entry
-end
+public import IsaWitness.Release.Export.TwoRunInterruptEntryIndexedSites
 
 public meta section
 namespace CertiFFI.Card.Interrupt.Entry
-open CertiFFI.Card.Entry CertiFFI.Card.Interrupt.Replay
+open CertiFFI.Card.Entry CertiFFI.Card.Interrupt.Replay IsaWitness.Release.Export.Interrupt.Entry
 
 /-- Consume the pre-indexed stack store footprint from this visit. -/
 macro "stp_pre_site " recd:ident : tactic =>

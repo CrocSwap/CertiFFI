@@ -1,12 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunD2049SvebKit9
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit9Defs
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Tests.State.CardW11
-public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
+public import IsaWitness.Release.Export.SvebStepHyps
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import IsaWitness.Release.Export.CanonDraws
 /-!
 # IsaWitness.Release.Export.D2049.SvebKit9: D2049 joint witnesses (Doug D2189), batch 9
 
@@ -17,15 +18,18 @@ its `.instr` outcome, the exception outcome being excluded by the cycle itself);
 word is the code word (`fetch_ok_of_reach`); the program run is `ok` by the ADD arm
 (`CardRegArm.regArm`, as in `CardW11`).
 -/
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
+open IsaWitness.Release.Export.CodeFetchView (fetchWord_of_code)
+open IsaWitness.Release.Export.D2049.SvebKit9 (addF hw)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall_at_exec)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT)
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Rules.Release.Export.CanonDraws
-open CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardRegArm
+open IsaWitness.Release.Export.CanonDraws
+open IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardRegArm
 open CertiFFI.Card.Rules.Release.Export.CardW11
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
@@ -41,12 +45,12 @@ set_option linter.unusedVariables false
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Translate IsaWitness.Std.Release
 open ArmFull ArmFull.Functions
-open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open CertiFFI.Card.Tests.State.W11 IsaWitness.Release.Export.CodeFetchView
 open IsaWitness.Std.Cycle.InstrFrame CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open IsaWitness.Release.Export.FormInventory (fullInventory)
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := IsaWitness.Std.SveV1.stepSupplier
@@ -101,7 +105,7 @@ theorem w_hend_of : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     haveI := IsaWitness.Release.missingSysStep_inst
     have hS4 := IsaWitness.Export.S4.s4_fetchInstr
     have hbt : st.regs.PSTATE.BTYPE = 0#2 := by decide +kernel
-    exact CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm
+    exact IsaWitness.Release.Export.CardRegArm.regArm
         (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
           (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
         (fun _ _ h => h) _ IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl st 0x91000000#32
@@ -111,13 +115,13 @@ theorem w_hend_of : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
         (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false
           CertiFFI.Card.Rules.Release.Export.CardW11.addX)
         CertiFFI.Card.Rules.Release.Export.CardW11.addX CertiFFI.Card.Rules.Release.Export.CardW11.encode_addX
-        (CertiFFI.Card.Rules.Release.Export.SvebM1b.btiCases_shape _ _ _
+        (IsaWitness.Release.Export.SvebM1b.btiCases_shape _ _ _
           CertiFFI.Card.Rules.Release.Export.CardW11.addX _ _ _
-          (CertiFFI.Card.Rules.Release.Export.KitL1.addSubImm_prog false false CertiFFI.Card.Rules.Release.Export.CardW11.addX)
+          (IsaWitness.Release.Export.KitL1.addSubImm_prog false false CertiFFI.Card.Rules.Release.Export.CardW11.addX)
           real)
         (CertiFFI.Card.Rules.Release.Export.CardW11.addImm_el CertiFFI.Card.Rules.Release.Export.CardW11.addX)
         (fun _ _ _ reach s' hs' => by
-          have h := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4
+          have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4
             IsaWitness.Forms.Impl.Forms.AddSubImm.Add.form.seeIndex H reach hbt
           unfold btiFault at h ⊢; rw [hs']; exact h)
         hS4 H
@@ -133,21 +137,6 @@ theorem w_hend_of : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
       inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
       fullInventory, st, t, c, acc, _, H, hcs, hWR, hRS, htop, sX, sExec, sMid', d, cs, hform,
       ⟨sF, drawn, s4, hRF, h4, hmidR⟩, hrun, .gpr ⟨5, by decide⟩, by decide⟩
-
-theorem hw : codeWord 0x00#8 0x00#8 0x00#8 0x91#8 = 0x91000000#32 := by decide
-
-theorem av_bt : FormAvoidsOkPL @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT
-    IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall fullInventory
-    (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid ++
-      CertiFFI.Card.Rules.Release.Export.SvebM1b.btLocs)
-    (codeWord 0x00#8 0x00#8 0x00#8 0x91#8) := by
-  rw [hw]
-  exact IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_of_checkL (by decide +kernel)
-    (CertiFFI.Card.Rules.Release.Export.SvebM1b.calls_of_btiL (by decide +kernel))
-
-theorem eret : (codeWord 0x00#8 0x00#8 0x00#8 0x91#8).extractLsb' 12 20 ≠
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.eretTop := by
-  rw [hw]; decide
 
 /-- The joint `btype_end_splitPL` hypotheses at `W11.st` (the arguments of `next_btype`). -/
 theorem w_btype_end_splitPL : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
@@ -171,7 +160,7 @@ theorem w_btype_end_splitPL : ∀ {real : Type} [SailReal real] [SailReal.Laws r
     IsaWitness.ModelIface.Step.S3MemHelpers.Facts ∧
     ∃ (inv : InventoryWitnesses) (s : State) (c : Translate.Cfg) (acc : AccessDescriptor)
       (Scall : ∀ {α : Type}, State → Call α → Prop) (Pcall : State → Prop) (als : List Loc),
-      (∀ l ∈ CertiFFI.Card.Rules.Release.Export.SvebM1b.btLocs, l ∈ als) ∧ PDetermined Pcall als ∧
+      (∀ l ∈ IsaWitness.Release.Export.SvebM1b.btLocs, l ∈ als) ∧ PDetermined Pcall als ∧
       s4_fetchInstr_stmt ∧ S3HypFullG canon inv s c acc ∧ CfgScope s ∧
       WitnessedRetry inv s c acc ∧ S3RunScope real @LandScopeQ357S inv s ∧
       S3RunScope real Scall inv s ∧ S3RetryScope real Scall inv s ∧
@@ -179,7 +168,7 @@ theorem w_btype_end_splitPL : ∀ {real : Type} [SailReal real] [SailReal.Laws r
       ∃ (w : BitVec 32) (sF t : State), __FetchInstr s.regs._PC s = .ok (.__A64, w) sF ∧
         FormAvoidsOkPL Scall Pcall inv als w ∧
         (∀ sF sX drawn, ReachExec s sF sX drawn w → Register.__ThisInstr.get sX.regs = w) ∧
-        w.extractLsb' 12 20 ≠ CertiFFI.Card.Rules.Release.Export.SvebM1b.eretTop ∧
+        w.extractLsb' 12 20 ≠ IsaWitness.Release.Export.SvebM1b.eretTop ∧
         InstrCycle real inv s t := by
   intro real _ _
   haveI := IsaWitness.Export.S3Fetch.facts
@@ -192,18 +181,18 @@ theorem w_btype_end_splitPL : ∀ {real : Type} [SailReal real] [SailReal.Laws r
     inferInstance, inferInstance, inferInstance, fullInventory, seeReset st, c, acc,
     @IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT,
     IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall,
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid ++
-      CertiFFI.Card.Rules.Release.Export.SvebM1b.btLocs,
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildAvoid ++
+      IsaWitness.Release.Export.SvebM1b.btLocs,
     fun l hl => List.mem_append_right _ hl,
     fun a b h => IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall_det a b
       (agree_sub (fun l hl => List.mem_append_left _
-        (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.avoidLocs_sub l hl)) h),
+        (IsaWitness.Release.Export.S3RebuildCfg.avoidLocs_sub l hl)) h),
     hS4, B.H, B.hcs, B.hWR, B.hRS, runScopePT B.H B.hRS,
     retryScopePT B.H B.hRT,
     userPcall_at_exec hS4 B.H B.hK B.hP,
-    _, sF0, t, B.hfetch, CertiFFI.Card.Rules.Release.Export.D2049.SvebKit9.av_bt,
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.hti_of_s3 hS4 B.H _,
-    CertiFFI.Card.Rules.Release.Export.D2049.SvebKit9.eret, hcyc⟩
+    _, sF0, t, B.hfetch, IsaWitness.Release.Export.D2049.SvebKit9.av_bt,
+    IsaWitness.Release.Export.SvebM1b.hti_of_s3 hS4 B.H _,
+    IsaWitness.Release.Export.D2049.SvebKit9.eret, hcyc⟩
 
 theorem addWr_gpr (r : Regs) : (addWr r).gpr = r.gpr.setIfInBounds 0 (addF r.gpr) := by
   simp [addWr, addF, IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult,
@@ -239,7 +228,7 @@ theorem w_regForm_gpr : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
       classifyForm w = some f ∧
     ∃ (see : Int) (ks sites : List Nat) (Wr : Regs → Regs) (fp : Footprint) (x : D.Fields),
       D.encode x = w ∧
-      (∀ c ∈ D.cases, CertiFFI.Card.Rules.Release.Export.SvebM1b.RegShape see ks sites Wr fp
+      (∀ c ∈ D.cases, IsaWitness.Release.Export.SvebM1b.RegShape see ks sites Wr fp
         (c.prog real x)) ∧
       (∀ s0 : State, (∃ sF drawn, ReachExec s sF s0 drawn w) →
         ∀ s' : State, s'.regs = Register.SEE.set see s0.regs → btiFault s' = false) ∧
@@ -262,7 +251,7 @@ theorem w_regForm_gpr : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have hst := CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.seeReset_st
   have hbt : (seeReset st).regs.PSTATE.BTYPE = 0#2 := by rw [hst]; decide +kernel
-  have hfw := CertiFFI.Card.Rules.Release.Export.SvebM1b.hfw_of_fetch B.hfetch
+  have hfw := IsaWitness.Release.Export.SvebM1b.hfw_of_fetch B.hfetch
   rw [hw] at hfw
   exact ⟨@CensusEncQV2, IsaWitness.Release.Export.FormInventory.quiet,
     IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
@@ -272,21 +261,21 @@ theorem w_regForm_gpr : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     IsaWitness.Export.C2.cfgAtControlLocal, hS4,
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩,
-    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ rfl,
-    CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ rfl real, B.H, hcyc, B.H.ready.el0,
+    IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl,
+    IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real, B.H, hcyc, B.H.ready.el0,
     0x91000000#32, hfw, _, IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data, rfl,
     by decide +kernel, _, _, [3921, 3922, 3923], addWr,
     IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false
       CertiFFI.Card.Rules.Release.Export.CardW11.addX,
     CertiFFI.Card.Rules.Release.Export.CardW11.addX, CertiFFI.Card.Rules.Release.Export.CardW11.encode_addX,
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.btiCases_shape _ _ _
+    IsaWitness.Release.Export.SvebM1b.btiCases_shape _ _ _
       CertiFFI.Card.Rules.Release.Export.CardW11.addX _ _ _
-      (CertiFFI.Card.Rules.Release.Export.KitL1.addSubImm_prog false false CertiFFI.Card.Rules.Release.Export.CardW11.addX) real,
+      (IsaWitness.Release.Export.KitL1.addSubImm_prog false false CertiFFI.Card.Rules.Release.Export.CardW11.addX) real,
     fun s0 ⟨sF, drawn, reach⟩ s' hs' => by
-      have h := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4
+      have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4
         IsaWitness.Forms.Impl.Forms.AddSubImm.Add.form.seeIndex B.H reach hbt
       unfold btiFault at h ⊢; rw [hs']; exact h,
     fun r => ⟨rfl, rfl, rfl⟩, 0, addF, addWr_gpr,
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.hend_of B.H B.hcs B.hWR B.hRS hcyc.1⟩
+    IsaWitness.Release.Export.SvebM1b.hend_of B.H B.hcs B.hWR B.hRS hcyc.1⟩
 
 end CertiFFI.Card.Rules.Release.Export.D2049.SvebKit9

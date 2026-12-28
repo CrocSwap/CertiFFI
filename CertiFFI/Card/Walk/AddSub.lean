@@ -4,10 +4,12 @@ public import CertiFFI.Card.Walk.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.KitL1Sp
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitL1Sp
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.KitL1 (addSubImmU addSubImm_hK addSubImm_hW addSubImm_hWel addSubImm_hWf_keep addSubImm_hWg addSubImm_hWk addSubImm_hWs addSubImm_hWx addSubImm_prog regForm_sp userNZCV)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept RegShape btiCases_shape hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
@@ -70,7 +72,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 open KitL1
 open IsaWitness.Forms.Impl.Forms.AddSubImm
-open CertiFFI.Card.Execution.Proof CertiFFI.Card.Rules.Std.Cycle
+open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 
@@ -103,10 +105,10 @@ theorem spForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     have h := site_bti IsaWitness.Export.S4.s4_fetchInstr idx B.H hr g.bt
     unfold btiFault at h ⊢
     rw [hy]; exact h
-  have arm := CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
+  have arm := IsaWitness.Release.Export.CardRegArm.regArm (real := Rat) I₀ rfl (fun _ _ h => h)
     f D hdata (seeReset s) w hcf see ks _ _ _ field enc prog (addSubImm_hWel false op x)
     (fun f m d hr => site see m ⟨f, d, hr⟩) IsaWitness.Export.S4.s4_fetchInstr H
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -117,7 +119,7 @@ theorem spForm {s : State} {pc : BitVec 64} {w : BitVec 32} (r : Ready s pc w)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w (hfw_of_fetch B.hfetch) f D hdata hcf see ks _ _ _ field enc prog (site see)
     (addSubImm_hW false op x) (fun u => (addSubImmU op x u).1)
     (fun m _ => addSubImm_hWs op x dst m) (addSubImm_hWk op x dst) hend

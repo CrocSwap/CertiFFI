@@ -148,7 +148,7 @@ theorem userMap_isSome (s : IsaWitness.Std.State) (va : VA) :
 
 /-- **Agreement.** At EL0 the ABI view of the user side is IsaWitness's A0 view of the state. -/
 theorem abiView_userSide (s : IsaWitness.Std.State) (h0 : s.regs.PSTATE.EL = 0#2) :
-    abiView (userSide s) = CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s := by
+    abiView (userSide s) = IsaWitness.Release.Export.SvebAbiView.abiView s := by
   have hmap : ∀ va, OSWitness.Machine.userMap s va = none →
       (IsaWitness.Std.Translate.el0ReadPA? s va).isSome = false ∧
         (IsaWitness.Std.Translate.el0FetchPA? s va).isSome = false := by
@@ -171,7 +171,7 @@ theorem abiView_userSide (s : IsaWitness.Std.State) (h0 : s.regs.PSTATE.EL = 0#2
     cases hm : OSWitness.Machine.userMap s va with
     | none => simp [(hmap va hm).2]
     | some e => simp [(userMap_perms s va e hm).2]
-  simp only [abiView, CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView, userSide,
+  simp only [abiView, IsaWitness.Release.Export.SvebAbiView.abiView, userSide,
     OSWitness.Machine.userRegs, h0,
     beq_self_eq_true, ↓reduceIte]
   congr 1 <;> funext va
@@ -180,7 +180,7 @@ theorem abiView_userSide (s : IsaWitness.Std.State) (h0 : s.regs.PSTATE.EL = 0#2
 
 /-- The A0 view's facts at EL0 are facts about the user side's view (rewrite direction). -/
 theorem svebAbiView_eq (s : IsaWitness.Std.State) (h0 : s.regs.PSTATE.EL = 0#2) :
-    CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView s = abiView (userSide s) :=
+    IsaWitness.Release.Export.SvebAbiView.abiView s = abiView (userSide s) :=
   (abiView_userSide s h0).symm
 
 

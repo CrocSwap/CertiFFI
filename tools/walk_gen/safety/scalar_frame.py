@@ -110,15 +110,15 @@ class Slots:
         kit = "IsaWitness.Forms.Impl.LdstKit.storeData 64"
         for j, reg in enumerate(access.lanes):
             value = self._value(reg)
-            proof = "by simp [IsaWitness.Forms.Impl.LdstKit.storeData, KitL1.onGpr]"
+            proof = "by simp [IsaWitness.Forms.Impl.LdstKit.storeData, IsaWitness.Release.Export.KitL1.onGpr]"
             if reg != 31:
                 lines += [f"have held{i}_{j} : {pre}.g[{reg}] = {value} := {self.read(i, reg)}"]
-                proof = f"(Versions.storeReg {pre}.g {reg} {SMALL}).trans held{i}_{j}"
-            lines += [f"have data{i}_{j} : {kit} {reg} (KitL1.onGpr {pre}.g) = {value} :=", f"  {proof}"]
+                proof = f"(IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg {pre}.g {reg} {SMALL}).trans held{i}_{j}"
+            lines += [f"have data{i}_{j} : {kit} {reg} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g) = {value} :=", f"  {proof}"]
             new.append((k + 8*j, value))
         size = 8 * len(access.lanes)
-        raw = [f"({kit} {reg} (KitL1.onGpr {pre}.g))" for reg in access.lanes]
-        data = f"KitStp.stpLE {raw[0]} {raw[1]}" if len(raw) == 2 else f"Sail.BitVec.castWidth (m := 8 * 8) {raw[0]}"
+        raw = [f"({kit} {reg} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g))" for reg in access.lanes]
+        data = f"IsaWitness.Release.Export.KitStp.stpLE {raw[0]} {raw[1]}" if len(raw) == 2 else f"Sail.BitVec.castWidth (m := 8 * 8) {raw[0]}"
         lines += [f"have view{i} : {post}.V = patch {pre}.V {address} {size}",
                   f"    (fun j => ({data}).extractLsb' (8 * j) 8) := rfl"]
         if len(new) == 2:
@@ -184,7 +184,7 @@ class Slots:
             after = depth + (amount if down else -amount)
             rule = "lower" if down else "move"
             lines += self._sp(i, self.size - after, post,
-                              f"(KitL1.addSubImmU_val64 _ _ _ rfl).trans (FrameSlots.{rule} sp{i} {SUM})")
+                              f"(IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl).trans (FrameSlots.{rule} sp{i} {SUM})")
         elif access:
             lines += self._access(i, word, row, access, pre, post)
             wb = memory(row)[4]

@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.FetchWord
+public import IsaWitness.Release.Export.TwoRunFetchWord
 public import CertiFFI.Card.Rules.Release.TwoRun.SecKeep
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
 
@@ -39,7 +39,7 @@ theorem fetch_eq_of_fetchReady_witness :
       (LtbWitness.pageByte 0x81) (LtbWitness.pageByte 0x82) (LtbWitness.pageByte 0x83) := by
     rw [regs_stK, pc]
     exact ⟨h0.1, h1.1, h2.1, h3.1, h0.2, h1.2, h2.2, h3.2⟩
-  obtain ⟨_, ht⟩ := CertiFFI.Card.FetchWord.fetch_of_fetchReady hr hc
+  obtain ⟨_, ht⟩ := IsaWitness.Release.Export.FetchWord.fetch_of_fetchReady hr hc
   exact ⟨_, _, _, _, _, _, _, _, hr, hc, ht⟩
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0FetchWord

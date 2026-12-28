@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.DataTrace
+public import IsaWitness.Release.Export.Assumptions.DataTrace
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Translation.FlatStoreRanges
 
+open IsaWitness.Release.Export.Assumptions (UserDataTraceFacts)
+open IsaWitness.Release.Export.Assumptions.UserDataTraceFacts (flatAccess_disjoint)
 namespace CertiFFI.Card.Execution.Cycle.Export.DataTrace
 open IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Cycle IsaWitness.Std.Leak CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Cycle IsaWitness.Std.Leak IsaWitness.Release.Export.Assumptions
 
 /-- Disjoint virtual addresses have distinct write targets on an injective map. -/
 public theorem userDataTraceFacts (canon : InventoryWitnesses) : UserDataTraceFacts canon where

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.SvebEnvRebuildFacts
 public import IsaWitness.Release.Export.SvebEnvRebuild
 public import IsaWitness.Release.Interface.InstructionBytes
 public import OSWitness.Deploy.Execution.Premises
@@ -14,6 +15,9 @@ memory, supplied by the caller), there is a `Start` at `p` fetching that word. E
 is carried by the register equality; every memory-dependent fact (the fetch, its walk and
 translation outcome, `noResidual`, the data-memory backing) comes from the hypotheses at `p`.
 -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_agree cfgCarry_of_hyp noAlignCheck_of_agree rLocs rLocs_sub rebuildLocs)
+open IsaWitness.Release.Export.SvebEnvRebuild (kept_of_pend)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open OSWitness.Deploy.Execution.Assumptions.L1CycleStartPremises357S (chip osMaintained runState word)
 open IsaWitness.Release.Export.CycleKeepsUser (answers_unique census_of_agree keepLocs kmc_of_agree midLocs)
@@ -22,17 +26,17 @@ open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 @[expose] public noncomputable section
 open OSWitness.Deploy.Execution.Assumptions
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.Memory.Translation.Scope357
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild.NextWordFacts
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts
 open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open IsaWitness.Release.Export.S3RebuildCfg.CfgCarry
-open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
-open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
+open IsaWitness.Release.Export.WordRunOfCode
+open IsaWitness.Release.Instruction.Translation.Scope357
 namespace CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild
 open IsaWitness.Release.Export.CodeFetchView
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -41,93 +45,8 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.S
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.InstrFrame IsaWitness.Release
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUser CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Std.Release IsaWitness.Release.Export.CodeFetchView
 set_option autoImplicit false
-
-theorem seeReset_regs {s p : State} (h : p.regs = s.regs) :
-    (seeReset p).regs = (seeReset s).regs := by
-  simp only [seeReset, h]
-
-/-- `CycleReadyKept` depends on the registers only: the debug-off answers are re-derived from the
-registers at the new state (as in `cycleKeeps_gen`). -/
-theorem kept_of_regs {a b : State} (h : b.regs = a.regs) (hNS : NonSecureCycle a.regs)
-    (hK : CycleReadyKept a) : CycleReadyKept b := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  obtain ⟨hU, hScope, hEmu⟩ := hK
-  obtain ⟨el0, nrw, aa64, na32, ipar, senc, cen, see, notx, ⟨kmc, off, cq, cr⟩⟩ := hU
-  have hUserB : Debug.UserCtx b := by
-    obtain ⟨u1, u2, u3, u4, u5, u6⟩ := (show Debug.UserCtx a from
-      ⟨el0, nrw, na32, senc, aa64, cen.pmuCounters⟩)
-    exact ⟨h ▸ u1, h ▸ u2, h ▸ u3, h ▸ u4, h ▸ u5, h ▸ u6⟩
-  have hNSb : NonSecureCycle b.regs := h ▸ hNS
-  have kmcB : KernelMaintainedCfg b.regs := h ▸ kmc
-  have hOff : Debug.Off b := by
-    obtain ⟨wv, hw, hde, tda, st⟩ := off.noHalt.edscr
-    have ew := answers_unique hw (IsaWitness.Std.Debug.edscr_answers a)
-    have eB : Exception.edscrB b.regs = Exception.edscrB a.regs := by rw [h]
-    have e0 := answers_unique off.noHalt.edeccr (IsaWitness.Std.Debug.edeccr_answers a)
-    have hecc := IsaWitness.Std.Debug.edeccr_answers b
-    rw [show BitVec.slice (Register.OSECCR_EL1.get b.regs) 0 32 = 0#32 by
-      rw [h]; exact e0.symm] at hecc
-    refine ⟨h ▸ off.mdscr, ⟨⟨Exception.edscrB b.regs, IsaWitness.Std.Debug.edscr_answers b, ?_, ?_,
-      ?_⟩, hecc, h ▸ off.noHalt.edecr⟩,
-      IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs hUserB hNSb kmcB,
-      h ▸ off.speIdle,
-      IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs hUserB hNSb kmcB⟩
-    · rw [eB, ← ew]; exact hde
-    · rw [eB, ← ew]; exact tda
-    · rw [eB, ← ew]; exact st
-  have cqB : Exception.CatchQuiet b := by
-    unfold Exception.CatchQuiet at cq ⊢; rw [h]; exact cq
-  have scB : CfgScope b := by unfold CfgScope at hScope ⊢; rw [h]; exact hScope
-  have emB : ModelEmulatorOff b := by unfold ModelEmulatorOff at hEmu ⊢; rw [h]; exact hEmu
-  exact ⟨⟨h ▸ el0, h ▸ nrw, h ▸ aa64, h ▸ na32, h ▸ ipar, h ▸ senc, h ▸ cen, h ▸ see, h ▸ notx,
-    ⟨kmcB, hOff, cqB, h ▸ cr⟩⟩, scB, emB⟩
-
-/-- `kept_of_regs` when the pending interrupt may differ. -/
-theorem kept_of_pend {a b : State} (h : SamePend a.regs b.regs) (hNS : NonSecureCycle a.regs)
-    (hK : CycleReadyKept a) : CycleReadyKept b := by
-  haveI := IsaWitness.Std.SveV1.stepSupplier
-  have mid : Agree midLocs a.regs b.regs := h.agree (by decide +kernel)
-  have loc : Agree keepLocs a.regs b.regs := h.agree (by decide +kernel)
-  obtain ⟨x, h⟩ := h
-  let m : State := { b with regs := a.regs }
-  have hm : CycleReadyKept m := kept_of_regs (a := a) (b := m) rfl hNS hK
-  obtain ⟨hU, hScope, hEmu⟩ := hm
-  obtain ⟨el0, nrw, aa64, na32, ipar, senc, cen, see, notx, ⟨kmc, off, cq, cr⟩⟩ := hU
-  have hUserB : Debug.UserCtx b := by
-    obtain ⟨u1, u2, u3, u4, u5, u6⟩ := (show Debug.UserCtx m from
-      ⟨el0, nrw, na32, senc, aa64, cen.pmuCounters⟩)
-    exact ⟨by rw [h]; exact u1, by rw [h]; exact u2, by rw [h]; exact u3, by rw [h]; exact u4,
-      by rw [h]; exact u5, by rw [h]; exact u6⟩
-  have hNSb : NonSecureCycle b.regs := by rw [h]; exact hNS
-  have cenB : CensusReady b.regs := census_of_agree loc cen
-  have kmcB : KernelMaintainedCfg b.regs :=
-    kmc_of_agree mid (by rw [h]; rfl) kmc cenB.encoding.mairEncodings
-  have hOff : Debug.Off b := by
-    obtain ⟨wv, hw, hde, tda, st⟩ := off.noHalt.edscr
-    have ew := answers_unique hw (IsaWitness.Std.Debug.edscr_answers m)
-    have eB : Exception.edscrB b.regs = Exception.edscrB m.regs := by rw [h]; rfl
-    have e0 := answers_unique off.noHalt.edeccr (IsaWitness.Std.Debug.edeccr_answers m)
-    have hecc := IsaWitness.Std.Debug.edeccr_answers b
-    rw [show BitVec.slice (Register.OSECCR_EL1.get b.regs) 0 32 = 0#32 by
-      rw [h]; exact e0.symm] at hecc
-    refine ⟨by rw [h]; exact off.mdscr,
-      ⟨⟨Exception.edscrB b.regs, IsaWitness.Std.Debug.edscr_answers b, ?_, ?_, ?_⟩, hecc,
-        by rw [h]; exact off.noHalt.edecr⟩,
-      IsaWitness.ModelIface.Step.Export.UserDebugRegisters.speOff_of_regs hUserB hNSb kmcB,
-      by rw [h]; exact off.speIdle,
-      IsaWitness.ModelIface.Step.Export.UserDebugRegisters.brbeOff_of_regs hUserB hNSb kmcB⟩
-    · rw [eB, ← ew]; exact hde
-    · rw [eB, ← ew]; exact tda
-    · rw [eB, ← ew]; exact st
-  have cqB : Exception.CatchQuiet b := by
-    unfold Exception.CatchQuiet at cq ⊢; rw [h]; exact cq
-  have scB : CfgScope b := by unfold CfgScope at hScope ⊢; rw [h]; exact hScope
-  have emB : ModelEmulatorOff b := by unfold ModelEmulatorOff at hEmu ⊢; rw [h]; exact hEmu
-  exact ⟨⟨by rw [h]; exact el0, by rw [h]; exact nrw, by rw [h]; exact aa64, by rw [h]; exact na32,
-    by rw [h]; exact ipar, by rw [h]; exact senc, cenB, by rw [h]; exact see,
-    by rw [h]; exact notx, ⟨kmcB, hOff, cqB, ⟨by rw [h]; exact cr.emulatorOff, by rw [h]; exact cr.edesrZero⟩⟩⟩, scB, emB⟩
 
 /-- **B2 kit half.** A rebuild `Start` at `s`, a state `p` with the same registers (the pending
 interrupt may differ), and `p`'s own
@@ -155,13 +74,13 @@ theorem env_start {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inve
   have nIll : (seeReset p).regs.PSTATE.IL = 0#1 := by rw [hr]; exact B.H.hnoIllegal
   have nRes : BttNotReset (seeReset p).regs := by rw [hr]; exact B.H.hnoReset
   obtain ⟨c', acc', hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset p) hoa
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset p) hoa
   have eF := featureAt_of_agree hAg (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, cfgLocs]))
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn hM N.hal hpa N.hcode
     N.hcls N.hldxp N.himp N.hesb N.h357
     (fun h => B.H.ls64Out (by rw [eF]; exact h)) B.H.invCanon
-  obtain ⟨-, -, hrd⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn hM
+  obtain ⟨-, -, hrd⟩ := IsaWitness.Release.Export.WordRunOfCode.fetchRun_of_code hacc hIn hM
     N.hal hpa N.hcode
   have start : L1CycleStartPremises357S IsaWitness.Release.Export.FormInventory.fullInventory inv
       (seeReset p) c' acc' :=
@@ -183,12 +102,12 @@ theorem env_start {real : Type} [SailReal real] [SailReal.Laws real] {inv : Inve
     ⟨hK.ready.el0, hK.ready.aarch64, nIll, N.hal,
       hK.ready.cfg.debugOff.mdscr.1, ⟨acc', c', hacc, hIn⟩⟩
   obtain ⟨sF', hrun⟩ := IsaWitness.ModelIface.Arch.S3Fetch.Facts.s4_fetchInstr_mapped
-    (seeReset p) scope0 _ (CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code N.hcode)
+    (seeReset p) scope0 _ (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code N.hcode)
   refine ⟨c', acc', sF', ?_⟩
   exact ⟨H', hK.scope, hWR,
-    CertiFFI.Card.Execution.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon
+    IsaWitness.Release.Export.Memory.Translation.Scope357.runScope_of_word357S real inv _ H'.invCanon
       hword,
-    CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon
+    IsaWitness.Release.Instruction.Translation.Scope357.retryScope_of_word357S real inv _ H'.invCanon
       hword, hrun, hK, hP⟩
 
 end CertiFFI.Card.Rules.Release.Export.SvebEnvRebuild

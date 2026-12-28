@@ -61,7 +61,7 @@ theorem firstWord {p : BitVec 64} (h : Reads s t.V p a.y) :
   congr 1
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  simp only [SvebM1b.pair16, BitVec.getLsbD_extractLsb',BitVec.getLsbD_cast,BitVec.getLsbD_append,
+  simp only [IsaWitness.Release.Export.SvebM1b.pair16, BitVec.getLsbD_extractLsb',BitVec.getLsbD_cast,BitVec.getLsbD_append,
     BitVec.getLsbD_setWidth,ite_eq_left (show 8 * j + i < 64 by omega)]
   simp [show 8 * j + i < 32 by omega]
 

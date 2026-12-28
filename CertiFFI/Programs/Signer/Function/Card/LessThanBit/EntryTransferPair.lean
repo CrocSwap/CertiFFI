@@ -24,7 +24,7 @@ theorem paired_layout {s t : State} {base pa pb : BitVec 64} {r : Regs}
     operandPAs t pa pb = operandPAs s pa pb ∧
     (CodePAs base (operandPAs s pa pb) s → CodePAs base (operandPAs s pa pb) t) := by
   have hw := walkRegsEqHDE_of_ltbCore (k := 0) low.regs (short_walk ws) (short_walk wt) ds dt
-  have cfg := CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
+  have cfg := IsaWitness.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
     (s₁ := s) (s₂ := t) hw
   have tr (v : BitVec 64) (c : Cfg) (hc : cfgAt s v = some c) (acc : Access) :
       translate c (memOf t) acc v = translate c (memOf s) acc v := by

@@ -21,20 +21,20 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
 
 theorem statusBit (d : BitVec 8) :
     condHolds 0#4 (b7_fl_38 base g sp fl V d) = (d == 1#8) := by
-  have eq := Walk.Counter.subsImm32 ⟨0,31,8,1,0⟩
+  have eq := IsaWitness.Release.Export.Walk.Counter.subsImm32 ⟨0,31,8,1,0⟩
     (snapRegs (pcAt base 37) (b7_g_37 base g sp fl V d) sp 0#4) (by decide)
   change (Sail.BitVec.extractLsb (b7_fl_38 base g sp fl V d) 2 2 == 1#1) = _
   unfold b7_fl_38
   rw [eq]
   have rd (r : Vector (BitVec 64) 31) (p : BitVec 64) :
-      KitL1.op64U 8#5 (snapRegs p r sp 0#4) = r[8] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 8#5 (snapRegs p r sp 0#4) = r[8] := rfl
   simp (disch := decide) [b7_g_37,rd]
   change (BitVec.ofBool ((IsaWitness.Forms.Impl.LdstKit.loadVal 8 32 false d).setWidth 32
     == 1#32) == 1#1) = _
   have val : (IsaWitness.Forms.Impl.LdstKit.loadVal 8 32 false d).setWidth 32 =
       d.setWidth 32 := by
     apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_setWidth, KitLoad.loadVal_w_zx (by decide), BitVec.toNat_setWidth]
+    rw [BitVec.toNat_setWidth, IsaWitness.Release.Export.KitLoad.loadVal_w_zx (by decide), BitVec.toNat_setWidth]
   rw [val]
   have iff : d.setWidth 32 = 1#32 ↔ d = 1#8 := by
     constructor
@@ -58,13 +58,13 @@ theorem statusRegs (d : BitVec 8) (i : Fin 31) (lo : 19 ≤ i.val) :
 theorem countdown (k : Nat) (count : (g[22].setWidth 32).toNat = k+1) :
     (block8_out base g sp fl V).g[22] = BitVec.ofNat 64 k ∧
     condHolds 1#4 (b8_fl_40 base g sp fl V) = (k != 0) := by
-  have h := Walk.Counter.countdown ⟨0,22,22,1,0⟩
+  have h := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,22,22,1,0⟩
     (snapRegs (pcAt base 39) g sp 0#4) k (by decide) rfl count
   constructor
   · simp [block8_out,b8_g_40]
     exact h.1
   · unfold condHolds
-    exact Walk.Counter.branch_ne _ k h.2
+    exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ k h.2
 
 theorem countRegs (i : Fin 31) (ne : i.val ≠ 22) :
     (block8_out base g sp fl V).g[i.val] = g[i.val] := by

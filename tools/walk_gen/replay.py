@@ -133,7 +133,7 @@ theorem body{signature} :
         block0Prefix E good det a {args} code ok j pos le) (by decide)
   intro j hj p run cur pre post mem cursor
   have checked : ∀ z ∈ List.range {n}, (operands z).encode.extractLsb' 12 20 ≠ 0xD69F0#20 ∧
-      CardNoRetry.NonRaiserWord (operands z).encode = true := by decide +kernel
+      IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (operands z).encode = true := by decide +kernel
   obtain ⟨plain,nr⟩ := checked j (List.mem_range.mpr hj)
   refine ⟨mem,cursor,plain,RetrySafe.of_word nr,?_⟩
   let v : CertiFFI.Card.Entry.Site := ⟨E,a,p.pre,j,pcAt base j,run.toSysRun,cur⟩
@@ -216,14 +216,14 @@ private theorem notNop {{w : BitVec 32}} (br : BranchWord w) :
 
 private theorem ordinary {{p : RunStep}} {{op : Listing.Op}} {{d : Nat}}
     (covered : Covered op d) (r : Retired E P p op d) :
-    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord op.encode = true := by
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true := by
   rcases covered with br | ⟨_,j,lt,rfl⟩
   · apply r.nr.ordinary
     intro eq
     subst op
     exact notNop br rfl
   · have checked : ∀ i ∈ List.range {n},
-        CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord (operands i).encode = true :=
+        IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (operands i).encode = true :=
       by decide +kernel
     exact checked j (List.mem_range.mpr lt)
 

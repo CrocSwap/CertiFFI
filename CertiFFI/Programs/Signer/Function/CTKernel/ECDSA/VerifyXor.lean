@@ -25,14 +25,14 @@ def diff (x r : Limbs4) : Limbs4 :=
   ⟨x.d0 ^^^ r.d0,x.d1 ^^^ r.d1,x.d2 ^^^ r.d2,x.d3 ^^^ r.d3⟩
 
 def putPair (v : Walk.Bytes) (p a b : BitVec 64) : Walk.Bytes :=
-  Walk.patch v p 16 (fun j => (KitStp.stpLE a b).extractLsb' (8*j) 8)
+  Walk.patch v p 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE a b).extractLsb' (8*j) 8)
 
 def put (v : Walk.Bytes) (p : BitVec 64) (a : Limbs4) : Walk.Bytes :=
   putPair (putPair v p a.d0 a.d1) (p + 16#64) a.d2 a.d3
 
 structure Reads (s : State) (v : Walk.Bytes) (p : BitVec 64) (a : Limbs4) : Prop where
-  lo : ReadOK s v p 16 (SvebM1b.pair16 a.d0 a.d1)
-  hi : ReadOK s v (p + 16#64) 16 (SvebM1b.pair16 a.d2 a.d3)
+  lo : ReadOK s v p 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d0 a.d1)
+  hi : ReadOK s v (p + 16#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 a.d2 a.d3)
 
 variable {E : Env} {s : State} {p : BitVec 64} {v : Walk.Bytes}
 
@@ -56,13 +56,13 @@ attribute [local simp] b19_g_80 b19_g_81 b19_g_82 b19_g_83 b19_g_84 b19_g_85
   b19_g_87 b19_g_88 b19_g_89 LogicalShift.Eor.operands
 
 private theorem store (g : Vector (BitVec 64) 31) (i : BitVec 5) (hi : i.toNat < 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (KitL1.onGpr g) = g[i.toNat] := by
-  simp [IsaWitness.Forms.Impl.LdstKit.storeData,KitL1.onGpr,Nat.ne_of_lt hi,hi]
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (IsaWitness.Release.Export.KitL1.onGpr g) = g[i.toNat] := by
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData,IsaWitness.Release.Export.KitL1.onGpr,Nat.ne_of_lt hi,hi]
 
 private theorem eor (g : Vector (BitVec 64) 31) (d n m : BitVec 5) :
-    (LogicalShift.result .LogicalOp_EOR false ⟨1#1,d,n,m,0#2,0#6⟩ (KitL1.onGpr g)).1 =
-      KitL1.rd64G n g ^^^ KitL1.rd64G m g := by
-  change KitL1.rd64G n g ^^^ (KitL1.rd64G m g <<< (0 : Nat)) = _
+    (LogicalShift.result .LogicalOp_EOR false ⟨1#1,d,n,m,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
+      IsaWitness.Release.Export.KitL1.rd64G n g ^^^ IsaWitness.Release.Export.KitL1.rd64G m g := by
+  change IsaWitness.Release.Export.KitL1.rd64G n g ^^^ (IsaWitness.Release.Export.KitL1.rd64G m g <<< (0 : Nat)) = _
   rw [BitVec.shiftLeft_zero]
 
 private theorem addrLdp304 (sp : BitVec 64) :
@@ -109,8 +109,8 @@ theorem xorMem (fp : t.g[29] = t.sp + 432#64) :
 theorem xorArgs (fp : t.g[29] = t.sp + 432#64) :
     (xorOut base t x r).g[0] = t.sp + 304#64 := by
   have read (g : Vector (BitVec 64) 31) (pc : BitVec 64) :
-      KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
-  simp (disch := decide) [xorOut,block19_out,KitL1.addSubImmU_val64,read,fp]
+      IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs pc g t.sp 0#4) = g[29] := rfl
+  simp (disch := decide) [xorOut,block19_out,IsaWitness.Release.Export.KitL1.addSubImmU_val64,read,fp]
   change t.sp + 432#64 - 128#64 = _
   bv_omega
 

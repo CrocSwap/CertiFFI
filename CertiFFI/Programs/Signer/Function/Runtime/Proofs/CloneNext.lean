@@ -2,8 +2,11 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Proofs.CloneMov
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs calls_of_btiL formAvoidsOkPL_append_left next_btype_s3)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -14,7 +17,7 @@ open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Forms.Impl
@@ -134,7 +137,7 @@ theorem second {real : Type} [SailReal real] [SailReal.Laws real]
   have ag := next_agree B av hc
   have hIn : InScope (seeReset stP) (seeReset stP).regs._PC acc c := by cases B.H.tr <;> assumption
   have hcfg := hIn.cfg
-  obtain ⟨reg, hh, _⟩ := CardJoinKit.host_of_rebuildAgree hcfg ag
+  obtain ⟨reg, hh, _⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hcfg ag
   have host : SvcHost (seeReset t) := by
     have e : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get stP.regs := hh
     unfold SvcHost
@@ -143,7 +146,7 @@ theorem second {real : Type} [SailReal real] [SailReal.Laws real]
   have q : QuietPend (seeReset t).regs := by
     have e : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get stP.regs := hh
     refine ⟨?_, by rw [e]; exact quiet.2⟩
-    rcases GicPendingMono.instrCycle_gicPendingMono hc with h | h
+    rcases IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono hc with h | h
     · exact h
     · exact h.trans quiet.1
   have bt := next_btype_s3 B avoids (by decide +kernel) hc

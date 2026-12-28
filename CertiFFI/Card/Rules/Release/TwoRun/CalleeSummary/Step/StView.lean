@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
+public import IsaWitness.Release.Export.SvebCycleTaken
 public import CertiFFI.Card.Rules.Release.Export.KitMem
 /-!
 # `Release.TwoRun.CalleeSummary.Step.StView`: from the cycle start to a store's state (D2309)
@@ -17,7 +17,6 @@ open IsaWitness.Release.Export.KitMem (WriteNoAlias)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.KitMem IsaWitness.Release.Export
@@ -42,10 +41,10 @@ theorem writeNoAlias_taken [IsaWitness.ModelIface.ModelFacts.ForArch]
   refine ⟨fun x hx j hj pa ha hb => h1 x hx j hj pa (rp _ ha) (rp _ hb),
     fun j hj pa ha y c ac hc d hd => ?_, fun x pa hx hp j hj c ac hc d hd => ?_⟩
   · rw [same] at hc
-    rw [SvebCycleTaken.reads_of_taken ti hc ac] at hd
+    rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken ti hc ac] at hd
     exact h2 j hj pa (rp _ ha) y c ac hc d hd
   · rw [same] at hc
-    rw [SvebCycleTaken.reads_of_taken ti hc ac] at hd
+    rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken ti hc ac] at hd
     exact h3 x pa hx (rp _ hp) j hj c ac hc d hd
 
 /-- **From the cycle start to the store call's state.** -/
@@ -96,6 +95,6 @@ theorem st_view [IsaWitness.ModelIface.ModelFacts.ForArch]
     · rw [cst] at hc; rw [me] at hd
       exact e3 x pa hx (by rw [← rpe]; exact hp) j hj c' ac hc d hd
   · rw [fetchPA_eq_of cst hm]
-    exact SvebCycleTaken.fetchPA_of_taken ti cfg hx
+    exact IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken ti cfg hx
 
 end CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step

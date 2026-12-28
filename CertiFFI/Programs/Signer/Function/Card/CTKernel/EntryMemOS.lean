@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Bridge.Cycle.ScopedMemory
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Card.OS.Standard.ObserverControls
 public import CertiFFI.Card.Rules.Release.Export.KitMemDefs
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
@@ -16,6 +16,9 @@ Co-owned by `trust-23-b467` (memory/OS/observer controls) and `runtime-arch-790c
 Uses `ScopedDataMemoryBacked` over `ctFullScope L a` (kernel `.text`, kernel `.rodata` tables,
 fixed 4128 B envelope+inner stack frame, and caller input/output buffers) with zero
 `[vvar]`/`[vdso]` claim. -/
+open IsaWitness.Release.Export.Bridge.Cycle (FetchBackedScope)
+open IsaWitness.Release.Export.Bridge.Cycle.MemoryCover (cfgAt_total_of_pair littleEndian_of_vhe_e0e tablesProtected_of_readDescDisjoint upper_alts_fault upper_walk_empty)
+open IsaWitness.Release.Export.OS.Standard (Soft)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
@@ -26,7 +29,7 @@ open IsaWitness.ModelIface.Model
 open IsaWitness.Std.MemModel.Bridge
 open CertiFFI.Card.Bridge.Cycle
 open CertiFFI.Card.Bridge.Cycle.MemoryCover
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.OS.Standard
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open CertiFFI.Card.Interrupt.Entry (HostCfg)

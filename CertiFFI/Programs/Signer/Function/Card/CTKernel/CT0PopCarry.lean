@@ -4,6 +4,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.LdpExactFacts
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScIsZeroDecode
 
 /-! Paired read facts across the register and fetch frames of a CT0 word. -/
+open IsaWitness.Release.TwoRun.LdpExact (FactsAtN Op addr seen)
+open IsaWitness.Release.TwoRun.LdpReadFacts (bigEndPre_of_userCtx)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Pop
 open Sail ArmFull ArmFull.Functions
@@ -23,7 +25,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_
 
 variable {n : Nat} {s t : State} {w : BitVec 32} {pub : Nat → Prop} {anchor va : BitVec 64}
 
-private theorem free : ∀ l ∈ S3RebuildCfg.rebuildLocs, BookFree l = true := by decide +kernel
+private theorem free : ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs, BookFree l = true := by decide +kernel
 
 open IsaWitness.Release.TwoRun.LdpScope
 
@@ -44,22 +46,22 @@ theorem update {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
   subst upd
   have view := ViewKeep.viewKeep_leafUpdate hc mem sep
   exact ⟨ldpScope_applyUpdate hc rfl mem h.scope,
-    DataBackedFrame.dataMemoryBacked_leafUpdate hc mem
-      (LdpReadFacts.bigEndPre_of_userCtx h.scope.1.abortReady.phase.1.user) h.backed,
+    IsaWitness.Release.TwoRun.DataBackedFrame.dataMemoryBacked_leafUpdate hc mem
+      (IsaWitness.Release.TwoRun.LdpReadFacts.bigEndPre_of_userCtx h.scope.1.abortReady.phase.1.user) h.backed,
     view.sep h.sep,h.low,fun i hi => by rw [view.readByte]; exact h.bytes i hi,
     fun i hi => view.leaf _ (h.normal i hi)⟩
 
-theorem move (hag : Agree S3RebuildCfg.rebuildLocs s.regs t.regs)
+theorem move (hag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hm : t.mem = s.mem) (hv : ViewKeep.ViewKeep s t)
     (wc : WordCore w t) (enc : t.regs.«__ThisInstrEnc» ≠ .__T16)
     (h : FactsAtN n pub anchor va s) : FactsAtN n pub anchor va t := by
   have step : StepReady t := ⟨wc.off,wc.user,⟨wc.emu,wc.edesr⟩,wc.btt⟩
-  have hle := S3RebuildMem.littleEndian_of_agree hag
+  have hle := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree hag
     (bigEndPre_of_userCtx h.scope.1.abortReady.phase.1.user) (bigEndPre_of_userCtx wc.user)
     h.backed.littleEndian
   exact ⟨ldpScope_of_agree hag hm hv step wc.ns enc
     (IsaWitness.Std.Leak.FetchND.V3.hde_of_off wc.off) h.scope,
-    DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle h.backed,
+    IsaWitness.Release.TwoRun.DataBackedFrame.dataMemoryBacked_of_cfg_mem hv.cfg hm hle h.backed,
     hv.sep h.sep, h.low, fun i hi => by rw [hv.readByte]; exact h.bytes i hi,
     fun i hi => hv.leaf _ (h.normal i hi)⟩
 
@@ -96,7 +98,7 @@ theorem baseObs (hk : ObsKeep s t) (rn : BitVec 5) :
   simp only [spObs hk,IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,e]
 
 theorem addrObs (x : Op) (hk : ObsKeep s t) : addr x t = addr x s := by
-  unfold addr KitLdpExact.address seen
-  rw [KitLdpPost.baseVal_see,KitLdpPost.baseVal_see,baseObs hk]
+  unfold addr IsaWitness.Release.Export.KitLdpExact.address seen
+  rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see,IsaWitness.Release.Export.KitLdpPost.baseVal_see,baseObs hk]
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Pop

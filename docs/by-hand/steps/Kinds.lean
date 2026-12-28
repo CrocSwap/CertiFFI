@@ -7,7 +7,7 @@ import CertiFFI.Card.Entry.CallSafety.LoopScalar
 import CertiFFI.Card.Entry.CallSafety.CompareValue
 import CertiFFI.Card.Entry.CallSafety.StoreMapValue
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Rules.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false
 namespace Kinds
 /-- Register number 31 is no register here: writing to it changes nothing. -/

@@ -54,13 +54,13 @@ def lemmas(words):
 abbrev checkedWords : List Nat := {words}
 
 theorem words_ok : checkedWords.all (fun i =>
-    wordContinuesOk (listing.words i) && CardNoRetry.NonRaiserWord (listing.words i)) = true := by
+    wordContinuesOk (listing.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i)) = true := by
   decide +kernel
 
 theorem word_continues (i : Nat) (mem : i ∈ checkedWords) : Continues (listing.words i) :=
   continues_of_all words_ok i mem
 
-theorem word_noRaise (i : Nat) (mem : i ∈ checkedWords) : CardNoRetry.NonRaiserWord (listing.words i) = true :=
+theorem word_noRaise (i : Nat) (mem : i ∈ checkedWords) : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i) = true :=
   nonRaiser_of_all words_ok i mem
 """
 

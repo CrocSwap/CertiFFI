@@ -4,6 +4,9 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZeroRoute
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeIsZeroBlocks
 
 /-! Carry caller memory views into the decoder and the walk environment. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (calls_of_btiL formAvoidsOkPL_mem)
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL)
@@ -43,13 +46,13 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 open CT0Frames StoreFrame IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open IsaWitness.Forms.Impl
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 def Clear (w : BitVec 32) : Prop :=
-  FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ (walkLocs ++ g4Locs)) w
+  FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ (_root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs ++ g4Locs)) w
 
 def MemClear (w : BitVec 32) : Prop :=
-  FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ walkLocs) w
+  FormAvoidsOkPL @scallPT userPcall fullInventory (rebuildAvoid ++ _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs) w
 
 theorem memClear (imm : BitVec 26) {k : Nat} (h : readAt k ∨ writeAt k) :
     MemClear (instr imm k) := by
@@ -73,7 +76,7 @@ theorem loadCheck (imm : BitVec 26) {k : Nat} (h : readAt k) :
     classifyForm (instr imm k) = some LdpOffset.form ∧
     LdpOffset.encode (loadOp k) = instr imm k ∧
     (loadOp k).Rt.toNat ≠ 31 ∧ (loadOp k).Rt2.toNat ≠ 31 ∧
-    CardNoRetry.NonRaiserWord (instr imm k) = true := by
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (instr imm k) = true := by
   rcases h with rfl|rfl|rfl|rfl|rfl <;> simp only [instr,Nat.reduceEqDiff,↓reduceIte] <;> decide +kernel
 
 theorem storeCheck (imm : BitVec 26) {k : Nat} (h : writeAt k) :
@@ -102,8 +105,8 @@ theorem Views.auth (v : Views E c k s) (cur : Cursor E.code s pc (instr imm k))
   · rename_i hl
     obtain ⟨sp,src,_⟩ := v.read hl
     refine loadAuth _ _ cur p sp ?_
-    unfold LdpExact.addr KitLdpExact.address LdpExact.seen seeReset
-    rw [KitLdpPost.baseVal_see, KitLdpPost.baseVal_see]
+    unfold IsaWitness.Release.TwoRun.LdpExact.addr IsaWitness.Release.Export.KitLdpExact.address IsaWitness.Release.TwoRun.LdpExact.seen seeReset
+    rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see, IsaWitness.Release.Export.KitLdpPost.baseVal_see]
     exact src
   split
   · rename_i hs
@@ -136,7 +139,7 @@ theorem Views.advance (v : Views E c k s) (hk : k < 18)
     obtain ⟨cf,enc,rt,rt2,nr⟩ := loadCheck imm hl
     obtain ⟨sf,ov,_⟩ := readCheck hl
     have av := memClear imm (.inl hl)
-    have drop := CardJoinKit.formAvoidsOkPL_append_drop av
+    have drop := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av
     have ag := pairAgreeBase (x := loadOp k) (lo := lo) (hi := hi) cur.ready
       ⟨cf,enc,sf,ov,rt,rt2,nr,drop,cur.bt,sp,view⟩ last
     exact hu.step cur.ready drop last (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
@@ -148,11 +151,11 @@ theorem Views.advance (v : Views E c k s) (hk : k < 18)
     obtain ⟨cf,enc⟩ := storeCheck imm hs
     have site := CT0ScCmov.storeSiteBase cur sp wr al
     have ag := storeAgree cur.ready cf enc sf ov site last
-    exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+    exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
       (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
       (zeroStep cur.ready (continuesAt go hk) last)
   have av := regClear bl hk hl hs
-  exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+  exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
     (walkRegStep cur.ready av last hu.walk)
       (zeroStep cur.ready (continuesAt go hk) last)
 

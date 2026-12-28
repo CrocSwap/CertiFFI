@@ -14,8 +14,8 @@ open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardNoRetry
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardNoRetryG
 open OSWitness.Machine OSWitness.Contract OSWitness.Deploy OSWitness.Standard
 open OSWitness.Standard.V1Join
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)
@@ -124,7 +124,7 @@ theorem card_body_env {O : OSContract} {F : VA → Prop} {k kp : O.K} {s p : Sta
       (g0.x1 + 8 + BitVec.ofNat 64 i) = some (limbByte b0 b1 b2 b3 i) := fun i hi => by
     rw [IsaWitness.Release.Export.SeeResetView.el0ReadByte?_seeReset]; exact (hDp i hi).2
   have hXp : XView base g0.x0 g0.x1 a0 a1 a2 a3 b0 b1 b2 b3 p :=
-    ⟨fun j hj => CertiFFI.Card.Rules.Release.Export.SeeResetView.codeAtPC_seeReset (hCp j hj), hS.rdd,
+    ⟨fun j hj => IsaWitness.Release.Export.SeeResetView.codeAtPC_seeReset (hCp j hj), hS.rdd,
       fun i hi => ⟨hrdA i hi, hS.leafA i hi (by rw [hrdA i hi]; rfl)⟩,
       fun i hi => ⟨hrdB i hi, hS.leafB i hi (by rw [hrdB i hi]; rfl)⟩,
       hpa, hpb, hS.walks, hbase⟩

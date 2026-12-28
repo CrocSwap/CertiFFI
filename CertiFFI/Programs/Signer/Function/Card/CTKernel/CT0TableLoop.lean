@@ -100,9 +100,9 @@ theorem updateSnap {s t : State} {j : Nat} (h : Cursor b i s)
     rw [b2_g_24,getElem_setIfInBounds_ne _ (by decide) (by decide),count]
   have flags : b2_fl_25 base g sp none v = cmp i := by
     change (ArmFull.Functions.AddWithCarry
-      (KitL1.op64U 22#5 (snapRegs (pcAt base 24) (b2_g_24 base g sp none v) sp 0#4))
+      (IsaWitness.Release.Export.KitL1.op64U 22#5 (snapRegs (pcAt base 24) (b2_g_24 base g sp none v) sp 0#4))
       (AddSubImm.opnd2 true (AddSubImm.immOf 16#12 0#1)) (AddSubImm.cin true)).2 = _
-    simp only [KitL1.op64U,snapRegs,show (22#5).toNat < 31 by decide,↓reduceDIte]
+    simp only [IsaWitness.Release.Export.KitL1.op64U,snapRegs,show (22#5).toNat < 31 by decide,↓reduceDIte]
     change (ArmFull.Functions.AddWithCarry (b2_g_24 base g sp none v)[22] _ _).2 = _
     rw [n]; rfl
   refine ⟨?_,?_⟩ <;> rintro rfl <;> simp only [block2State] at st

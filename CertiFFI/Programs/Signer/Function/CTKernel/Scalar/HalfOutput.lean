@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.Common
 
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar
@@ -15,7 +16,7 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Walk
 open CertiFFI.Card.Walk.Region
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open KitMem KitL1 S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 set_option autoImplicit false
 /-- The two normal STP stores require 8-byte alignment, including attempt SP+200. -/

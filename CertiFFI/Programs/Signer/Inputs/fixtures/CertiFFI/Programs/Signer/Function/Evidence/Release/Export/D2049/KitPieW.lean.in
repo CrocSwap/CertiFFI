@@ -11,7 +11,7 @@ a nonzero page-aligned relocation for this example.
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.KitPieW
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
-open CertiFFI.Card.Rules.Release.Export.KitPie
+open CertiFFI.Card.Rules.Release.Export.KitPie IsaWitness.Release.Export.KitPie
 set_option autoImplicit false
 
 theorem w_atB_toNat : ∃ (b a : BitVec 64) (hi : Nat), LowImage b hi ∧ a.toNat ≤ hi :=

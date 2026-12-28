@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkCalleeFrame
 public import CertiFFI.Card.Walk.OpStep
 
 /-! Shared generic transitive stack-budget and per-call-site `BL`/`RET` composition helpers
@@ -14,6 +15,9 @@ public import CertiFFI.Card.Walk.OpStep
 * `RetSite` + `compose_ret` closes a pre-`RET` contract `Contract E entry retSite Pre Mid`
   through `RET X30` (`0xd65f03c0#32`) to a full call-to-LR `Contract E entry retPC Pre Post`. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs)
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 open IsaWitness.Release.Export.KitMem (InFoot TagEq untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.CalleeFrame
@@ -230,7 +234,7 @@ structure BlSite (E : Env) (pc targetPC : BitVec 64) (w : BitVec 32) (imm : BitV
   cont : Continues w
   cf : classifyForm w = some Branch.BL.form
   enc : Branch.BL.encode imm = w
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   low : targetPC.toNat < 2 ^ 55
   tgt : Table.destination pc imm = targetPC
 
@@ -283,10 +287,9 @@ theorem compose_bl_call {E : Env} (good : E.Safe) (det : CodeDet E.code)
 /-! ### 3. Generic `RET X30` composition (`RetSite` + `compose_ret`) -/
 
 abbrev retX30Word : BitVec 32 := 0xd65f03c0#32
-abbrev retX30Fields : Branch.RET.Fields := ⟨30#5⟩
 
 private theorem retX30_av : wordRetAvoidsOk retX30Word = true := by decide +kernel
-private theorem retX30_nr : CardNoRetry.NonRaiserWord retX30Word = true := by decide +kernel
+private theorem retX30_nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord retX30Word = true := by decide +kernel
 private theorem retX30_cf : classifyForm retX30Word = some Branch.RET.form := by decide +kernel
 private theorem retX30_enc : Branch.RET.encode retX30Fields = retX30Word := by decide +kernel
 private theorem retX30_ne : retX30Word.extractLsb' 12 20 ≠ 0b11010110100111110000#20 := by decide

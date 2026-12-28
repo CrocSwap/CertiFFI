@@ -34,7 +34,7 @@ theorem singleEntry (r : LaunchRecord) (img : Image) (k : LinuxK)
     BodyAt r img s (edges r.main z (xs ++ e :: ys)) (List.replicate ((xs ++ e :: ys).length+1) k) := by
   apply body r img k (pre.append rest)
   intro i a _ _ _ _ _ _ _ _ pa' pb' _ ha el other _
-  have pc : a.regs._PC = addr r Facts.lessThanBitOff := (SvebAbiView.abiView_pc a el).symm.trans other.pc
+  have pc : a.regs._PC = addr r Facts.lessThanBitOff := (IsaWitness.Release.Export.SvebAbiView.abiView_pc a el).symm.trans other.pc
   rw [List.append_assoc] at ha
   have lo : xs.length ≤ i := by
     apply Nat.le_of_not_gt; intro lt

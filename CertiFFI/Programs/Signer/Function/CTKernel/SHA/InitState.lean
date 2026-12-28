@@ -117,9 +117,9 @@ theorem ready (base : BitVec 64) (start : Start E c) (h : Seeded c t) (p : Fill.
   · simp only [block9_out,mem]; exact pair.2.1
   · simp only [block9_out,mem]; exact pair.2.2
   · simp (disch := decide) [Next.moveX,read64,eq]
-  · simp (disch := decide) [KitL1.addSubImmU_val64,p.sp,h.sp,Call.buf]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,p.sp,h.sp,Call.buf]
     <;> rfl
-  · simp (disch := decide) [KitL1.moveWideG,Walk.WordResult.read,movz]
+  · simp (disch := decide) [IsaWitness.Release.Export.KitL1.moveWideG,Walk.WordResult.read,movz]
     <;> decide +kernel
 
 structure Writes (E : Env) (c : Call) : Prop where

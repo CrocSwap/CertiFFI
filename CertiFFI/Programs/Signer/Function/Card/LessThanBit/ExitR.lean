@@ -2,8 +2,8 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Exit
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ResidencyR
-public import CertiFFI.Card.Rules.Release.Export.CardFetchOk
-public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
+public import CertiFFI.Card.Rules.Release.Export.D2049.IrqwV2f4Kit
+public import IsaWitness.Release.Export.TwoRunCardFetchAbortExit
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitR
 
@@ -28,12 +28,13 @@ every one is mapped (`CardFetchOk.fetch_mapped_of_allOk`: the 4 fetch bytes are 
 which is all of `TouchedRes` at a register word). No hypothesis beyond `card_exit_hcr`'s, with
 `InvR` in place of `Inv`.
 -/
+open IsaWitness.Release.Export.CardExitHcr (RouteQuiet)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-open CertiFFI.Card.Rules.Release.Export.CardExitHcr IsaWitness.Std.Exception IsaWitness.Std.Release
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry IsaWitness.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardExitHcr IsaWitness.Std.Exception IsaWitness.Std.Release
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
 
@@ -154,7 +155,7 @@ theorem card_exit_irq_or_abort (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   rcases H.tr with ⟨-, -, allOk⟩ | ⟨kk, lvl, -, -, allFault⟩
   · -- every fetch alternative mapped: the 4 fetch bytes are EL0-fetchable
     obtain ⟨-, -, -, -, hb⟩ :=
-      CertiFFI.Card.Rules.Release.Export.CardFetchOk.fetch_mapped_of_allOk (H := H) (hal := hal)
+      IsaWitness.Release.Export.CardFetchOk.fetch_mapped_of_allOk (H := H) (hal := hal)
         (allOk := allOk)
     by_cases hT : TouchedRes k (seeReset p)
     · obtain ⟨cls, hcls, hout, hhcr⟩ := hready hT
@@ -163,7 +164,7 @@ theorem card_exit_irq_or_abort (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
       · exact .inr (.inr ⟨hL, hb, hT⟩)
       · exact absurd (touchedRes_reg hL hb) hT
   · -- every fetch alternative faults: an interrupt or the fetch's own abort (V2f)
-    rcases CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit (H := H)
+    rcases IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit (H := H)
         (hCfg := hcs) (wr := hwr) (hS := hrs) (hal := hal) (hall := ⟨kk, lvl, allFault⟩)
         (hrun := hc) (hel := hel) with ⟨cls, hcls, hout⟩ | habort
     · exact .inl ⟨cls, hcls, hout, fun hT => (hready hT).choose_spec.2.2⟩

@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CardCycle
-public import CertiFFI.Card.Rules.Release.Export.CardCore
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcCycleAFWitness
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 /-!
 # `Release.Export.D2049.SvebKit23`: D2049 witnesses, D2189 P1 batch 23
 
@@ -14,7 +14,7 @@ classified theorem (`s3ClassifiedScopedV2_proved`) on the start bundle gives the
 `instr` arm (final EL0) is excluded; the no-target SEE retry is excluded by `not_noTargetRetry`
 (the reached word is the fetched SVC word, a non-raiser). What remains is `exc cls h`.
 
-The same reach fact (`hword_svc`) witnesses `CardNoRetry.not_noTargetRetry` at `fullInventory`
+The same reach fact (`hword_svc`) witnesses `IsaWitness.Release.Export.CardNoRetry.not_noTargetRetry` at `fullInventory`
 and `CardNoRetryG.not_noTargetRetryG` at the export instance `IsaWitness.Release.Export.SveV1Closed.I0`.
 -/
 @[expose] public noncomputable section
@@ -31,7 +31,7 @@ open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.SvcVarAF
 
 /-- The SVC word passes the non-raiser check. -/
 theorem nonRaiser_svc :
-    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord 0x@@svc:x@@#32 = true := by
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord 0x@@svc:x@@#32 = true := by
   decide +kernel
 
 /-- Every word a cycle from `seeReset stSvcAF` can reach and decode is the fetched `SVC #0`,
@@ -40,8 +40,8 @@ private theorem hword_svc :
     ∀ (sF sX : State) (drawn : __InstrEnc × BitVec 32) (w : BitVec 32) (f : Form),
     ReachExec (seeReset stSvcAF) sF sX drawn w → classifyForm w = some f →
       f ∉ IsaWitness.Forms.Export.SeeClean.seeRaiserForms18 := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
   haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
@@ -73,19 +73,19 @@ private theorem hword_svc :
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw : fetchWord? (seeReset stSvcAF) (seeReset stSvcAF).regs._PC = some 0x@@svc:x@@#32 := by
     rw [hst, ← hwSvc]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
   rintro sF' sX drawn w f ⟨s4, hRF, hF, -⟩ hf
   obtain ⟨sF'', h⟩ := IsaWitness.Cycle.Proof.S3V2.PartFetch.fetch_ok_of_reach B.H hRF hfw sc
   rw [h] at hF
   cases hF
-  exact CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_of_word nonRaiser_svc f hf
+  exact IsaWitness.Release.Export.CardNoRetry.nonRaiser_of_word nonRaiser_svc f hf
 
 /-- D2049 joint witness of `CardCycle.cycleExc_el_ne0`: the SVC #0 exception cycle at
 `stSvcAF`. -/
 theorem w_cycleExc_el_ne0 : ∃ (real : Type) (_ : SailReal real) (inv : InventoryWitnesses)
     (s t : State) (cls : ExceptionClass), CycleExc real inv s t cls := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_Kit_Memory_Security
   haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Translate
@@ -124,16 +124,16 @@ theorem w_cycleExc_el_ne0 : ∃ (real : Type) (_ : SailReal real) (inv : Invento
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw : fetchWord? (seeReset stSvcAF) (seeReset stSvcAF).regs._PC = some 0x@@svc:x@@#32 := by
     rw [hst, ← hwSvc]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
+    exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code codeSvcAF
   rcases hout with hout | hnr
   · cases hout with
     | instr _ _ _ _ _ _ _ _ _ _ _ _ hfin =>
       rcases hel with h | h <;> rw [h] at hfin <;> exact absurd hfin (by decide)
     | exc cls h => exact ⟨Rat, _, _, _, _, cls, h⟩
-  · exact absurd hnr (CertiFFI.Card.Rules.Release.Export.CardNoRetry.not_noTargetRetry
+  · exact absurd hnr (IsaWitness.Release.Export.CardNoRetry.not_noTargetRetry
       (fun _ _ h => h) hword_svc)
 
-/-- D2049 joint witness of `CardNoRetry.not_noTargetRetry`: the SVC #0 cycle from `stSvcAF` at the
+/-- D2049 joint witness of `IsaWitness.Release.Export.CardNoRetry.not_noTargetRetry`: the SVC #0 cycle from `stSvcAF` at the
 canonical inventory. -/
 theorem w_not_noTargetRetry {real : Type} [SailReal real] [SailReal.Laws real] :
     ∃ (inv : InventoryWitnesses) (s t : State),
@@ -156,7 +156,7 @@ theorem w_not_noTargetRetryG {real : Type} [SailReal real] [SailReal.Laws real] 
     ∀ (sF sX : State) (drawn : __InstrEnc × BitVec 32) (w : BitVec 32) (f : Form),
       ReachExec s sF sX drawn w → classifyForm w = some f →
         f ∉ IsaWitness.Forms.Export.SeeClean.seeRaiserForms18 :=
-  ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0, CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0,
+  ⟨_, _, IsaWitness.Release.Export.SveV1Closed.I0, IsaWitness.Release.Export.SveV1Closed.hI0,
     IsaWitness.Release.Export.SveV1Closed.missingSysValid, _, _, stSvcAF,
     fun _ _ h => h, hword_svc⟩
 

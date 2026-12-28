@@ -202,10 +202,10 @@ elab "memory_site " h:ident ", " span:term ", " c:term : tactic => withMainConte
           ($x).Rn ($x).Rt ($off $x) false false false false (($x).Rn.toNat != 31))
       else if scalarPost && load then
         let width ← if name == "LdrbImmPost" || name == "LdrhImmPost" then `(term| 32) else `(term| LdrImmPost.regsz $x)
-        `(term| KitLoadPost.loadWbProg 4463 4464 ($ds $x) $width false
+        `(term| IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464 ($ds $x) $width false
           ($x).Rn ($x).Rt ($off $x) true true)
       else if scalarPost then
-        `(term| KitStorePost.storeWbProg 4463 4464 ($ds $x) ($x).Rn ($x).Rt ($off $x) true true)
+        `(term| IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464 ($ds $x) ($x).Rn ($x).Rt ($off $x) true true)
       else if load then
         `(term| pairLoadProg ($ds $x) false ($x).Rn ($x).Rt ($x).Rt2 ($off $x)
           $post $wb false false ($tc $x))

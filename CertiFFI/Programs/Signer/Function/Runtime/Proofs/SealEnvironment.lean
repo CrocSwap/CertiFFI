@@ -14,7 +14,7 @@ namespace CertiFFI.Programs.Signer.Runtime.T3
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit
 open CertiFFI.Programs.Signer.Function.Deploy
 open CertiFFI.Card.Rules.Release.Export.OsMaintainedSeeReset
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open OSWitness.Machine OSWitness.Deploy OSWitness.Contract OSWitness.Standard OSWitness.Linux
 open IsaWitness.Std IsaWitness.Std.Release IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Release.Export.SvebEnvRebuild (SamePend)

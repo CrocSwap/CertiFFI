@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.MemReadCallOkFacts
 public import IsaWitness.Release.Export.MemReadCallOk
 public import IsaWitness.ModelIface.Arch.Export.InstructionFacts.Memory.Internal.CallFootprintOk.Ok15Debug
 public import IsaWitness.ModelIface.Step.Export.MemReadOkCall
@@ -42,24 +43,6 @@ variable [hMF : IsaWitness.ModelIface.ModelFacts.ForArch]
   [hSF : IsaWitness.ModelIface.Step.StepFacts]
 
 end Main
-
-/-- Disjointness of `memReadOkWrites15` from `cfgLocs` (kernel-checked). -/
-theorem memReadOkWrites15_avoids_cfgLocs :
-    ∀ w ∈ memReadOkWrites15, ∀ l ∈ cfgLocs, w.overlaps l = false := by
-  decide +kernel
-
-/-- Disjointness of `memReadOkWrites15` from `avoidLocs` (kernel-checked). -/
-theorem memReadOkWrites15_avoids_avoidLocs :
-    ∀ w ∈ memReadOkWrites15, ∀ l ∈ avoidLocs, w.overlaps l = false := by
-  decide +kernel
-
-/-- Disjointness of `memReadOkWrites15` from the `S3Rebuild` `rebuildAvoid` extras
-(`translationControlLocs ++ [.bBitVec_64 .CPTR_EL3, .pstate .SS, .pstate .IL]`, kernel-checked). -/
-theorem memReadOkWrites15_avoids_rebuildExtra :
-    ∀ w ∈ memReadOkWrites15,
-      ∀ l ∈ translationControlLocs ++ [.bBitVec_64 .CPTR_EL3, .pstate .SS, .pstate .IL],
-      w.overlaps l = false := by
-  decide +kernel
 
 /-- Non-vacuity witness: `MemErrCtx` is satisfiable. -/
 theorem memErrCtx_nonempty : ∃ s : State, MemErrCtx s := by

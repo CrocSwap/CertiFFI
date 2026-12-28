@@ -41,7 +41,7 @@ inductive BranchWord : BitVec 32 → Prop where
 structure OpenEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop where
   ref : Reference P p w
   clean : CleanSpan p p.pre.regs._PC 4
-  branch : CertiFFI.Card.Walk.BranchOk p.pre
+  branch : IsaWitness.Release.Export.Walk.BranchOk p.pre
   next : Register.BTypeNext.get (seeReset p.pre).regs = 0#2
   plain : w.extractLsb' 12 20 ≠ 0xD69F0#20
   startAndEnd : ∃ inv : InventoryWitnesses,
@@ -58,7 +58,7 @@ structure RowEvidence (P : VA → Prop) (p : RunStep) (w : BitVec 32) : Prop
 
 theorem OpenEvidence.ofReady {P : VA → Prop} {p : RunStep} {pc : VA} {w : BitVec 32}
     (ref : Reference P p w) (ready : IsaWitness.Release.Export.Walk.Ready p.pre pc w)
-    (clean : CleanSpan p p.pre.regs._PC 4) (branch : CertiFFI.Card.Walk.BranchOk p.pre)
+    (clean : CleanSpan p p.pre.regs._PC 4) (branch : IsaWitness.Release.Export.Walk.BranchOk p.pre)
     (nr : CertiFFI.Card.Entry.NoRetryWord w)
     (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20) : OpenEvidence P p w :=
   ⟨ref,clean,branch,ready.next,plain,fullInventory,fun _ _ h => h,ready.start,

@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.FetchViewKeep
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWAF
 
 /-!

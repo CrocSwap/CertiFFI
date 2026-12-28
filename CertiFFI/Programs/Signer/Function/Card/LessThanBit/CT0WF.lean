@@ -62,13 +62,13 @@ theorem cfgAt_low : type_of% @CertiFFI.Programs.Signer.Function.Evidence.Release
   ct0_witness_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 theorem ltbMem : type_of% @CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.mem :=
   ct0_witness_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-theorem canon_drawsSafe : type_of% @CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe :=
+theorem canon_drawsSafe : type_of% @IsaWitness.Release.Export.CanonDraws.canon_drawsSafe :=
   ct0_witness_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-theorem canon_seeClean : type_of% @CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean :=
+theorem canon_seeClean : type_of% @IsaWitness.Release.Export.CanonDraws.canon_seeClean :=
   ct0_witness_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 theorem pure_AccessDescriptor : type_of% @DrawsPure.pure_AccessDescriptor :=
   ct0_witness_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-theorem instrCycle_gicPendingMono : type_of% @GicPendingMono.instrCycle_gicPendingMono :=
+theorem instrCycle_gicPendingMono : type_of% @IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono :=
   ct0_witness_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 theorem mem_stK_low : type_of% @CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.mem_stK_low :=
   ct0_witness_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1

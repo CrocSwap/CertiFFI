@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Cursor
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 
 /-! Single-byte copy result shared by HMAC and the nonce generator. -/
 @[expose] public noncomputable section

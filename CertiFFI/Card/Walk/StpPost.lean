@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Walk.StpPre
 public import CertiFFI.Card.Walk.Site.SiteStpHalf
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
-public import CertiFFI.Card.Rules.Release.Export.KitStpPost
+public import IsaWitness.Release.Export.KitStpPost
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
@@ -15,6 +15,12 @@ Generic post-index 64-bit pair store step with 8-byte alignment, supporting both
 and stack (`Rn = 31`) base writeback, preserving NZCV flags and `ExtraKept`.
 -/
 
+open IsaWitness.Release.Export.KitStore (storeData_congr)
+open IsaWitness.Release.Export.KitStpPost (stpPostArm stpPost_gpr stpPost_mem)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_of_endAgree extraKept_of_prefix extraKept_see extraKept_trans gpr_of_projRegs hfw_of_fetch kit_hend_of see_gpr site_bti userKept_of_endAgree)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Site (baseVal_proj)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -31,8 +37,8 @@ open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.KitMem
-open CertiFFI.Card.Rules.Release.Export.KitStore
-open CertiFFI.Card.Rules.Release.Export.KitStpPost
+open IsaWitness.Release.Export.KitStore
+open IsaWitness.Release.Export.KitStpPost
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Walk.Site
@@ -132,7 +138,7 @@ private theorem siteStpPost_of_view {canon : InventoryWitnesses} {u : State} {c 
       IsaWitness.Export.S4.s4_fetchInstr H reach sep hr hm
     have hspt : st.regs.SP_EL0 = u.regs.SP_EL0 := by rw [hr]; exact hsp
     have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn u.regs :=
-      KitLdpPost.baseVal_congr x.Rn hg hspt
+      IsaWitness.Release.Export.KitLdpPost.baseVal_congr x.Rn hg hspt
     have h16 : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := by decide
     rw [hbase, h16]
     exact ⟨store_writeReady_normal_af IsaWitness.Export.C2.cfgAtControlLocal
@@ -146,7 +152,7 @@ structure StpPostGuard (s : State) (w : BitVec 32) (x : StpPost.Fields) : Prop w
   enc : StpPost.encode x = w
   sf : x.sf = 1#1
   ov : StpPost.ovST x = false
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
@@ -177,7 +183,7 @@ structure StpPostPost (s t : State) (x : StpPost.Fields) : Prop where
     el0ReadByte? t q = el0ReadByte? (seeReset s) q
   bytes : ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 64,
     el0ReadByte? t (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + BitVec.ofNat 64 j) =
-      some ((KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
+      some ((IsaWitness.Release.Export.KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
         (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt2 s.regs)).extractLsb' (8 * j) 8)
 
 theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields}
@@ -191,7 +197,7 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
     IsaWitness.Export.S4.s4_fetchInstr H w g.cf x g.enc g.sf g.ov
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 h => ⟨(site s0 h).1, (site s0 h).2.1, (site s0 h).2.2.1, (site s0 h).2.2.2.2⟩)
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -203,14 +209,14 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
     stpPost_gpr I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H cyc r.el w hfw g.cf x g.enc g.sf g.ov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor site hend
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, mst, hPW, hmm, hsm, he, ha⟩ :=
     stpPost_mem I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H cyc w hfw g.cf x g.enc g.sf g.ov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => ⟨(site s0 h).1, (site s0 h).2.1, (site s0 h).2.2.1, (site s0 h).2.2.2.2⟩)
@@ -220,9 +226,9 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
   have hgg : st.regs.gpr = s.regs.gpr := by
     rw [est, see_gpr, gpr_of_projRegs hp]; rfl
   have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn st.regs = IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs := by
-    rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]; rfl
+    rw [est, IsaWitness.Release.Export.KitLdpPost.baseVal_see, baseVal_proj hp]; rfl
   have hPW' := hPW
-  rw [hva, KitStp.stpData_le _ _ _ hbe, storeData_congr 64 x.Rt hgg,
+  rw [hva, IsaWitness.Release.Export.KitStp.stpData_le _ _ _ hbe, storeData_congr 64 x.Rt hgg,
     storeData_congr 64 x.Rt2 hgg] at hPW'
   obtain ⟨fr, rb⟩ := bytes_of_store IsaWitness.Export.C2.cfgAtControlLocal
     IsaWitness.Export.S4.s4_fetchInstr H reach g.sep est mst hPW' g.noAlias
@@ -246,12 +252,12 @@ theorem stpPost {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPost.Fields
     exact extraKept_trans hk.2 hX
   have hfl : t.regs.PSTATE.N = s.regs.PSTATE.N ∧ t.regs.PSTATE.Z = s.regs.PSTATE.Z ∧
       t.regs.PSTATE.C = s.regs.PSTATE.C ∧ t.regs.PSTATE.V = s.regs.PSTATE.V := by
-    have hps : (KitStp.stpRegs x.Rn true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
+    have hps : (IsaWitness.Release.Export.KitStp.stpRegs x.Rn true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
         (Register.SEE.set StpPost.form.seeIndex sExec.regs) + StpPost.offset x) t1.regs).PSTATE =
         s.regs.PSTATE := by
-      have hsr : ∀ (a : BitVec 64) (r : Regs), (KitStp.stpRegs x.Rn true a r).PSTATE = r.PSTATE :=
+      have hsr : ∀ (a : BitVec 64) (r : Regs), (IsaWitness.Release.Export.KitStp.stpRegs x.Rn true a r).PSTATE = r.PSTATE :=
         fun a r => by
-          unfold KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR
+          unfold IsaWitness.Release.Export.KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR
           simp only [↓reduceIte]
           by_cases h31 : x.Rn.toNat = 31
           · simp only [h31, ↓reduceIte]; split <;> rfl

@@ -9,6 +9,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -86,7 +89,7 @@ structure StpPreGuard (s : State) (w : BitVec 32) (x : StpPre.Fields) : Prop whe
   sf : x.sf = 1#1
   ov : StpPre.ovST x = false
   stack : x.Rn = 31#5
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : BranchOk s
   oa : ∀ c, cfgAt (seeReset s) s.regs._PC = some c → c.oaBits < 56
@@ -110,7 +113,7 @@ structure StpPrePost (s t : State) (x : StpPre.Fields) : Prop where
     el0ReadByte? t q = el0ReadByte? (seeReset s) q
   bytes : ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 64,
     el0ReadByte? t (pairAddr s x + BitVec.ofNat 64 j) =
-      some ((KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
+      some ((IsaWitness.Release.Export.KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt s.regs)
         (IsaWitness.Forms.Impl.LdstKit.storeData 64 x.Rt2 s.regs)).extractLsb' (8 * j) 8)
 
 theorem stpPre {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPre.Fields}
@@ -123,7 +126,7 @@ theorem stpPre {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPre.Fields}
     IsaWitness.Export.S4.s4_fetchInstr w x B.H g.bt g.sep (fun _ => g.sp) g.wr g.al g.low
   have arm := LineCert.armStpPre (real := Rat) I₀ rfl fullInventory
     IsaWitness.Export.S4.s4_fetchInstr (fun _ _ h => h) H w g.cf x g.enc g.sf g.ov site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -135,14 +138,14 @@ theorem stpPre {s : State} {pc : BitVec 64} {w : BitVec 32} {x : StpPre.Fields}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t g.cf g.enc g.sf g.ov (fun _ h => h) rd cyc g.sep g.noAlias cfg
   obtain ⟨hv, he⟩ := stpPreKeep I₀ rfl fullInventory
     (fun _ => w) (fun _ => LineCert.siteStpPre w x)
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     0 x s t g.cf g.enc g.sf g.ov (fun _ h => h) rd cyc
   have rn : x.Rn.toNat = 31 := by rw [g.stack]; rfl
   rw [ite_eq_right (show ¬ x.Rn.toNat ≠ 31 from fun h => h rn)] at hg

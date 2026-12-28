@@ -25,12 +25,12 @@ def _edge(rows, i, depth, count):
         eq = f"\n    (stored : {stored} = f {size})"
         extra = f" ∧\n      Live z.V sp {depth} {depth} {count} (prefixValues f ({size} + 1))"
         grants = f"""  obtain ⟨span,perm⟩ := slotGrant (k := {size}) grant cover (by omega)"""
-        reg_eq = ("simp [IsaWitness.Forms.Impl.LdstKit.storeData, KitL1.onGpr]"
+        reg_eq = ("simp [IsaWitness.Forms.Impl.LdstKit.storeData, IsaWitness.Release.Export.KitL1.onGpr]"
                   if row.fields[-1] == 31 else
-                  f"exact Versions.storeReg a.g {row.fields[-1]} (by decide)")
+                  f"exact IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg a.g {row.fields[-1]} (by decide)")
         finish = f"""  refine ⟨mem, ?_⟩
   have dataEq : IsaWitness.Forms.Impl.LdstKit.storeData 64 {row.fields[-1]}
-      (KitL1.onGpr a.g) = {stored} := by {reg_eq}
+      (IsaWitness.Release.Export.KitL1.onGpr a.g) = {stored} := by {reg_eq}
   dsimp only [z]
   rw [dataEq]
   exact live.pushPrefix hi stored"""
@@ -58,7 +58,7 @@ theorem edge{i} (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
   have loc : {loop_memory.effective(row, "a")} = {address} := by
     have off : regOffsetG {reg} 3 3 a.g = {r} <<< (3 : Nat) :=
       CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx
-        {reg} 3 (by decide) (KitL1.onGpr a.g)
+        {reg} 3 (by decide) (IsaWitness.Release.Export.KitL1.onGpr a.g)
     rw [off]
     change a.sp + _ = _
     rw [atBase, scaledSlot]
@@ -115,7 +115,7 @@ def normalize_setup(i, row, pre, rhs, proof):
     if row.tag == "subImm" and row.fields[:3] == (1, 31, 31) and row.fields[4] == 0:
         depth = row.fields[3]
         rhs = f"⟨{pre}.g, {pre}.sp - {depth}#64, {pre}.fl, {pre}.V⟩"
-        proof += f"\n  rw [KitL1.addSubImmU_val64 _ _ _ rfl] at s{i}"
+        proof += f"\n  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl] at s{i}"
     if row.tag == "movz" and row.fields[:3] == (1, 0, 0):
         rd = row.fields[3]
         rhs = f"⟨{pre}.g.setIfInBounds {rd} 0#64, {pre}.sp, {pre}.fl, {pre}.V⟩"

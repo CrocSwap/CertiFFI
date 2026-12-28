@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstU
-public import CertiFFI.Card.Rules.Release.Export.KitLoadR
+public import IsaWitness.Release.Export.KitLoadR
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.InterruptView
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUB
@@ -14,11 +14,13 @@ import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 `KitLoad.ldpPost_gprR` (`KitLoadR`) for the post-index pair. `ldpStepRB`: `ldpStepR` for any
 base, including `SP`.
 -/
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr baseVal_see)
+open IsaWitness.Release.Export.SvebM1b (gpr_of_endAgree gpr_of_projRegs kit_hend_of plannedRead_run see_gpr)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 open IsaWitness.Release.Export.SvebM1b (PlannedReadPost reachFetchHyp site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 namespace CertiFFI.Card.Walk.Site
 open CertiFFI.Card.Rules.Release.TwoRun
@@ -28,7 +30,7 @@ open CertiFFI.Card.Rules.Std.Cycle
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open IsaWitness.Release.Export
 open IsaWitness.Std.Mem.Store IsaWitness.Std.Translate IsaWitness.Forms.Impl
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 set_option linter.unusedSectionVars false
 set_option autoImplicit false
 
@@ -117,7 +119,7 @@ theorem ldp_gprRB
       ∀ q : BitVec 64, q.getLsbD 55 = false →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? s q := by
   obtain ⟨sExec, st, t1, v, hp, est, mst, ⟨⟨hfr, hc1⟩, hPv, hbe, hlo, hhi⟩, hmt, hpc, ha⟩ :=
-    KitLdpSp.ldp_stepB I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw hcf x hx hsf hne hpure
+    IsaWitness.Release.Export.KitLdpSp.ldp_stepB I hI hCL hS4 hP hClean hDraws H hcyc hs0 w hfw hcf x hx hsf hne hpure
       (fun v st t => ((∀ q : BitVec 64, q.getLsbD 55 = false →
           Translate.el0ReadByte? t q = Translate.el0ReadByte? s q) ∧
           ∀ q, Translate.cfgAt t q = Translate.cfgAt s q) ∧
@@ -156,7 +158,7 @@ theorem ldp_gprRB
     rw [IsaWitness.Cycle.Proof.User.Translation.el0ReadByte_of_cfg (fun q => (hcfg q).trans (hc1 q).symm)
       hmt q]
     exact hfr q hq⟩
-  rw [gpr_of_endAgree ha, P.pairRegs_gpr _ _ _ _ (hPv.1 ▸ hbe) hRt hRt2, hPv.1, est, see_gpr, hg,
+  rw [gpr_of_endAgree ha, IsaWitness.Release.Export.SvebM1b.P.pairRegs_gpr _ _ _ _ (hPv.1 ▸ hbe) hRt hRt2, hPv.1, est, see_gpr, hg,
     hlo, hhi]
 
 end Kit
@@ -225,7 +227,7 @@ theorem ldpStepRB (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset
     t.regs._PC = s.regs._PC + 4#64 ∧
       t.regs.gpr = (s.regs.gpr.setIfInBounds x.Rt.toNat (lo (seeReset s))).setIfInBounds
         x.Rt2.toNat (hi (seeReset s)) ∧
-      SvebM1b.UserKeptV1 s.regs t.regs ∧
+      IsaWitness.Release.Export.SvebM1b.UserKeptV1 s.regs t.regs ∧
       ∀ q : BitVec 64, q.getLsbD 55 = false →
         Translate.el0ReadByte? t q = Translate.el0ReadByte? (seeReset s) q := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR

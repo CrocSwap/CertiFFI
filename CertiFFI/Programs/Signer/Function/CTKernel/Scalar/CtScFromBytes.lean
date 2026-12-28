@@ -13,6 +13,7 @@ Joins the D2936 generated basic-block contract `Gen.CtScFromBytesBlocks.block0`
 `scFromBytes` in `Scalar.Math`, reusing `CondSubN` and `SnapEval`.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScFromBytes
 
@@ -573,8 +574,8 @@ private theorem eval_all (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : Bi
 
 /-- Byte view after writing a `Limbs4` value at `[rPtr .. rPtr+31]`. -/
 def patchLimbs4 (V : Bytes) (rPtr : BitVec 64) (v : Limbs4) : Bytes :=
-  patch (patch V rPtr 16 (fun j => (KitStp.stpLE v.d0 v.d1).extractLsb' (8 * j) 8))
-    (rPtr + 16#64) 16 (fun j => (KitStp.stpLE v.d2 v.d3).extractLsb' (8 * j) 8)
+  patch (patch V rPtr 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v.d0 v.d1).extractLsb' (8 * j) 8))
+    (rPtr + 16#64) 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE v.d2 v.d3).extractLsb' (8 * j) 8)
 
 theorem ct_sc_from_bytes_contract (E : Env) (good : E.Safe) (det : CodeDet E.code) (s₀ : State)
     (base : BitVec 64) (hCode : Gen.CtScFromBytesBlocks.CodeAt E base)
@@ -643,19 +644,19 @@ theorem ct_sc_from_bytes_contract (E : Env) (good : E.Safe) (det : CodeDet E.cod
     unfold b0_V_40 b0_V_36 patchLimbs4
     rw [haddr_35, haddr_39]
     have hsd : ∀ (g' : Vector (BitVec 64) 31) (r : BitVec 5) (lr : r.toNat < 31),
-        IsaWitness.Forms.Impl.LdstKit.storeData 64 r (KitL1.onGpr g') = g'[r.toNat]'lr := by
+        IsaWitness.Forms.Impl.LdstKit.storeData 64 r (IsaWitness.Release.Export.KitL1.onGpr g') = g'[r.toNat]'lr := by
       intro g' r lr
-      simp [IsaWitness.Forms.Impl.LdstKit.storeData, KitL1.onGpr, Nat.ne_of_lt lr, lr]
-    have hs35_9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 9#5 (KitL1.onGpr (b0_g_35 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
+      simp [IsaWitness.Forms.Impl.LdstKit.storeData, IsaWitness.Release.Export.KitL1.onGpr, Nat.ne_of_lt lr, lr]
+    have hs35_9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 9#5 (IsaWitness.Release.Export.KitL1.onGpr (b0_g_35 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
         (scFromBytes bs).1.d0 := by
       rw [hsd _ 9#5 (by decide)]; simp only [BitVec.toNat_ofNat]; rw [h35_9, ht_eq, hres_eq]
-    have hs35_11 : IsaWitness.Forms.Impl.LdstKit.storeData 64 11#5 (KitL1.onGpr (b0_g_35 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
+    have hs35_11 : IsaWitness.Forms.Impl.LdstKit.storeData 64 11#5 (IsaWitness.Release.Export.KitL1.onGpr (b0_g_35 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
         (scFromBytes bs).1.d1 := by
       rw [hsd _ 11#5 (by decide)]; simp only [BitVec.toNat_ofNat]; rw [h35_11, ht_eq, hres_eq]
-    have hs39_9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 9#5 (KitL1.onGpr (b0_g_39 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
+    have hs39_9 : IsaWitness.Forms.Impl.LdstKit.storeData 64 9#5 (IsaWitness.Release.Export.KitL1.onGpr (b0_g_39 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
         (scFromBytes bs).1.d2 := by
       rw [hsd _ 9#5 (by decide)]; simp only [BitVec.toNat_ofNat]; rw [h39_9, ht_eq, hres_eq]
-    have hs39_11 : IsaWitness.Forms.Impl.LdstKit.storeData 64 11#5 (KitL1.onGpr (b0_g_39 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
+    have hs39_11 : IsaWitness.Forms.Impl.LdstKit.storeData 64 11#5 (IsaWitness.Release.Export.KitL1.onGpr (b0_g_39 base g sp fl V lo_1 hi_1 lo_18 hi_18)) =
         (scFromBytes bs).1.d3 := by
       rw [hsd _ 11#5 (by decide)]; simp only [BitVec.toNat_ofNat]; rw [h39_11, ht_eq, hres_eq]
     simp only [hs35_9, hs35_11, hs39_9, hs39_11]

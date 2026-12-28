@@ -6,14 +6,14 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscVarWd
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscStoreFrame
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.CardMemArm
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
+public import CertiFFI.Card.Rules.Release.Export.WriteReadyView
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 
 /-!
-# Joint non-vacuity of `KitStp.stpPre_sp_K` (D2049 (B))
+# Joint non-vacuity of `IsaWitness.Release.Export.KitStp.stpPre_sp_K` (D2049 (B))
 
 `stp x8, x9, [sp, #0x140]!` (`@site{pairSp}`, base `SP_EL0`) at `IscVarWd.stS`, the writable variant
 with that word (`SP_EL0 = 0`, so the target is VA `0x140` and `spBad` is false):
@@ -156,7 +156,7 @@ theorem stpPreArmSp_w (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWd.stS c acc
         @site{pairSp}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarWd.stS @site{pairSp}#32 := by
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
@@ -175,7 +175,7 @@ theorem stpPreArmSp_w (real : Type) [SailReal real] [SailReal.Laws real] :
     { sf := 1#1, imm7 := 0x28#7, Rt2 := 9#5, Rn := 31#5, Rt := 8#5 }
   have hoff : Forms.LoadStore.StpPre.offset x = 0x140#64 := by decide +kernel
   have hd : IsaWitness.Forms.Impl.LdstKit.pbytes2 64 = 16 := rfl
-  exact CertiFFI.Card.Rules.Release.Export.CardMemArm.stpPreArm
+  exact IsaWitness.Release.Export.CardMemArm.stpPreArm
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
     (fun _ _ h => h) hS4 H @site{pairSp}#32 clsWd x (by decide +kernel) rfl (by decide +kernel)
@@ -183,7 +183,7 @@ theorem stpPreArmSp_w (real : Type) [SailReal real] [SailReal.Laws real] :
     (fun s0 ⟨sF, drawn, reach⟩ => by
       obtain ⟨-, -, -, -, hlse⟩ :=
         IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
-      refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWd.btype, (fun _ => by
+      refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti hS4 _ H reach IscVarWd.btype, (fun _ => by
         have hsp :
             (Register.SEE.set Forms.LoadStore.StpPre.form.seeIndex s0.regs).SP_EL0 = 0#64 := by
           rw [show (Register.SEE.set Forms.LoadStore.StpPre.form.seeIndex s0.regs).SP_EL0 =
@@ -214,7 +214,7 @@ theorem cycleWd (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ (c : Translate.Cfg) (acc : AccessDescriptor) (sF t : State),
       Start real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWd.stS c acc
         @site{pairSp}#32 sF ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory IscVarWd.stS @site{pairSp}#32 ∧
       InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWd.stS t ∧
       (∀ w' sF, __FetchInstr IscVarWd.stS.regs._PC IscVarWd.stS = .ok (.__A64, w') sF →
@@ -231,16 +231,16 @@ theorem cycleWd (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [IscVarWd.pc]; decide,
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw : fetchWord? IscVarWd.stS IscVarWd.stS.regs._PC = some @site{pairSp}#32 := by
-    rw [← hwWd]; exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code
+    rw [← hwWd]; exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code
       codeWd
   have hq : IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend IscVarWd.stS.regs := by
     refine ⟨?_, Or.inl ?_⟩ <;> decide +kernel
-  have hnr : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord @site{pairSp}#32 = true := by
+  have hnr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord @site{pairSp}#32 = true := by
     decide +kernel
-  obtain ⟨t, ht⟩ := CertiFFI.Card.Rules.Release.Export.CardCore.progress_of_code (s := IscVarWd.stS)
+  obtain ⟨t, ht⟩ := IsaWitness.Release.Export.CardCore.progress_of_code (s := IscVarWd.stS)
     B.H B.hcs B.hWR B.hRS (by rw [hst]; exact hq) @site{pairSp}#32 (by rw [hst]; exact hfw)
     (by rw [hst]; exact sc) (by rw [hst]; exact hok) hnr (fun _ _ h => h)
-  have hfw' := CertiFFI.Card.Rules.Release.Export.CodeFetchView.hfw_of_code sc codeWd
+  have hfw' := IsaWitness.Release.Export.CodeFetchView.hfw_of_code sc codeWd
   rw [hwWd] at hfw'
   refine ⟨c, acc, sF, t, B, hok, ?_, hfw'⟩
   have h : InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory
@@ -249,7 +249,7 @@ theorem cycleWd (real : Type) [SailReal real] [SailReal.Laws real] :
   exact h
 
 /-! ## The `hready` and the frame -/
-/-- The `hready` of `KitStp.stpPre_sp_K` at `IscVarWd.stS`. -/
+/-- The `hready` of `IsaWitness.Release.Export.KitStp.stpPre_sp_K` at `IscVarWd.stS`. -/
 theorem readyWd
     {c : Translate.Cfg} {acc : AccessDescriptor}
     (H : S3HypFullG IsaWitness.Release.Export.FormInventory.fullInventory
@@ -282,7 +282,7 @@ theorem readyWd
   have hnu := hnuWd hIn.cfg H.hacc
   intro s0 ⟨sF, drawn, reach⟩
   obtain ⟨-, -, -, -, hlse⟩ := IsaWitness.Release.Export.SvebM1b.site_mem Forms.LoadStore.StpPre.form.seeIndex H reach
-  refine ⟨SvebM1b.site_bti hS4 _ H reach IscVarWd.btype, (fun _ => by
+  refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti hS4 _ H reach IscVarWd.btype, (fun _ => by
     have hsp : (Register.SEE.set Forms.LoadStore.StpPre.form.seeIndex s0.regs).SP_EL0 = 0#64 := by
       rw [show (Register.SEE.set Forms.LoadStore.StpPre.form.seeIndex s0.regs).SP_EL0 =
         s0.regs.SP_EL0 from rfl, (reachSp hS4 H reach)]
@@ -309,7 +309,7 @@ theorem readyWd
   exact ⟨WriteReadyView.store_writeReady hCL hS4 H reach hnu hr hm writableWd
     (by decide) (.inr (.inr (.inr (.inr rfl)))) (fun _ => .inr rfl) (by decide) _ D, by decide,
     by unfold Mem.Store.inQuantity16; decide +kernel⟩
-/-- **Joint non-vacuity of `KitStp.stpPre_sp_K`**: at `IscVarWd.stS` a cycle of
+/-- **Joint non-vacuity of `IsaWitness.Release.Export.KitStp.stpPre_sp_K`**: at `IscVarWd.stS` a cycle of
 `stp x8, x9, [sp, #0x140]!` exists, and the lemma applies to it (every hypothesis discharged). -/
 theorem stpPreSp_frame (real : Type) [SailReal real] [SailReal.Laws real] :
     ∃ t, InstrCycle real IsaWitness.Release.Export.FormInventory.fullInventory IscVarWd.stS t ∧
@@ -344,11 +344,11 @@ theorem stpPreSp_frame (real : Type) [SailReal real] [SailReal.Laws real] :
     intro sX sExec sMid d cs hform hr hmid
     obtain ⟨sF, drawn, hre⟩ := hr
     exact IsaWitness.Std.Cycle.InstrFrame.endAgree H hcs hWR hRS hcyc.1 hre hform hmid
-  exact KitStp.stpPre_sp_K
+  exact IsaWitness.Release.Export.KitStp.stpPre_sp_K
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl hCL hS4 hP
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ rfl)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarWd.el
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarWd.el
     @site{pairSp}#32 hfw clsWd stpXWd (by decide +kernel) rfl (by decide +kernel)
     (by decide)
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (readyWd H) hend

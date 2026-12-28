@@ -2,10 +2,12 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Start
 public import CertiFFI.Card.Interrupt.Entry.Interrupted.ReturnList
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 
 /-! The state after a return is a start state again. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_agree rLocs rLocs_sub)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP_det)
 open IsaWitness.Release.Export.S3RebuildCfg (CfgCarry)
 @[expose] public noncomputable section
@@ -84,7 +86,7 @@ open CertiFFI.Programs.Signer.Function.Card.LessThanBit (CardEntryU CardEntryS)
 open CertiFFI.Card.Interrupt CertiFFI.Card.Walk
 open OSWitness.Standard OSWitness.Linux OSWitness.Contract
 open IsaWitness.Chip IsaWitness.ModelIface.Arch.Export.QuietPoll
-open IsaWitness.Std.Cycle.InstrFrame S3RebuildMem CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export IsaWitness.Std.Regime
+open IsaWitness.Std.Cycle.InstrFrame S3RebuildMem IsaWitness.Release.Export.Assumptions IsaWitness.Release.Export IsaWitness.Std.Regime
 open IsaWitness.Std (State)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2500000
@@ -117,7 +119,7 @@ theorem sys {base pa pb : BitVec 64} (h : Returned s t) (w : Rest s t) (old : Ca
   have mm := H.mem
   have mo := H.memo
   have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
+    fun l hl => ag l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have eF := featureAt_of_agree h.rebuild (rLocs_sub (.field .FeatureImpl) (by simp [rLocs, cfgLocs]))
   have eS := featureAt_of_agree hS (by decide)
   have rdy := p.early.ready
@@ -129,7 +131,7 @@ theorem sys {base pa pb : BitVec 64} (h : Returned s t) (w : Rest s t) (old : Ca
   obtain ⟨c,acc,_,sc0,small⟩ := old.cfg0
   have pcs : (seeReset t).regs._PC = (seeReset s).regs._PC := w.pc
   have cfgT : cfgAt (seeReset t) (seeReset t).regs._PC = some c := by rw [cf, pcs]; exact sc0.cfg
-  obtain ⟨regime,_,_⟩ := CardJoinKit.host_of_rebuildAgree sc0.cfg ag
+  obtain ⟨regime,_,_⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree sc0.cfg ag
   have hcr : Register.HCR_EL2.get (seeReset t).regs = Register.HCR_EL2.get (seeReset s).regs :=
     w.wide .HCR_EL2 (by decide) (by decide)
   have scr : Register.SCR_EL3.get (seeReset t).regs = Register.SCR_EL3.get (seeReset s).regs :=
@@ -185,7 +187,7 @@ theorem sys {base pa pb : BitVec 64} (h : Returned s t) (w : Rest s t) (old : Ca
   · exact (Atom.holds_of_agree hS _ (l := .bBitVec_64 .PMUSERENR_EL0) rfl (by decide)).symm.trans sb
   · exact (Atom.holds_of_agree hS _ (l := .bBitVec_64 .MDSCR_EL1) rfl (by decide)).symm.trans se
   · show (seeReset t).regs.«__emulator_termination_opcode» = none
-    rw [← CertiFFI.Card.Rules.Release.Export.CycleKeepsUser.agree_emu hS (by decide)]; exact old.emu
+    rw [← IsaWitness.Release.Export.CycleKeepsUser.agree_emu hS (by decide)]; exact old.emu
 
 /-- The comparator's entry conditions hold again after the return. -/
 theorem ready (h : Returned s t) (w : Rest s t) (p : MachineProfile entry s) (x : XL r e k s)
@@ -195,7 +197,7 @@ theorem ready (h : Returned s t) (w : Rest s t) (p : MachineProfile entry s) (x 
   have v := x.env
   have side := h.side
   have at_ : s.regs._PC = r.base + CertiFFI.Programs.Signer.Runtime.ltbOff :=
-    (SvebAbiView.abiView_pc s v.level).symm.trans x.entry.pc
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s v.level).symm.trans x.entry.pc
   have ent := x.entry
   rw [← side] at ent
   have m : userMem t = userMem s := congrArg UserSide.mem side

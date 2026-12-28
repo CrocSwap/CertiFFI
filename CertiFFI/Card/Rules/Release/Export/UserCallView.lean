@@ -28,11 +28,12 @@ Laws: `pc_eq`, `lr_eq`, `sp_eq` (by definition), so `CallBlEntry.blEntryW_cycle`
 the AAPCS64 `Preserved` of the two views.
 -/
 
+open IsaWitness.Release.Export.SvebM1b (UserKeptV1)
 open IsaWitness.Std.UserView.Abi (Preserved)
 @[expose] public noncomputable section
 open CertiFFI.Card.Rules.Release.Export.CallBlEntry
 open CertiFFI.Card.Rules.Release.Export.CallRule
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Std.Cycle
 open CertiFFI.Card.Rules.Std.Cycle.Call
 open CertiFFI.Card.Rules.Std.Cycle.Call.CallContractW
@@ -43,7 +44,7 @@ namespace CertiFFI.Card.Rules.Release.Export.UserCallView
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms IsaWitness.Forms.Impl
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Std.Translate
+open IsaWitness.Release.Export.SvebM1b IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Std.Cycle.Call IsaWitness.Std.UserView.Abi CertiFFI.Card.Rules.Release.Export.CallRule
 set_option autoImplicit false
 

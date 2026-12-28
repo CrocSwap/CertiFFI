@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtHmacSha256Blocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Cursor
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 
 /-! The inner and outer HMAC key masks use the same byte loop with
 different source registers. -/
@@ -50,18 +50,18 @@ theorem cursors :
 theorem counter (k : Nat) (count : (g[9].setWidth 32).toNat = k+1) :
     (out outer base g sp fl V d).g[9] = BitVec.ofNat 64 k ∧
     condHolds 1#4 (flags outer base g sp fl V d) = (k != 0) := by
-  have h := Walk.Counter.countdown ⟨0,9,9,1,0⟩
+  have h := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,9,9,1,0⟩
     (snapRegs (pcAt base (if outer then 140 else 16)) g sp 0#4) k
     (by decide) rfl count
   cases outer <;> constructor
   · simp
     exact h.1
   · unfold condHolds
-    exact Walk.Counter.branch_ne _ k h.2
+    exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ k h.2
   · simp
     exact h.1
   · unfold condHolds
-    exact Walk.Counter.branch_ne _ k h.2
+    exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ k h.2
 
 theorem untouched (r : Fin 31) (lo : 13 ≤ r.val) (stable : outer = true → r.val ≠ 20) :
     (out outer base g sp fl V d).g[r.val] = g[r.val] := by

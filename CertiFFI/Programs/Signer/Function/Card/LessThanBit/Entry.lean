@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryDefs
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Rebuild
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryImage
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.Entry
 
@@ -38,14 +38,14 @@ open IsaWitness.Std.Release
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 
 section Bridge
 variable [IsaWitness.ModelIface.Step.StepFacts]
 
 private theorem codeImage_seeReset {base : VA} {s : State} (h : CodeImage base s) :
     CodeImage base (seeReset s) :=
-  fun j hj => CertiFFI.Card.Rules.Release.Export.SeeResetView.codeAtPC_seeReset (h j hj)
+  fun j hj => IsaWitness.Release.Export.SeeResetView.codeAtPC_seeReset (h j hj)
 
 end Bridge
 

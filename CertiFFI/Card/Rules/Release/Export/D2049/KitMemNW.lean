@@ -16,6 +16,7 @@ holds at a one-byte footprint (`va = 0x10`, `n = 1`) whose byte is EL0-readable
 and reads PA `0x20000 + va` (`splitX`). Every walk descriptor lies below `0x4000` (`descBound`),
 apart from the data page at `0x20000`.
 -/
+open IsaWitness.Release.Export.KitMem (WriteNoAliasX)
 @[expose] public noncomputable section
 open CertiFFI.Card.Tests.State.W11
 namespace CertiFFI.Card.Rules.Release.Export.D2049.KitMemNW

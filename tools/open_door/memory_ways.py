@@ -290,7 +290,7 @@ class Way:
             else:
                 (rt, text), = result
                 target = f"({target}.setIfInBounds {rt} {text})"
-                ready = "Transfer.loadX _" if size == 8 else "Transfer.loadW _ (by decide)"
+                ready = "Transfer.loadX _" if size == 8 else "IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW _ (by decide)"
                 if proofs[0] != "rfl":
                     ready = f"({ready}).trans ({proofs[0]})"
                 step_ = f"congrArg (fun z => {g(i)}.setIfInBounds {rt} z) ({ready})"
@@ -412,11 +412,11 @@ class Way:
                 data.append(f"({ready}).trans ({why})" if why and src else ready)
             new.append(value)
         if len(lanes) == 1:
-            whole = f"(d := Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData {8 * size} {lanes[0]} (KitL1.onGpr {pre}.g)))"
+            whole = f"(d := Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData {8 * size} {lanes[0]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)))"
             proof = data[0]
         else:
             kit, rd = ("stpLE", "rd64G") if size == 8 else ("stpLEW", "rd32G")
-            whole = f"(d := KitStp.{kit} (KitL1.{rd} {lanes[0]} {pre}.g) (KitL1.{rd} {lanes[1]} {pre}.g))"
+            whole = f"(d := KitStp.{kit} (IsaWitness.Release.Export.KitL1.{rd} {lanes[0]} {pre}.g) (IsaWitness.Release.Export.KitL1.{rd} {lanes[1]} {pre}.g))"
             proof = f"WriteGen.two_{letter} ({data[0]}) ({data[1]})"
         lines.append(f"have acc{word} := store_{rule} {call} {' '.join(given)} {whole} ({proof})")
         lines += [f"have span{word} := acc{word}.1", f"have perm{word} := acc{word}.2.1"]

@@ -7,10 +7,12 @@ public import CertiFFI.Card.Walk.Readback
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.KitL1Sp
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitL1Sp
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.KitL1 (addSubImmU awc_sub64 gprVec_projRegs onGpr op64U rd64G rd64_G)
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -90,7 +92,7 @@ theorem copyX_value (s : State) (dst src : BitVec 5) :
   rw [show rd64G 31#5 s.regs.gpr = 0#64 from rfl, BitVec.zero_or]
 
 theorem Cursor.mov {code : Text} {s : State} {pc p : BitVec 64} {w v : BitVec 32}
-    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (dst src : BitVec 5) (cf : classifyForm w = some Orr.form) (enc : Orr.data.encode (copyX dst src) = w)
     (hp : pc + 4#64 = p) (half : p.getLsbD 55 = pc.getLsbD 55) (next : code p v) :
     ∃ t, UserCycle Rat fullInventory s t ∧ Cursor code t p v ∧ ReadFrame s t ∧
@@ -104,7 +106,7 @@ theorem Cursor.mov {code : Text} {s : State} {pc p : BitVec 64} {w v : BitVec 32
   exact ⟨t, h.cycle, r, ⟨k, h.frame, h.vec, h.extra⟩, hg, h.out.2.2.2.1⟩
 
 theorem Cursor.call {code : Text} {s : State} {pc p : BitVec 64} {w v : BitVec 32}
-    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (x : BitVec 26) (cf : classifyForm w = some Forms.Branch.BL.form) (enc : Forms.Branch.BL.encode x = w)
     (hp : pc + sign_extend (x +++ 0#2) 64 = p) (low : p.toNat < 2 ^ 55)
     (half : p.getLsbD 55 = pc.getLsbD 55) (next : code p v) :
@@ -120,7 +122,7 @@ theorem Cursor.call {code : Text} {s : State} {pc p : BitVec 64} {w v : BitVec 3
   obtain ⟨r, k⟩ := cur.advance hw h.cycle (h.pc.trans target) half next (fun _ _ _ _ _ => h.frame _)
   exact ⟨t, h.cycle, r, ⟨k, h.frame, h.vec, h.extra⟩, by rw [h.gpr, cur.ready.atPC], h.sp⟩
 theorem Cursor.subStack {code : Text} {s : State} {pc p : BitVec 64} {w v : BitVec 32}
-    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (n : BitVec 12) (cf : classifyForm w = some IsaWitness.Forms.Impl.Forms.AddSubImm.Sub.form)
     (enc : IsaWitness.Forms.Impl.Forms.AddSubImm.Sub.data.encode ⟨1,31,31,n,0⟩ = w)
     (hp : pc + 4#64 = p) (half : p.getLsbD 55 = pc.getLsbD 55) (next : code p v) :

@@ -104,7 +104,7 @@ def Frame (bits : Nat) (f : Code) (kept result frame : Nat)
     let bottom := s.regs.SP_EL0 - BitVec.ofNat 64 frame
     ByteBudget E s bottom frame →
     (frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
-    Returns plan E s (KitMem.InFootX bottom frame) (steps s) fun t =>
+    Returns plan E s (IsaWitness.Release.Export.KitMem.InFootX bottom frame) (steps s) fun t =>
       ∃ g V, atState s g s.regs.SP_EL0 none V t ∧ Kept kept s g ∧
         Versions.Effect (memory s) V bottom frame ∧ reg bits g result = value s
 
@@ -119,7 +119,7 @@ def Calls (bits : Nat) (f : Code) (reaches : List Code) (kept result frame : Nat
     let bottom := s.regs.SP_EL0 - BitVec.ofNat 64 frame
     ByteBudget E s bottom frame →
     (frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
-    Returns plan E s (KitMem.InFootX bottom frame) (steps s) fun t =>
+    Returns plan E s (IsaWitness.Release.Export.KitMem.InFootX bottom frame) (steps s) fun t =>
       ∃ g V, atState s g s.regs.SP_EL0 none V t ∧ Kept kept s g ∧
         Versions.Effect (memory s) V bottom frame ∧ reg bits g result = value s
 

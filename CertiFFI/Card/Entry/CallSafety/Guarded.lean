@@ -31,7 +31,7 @@ structure GuardCell (s : State) (bottom : BitVec 64) (frame : Nat) (p y : BitVec
 
 /-- The data that the function may touch: its stack, the slot and the guard. -/
 def GuardScope (bottom : BitVec 64) (frame : Nat) (slot guard p : BitVec 64) : Prop :=
-  KitMem.InFootX bottom frame p ∨ KitMem.InFootX slot 8 p ∨ KitMem.InFootX guard 8 p
+  IsaWitness.Release.Export.KitMem.InFootX bottom frame p ∨ IsaWitness.Release.Export.KitMem.InFootX slot 8 p ∨ IsaWitness.Release.Export.KitMem.InFootX guard 8 p
 
 /-- Like `Frame`, for a function that checks the stack guard. `slot` is the address of the 8 bytes that hold the address of the guard. The code
 computes it. The address of the guard itself is no argument: this holds for EVERY address `guard`, a multiple of 8, that the slot can hold.
@@ -80,7 +80,7 @@ theorem spanGuard (c : GuardCell s bottom frame guard y) (even : guard.toNat % 8
   ⟨c.read.low, even, fun i hi => .inr (.inr ⟨i, hi, rfl⟩)⟩
 
 /-- What it may touch in its stack (from `FrameSlots.grantAt`), it may touch here. -/
-theorem spanStack {n k : Nat} (h : SpanAt (KitMem.InFootX bottom frame) p n k) : SpanAt (GuardScope bottom frame slot guard) p n k :=
+theorem spanStack {n k : Nat} (h : SpanAt (IsaWitness.Release.Export.KitMem.InFootX bottom frame) p n k) : SpanAt (GuardScope bottom frame slot guard) p n k :=
   ⟨h.low, h.aligned, fun i hi => .inl (h.covers i hi)⟩
 
 /-! ## The stack -/
@@ -101,15 +101,15 @@ theorem carry {b : BitVec 64} {k j n size : Nat} {x : BitVec (n * 8)} (old : Sav
 
 /-- The flags of `subs xD, xN, xM` and of `cmp xN, xM`. -/
 theorem flags (g : Vector (BitVec 64) 31) (n m d : BitVec 5) (hn : n.toNat < 31) (hm : m.toNat < 31) :
-    (AddSubShift.result true true ⟨1, 0, m, 0, n, d⟩ (KitL1.onGpr g)).2 = FlagValue.arithmetic true g[n.toNat] g[m.toNat] := by
-  change (ArmFull.Functions.AddWithCarry (KitL1.rd64G n g) (AddSubImm.opnd2 true (KitL1.rd64G m g <<< (0 : Nat))) (AddSubImm.cin true)).2 = _
+    (AddSubShift.result true true ⟨1, 0, m, 0, n, d⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).2 = FlagValue.arithmetic true g[n.toNat] g[m.toNat] := by
+  change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G n g) (AddSubImm.opnd2 true (IsaWitness.Release.Export.KitL1.rd64G m g <<< (0 : Nat))) (AddSubImm.cin true)).2 = _
   rw [BitVec.shiftLeft_zero, WordResult.read64 g n hn, WordResult.read64 g m hm]
   rfl
 
 /-- When the copy and the guard are the same number, `b.ne` to the call of `__stack_chk_fail` is not taken, and `b.eq` around it is. -/
 theorem passes (g : Vector (BitVec 64) 31) (n m d : BitVec 5) (hn : n.toNat < 31) (hm : m.toNat < 31) (same : g[n.toNat] = g[m.toNat]) :
-    condHolds 1#4 (AddSubShift.result true true ⟨1, 0, m, 0, n, d⟩ (KitL1.onGpr g)).2 = false ∧
-    condHolds 0#4 (AddSubShift.result true true ⟨1, 0, m, 0, n, d⟩ (KitL1.onGpr g)).2 = true := by
+    condHolds 1#4 (AddSubShift.result true true ⟨1, 0, m, 0, n, d⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).2 = false ∧
+    condHolds 0#4 (AddSubShift.result true true ⟨1, 0, m, 0, n, d⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).2 = true := by
   rw [flags g n m d hn hm, same, CompareValue.sub_ne (.inr rfl), CompareValue.sub_eq (.inr rfl)]
   simp
 

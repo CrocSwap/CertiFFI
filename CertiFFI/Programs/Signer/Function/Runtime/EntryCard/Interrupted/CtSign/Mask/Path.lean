@@ -58,7 +58,7 @@ theorem Covered.text {L : CtKernelLayout} {img : CtKernelImage} (h : Covered L i
   have code := hi.codeAt (k := 0) (by decide)
   rw [show pc + BitVec.ofNat 64 0 = pc by simp] at code
   obtain ⟨b0, b1, b2, b3, word', code'⟩ := cur.ready.code
-  have one := (CodeFetchView.fetchWord_of_code code).symm.trans (CodeFetchView.fetchWord_of_code code')
+  have one := (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code).symm.trans (IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code')
   rw [word'] at one
   have same : imageWord img i = w := word.symm.trans (Option.some.inj one)
   exact same ▸ kept

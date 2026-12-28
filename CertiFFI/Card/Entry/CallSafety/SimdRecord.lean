@@ -129,7 +129,7 @@ theorem one {X Y : State → Prop} (placed : plan pc = some (op,align))
 
 theorem noData {X Y : State → Prop} (placed : plan pc = some (op,align))
     (det : CodeDet E.code) (code : E.code pc op.encode) (hw : Continues op.encode)
-    (nr : CardNoRetry.NonRaiserWord op.encode = true) (sh : shape op = .noData)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true) (sh : shape op = .noData)
     (step : Simd.Timed 1 E pc nextPC X Y) : Contract plan E scope 1 pc nextPC X Y :=
   one placed det code step fun _ _ _ mem cur => ⟨mem,cur,hw.ne,RetrySafe.of_word nr,by rw [sh]; trivial⟩
 
@@ -137,7 +137,7 @@ variable {s : State} {x z : Simd.Snap} {rn : BitVec 5} {b : VA}
 
 theorem recordIndexed {ix : Option AccessIndex} {off : VA} {size : Nat} (placed : plan pc = some (op,align)) (det : CodeDet E.code)
     (code : E.code pc op.encode) (hw : Continues op.encode)
-    (nr : CardNoRetry.NonRaiserWord op.encode = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord op.encode = true)
     {wr : Bool} (sh : shape op = .memory ⟨rn,off,size,wr,ix⟩)
     (addr : ByteAccess.indexedEffective x.core rn off ix = b) (stack : stackOK x.core.sp rn)
     (positive : 0 < align) (span : SpanAt scope b size align)

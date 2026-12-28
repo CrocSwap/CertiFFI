@@ -40,7 +40,7 @@ theorem saveOfReach (h : SaveFeatures (resetSeeV42 s))
   · unfold featureAt; rw [← e]; exact h.bti
 
 /-- The branch-target check at the cycle start decides the check at the decoder input. -/
-theorem passOfReach (h : CertiFFI.Card.Walk.BranchOk s)
+theorem passOfReach (h : IsaWitness.Release.Export.Walk.BranchOk s)
     (reach : ReachFrame (resetSeeV42 s) a c) : CertiFFI.Card.Walk.Unfaulted a.regs := by
   rcases h.reset with clear | page
   · exact .clear (by rw [reach.pstate]; exact clear)
@@ -55,7 +55,7 @@ theorem tagOfProfiles {t : State} (x : ReplayProfile entry s) (y : ReplayProfile
 
 theorem makeInput (pre : entryControls (ReplayProfile entry) s)
     (y : EntryY.AccessOK (TagClosed P) l s) (save : SaveFeatures (resetSeeV42 s))
-    (branch : CertiFFI.Card.Walk.BranchOk s) (fetch : FetchHyp (resetSeeV42 s) c acc)
+    (branch : IsaWitness.Release.Export.Walk.BranchOk s) (fetch : FetchHyp (resetSeeV42 s) c acc)
     (word : fetchWord? (resetSeeV42 s) s.regs._PC = some w)
     (reach : ReachExec (resetSeeV42 s) f a d w)
     (running : Halted () a = .ok false a)

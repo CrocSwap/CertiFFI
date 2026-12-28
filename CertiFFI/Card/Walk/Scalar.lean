@@ -9,6 +9,10 @@ public import CertiFFI.Card.Walk.LogicalImm
 public import CertiFFI.Card.Walk.Subs
 public import CertiFFI.Card.Walk.Immediate
 public import CertiFFI.Card.Walk.CallFrames
+open IsaWitness.Release.Export.KitL1 (op64U)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept btLocs eretTop)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -87,12 +91,12 @@ theorem At.userPC (h : a.At s₀ i s) : (projRegs s).pc = a.pc i := by
 structure Next (a : Table) (i : Nat) : Prop where
   inRange : i+1 < a.len
   cont : Continues (a.word i)
-  nr : CardNoRetry.NonRaiserWord (a.word i) = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (a.word i) = true
 
 theorem Valid.checked (_good : a.Valid) (i : Nat) (w : BitVec 32) (n : Nat)
     (len : n = a.len) (word : w = a.word i) (hi : i+1 < n)
     (ck : ChecksFor (rebuildAvoid ++ fpLocs ++ btLocs) w)
-    (ne : w.extractLsb' 12 20 ≠ eretTop) (nr : CardNoRetry.NonRaiserWord w = true) :
+    (ne : w.extractLsb' 12 20 ≠ eretTop) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) :
     a.Next i := by
   subst w n
   exact ⟨hi,ck.cont rfl ne,nr⟩

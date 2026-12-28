@@ -8,6 +8,8 @@ public import CertiFFI.Card.Interrupt.Ram
 /-! The read of an `ldp` whose first byte has no readable translation: both words are never read,
 the first half takes a data abort at the address of the load. -/
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open)
+open IsaWitness.Release.Export.SvebM1b (ldpProg pairLoad_cases)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs run_setRegs run_test site_view)
 @[expose] public noncomputable section
@@ -20,7 +22,7 @@ open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.
 open IsaWitness.Std.UserView IsaWitness.Std.Translate IsaWitness.Std.Mem.Store
 open IsaWitness.Forms.Impl.Forms.AddSubShift (rd64)
 open IsaWitness.Release.Export.TwoRunCallNodes
-open SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 2000000
@@ -174,10 +176,10 @@ theorem site_abort {canon inv : InventoryWitnesses} {s sF s0 st : State} {c : Cf
     rw [h1, h2, h3]
     rfl
   have htme : IsaWitness.Forms.Impl.Mem.tmeFlag st.regs = false := by simp [IsaWitness.Forms.Impl.Mem.tmeFlag, hTme]
-  have S := ReadReadyView.accScope_accGPR0 D st.regs hss htme
+  have S := IsaWitness.Release.Export.ReadReadyView.accScope_accGPR0 D st.regs hss htme
   obtain ⟨d, sc⟩ := S3V2Surge.inScope_of_execInvW' bS eS va _ S.el0 S.nonsecure S.kind S.plain
   have view : accessOf (access D st.regs) true = ⟨false, true, false, true⟩ :=
-    GprLoadAccess.accessOf_load true D st.regs
+    IsaWitness.Release.Export.GprLoadAccess.accessOf_load true D st.regs
   have none : el0ReadByte? st va = none := (rd va).trans miss
   have bad : ∀ alt ∈ (translate d (memOf st) (accessOf (access D st.regs) true) va).alts,
       ∀ pa a g p, alt.outcome = .ok pa a g p → False := by

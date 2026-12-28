@@ -1,13 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.CodeFetchView
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-public import CertiFFI.Card.Rules.Release.Export.CardBlArm
-public import CertiFFI.Card.Rules.Release.Export.SvebRetArm
+public import IsaWitness.Release.Export.TwoRunCardNoRetryG
+public import IsaWitness.Release.Export.CardBlArm
+public import IsaWitness.Release.Export.SvebRetArm
 public import IsaWitness.Release.Export.DrawsPure
 /-!
 # `Release.Export.LineCert.Progress`: progress at every PC of any straight-line line
@@ -18,17 +18,20 @@ instance time). Per-kind arms from the generic sites: `armRet` (`siteRet` → `r
 (`siteBl` → `CardBlArm.blArm`). Register forms use `CardRegArm.regArm` with the form's shape data;
 LDPs use `SvebD2Arms.ldp_arm` with the card's LDP site (both generated per instance).
 -/
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
+open IsaWitness.Release.Export.CardNoRetry (NonRaiserWord)
+open IsaWitness.Release.Export.CardNoRetryG (progress_of_codeG)
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry
-open CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-open CertiFFI.Card.Rules.Release.Export.KitBranch
+open IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.KitBranch
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Rules.Release.Export.CardNoRetryG
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry IsaWitness.Release.Export.CardNoRetryG
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
@@ -61,7 +64,7 @@ theorem armRet {u : State} {c0 : Translate.Cfg} {acc : AccessDescriptor}
     (x : IsaWitness.Forms.Impl.Forms.Branch.RET.Fields)
     (hx : IsaWitness.Forms.Impl.Forms.Branch.RET.encode x = w) (hs : siteRet w u) :
     FormRunOkAt real inv u w :=
-  CertiFFI.Card.Rules.Release.Export.SvebM1b.ret_arm I hI H w hcf x hx hs.1
+  IsaWitness.Release.Export.SvebM1b.ret_arm I hI H w hcf x hx hs.1
 
 /-- **BL arm** from the generic BL site (`CardBlArm.blArm` at the canonical inventory). -/
 theorem armBl [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
@@ -71,7 +74,7 @@ theorem armBl [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts]
     (w : BitVec 32) (hcf : classifyForm w = some IsaWitness.Forms.Impl.Forms.Branch.BL.form)
     (x : BitVec 26) (hx : IsaWitness.Forms.Impl.Forms.Branch.BL.encode x = w)
     (hs : siteBl w u) : FormRunOkAt real inv u w :=
-  CertiFFI.Card.Rules.Release.Export.KitBranch.blArm I hI H.invCanon hS4 H w hcf x hx
+  IsaWitness.Release.Export.KitBranch.blArm I hI H.invCanon hS4 H w hcf x hx
     (fun sF sX drawn reach s' hs' => hs sX ⟨sF, drawn, reach⟩ s' hs')
 
 end Arms

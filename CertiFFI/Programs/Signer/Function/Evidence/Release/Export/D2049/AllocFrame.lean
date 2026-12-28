@@ -2,9 +2,11 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit14
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildFetchFrame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameNext
 /-! Joint witnesses for the instruction-frame route. The CT0 load gives a
 backed next word. The W11 add gives the descriptor and VA range facts. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid rebuildLocs rebuild_agree)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (retryScopePT runScopePT scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -16,7 +18,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 set_option autoImplicit false
 
-open IsaWitness.ModelIface.Model IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.ModelIface.Model IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
 private theorem raw_of {real : Type} [SailReal real] [SailReal.Laws real]

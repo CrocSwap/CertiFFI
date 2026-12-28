@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.KitPie
 public import CertiFFI.Card.Rules.Release.Export.KitPieDefs
-public import CertiFFI.Card.Rules.Release.Export.KitL1Adrp
+public import IsaWitness.Release.Export.KitL1Adrp
 /-!
 # IsaWitness.Release.Export.KitPie
 
@@ -18,8 +19,9 @@ form is the `b := 0` instance (`atB_zero`). This kit holds the arithmetic every 
 * `RegionB b R`: the PCs `b + y` for link PCs `y ∈ R`; `regionB_zero`, `regionB_atB`;
 * `pageOf_atB`: the page of `b + a` is `b + pageOf a` (`ADRP` over the base; `KitL1.pageOf_add`).
 -/
+open IsaWitness.Release.Export.KitPie (atB)
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.KitL1
+open IsaWitness.Release.Export.KitL1
 namespace CertiFFI.Card.Rules.Release.Export.KitPie
 open IsaWitness.Release.Export
 set_option autoImplicit false
@@ -69,10 +71,5 @@ theorem regionB_zero (R : BitVec 64 → Prop) (pc : BitVec 64) : RegionB 0 R pc 
 
 theorem regionB_atB (b : BitVec 64) (R : BitVec 64 → Prop) (y : BitVec 64) (h : R y) :
     RegionB b R (atB b y) := ⟨y, h, rfl⟩
-
-/-- `ADRP` over the base: the page of `b + a` is `b + pageOf a` for an aligned `b`. -/
-theorem pageOf_atB {b : BitVec 64} (hb : Aligned b) (a : BitVec 64) :
-    KitL1.pageOf (atB b a) = atB b (KitL1.pageOf a) :=
-  KitL1.pageOf_add b a hb
 
 end CertiFFI.Card.Rules.Release.Export.KitPie

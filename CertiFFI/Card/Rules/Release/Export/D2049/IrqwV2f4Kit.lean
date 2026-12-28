@@ -2,10 +2,10 @@
 module
 public import IsaWitness.Release.Export.FormInventory
 
-public import CertiFFI.Card.Rules.Release.Export.CardFetchOk
+public import IsaWitness.Release.Export.TwoRunCardFetchOk
 public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.D2049.RatCarrier
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import IsaWitness.Release.Export.SvebCanon
 
 /-!
@@ -16,15 +16,16 @@ the cycle ends at EL0, export instance `SveV1Closed.I0` (`canon I0 hI0 = fullInv
 carrier (the allowlisted `SailReal.Laws` hoists `real`).
 -/
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 
 open IsaWitness.Release.Export.FormInventory
-open CertiFFI.Card.Rules.Release.Export.CardFetchOk
+open IsaWitness.Release.Export.CardFetchOk
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
-open CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+open IsaWitness.Release.Export.D2049.RatCarrier
 open CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 open CertiFFI.Card.Tests.State.W11
 set_option autoImplicit false
 
@@ -33,7 +34,7 @@ namespace CertiFFI.Card.Rules.Release.Export.D2049.IrqwV2f4Kit
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release IsaWitness.Std.UserView IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 
 attribute [local instance] missingSysValid modelFacts_ForArch modelFacts_Kit_Memory_Security
   arch_ArchFacts_Translate arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Fetch_FetchWord
@@ -131,9 +132,9 @@ theorem w_fetch_mapped_of_allOk :
     And (IsaWitness.Std.Cycle.Proof.S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I hI) inv u
         c acc)
     (And (u.regs._PC.toNat % 4 = 0)
-    (CertiFFI.Card.Rules.Release.Export.CardFetchOk.FetchAllOk u c acc))))) := by
-  letI : Sail.SailReal Rat := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI : Sail.SailReal.Laws Rat := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+    (IsaWitness.Release.Export.CardFetchOk.FetchAllOk u c acc))))) := by
+  letI : Sail.SailReal Rat := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI : Sail.SailReal.Laws Rat := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, H, hcs, wr, hS, -, -, -, -⟩ :=
     CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25.w11Facts Rat
   obtain ⟨t, hrun, hel⟩ := CertiFFI.Card.Rules.Release.Export.D2049.SvebKit25.run_w11 Rat
@@ -143,7 +144,7 @@ theorem w_fetch_mapped_of_allOk :
     rw [IsaWitness.Release.Export.SvebM1b.canon_eq_full]; exact H
   have hal : (seeReset CertiFFI.Card.Tests.State.W11.st).regs._PC.toNat % 4 = 0 := by
     rw [CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness.seeReset_st]; decide +kernel
-  have ok := CertiFFI.Card.Rules.Release.Export.CardFetchOk.allOk_of_el0 I0 hI0 H' hcs wr hS hal hrun hel
+  have ok := IsaWitness.Release.Export.CardFetchOk.allOk_of_el0 I0 hI0 H' hcs wr hS hal hrun hel
   exact ⟨_, _, I0, hI0, missingSysValid, inferInstance, inferInstance, inferInstance,
     _, _, c, acc, H', hal, ok⟩
 

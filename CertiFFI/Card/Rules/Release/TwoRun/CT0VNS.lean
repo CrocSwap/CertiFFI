@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.CT0V
-public import CertiFFI.Card.Rules.Release.TwoRun.CycleTopNSR
+public import IsaWitness.Release.Export.TwoRunCycleTopNSR
 
 /-!
 # `Release.TwoRun.CT0VNS`: `ct0V_chain` with the no-SError premise from the cycle outcome (CT0 O5)
@@ -12,6 +12,7 @@ with `hnsR` discharged from the card's cycle outcome, `(L₀ i).sinv s → Cycle
 (`hnsR_of_cycleResult`; at the card instance from `SveV1.CycleFacts`, phasec).
 -/
 
+open IsaWitness.Release.TwoRun (hnsR_of_cycleResult hpoll_of_quiet topLevel_spair_nsR)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun

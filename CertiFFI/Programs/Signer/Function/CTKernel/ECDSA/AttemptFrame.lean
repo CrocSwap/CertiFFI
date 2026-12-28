@@ -25,12 +25,12 @@ open V (Same transfer putPair pairHere pairSeparate outside Effect)
 
 structure Saves (s : State) (w : Walk.Bytes) (sp : BitVec 64)
     (r : Vector (BitVec 64) 31) : Prop where
-  at400 : ReadOK s w (sp + 400#64) 16 (SvebM1b.pair16 r[29] r[30])
-  at416 : ReadOK s w (sp + 416#64) 16 (SvebM1b.pair16 r[28] r[27])
-  at432 : ReadOK s w (sp + 432#64) 16 (SvebM1b.pair16 r[26] r[25])
-  at448 : ReadOK s w (sp + 448#64) 16 (SvebM1b.pair16 r[24] r[23])
-  at464 : ReadOK s w (sp + 464#64) 16 (SvebM1b.pair16 r[22] r[21])
-  at480 : ReadOK s w (sp + 480#64) 16 (SvebM1b.pair16 r[20] r[19])
+  at400 : ReadOK s w (sp + 400#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[29] r[30])
+  at416 : ReadOK s w (sp + 416#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[28] r[27])
+  at432 : ReadOK s w (sp + 432#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[26] r[25])
+  at448 : ReadOK s w (sp + 448#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[24] r[23])
+  at464 : ReadOK s w (sp + 464#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[22] r[21])
+  at480 : ReadOK s w (sp + 480#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[20] r[19])
 
 structure Frame (s : State) (v t : StateSnap) : Prop extends Live s v t where
   fp : t.g[29] = t.sp + 400#64
@@ -94,8 +94,8 @@ theorem savesHere (v : StateSnap) (stack : ByteBudget E s sp 496) :
 attribute [local simp] block0_out b0_g_3 b0_g_5 b0_g_6 b0_g_8 b0_g_12 LogicalShift.Orr.operands
 
 private theorem store (g : Vector (BitVec 64) 31) (i : BitVec 5) (hi : i.toNat < 31) :
-    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (KitL1.onGpr g) = g[i.toNat] := by
-  simp [IsaWitness.Forms.Impl.LdstKit.storeData,KitL1.onGpr,Nat.ne_of_lt hi,hi]
+    IsaWitness.Forms.Impl.LdstKit.storeData 64 i (IsaWitness.Release.Export.KitL1.onGpr g) = g[i.toNat] := by
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData,IsaWitness.Release.Export.KitL1.onGpr,Nat.ne_of_lt hi,hi]
 
 def first (base : BitVec 64) (v : StateSnap) := block0_out base v.g v.sp v.fl v.V
 
@@ -117,7 +117,7 @@ theorem entry (im : Code E base) (access : AttemptAccess E s v) :
     have bound := outside b 0 496 (by decide)
     simp at bound
     bv_omega
-  · simp [first,KitL1.addSubImmU_val64] <;> rfl
+  · simp [first,IsaWitness.Release.Export.KitL1.addSubImmU_val64] <;> rfl
   · simp (disch := decide) [first,moveX,read64]
   · have localFrame := access.stack.slice 207 496 (by decide)
     rw [show v.sp - 3808#64 + BitVec.ofNat 64 (16*207) = (first base v).sp by

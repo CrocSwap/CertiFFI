@@ -8,6 +8,7 @@ public import CertiFFI.Card.Interrupt.Entry.ReplayResidue
 
 /-! The cycle `ret` from any state that is ready for it. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public noncomputable section
@@ -90,7 +91,7 @@ open IsaWitness.Chip
 open IsaWitness.Forms.Impl.Forms
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 
-theorem retNR : CardNoRetry.NonRaiserWord retWord = true := by decide +kernel
+theorem retNR : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord retWord = true := by decide +kernel
 theorem retAv : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid retWord := by
   have chk : OpStep.wordRetAvoidsOk retWord = true := by decide +kernel
   simp only [OpStep.wordRetAvoidsOk,Bool.and_eq_true] at chk

@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16Defs
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import CertiFFI.Card.Walk.Checks
 public import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
@@ -26,6 +26,8 @@ frame `next_agree`, and `cycle_keeps_outside` over `rebuildLocs` plus one `Signa
 line (`LineCertS3.w_rebuild_of_next`, word 1's fetch configuration). Statements are the
 generated joint types.
 -/
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 set_option autoImplicit false
@@ -38,7 +40,7 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.TwoRun IsaWitness.Std.Transl
 open IsaWitness.ModelIface.Step.TwoRun.WalkCongr
 open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+open IsaWitness.Release.Export.TwoRunCycleKeep
 open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 
 set_option maxRecDepth 20000
@@ -56,7 +58,7 @@ private theorem labK_nonconst : _root_.CertiFFI.Programs.Signer.Function.Evidenc
 /-- The CT0 pair is low under `labK` (memories differ only in the limbs). -/
 theorem lowK : Low labK (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK true)
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK false) :=
-  ⟨CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_refl _ _,
+  ⟨IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK_choice true false,
     CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.stK_occ true false,
     fun p hp => CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.mem_stK_low true false p hp,
@@ -68,7 +70,7 @@ theorem slowK : SLow slabK (CertiFFI.Programs.Signer.Function.Evidence.Release.E
   ⟨lowK, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.el, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.el⟩
 
 section Closed
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 attribute [local instance] missingSysValid modelFacts_ForArch modelFacts_Kit_Memory_Security
   arch_ArchFacts_Translate arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Fetch_FetchWord
   step_S3ExecSet step_S3ExecChain step_S3MemHelpers arch_S3Fetch modelFacts_Add_PairReads
@@ -90,8 +92,8 @@ theorem hypK : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
   open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 in
   have N := next0
   obtain ⟨c, acc, hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset s0) hoa
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset s0) hoa
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn os_s0.memCfg N.hal hpa
     N.hcode N.hcls N.hldxp N.himp N.hesb N.h357 (fun h => absurd h (by rw [ls64_s0]; decide))
     (fun _ _ h => h)
@@ -239,8 +241,8 @@ theorem w_walkRegsEq :
 theorem w_agree_seeReset :
     Exists fun {pub : List IsaWitness.Std.Loc} => Exists fun {r₁ : ArmFull.Regs} => Exists
     fun {r₂ : ArmFull.Regs} => IsaWitness.Std.Agree pub r₁ r₂ := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
@@ -260,8 +262,8 @@ theorem w_inScope_seeReset :
     Exists fun {s : IsaWitness.Std.State} => Exists fun {va : BitVec 64} => Exists fun
     {acc : ArmFull.AccessDescriptor} => Exists fun {c : IsaWitness.Std.Translate.Cfg} =>
     IsaWitness.Std.Translate.InScope s va acc c := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
   have hIn : InScope (seeReset st) (seeReset st).regs._PC acc c := by cases B.H.tr <;> assumption
   exact ⟨_, _, _, _, hIn⟩

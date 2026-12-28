@@ -104,7 +104,7 @@ theorem never_three (a : Setup) (k : LinuxK) (ks : List LinuxK)
         ∃ pa va, Sail.ConcurrencyInterfaceV1.Event.memRead pa 4 (some va)
           (.AK_ifetch ()) false ∈ c.trace.log := by
   have pc : s.regs._PC = a.r.base + BitVec.ofNat 64 Facts.entryOff :=
-    (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s el).symm.trans img.2.2
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s el).symm.trans img.2.2
   obtain ⟨cs,miss,_,seen,allFetch⟩ := recordThree a.r out pc rs bs el h j l
   let n : Never := ⟨s,[u,v,t],out,cs,k,ks⟩
   obtain ⟨tr,con,st⟩ := project (n := n) (a := a) seen

@@ -12,7 +12,7 @@ namespace Every
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Entry.CallSafety.RetryPlan
-open CertiFFI.Card.Rules.Release.Export IsaWitness.Std
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export IsaWitness.Std
 set_option autoImplicit false
 
 variable {bits : Nat} {f : Code} {reaches : List Code} {kept result frame : Nat}

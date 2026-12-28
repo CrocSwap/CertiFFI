@@ -167,7 +167,7 @@ class FoldTests(unittest.TestCase):
                         plan = analyze(p, a)
                         text = emit(plan)
                         self.assertIn(f"List (BitVec {width*8})", text)
-                        self.assertIn("Transfer.loadW d", text)
+                        self.assertIn("IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW d", text)
                         self.assertIn("(a.setWidth 64)", text)
                         self.assertEqual("Loop.cursorEqSized" in text, endpoint)
                         for path in p.paths:
@@ -422,9 +422,9 @@ class RecordFoldTests(unittest.TestCase):
         self.assertNotIn("#print axioms", full)
         self.assertEqual(full.count("theorem finish "), 3)
         self.assertIn("structure Record where", full)
-        self.assertIn("Transfer.loadW d.f0", text)
+        self.assertIn("IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW d.f0", text)
         self.assertIn("Transfer.loadX d.f8", text)
-        self.assertNotIn("Transfer.loadW d (", text)
+        self.assertNotIn("IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW d (", text)
         self.assertIn("theorem prove (img : BitVec 64) : Spec img model", text)
         for i, path in enumerate(self.program.paths):
             method = "finish" if path.returns else "body"

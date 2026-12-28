@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScalarSetup
 
+open IsaWitness.Release.TwoRun.ScalarIndex (Op word)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode
 open Sail ArmFull ArmFull.Functions
@@ -28,7 +29,8 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Mode
 
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.s3V2Top_Leaves
 open CertiFFI.Card.Entry OSWitness.Machine
-open ScalarIndex hiding Op word
+open CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex
+open IsaWitness.Release.TwoRun.ScalarIndex hiding Op word
 
 variable {E : Env} {P : BitVec 64 → Prop} {p : RunStep} {c : Context}
   {align : Nat}
@@ -54,7 +56,7 @@ def pairExtra (d : Nat) (s : State) : Listing.Op → Prop
   | .ldp x => (x.sf = 1#1 → d ≠ 8 → LdpExact.NormalEvents) ∧
       (x.sf = 0#1 → (OpStep.baseOf s.regs.gpr s.regs.SP_EL0 x.Rn + LdpOffset.offset x).toNat
         + 16 ≤ 2^55)
-  | .stp x => x.sf = 0#1 → StpWord.LaneEvents 8 4
+  | .stp x => x.sf = 0#1 → IsaWitness.Release.TwoRun.StpWord.LaneEvents 8 4
   | _ => True
 
 private theorem advance {op : Listing.Op} {r0 : Regs} (h : Retired E P p op align)
@@ -63,7 +65,7 @@ private theorem advance {op : Listing.Op} {r0 : Regs} (h : Retired E P p op alig
     (zero : p.post.regs.PSTATE.BTYPE = 0#2) (ag : Agree g4Locs (seeReset p.pre).regs p.post.regs) :
     Setup r0 (seeReset p.post) := by
   have av := memAvoidOfCheck m (w := op.encode) rfl
-  exact init.step h.cursor.ready (CardJoinKit.formAvoidsOkPL_append_drop av) cyc
+  exact init.step h.cursor.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) cyc
     (CT0Frames.walkStep h.cursor.ready av (fun _ a => a) ag cyc init.walk) zero
 
 theorem pairStep {op : Listing.Op} (point : Point) (ok : pairCheck align op = true)
@@ -90,30 +92,30 @@ theorem pairStep {op : Listing.Op} (point : Point) (ok : pairCheck align op = tr
     obtain ⟨m,cf,ov,md⟩ := ok
     rcases md with ⟨sf,rfl⟩|⟨sf,rfl⟩
     · refine ⟨retiredStpW h ⟨sf,ov⟩ (extra sf) priv,advance h m cyc init zero ?_⟩
-      let y := PairIndex.offset x
-      have len : PairIndex.len y = 8 := by
-        simp only [PairIndex.len,y,PairIndex.offset,StpOffset.dsz,sf]
+      let y := IsaWitness.Release.TwoRun.PairIndex.offset x
+      have len : IsaWitness.Release.TwoRun.PairIndex.len y = 8 := by
+        simp only [IsaWitness.Release.TwoRun.PairIndex.len,y,IsaWitness.Release.TwoRun.PairIndex.offset,StpOffset.dsz,sf]
         decide +kernel
       refine CT0AccessFrame.storePairAgree (E := E) (P := P) (op := .stp x) y ?_ ?_ rfl rfl
-        (PairIndex.offsetShape x ov) (by intro he; cases he) (.inl len) cf cyc
+        (IsaWitness.Release.TwoRun.PairIndex.offsetShape x ov) (by intro he; cases he) (.inl len) cf cyc
       · rw [len]; exact h
       rw [len]
-      simp only [CertiFFI.Card.Entry.shape,accessAt,y,PairIndex.offset,StpOffset.dsz,sf]
+      simp only [CertiFFI.Card.Entry.shape,accessAt,y,IsaWitness.Release.TwoRun.PairIndex.offset,StpOffset.dsz,sf]
       rfl
     exact retiredStp point h priv sf ov cf (memAvoidOfCheck m rfl) cyc init zero
   · rename_i x
     simp only [Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨m,cf,rfl,cond⟩ := ok
     refine ⟨retiredStpPostView h cond priv,advance h m cyc init zero ?_⟩
-    let y := PairIndex.post x
-    have len : PairIndex.len y = 16 := by
-      simp only [PairIndex.len,y,PairIndex.post,StpPost.dsz,cond.1,↓reduceIte]
+    let y := IsaWitness.Release.TwoRun.PairIndex.post x
+    have len : IsaWitness.Release.TwoRun.PairIndex.len y = 16 := by
+      simp only [IsaWitness.Release.TwoRun.PairIndex.len,y,IsaWitness.Release.TwoRun.PairIndex.post,StpPost.dsz,cond.1,↓reduceIte]
       decide +kernel
     refine CT0AccessFrame.storePairAgree (E := E) (P := P) (op := .stpPost x) y ?_ ?_ rfl rfl
-      (PairIndex.postShape x cond.2.1) (fun _ => cond.2.2) (.inr len) cf cyc
+      (IsaWitness.Release.TwoRun.PairIndex.postShape x cond.2.1) (fun _ => cond.2.2) (.inr len) cf cyc
     · rw [len]; exact h
     rw [len]
-    simp only [CertiFFI.Card.Entry.shape,accessAt,y,PairIndex.post,StpPost.dsz,cond.1,↓reduceIte]
+    simp only [CertiFFI.Card.Entry.shape,accessAt,y,IsaWitness.Release.TwoRun.PairIndex.post,StpPost.dsz,cond.1,↓reduceIte]
     rfl
   · cases ok
 

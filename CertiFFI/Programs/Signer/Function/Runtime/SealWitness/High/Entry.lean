@@ -321,7 +321,7 @@ theorem memOS : CtSignEntryMemOS kernelLayout args (featureAt stateH.regs) state
     exact backed (.inl (by unfold tables; omega))
   · exact fun v h _ => normal (dataMapped h)
   · exact os
-  · refine ⟨Soft.ofMaintained os.software,?_⟩
+  · refine ⟨IsaWitness.Release.Export.OS.Standard.Soft.ofMaintained os.software,?_⟩
     have h : ∀ m : Memory, idViewOf (start m) = idViewOf (start ∅) := fun _ => rfl
     rw [regs_eq]
     exact (h memH).trans idView

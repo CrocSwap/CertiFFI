@@ -14,6 +14,9 @@ public import CertiFFI.Card.Walk.Subs
 1 `bl` call to `ct_fe_sqr` inside the loop, 64B local stack frame `[sp1, sp1 + 64)`, 144B including callees). Joins generated
 `CtFeSqrNRegion.region_contract` with `FE.Spec.{FeMemAt, feSqrN, feSqrN_val}`. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs formAvoidsOkPL_append_left)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.FE
@@ -26,7 +29,7 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.KitMem
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open CertiFFI.Programs.Signer.Function.CTKernel.FE.Static (StaticAt Frame tlsDest protectedLocs checks staticAt)
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeSqrN
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtFeSqrNRegion
@@ -107,7 +110,7 @@ private theorem sn_own_not_foot {sp1 q : BitVec 64}
 private theorem sn_writeGuard16 {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : State}
     {sp1 : BitVec 64} {k : Nat} (hk : k < 4)
     (cur : Cursor E.code s pc w) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hsp : s.regs.SP_EL0 = sp1) (hstk : CalleeFrame.StackBudget E s (sp1 - 80#64) 144) :
     WriteGuard s w 31#5 (sp1 + BitVec.ofNat 64 (16 * k)) (pbytes2 64) := by
   have hown := hstk.own (calleeDepth := 80) (ownFrame := 64) (by decide)
@@ -119,7 +122,7 @@ private theorem sn_writeGuard16 {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : 
 private theorem sn_writeHalfGuardOut16 {E : Env} {pc : BitVec 64} {w : BitVec 32} {s : State}
     {rPtr : BitVec 64} {k : Nat} (hk : k < 2)
     (cur : Cursor E.code s pc w) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hrW : SqrNOutAccess E s rPtr) :
     WriteHalfGuard s w 19#5 (rPtr + BitVec.ofNat 64 (16 * k)) (pbytes2 64) := by
   have hacc := hrW.w.w16 k hk
@@ -339,10 +342,10 @@ private theorem sn_orr32_val (s : State) (n : Nat) (hn : n < 2 ^ 32)
     (h2 : s.regs.gpr[2].extractLsb' 0 32 = BitVec.ofNat 32 n) :
     orrValue s ⟨0, 0, 2, 0, 31, 20⟩ = BitVec.ofNat 64 n := by
   unfold orrValue
-  change BitVec.setWidth 64 ((KitL1.rd64G 31 (KitL1.gprVec (projRegs s))).extractLsb' 0 32 |||
-    ((KitL1.rd64G 2 (KitL1.gprVec (projRegs s))).extractLsb' 0 32 <<< 0)) = BitVec.ofNat 64 n
+  change BitVec.setWidth 64 ((IsaWitness.Release.Export.KitL1.rd64G 31 (IsaWitness.Release.Export.KitL1.gprVec (projRegs s))).extractLsb' 0 32 |||
+    ((IsaWitness.Release.Export.KitL1.rd64G 2 (IsaWitness.Release.Export.KitL1.gprVec (projRegs s))).extractLsb' 0 32 <<< 0)) = BitVec.ofNat 64 n
   rw [BitVec.shiftLeft_zero]
-  simp only [KitL1.rd64G, ite_eq_left (by decide : (31 : BitVec 5).toNat = 31),
+  simp only [IsaWitness.Release.Export.KitL1.rd64G, ite_eq_left (by decide : (31 : BitVec 5).toNat = 31),
     ite_eq_right (by decide : (2 : BitVec 5).toNat ≠ 31),
     Vector.getElem?_eq_getElem (by decide : (2 : BitVec 5).toNat < 31), Option.getD_some]
   rw [gprVec_projRegs_bv s 2 2 (by decide) rfl, h2]
@@ -360,7 +363,7 @@ private theorem sn_awc_sub1_32 (m : Nat) (hm1 : 1 ≤ m) (hm : m < 2 ^ 32) :
   dsimp only
   have h1 : (AddWithCarry (BitVec.ofNat 32 m) (IsaWitness.Forms.Impl.Forms.AddSubImm.opnd2 true 1#32)
       (IsaWitness.Forms.Impl.Forms.AddSubImm.cin true)).1 = BitVec.ofNat 32 (m - 1) := by
-    rw [KitL1.awc_sub32]
+    rw [IsaWitness.Release.Export.KitL1.awc_sub32]
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
     omega
@@ -388,16 +391,16 @@ private theorem sn_awc_sub1_32 (m : Nat) (hm1 : 1 ≤ m) (hm : m < 2 ^ 32) :
 
 private theorem sn_subs32_val (s : State) (m : Nat) (hm1 : 1 ≤ m) (hm : m < 2 ^ 32)
     (h20 : s.regs.gpr[20] = BitVec.ofNat 64 m) :
-    (KitL1.addSubImmU true ⟨0, 20, 20, 1, 0⟩ (projRegs s)).1 = BitVec.ofNat 64 (m - 1) ∧
-    Sail.BitVec.extractLsb (KitL1.addSubImmU true ⟨0, 20, 20, 1, 0⟩ (projRegs s)).2 2 2 =
+    (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨0, 20, 20, 1, 0⟩ (projRegs s)).1 = BitVec.ofNat 64 (m - 1) ∧
+    Sail.BitVec.extractLsb (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨0, 20, 20, 1, 0⟩ (projRegs s)).2 2 2 =
       BitVec.ofBool (m == 1) := by
-  have h20' : BitVec.setWidth 32 (KitL1.op64U 20 (projRegs s)) = BitVec.ofNat 32 m := by
-    unfold KitL1.op64U
+  have h20' : BitVec.setWidth 32 (IsaWitness.Release.Export.KitL1.op64U 20 (projRegs s)) = BitVec.ofNat 32 m := by
+    unfold IsaWitness.Release.Export.KitL1.op64U
     simp only [dite_eq_left (by decide : (20 : BitVec 5).toNat < 31), projRegs]
     change BitVec.setWidth 32 s.regs.gpr[20] = _
     rw [h20]; apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]; omega
   have himm : IsaWitness.Forms.Impl.Forms.AddSubImm.immOf32 1 0 = 1#32 := rfl
-  unfold KitL1.addSubImmU
+  unfold IsaWitness.Release.Export.KitL1.addSubImmU
   dsimp only
   rw [ite_eq_right (by decide : ¬ ((0 : BitVec 1) = 1#1)), h20', himm]
   have ⟨h1, h2⟩ := sn_awc_sub1_32 m hm1 hm
@@ -434,8 +437,8 @@ private theorem sn_loop_body
       (by decide) (by decide +kernel) (by decide +kernel)
     refine ⟨0, _, _, t, rt, fun hw => ⟨
       by rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
-         unfold KitL1.addSubImmU KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
-         simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), KitL1.awc_add64, projRegs]
+         unfold IsaWitness.Release.Export.KitL1.addSubImmU IsaWitness.Release.Export.KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
+         simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), IsaWitness.Release.Export.KitL1.awc_add64, projRegs]
          change s.regs.SP_EL0 + 0#64 = sp1; rw [hf.sp, BitVec.add_zero],
       by rw [rt.out.2.1, setIfInBounds_ne_sn _ (by omega) (by decide), h20],
       hf.of_reg rt hw (by decide) (Or.inl (by decide)),
@@ -455,8 +458,8 @@ private theorem sn_loop_body
     refine ⟨1, _, _, t, rt, fun hw => ⟨
       by rw [rt.out.2.1, setIfInBounds_ne_sn _ (by omega) (by decide), h0],
       by rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
-         unfold KitL1.addSubImmU KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
-         simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), KitL1.awc_add64, projRegs]
+         unfold IsaWitness.Release.Export.KitL1.addSubImmU IsaWitness.Release.Export.KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
+         simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), IsaWitness.Release.Export.KitL1.awc_add64, projRegs]
          change s.regs.SP_EL0 + 0#64 = sp1; rw [hf.sp, BitVec.add_zero],
       by rw [rt.out.2.1, setIfInBounds_ne_sn _ (by omega) (by decide), h20],
       hf.of_reg rt hw (by decide) (Or.inl (by decide)),
@@ -547,8 +550,8 @@ theorem ct_fe_sqr_n_contract
         (by decide) (by decide +kernel) (by decide +kernel)
       have hsp' : t.regs.SP_EL0 = sp1 := by
         rw [rt.sp]
-        unfold KitL1.addSubImmU KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
-        simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), KitL1.awc_sub64, projRegs]
+        unfold IsaWitness.Release.Export.KitL1.addSubImmU IsaWitness.Release.Export.KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
+        simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), IsaWitness.Release.Export.KitL1.awc_sub64, projRegs]
         change s.regs.SP_EL0 - 64#64 = sp1; rw [hsp]; bv_omega
       refine ⟨_, t, rt, fun hw => ⟨by rw [rt.gpr, hx0], by rw [rt.gpr, hx1], by rw [rt.gpr, hx2], hsp',
         fun reg hreg h19 => by rw [rt.gpr, hcal reg hreg h19],
@@ -634,10 +637,10 @@ theorem ct_fe_sqr_n_contract
         by rw [rt.out.2.1, setIfInBounds_ne_sn _ (by omega) (by decide), hx8],
         by rw [rt.out.2.1, setIfInBounds_ne_sn _ (by omega) (by decide), hx9],
         by rw [rt.out.2.1, Vector.getElem_setIfInBounds, ite_eq_left (by decide)]
-           change (KitL1.rd64G 31 (KitL1.gprVec (projRegs s)) |||
-                   (KitL1.rd64G 0 (KitL1.gprVec (projRegs s)) <<< 0)) = rPtr
+           change (IsaWitness.Release.Export.KitL1.rd64G 31 (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)) |||
+                   (IsaWitness.Release.Export.KitL1.rd64G 0 (IsaWitness.Release.Export.KitL1.gprVec (projRegs s)) <<< 0)) = rPtr
            rw [BitVec.shiftLeft_zero]
-           simp only [KitL1.rd64G, ite_eq_left (by decide : (31 : BitVec 5).toNat = 31),
+           simp only [IsaWitness.Release.Export.KitL1.rd64G, ite_eq_left (by decide : (31 : BitVec 5).toNat = 31),
              ite_eq_right (by decide : (0 : BitVec 5).toNat ≠ 31),
              Vector.getElem?_eq_getElem (by decide : (0 : BitVec 5).toNat < 31), Option.getD_some]
            rw [gprVec_projRegs_bv s 0 0 (by decide) rfl, hx0, BitVec.zero_or],
@@ -1216,8 +1219,8 @@ theorem ct_fe_sqr_n_contract
         (by decide) (by decide +kernel) (by decide +kernel)
       have hsp' : t.regs.SP_EL0 = sp1 + 64#64 := by
         rw [rt.sp]
-        unfold KitL1.addSubImmU KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
-        simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), KitL1.awc_add64, projRegs]
+        unfold IsaWitness.Release.Export.KitL1.addSubImmU IsaWitness.Release.Export.KitL1.op64U IsaWitness.Forms.Impl.Forms.AddSubImm.immOf
+        simp only [dite_eq_right (by decide : ¬ (31 : BitVec 5).toNat < 31), IsaWitness.Release.Export.KitL1.awc_add64, projRegs]
         change s.regs.SP_EL0 + 64#64 = sp1 + 64#64; rw [hsp]
       refine ⟨_, t, rt, fun hw => ⟨hsp',
         fun reg hreg h19 => by rw [rt.gpr, hcal reg hreg h19],

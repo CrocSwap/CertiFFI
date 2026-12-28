@@ -2,9 +2,9 @@ module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Step
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Run
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WF
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 
 /-! # CT0 export instances at the card's first cycle (D2122 D2049)
 
@@ -16,6 +16,8 @@ invariant at both ends (`inv0_stK`, `step_coreM'`), `hav` from the card's census
 binders in `CT0Close`.
 -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (avoidLocs_sub rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section
@@ -110,26 +112,26 @@ theorem ct0_exports_nonvacuous (k : Bool) :
   obtain ⟨c, acc, sF, B⟩ := start_of_ready I hI Words.invNoLs64 (limbA k) 0 0 0 (limbB k) 0 0 0
     0 (stK k) h0.1.2
   have hav0 : FormAvoidsOkPL @scallPT userPcall Words.invNoLs64 rebuildAvoid (words 0) :=
-    CertiFFI.Card.Rules.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
+    IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop
       (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Hav.hav_all 0 (by decide)))
   have hct : ∃ c2, Translate.cfgAt (seeReset u) (seeReset u).regs._PC = some c2 := by
     obtain ⟨c1, acc1, H1, -⟩ := hI1.2
     rcases H1.tr with ⟨hs⟩ | ⟨_, _, hs⟩ <;> exact ⟨c1, hs.cfg⟩
   obtain ⟨c0, acc0, H0, -⟩ := h0.1.2
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, hFR0, -, -⟩ := CT0Entry.scope_stK k
-  have hFR := CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.fetchReady_seeReset hFR0
+  have hFR := IsaWitness.Release.Export.TwoRunRegAgree.fetchReady_seeReset hFR0
   have hT : (seeReset (stK k)).regs.«__ThisInstrEnc» ≠ .__T16 := by
     rw [CT0WF.seeReset_stK k]; exact (ldpEnv_stK k).2.2
-  have hAcc := (CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H0 hT 0x48#64
+  have hAcc := (IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H0 hT 0x48#64
     (by decide) (by decide)).2.1
-  refine ⟨u, hc, ?_, CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.regime_keep B hav0 hc hct,
-    CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.feat_keep B hav0 hc,
-    CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.enc_a64 B hav0 hc,
-    CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H0 hT 0x48#64
+  refine ⟨u, hc, ?_, IsaWitness.Release.Export.TwoRunCycleKeep.regime_keep B hav0 hc hct,
+    IsaWitness.Release.Export.TwoRunCycleKeep.feat_keep B hav0 hc,
+    IsaWitness.Release.Export.TwoRunCycleKeep.enc_a64 B hav0 hc,
+    IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready hFR H0 hT 0x48#64
       (by decide) (by decide),
-    fun D => CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope.machineScope_of_ready hFR true D _ hAcc⟩
-  exact CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
-    (als := rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) walkLocs_reach walkLocs_end B
+    fun D => IsaWitness.Release.Export.TwoRunLdpScope.machineScope_of_ready hFR true D _ hAcc⟩
+  exact IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside
+    (als := rebuildAvoid ++ btLocs ++ CT0CenLocs.walkLocs) _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs_reach _root_.CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs.walkLocs_end B
     (fun l hl => List.mem_append_left (btLocs ++ CT0CenLocs.walkLocs) (avoidLocs_sub l hl))
     (fun l hl => List.mem_append_right rebuildAvoid (List.mem_append_right btLocs hl))
     (Words.formAvoidsOkPL_sub Words.invNoLs64_sub (Cen.cen_all 0 (by decide))) hc

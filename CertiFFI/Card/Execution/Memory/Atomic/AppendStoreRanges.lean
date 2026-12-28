@@ -1,8 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.Memory.Atomic.AppendStoreRanges
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.DataTrace.FaultCutCompose
 public import CertiFFI.Card.Execution.Memory.Translation.FlatStoreCutUnique
 
+open IsaWitness.Release.Export.Memory.Atomic (mem_storeRanges)
 @[expose] public noncomputable section
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.Std.UserView
@@ -13,7 +15,6 @@ set_option autoImplicit false
 private theorem flat_append (L1 L2 : List (Bool × BitVec 64 × Nat)) :
     flatAccessBytes (L1 ++ L2) = flatAccessBytes L1 ++ flatAccessBytes L2 := by
   simp [flatAccessBytes]
-
 
 theorem storeRanges_append (start : Nat) (ns ms : List Nat) :
     storeRanges start ns ++ storeRanges (start + ns.sum) ms = storeRanges start (ns ++ ms) := by
@@ -35,15 +36,6 @@ theorem storeRanges_append_nodup (start : Nat) (ns ms : List Nat)
   rw [storeRanges_append]
   exact CertiFFI.Card.Execution.Memory.Translation.accBytes_storeRanges_nodup start (ns ++ ms)
     (by rw [List.sum_append]; omega)
-
-theorem mem_storeRanges {start : Nat} {ns : List Nat} {b : Bool × BitVec 64}
-    (h : b ∈ flatAccessBytes (storeRanges start ns)) : ∃ i < ns.sum, b = (true, BitVec.ofNat 64
-      (start + i)) := by
-  obtain ⟨i, hi, e⟩ := List.getElem_of_mem h
-  have hl := storeRanges_length start ns
-  have ei := (List.getElem?_eq_getElem hi).symm.trans (storeRanges_index start ns i (by omega))
-  rw [e] at ei
-  exact ⟨i, by omega, Option.some.inj ei⟩
 
 private theorem flat_disjoint_nodup {s1 s2 : Nat} {ns ms : List Nat} (fit1 : s1 + ns.sum ≤ 2 ^ 64)
     (fit2 : s2 + ms.sum ≤ 2 ^ 64) (disj : s1 + ns.sum ≤ s2 ∨ s2 + ms.sum ≤ s1) :

@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRB
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LtbDataExit
 /-! D2483. Model witness for the data abort inputs at word zero.
 The code fetch succeeds and the right limb is absent. No image binding. -/
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 set_option autoImplicit false
@@ -14,7 +15,7 @@ set_option maxHeartbeats 2000000
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
-open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export IsaWitness.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRWitnessC
@@ -95,7 +96,7 @@ theorem joint (real : Type) [SailReal real] [SailReal.Laws real] :
     stS.regs._PC = 0x48#64 + BitVec.ofNat 64 (4 * 0) ∧
     IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset stS) ∧
     (track stS.regs.gpr).x0.toNat + 40 ≤ 2 ^ 55 ∧ (track stS.regs.gpr).x1.toNat + 40 ≤ 2 ^ 55 ∧
-    HostCfg (seeReset stS) ∧ CardExitHcr.RouteQuiet (seeReset stS).regs ∧
+    HostCfg (seeReset stS) ∧ IsaWitness.Release.Export.CardExitHcr.RouteQuiet (seeReset stS).regs ∧
     (∀ i < 4, (el0FetchPA? stS (stS.regs._PC + BitVec.ofNat 64 i)).isSome) ∧
     ¬ TouchedRes 0 (seeReset stS) ∧
     ∃ t, (__TopLevel (real := real) () : SailM Unit) (seeReset stS) = .ok () t ∧

@@ -26,6 +26,8 @@ proof by hand: put these instructions into the machine of your start state, at t
 The two parts `Steps` were written by tools/open_door/paths.py for these instructions; one byte in each round, from the last to the first:
   copyAll:  cbz x2, 1f;  sub x2, x2, #1;  ldrb w3, [x1, x2];  strb w3, [x0, x2];  b copyAll;  1: ret
   fillAll:  cbz x2, 1f;  sub x2, x2, #1;  strb w1, [x0, x2];  b fillAll;  1: ret -/
+open IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen (data_b)
+open IsaWitness.Release.Export.KitMem (InFootX)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Library.Own.copyAll
@@ -107,13 +109,13 @@ set_option maxHeartbeats 2000000
 abbrev checkedWords : List Nat := [1, 2, 3, 4]
 
 theorem words_ok : checkedWords.all (fun i =>
-    wordContinuesOk (listing.words i) && CardNoRetry.NonRaiserWord (listing.words i)) = true := by
+    wordContinuesOk (listing.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i)) = true := by
   decide +kernel
 
 theorem word_continues (i : Nat) (mem : i ∈ checkedWords) : Continues (listing.words i) :=
   continues_of_all words_ok i mem
 
-theorem word_noRaise (i : Nat) (mem : i ∈ checkedWords) : CardNoRetry.NonRaiserWord (listing.words i) = true :=
+theorem word_noRaise (i : Nat) (mem : i ∈ checkedWords) : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i) = true :=
   nonRaiser_of_all words_ok i mem
 
 theorem edge0 : Loop.edgeOK listing 0 5 5#19 = true := by
@@ -143,13 +145,13 @@ def after0 (_img : Image) (t : StateSnap) : StateSnap :=
   { t with fl := none }
 
 def after1 (img : Image) (t : StateSnap) : StateSnap :=
-  ⟨(after0 img t).g.setIfInBounds 2 (KitL1.addSubImmU true (⟨1, 2, 2, 1, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) (after0 img t).g (after0 img t).sp 0#4)).1, (after0 img t).sp, (after0 img t).fl, (after0 img t).V⟩
+  ⟨(after0 img t).g.setIfInBounds 2 (IsaWitness.Release.Export.KitL1.addSubImmU true (⟨1, 2, 2, 1, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) (after0 img t).g (after0 img t).sp 0#4)).1, (after0 img t).sp, (after0 img t).fl, (after0 img t).V⟩
 
 def after2 (img : Image) (t : StateSnap) (d2 : BitVec 8) : StateSnap :=
   (⟨(((after1 img t)).g.setIfInBounds 3 (IsaWitness.Forms.Impl.LdstKit.loadVal 8 32 false (Sail.BitVec.castWidth (d2)))), ((after1 img t)).sp, ((after1 img t)).fl, ((after1 img t)).V⟩ : StateSnap)
 
 def after3 (img : Image) (t : StateSnap) (d2 : BitVec 8) : StateSnap :=
-  (⟨((after2 img t d2)).g, ((after2 img t d2)).sp, ((after2 img t d2)).fl, patch ((after2 img t d2)).V (((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + KitL1.rd64G 2 ((after2 img t d2)).g))) 1 (fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 3 (KitL1.onGpr ((after2 img t d2)).g))).extractLsb' (8 * j) 8)⟩ : StateSnap)
+  (⟨((after2 img t d2)).g, ((after2 img t d2)).sp, ((after2 img t d2)).fl, patch ((after2 img t d2)).V (((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after2 img t d2)).g))) 1 (fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 3 (IsaWitness.Release.Export.KitL1.onGpr ((after2 img t d2)).g))).extractLsb' (8 * j) 8)⟩ : StateSnap)
 
 def after4 (img : Image) (t : StateSnap) (d2 : BitVec 8) : StateSnap :=
   { (after3 img t d2) with fl := none }
@@ -160,10 +162,10 @@ theorem body {img : Image} {plan : AccessPlan} {E : Env}
     (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (s : State) (P : BitVec 64 → Prop) (t : StateSnap) (d2 : BitVec 8)
     (guard0 : cbzIsZero 1 2 t.g = false)
-    (span2 : SpanAt P ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + KitL1.rd64G 2 ((after1 img t)).g)) 1 1)
-    (perm2 : ReadOK s (after1 img t).V ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + KitL1.rd64G 2 ((after1 img t)).g)) 1 d2)
-    (span3 : SpanAt P ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + KitL1.rd64G 2 ((after2 img t d2)).g)) 1 1)
-    (perm3 : WriteNormalOK E s ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + KitL1.rd64G 2 ((after2 img t d2)).g)) 1) :
+    (span2 : SpanAt P ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g)) 1 1)
+    (perm2 : ReadOK s (after1 img t).V ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g)) 1 d2)
+    (span3 : SpanAt P ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after2 img t d2)).g)) 1 1)
+    (perm3 : WriteNormalOK E s ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after2 img t d2)).g)) 1) :
     RecordedContractN plan E P 5 (site img 0) (site img 0)
       (atSnap s t) (atSnap s (out img t d2)) := by
   intro u cur snap
@@ -177,28 +179,28 @@ theorem body {img : Image} {plan : AccessPlan} {E : Env}
     (word_continues 1 (by decide)).ne (word_noRaise 1 (by decide)) rfl
   have mem2Timed := stepLdrbRegTimed (good) (det) (s₀ := s)
     (g := ((after1 img t)).g) (sp := ((after1 img t)).sp) (fl := ((after1 img t)).fl) (V := ((after1 img t)).V)
-    (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + KitL1.rd64G 2 ((after1 img t)).g))) ⟨2,3,0,1,3⟩ (d2)
+    (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g))) ⟨2,3,0,1,3⟩ (d2)
     ((l).code 2 (by decide)) ((l).code 3 (by decide))
     (word_continues 2 (by decide)) (word_noRaise 2 (by decide))
     (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel) rfl
     (by decide) rfl rfl (by decide) (by decide) (rfl) (perm2)
   have mem2 := ByteAccess.recordAt (scope := P) (s := s)
     (a := (after1 img t)) (z := (after2 img t d2)) (rn := 1) (ix := some 2) (wr := false)
-    (size := 1) (off := BitVec.ofInt 64 (0)) (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + KitL1.rd64G 2 ((after1 img t)).g)))
+    (size := 1) (off := BitVec.ofInt 64 (0)) (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 1 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g)))
     ((l).planAt 2 (by decide)) (det) ((l).code 2 (by decide))
     (word_continues 2 (by decide)) (word_noRaise 2 (by decide)) rfl
     (rfl) (fun h => absurd h (by decide)) (by decide) (span2) ⟨rfl,(d2),(perm2)⟩ mem2Timed
   obtain ⟨v2,r2,a2,s2,h2⟩ := mem2 v1 a1 s1
   have mem3Timed := stepStrbRegTimed (good) (det) (s₀ := s)
     (g := ((after2 img t d2)).g) (sp := ((after2 img t d2)).sp) (fl := ((after2 img t d2)).fl) (V := ((after2 img t d2)).V)
-    (b := ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + KitL1.rd64G 2 ((after2 img t d2)).g))) ⟨2,3,0,0,3⟩
+    (b := ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after2 img t d2)).g))) ⟨2,3,0,0,3⟩
     ((l).code 3 (by decide)) ((l).code 4 (by decide))
     (word_continues 3 (by decide)) (word_noRaise 3 (by decide))
     (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel) rfl
     (by decide) rfl rfl (by decide) (by decide) (rfl) (perm3).toWriteOK
   have mem3 := ByteAccess.recordAt (scope := P) (s := s)
     (a := (after2 img t d2)) (z := (after3 img t d2)) (rn := 0) (ix := some 2) (wr := true)
-    (size := 1) (off := BitVec.ofInt 64 (0)) (b := ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + KitL1.rd64G 2 ((after2 img t d2)).g)))
+    (size := 1) (off := BitVec.ofInt 64 (0)) (b := ((baseOf ((after2 img t d2)).g ((after2 img t d2)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after2 img t d2)).g)))
     ((l).planAt 3 (by decide)) (det) ((l).code 3 (by decide))
     (word_continues 3 (by decide)) (word_noRaise 3 (by decide)) rfl
     (rfl) (fun h => absurd h (by decide)) (by decide) (span3) (perm3) mem3Timed
@@ -294,13 +296,13 @@ set_option maxHeartbeats 2000000
 abbrev checkedWords : List Nat := [1, 2, 3]
 
 theorem words_ok : checkedWords.all (fun i =>
-    wordContinuesOk (listing.words i) && CardNoRetry.NonRaiserWord (listing.words i)) = true := by
+    wordContinuesOk (listing.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i)) = true := by
   decide +kernel
 
 theorem word_continues (i : Nat) (mem : i ∈ checkedWords) : Continues (listing.words i) :=
   continues_of_all words_ok i mem
 
-theorem word_noRaise (i : Nat) (mem : i ∈ checkedWords) : CardNoRetry.NonRaiserWord (listing.words i) = true :=
+theorem word_noRaise (i : Nat) (mem : i ∈ checkedWords) : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i) = true :=
   nonRaiser_of_all words_ok i mem
 
 theorem edge0 : Loop.edgeOK listing 0 4 4#19 = true := by
@@ -330,10 +332,10 @@ def after0 (_img : Image) (t : StateSnap) : StateSnap :=
   { t with fl := none }
 
 def after1 (img : Image) (t : StateSnap) : StateSnap :=
-  ⟨(after0 img t).g.setIfInBounds 2 (KitL1.addSubImmU true (⟨1, 2, 2, 1, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) (after0 img t).g (after0 img t).sp 0#4)).1, (after0 img t).sp, (after0 img t).fl, (after0 img t).V⟩
+  ⟨(after0 img t).g.setIfInBounds 2 (IsaWitness.Release.Export.KitL1.addSubImmU true (⟨1, 2, 2, 1, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) (after0 img t).g (after0 img t).sp 0#4)).1, (after0 img t).sp, (after0 img t).fl, (after0 img t).V⟩
 
 def after2 (img : Image) (t : StateSnap) : StateSnap :=
-  (⟨((after1 img t)).g, ((after1 img t)).sp, ((after1 img t)).fl, patch ((after1 img t)).V (((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + KitL1.rd64G 2 ((after1 img t)).g))) 1 (fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 1 (KitL1.onGpr ((after1 img t)).g))).extractLsb' (8 * j) 8)⟩ : StateSnap)
+  (⟨((after1 img t)).g, ((after1 img t)).sp, ((after1 img t)).fl, patch ((after1 img t)).V (((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g))) 1 (fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 1 (IsaWitness.Release.Export.KitL1.onGpr ((after1 img t)).g))).extractLsb' (8 * j) 8)⟩ : StateSnap)
 
 def after3 (img : Image) (t : StateSnap) : StateSnap :=
   { (after2 img t) with fl := none }
@@ -344,8 +346,8 @@ theorem body {img : Image} {plan : AccessPlan} {E : Env}
     (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (s : State) (P : BitVec 64 → Prop) (t : StateSnap)
     (guard0 : cbzIsZero 1 2 t.g = false)
-    (span2 : SpanAt P ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + KitL1.rd64G 2 ((after1 img t)).g)) 1 1)
-    (perm2 : WriteNormalOK E s ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + KitL1.rd64G 2 ((after1 img t)).g)) 1) :
+    (span2 : SpanAt P ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g)) 1 1)
+    (perm2 : WriteNormalOK E s ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g)) 1) :
     RecordedContractN plan E P 4 (site img 0) (site img 0)
       (atSnap s t) (atSnap s (out img t)) := by
   intro u cur snap
@@ -359,14 +361,14 @@ theorem body {img : Image} {plan : AccessPlan} {E : Env}
     (word_continues 1 (by decide)).ne (word_noRaise 1 (by decide)) rfl
   have mem2Timed := stepStrbRegTimed (good) (det) (s₀ := s)
     (g := ((after1 img t)).g) (sp := ((after1 img t)).sp) (fl := ((after1 img t)).fl) (V := ((after1 img t)).V)
-    (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + KitL1.rd64G 2 ((after1 img t)).g))) ⟨2,3,0,0,1⟩
+    (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g))) ⟨2,3,0,0,1⟩
     ((l).code 2 (by decide)) ((l).code 3 (by decide))
     (word_continues 2 (by decide)) (word_noRaise 2 (by decide))
     (by simp [Layout.pc, BitVec.add_assoc]) (by decide +kernel) rfl
     (by decide) rfl rfl (by decide) (by decide) (rfl) (perm2).toWriteOK
   have mem2 := ByteAccess.recordAt (scope := P) (s := s)
     (a := (after1 img t)) (z := (after2 img t )) (rn := 0) (ix := some 2) (wr := true)
-    (size := 1) (off := BitVec.ofInt 64 (0)) (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + KitL1.rd64G 2 ((after1 img t)).g)))
+    (size := 1) (off := BitVec.ofInt 64 (0)) (b := ((baseOf ((after1 img t)).g ((after1 img t)).sp 0 + IsaWitness.Release.Export.KitL1.rd64G 2 ((after1 img t)).g)))
     ((l).planAt 2 (by decide)) (det) ((l).code 2 (by decide))
     (word_continues 2 (by decide)) (word_noRaise 2 (by decide)) rfl
     (rfl) (fun h => absurd h (by decide)) (by decide) (span2) (perm2) mem2Timed
@@ -392,9 +394,9 @@ open CertiFFI.Card.Interrupt (SpanAt)
 open IsaWitness.Std IsaWitness.Std.Cycle OSWitness.Machine
 open OSWitness.Linux (LinuxK)
 open OSWitness.Standard.SealStep (PathOf)
-open KitMem (InFootX)
+open IsaWitness.Release.Export.KitMem (InFootX)
 open IsaWitness.Release.Export.KitMem (Untagged)
-open CertiFFI.Card.Entry.CallSafety.Claim.Memory.WriteGen (data_b)
+open IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen (data_b)
 set_option autoImplicit false
 set_option maxRecDepth 16000
 
@@ -468,12 +470,12 @@ theorem comes {plan : AccessPlan} {E : Env} {f : Code} {room n : Nat} {scope : B
   · have wide := congrArg (fun z : BitVec 128 => z.extractLsb' 0 64) (go.vec r)
     simpa only [BitVec.extractLsb'_extractLsb'_of_le (show 0 + 64 ≤ 128 by decide)] using wide
 
-theorem rd (r : BitVec 5) (g : Vector (BitVec 64) 31) (h : r.toNat < 31) : KitL1.rd64G r g = g[r.toNat] := by
-  simp [KitL1.rd64G, Nat.ne_of_lt h, h]
+theorem rd (r : BitVec 5) (g : Vector (BitVec 64) 31) (h : r.toNat < 31) : IsaWitness.Release.Export.KitL1.rd64G r g = g[r.toNat] := by
+  simp [IsaWitness.Release.Export.KitL1.rd64G, Nat.ne_of_lt h, h]
 
 /-- The address of byte `m` in the round that has just counted down to it. -/
 theorem place {g : Vector (BitVec 64) 31} {sp a : BitVec 64} {m : Nat} (r : BitVec 5) (hr : r.toNat < 31) (base : g[r.toNat] = a) (count : g[2] = BitVec.ofNat 64 m) :
-    baseOf g sp r + KitL1.rd64G 2 g = a + BitVec.ofNat 64 m := by
+    baseOf g sp r + IsaWitness.Release.Export.KitL1.rd64G 2 g = a + BitVec.ofNat 64 m := by
   rw [baseOf, ite_eq_right (Nat.ne_of_lt hr), rd r g hr, rd 2 g (by decide), base]
   exact congrArg (a + ·) count
 
@@ -555,7 +557,7 @@ theorem copied (l : Loaded plan E [memcpyCode pc]) (good : E.Safe) (det : CodeDe
     have two : (path1.after1 ⟨pc⟩ t).g[2] = t.g[2] - 1#64 := (Scalar.written _ (by decide) rfl _).trans (Scalar.subX _ _ _ _ _ _ (by decide))
     have regs : ∀ j (hj : j < 31), j ≠ 2 → (path1.after1 ⟨pc⟩ t).g[j] = t.g[j] := fun j hj ne => Scalar.kept _ hj (Ne.symm ne) _
     have regs3 : ∀ j (hj : j < 31), j ≠ 3 → (path1.after2 ⟨pc⟩ t xs[m]).g[j] = (path1.after1 ⟨pc⟩ t).g[j] := fun j hj ne => Scalar.kept _ hj (Ne.symm ne) _
-    have three : (path1.after2 ⟨pc⟩ t xs[m]).g[3] = xs[m].setWidth 64 := (Scalar.written _ (by decide) rfl _).trans (Transfer.loadW _ (by decide))
+    have three : (path1.after2 ⟨pc⟩ t xs[m]).g[3] = xs[m].setWidth 64 := (Scalar.written _ (by decide) rfl _).trans (IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW _ (by decide))
     have from_ := place (sp := (path1.after1 ⟨pc⟩ t).sp) 1 (by decide) ((regs 1 (by decide) (by decide)).trans (left.kept 1 (by decide) (by decide) (by decide))) (two.trans (down left.count))
     have to := place (sp := (path1.after2 ⟨pc⟩ t xs[m]).sp) 0 (by decide)
       (((regs3 0 (by decide) (by decide)).trans (regs 0 (by decide) (by decide))).trans (left.kept 0 (by decide) (by decide) (by decide)))
@@ -572,7 +574,7 @@ theorem copied (l : Loaded plan E [memcpyCode pc]) (good : E.Safe) (det : CodeDe
       (by rw [from_]; exact read) (by rw [to]; exact ⟨(dest m lt).access.low, Nat.mod_one _, fun _ _ => trivial⟩) (by rw [to]; exact dest m lt) u here snap
     have next : Left s xs m (path1.out ⟨pc⟩ t xs[m]) := by
       refine left.round lt low rfl ((regs3 2 (by decide) (by decide)).trans two) (fun j hj a b => (regs3 j hj b).trans (regs j hj a))
-        (f := fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 3 (KitL1.onGpr (path1.after2 ⟨pc⟩ t xs[m]).g))).extractLsb' (8 * j) 8) ?_ ?_
+        (f := fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 3 (IsaWitness.Release.Export.KitL1.onGpr (path1.after2 ⟨pc⟩ t xs[m]).g))).extractLsb' (8 * j) 8) ?_ ?_
       · rw [← to]; rfl
       · rw [data_b _ 3 (by decide) three]
         exact byte_back _ _ (by apply BitVec.eq_of_toNat_eq; simp) 0 (by decide)
@@ -641,7 +643,7 @@ theorem filled (l : Loaded plan E [memsetCode pc]) (good : E.Safe) (det : CodeDe
       (by rw [to]; exact ⟨(dest m lt).access.low, Nat.mod_one _, fun _ _ => trivial⟩) (by rw [to]; exact dest m lt) u here snap
     have next : Left s (List.replicate n (s.regs.gpr[1].setWidth 8)) m (path1.out ⟨pc⟩ t) := by
       refine left.round (by rw [List.length_replicate]; exact lt) (by rw [List.length_replicate]; exact low) rfl two (fun j hj a _ => regs j hj a)
-        (f := fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 1 (KitL1.onGpr (path1.after1 ⟨pc⟩ t).g))).extractLsb' (8 * j) 8) ?_ ?_
+        (f := fun j => (Sail.BitVec.castWidth (m := 1 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 1 (IsaWitness.Release.Export.KitL1.onGpr (path1.after1 ⟨pc⟩ t).g))).extractLsb' (8 * j) 8) ?_ ?_
       · rw [← to]; rfl
       · rw [data_b _ 1 (by decide) ((regs 1 (by decide) (by decide)).trans (left.kept 1 (by decide) (by decide) (by decide))), List.getElem_replicate]
         exact byte_back _ _ rfl 0 (by decide)

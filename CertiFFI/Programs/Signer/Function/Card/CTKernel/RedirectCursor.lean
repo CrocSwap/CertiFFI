@@ -7,6 +7,8 @@ public import CertiFFI.Card.Walk.DirectReady
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Card.Entry.Transfer
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildLocs)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel
 open CertiFFI.Card.Interrupt.Entry
@@ -93,7 +95,7 @@ open S3Rebuild IsaWitness.Release.Export.S3RebuildCfg.CfgCarry CycleKeepsUser Cy
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Release IsaWitness.Release.Export IsaWitness.Std.Regime
 open CertiFFI.Card.Rules.Std.Cycle
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 open S3RebuildMem

@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! Non-flag-setting shifted-register logical instructions (`AND`, `BIC`, `ORN`, `EOR`) as walker
 steps (the twins of `Orr.orr`). -/
+open IsaWitness.Release.Export.KitL1 (flagWrite_hW flagWrite_kept gprVec hWg_of_gpr logical_cases logical_hWf logical_hWf_keep logical_hWgA logical_hWx onGpr userNZCV)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

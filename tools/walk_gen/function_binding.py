@@ -147,10 +147,10 @@ def pointer_proofs(caller, callee, rows, pc, depth, block, regs, *, required=Non
                         "      apply BitVec.eq_of_toNat_eq",
                         "      decide +kernel",
                         "    have bit (g : Vector VA 31) :",
-                        f"        Sail.BitVec.zeroExtend (KitL1.logicalImmG (n := 64) .LogicalOp_ORR {reg}#5",
+                        f"        Sail.BitVec.zeroExtend (IsaWitness.Release.Export.KitL1.logicalImmG (n := 64) .LogicalOp_ORR {reg}#5",
                         f"          {mask} g) 64 = g[{reg}] ||| 1#64 := by",
                         "      rw [one]",
-                        "      simp (disch := decide) [KitL1.logicalImmG, KitL1.logicalOperandG,",
+                        "      simp (disch := decide) [IsaWitness.Release.Export.KitL1.logicalImmG, IsaWitness.Release.Export.KitL1.logicalOperandG,",
                         "        WordResult.read64, LogicalImm.applyOp, Sail.BitVec.zeroExtend]",
                         "    refine (bit _).trans ?_"]
                 else:

@@ -23,13 +23,13 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
 theorem allocated :
     b0_sp_1 base g sp fl V = sp - 304#64 := by
   unfold b0_sp_1
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
   rfl
 
 private theorem moveX (u : Vector (BitVec 64) 31) (dst x : BitVec 5) :
-    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,31#5,x,0#2,0#6⟩ (KitL1.onGpr u)).1 =
-      KitL1.rd64G x u := by
-  change 0#64 ||| (KitL1.rd64G x u <<< (0 : Nat)) = _
+    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,31#5,x,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr u)).1 =
+      IsaWitness.Release.Export.KitL1.rd64G x u := by
+  change 0#64 ||| (IsaWitness.Release.Export.KitL1.rd64G x u <<< (0 : Nat)) = _
   rw [BitVec.shiftLeft_zero, BitVec.zero_or]
 
 attribute [local simp] b0_g_13 b0_g_11 b0_g_10 b0_g_9 b0_g_8 b0_g_7 b0_g_6 b0_g_4 b0_g_3
@@ -45,27 +45,27 @@ theorem setup :
     let t := block0_out base g sp fl V
     t.g[8] = t.sp + 72#64 ∧ t.g[9] = 32#64 ∧ t.g[10] = 54#64 ∧ t.g[29] = t.sp + 208#64 := by
   have count (r : Vector (BitVec 64) 31) :
-      KitL1.moveWideG .MoveWideOp_Z ⟨0,0,32,9⟩ r = 32#64 := by
-    change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,32,9⟩ (Vector.replicate 31 0) = _
+      IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,32,9⟩ r = 32#64 := by
+    change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,32,9⟩ (Vector.replicate 31 0) = _
     decide +kernel
   have ipad (r : Vector (BitVec 64) 31) :
-      KitL1.moveWideG .MoveWideOp_Z ⟨0,0,54,10⟩ r = 54#64 := by
-    change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,54,10⟩ (Vector.replicate 31 0) = _
+      IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,54,10⟩ r = 54#64 := by
+    change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,54,10⟩ (Vector.replicate 31 0) = _
     decide +kernel
-  simp (disch := decide) [KitL1.addSubImmU_val64]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   exact ⟨rfl, count _, ipad _, rfl⟩
 
 theorem stores :
     let p := sp - 304#64
-    let v := Frame.push V p 272 (SvebM1b.pair16 g[22] g[21])
-    let w := Frame.push v p 288 (SvebM1b.pair16 g[20] g[19])
-    let x := Frame.push w p 208 (SvebM1b.pair16 g[29] g[30])
-    let y := Frame.push x p 224 (SvebM1b.pair16 g[28] g[27])
-    let z := Frame.push y p 240 (SvebM1b.pair16 g[26] g[25])
-    (block0_out base g sp fl V).V = Frame.push z p 256 (SvebM1b.pair16 g[24] g[23]) := by
+    let v := Frame.push V p 272 (IsaWitness.Release.Export.SvebM1b.pair16 g[22] g[21])
+    let w := Frame.push v p 288 (IsaWitness.Release.Export.SvebM1b.pair16 g[20] g[19])
+    let x := Frame.push w p 208 (IsaWitness.Release.Export.SvebM1b.pair16 g[29] g[30])
+    let y := Frame.push x p 224 (IsaWitness.Release.Export.SvebM1b.pair16 g[28] g[27])
+    let z := Frame.push y p 240 (IsaWitness.Release.Export.SvebM1b.pair16 g[26] g[25])
+    (block0_out base g sp fl V).V = Frame.push z p 256 (IsaWitness.Release.Export.SvebM1b.pair16 g[24] g[23]) := by
   have store (u : Vector (BitVec 64) 31) (a : BitVec 5) (ha : a.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (KitL1.onGpr u) = u[a.toNat] := by
-    change KitL1.rd64G a u = _
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (IsaWitness.Release.Export.KitL1.onGpr u) = u[a.toNat] := by
+    change IsaWitness.Release.Export.KitL1.rd64G a u = _
     exact read64 u a ha
   simp (disch := decide) [b0_V_16, b0_V_15, b0_V_14, b0_V_12, b0_V_5, b0_V_2,
     baseOf, store]
@@ -89,12 +89,12 @@ structure Slots (E : Env) (s₀ : State) (p : BitVec 64) : Prop where
 
 structure Saved (s₀ : State) (v : Walk.Bytes) (p : BitVec 64)
     (r : Vector (BitVec 64) 31) : Prop where
-  pair29 : ReadOK s₀ v (p + 208#64) 16 (SvebM1b.pair16 r[29] r[30])
-  pair28 : ReadOK s₀ v (p + 224#64) 16 (SvebM1b.pair16 r[28] r[27])
-  pair26 : ReadOK s₀ v (p + 240#64) 16 (SvebM1b.pair16 r[26] r[25])
-  pair24 : ReadOK s₀ v (p + 256#64) 16 (SvebM1b.pair16 r[24] r[23])
-  pair22 : ReadOK s₀ v (p + 272#64) 16 (SvebM1b.pair16 r[22] r[21])
-  pair20 : ReadOK s₀ v (p + 288#64) 16 (SvebM1b.pair16 r[20] r[19])
+  pair29 : ReadOK s₀ v (p + 208#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[29] r[30])
+  pair28 : ReadOK s₀ v (p + 224#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[28] r[27])
+  pair26 : ReadOK s₀ v (p + 240#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[26] r[25])
+  pair24 : ReadOK s₀ v (p + 256#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[24] r[23])
+  pair22 : ReadOK s₀ v (p + 272#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[22] r[21])
+  pair20 : ReadOK s₀ v (p + 288#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[20] r[19])
 
 variable {E : Env} {s₀ : State}
 

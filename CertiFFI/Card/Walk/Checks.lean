@@ -2,17 +2,19 @@
 module
 public import IsaWitness.Release.Export.Walk.Checks
 public import CertiFFI.Card.Walk.MoveCall
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import IsaWitness.Release.Export.SvebLdpAvoid
 public import CertiFFI.Card.Rules.Release.Export.KitL1Bits
 public import CertiFFI.Card.Walk.AddSub
 public import CertiFFI.Card.Walk.Readback
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.KitL1Sp
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import IsaWitness.Release.Export.KitL1Sp
+public import IsaWitness.Release.Export.KitBranchFrame
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs calls_of_btiL eretTop)
 open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL writesOkL)
 open IsaWitness.Release.Export.Walk (candidates)
 @[expose] public noncomputable section

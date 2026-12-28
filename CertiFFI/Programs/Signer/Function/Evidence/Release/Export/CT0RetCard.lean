@@ -7,9 +7,9 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0BrbeO
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0SpeReads
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0RetStepInvF
 public import CertiFFI.Card.Rules.Release.Export.CT0AluCard
-public import CertiFFI.Card.Rules.Release.TwoRun.RetWordP
+public import CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF
 public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF
 
 /-!
@@ -62,70 +62,70 @@ theorem speReads_eq : speReads = IsaWitness.Std.UserView.SpeQuery.speReads := rf
 section frame
 variable {s t : State}
 
-theorem RetFrame.mem (h : RetFrame s t) : t.mem = s.mem := CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetFrame.mem h
-theorem RetFrame.off (h : RetFrame s t) : Debug.Off t := CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetFrame.off h
-theorem RetFrame.user (h : RetFrame s t) : Debug.UserCtx t := CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetFrame.user h
+theorem RetFrame.mem (h : RetFrame s t) : t.mem = s.mem := IsaWitness.Release.TwoRun.RetWord.RetFrame.mem h
+theorem RetFrame.off (h : RetFrame s t) : Debug.Off t := IsaWitness.Release.TwoRun.RetWord.RetFrame.off h
+theorem RetFrame.user (h : RetFrame s t) : Debug.UserCtx t := IsaWitness.Release.TwoRun.RetWord.RetFrame.user h
 theorem RetFrame.btt (h : RetFrame s t) : IsaWitness.Std.UserView.BttNotReset t.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetFrame.btt h
+  IsaWitness.Release.TwoRun.RetWord.RetFrame.btt h
 theorem RetFrame.edesrZero (h : RetFrame s t) : EdesrZero t.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetFrame.edesrZero h
+  IsaWitness.Release.TwoRun.RetWord.RetFrame.edesrZero h
 theorem RetFrame.emulatorOff (h : RetFrame s t) : EmulatorTerminationOff t.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetFrame.emulatorOff h
+  IsaWitness.Release.TwoRun.RetWord.RetFrame.emulatorOff h
 
 theorem retFrame_featureAt (h : RetFrame s t) (f : Feature) :
     featureAt t.regs f = featureAt s.regs f :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_featureAt h f
+  IsaWitness.Release.TwoRun.RetWord.retFrame_featureAt h f
 theorem retFrame_implParams (h : RetFrame s t) :
     ImplementationParametersWellFormed t.regs ↔ ImplementationParametersWellFormed s.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_implParams h
+  IsaWitness.Release.TwoRun.RetWord.retFrame_implParams h
 theorem retFrame_census (h : RetFrame s t) : CensusReady t.regs ↔ CensusReady s.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_census h
+  IsaWitness.Release.TwoRun.RetWord.retFrame_census h
 theorem retFrame_profInv (h : RetFrame s t) :
     IsaWitness.Forms.TwoRun.ProfInv t.regs ↔ IsaWitness.Forms.TwoRun.ProfInv s.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_profInv h
+  IsaWitness.Release.TwoRun.RetWord.retFrame_profInv h
 theorem retFrame_quietPend (h : RetFrame s t) :
     IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend t.regs ↔
       IsaWitness.ModelIface.Arch.Export.QuietPoll.QuietPend s.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_quietPend h
+  IsaWitness.Release.TwoRun.RetWord.retFrame_quietPend h
 theorem retFrame_brbeOffR (h : RetFrame s t) : BrbeOffR t.regs ↔ BrbeOffR s.regs :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_brbeOffR h
+  IsaWitness.Release.TwoRun.RetWord.retFrame_brbeOffR h
 theorem retFrame_pstate (h : RetFrame s t) : t.regs.PSTATE = s.regs.PSTATE :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_pstate h
+  IsaWitness.Release.TwoRun.RetWord.retFrame_pstate h
 
 theorem retFrame_bank64 (h : RetFrame s t) (k : Bank_BitVec_64)
     (hk : ∀ w ∈ retFp, w.overlaps (.bBitVec_64 k) = false) :
     t.regs.bank_BitVec_64 k = s.regs.bank_BitVec_64 k :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_bank64 h k hk
+  IsaWitness.Release.TwoRun.RetWord.retFrame_bank64 h k hk
 
 theorem retFrame_bank32 (h : RetFrame s t) (k : Bank_BitVec_32)
     (hk : ∀ w ∈ retFp, w.overlaps (.bBitVec_32 k) = false) :
     t.regs.bank_BitVec_32 k = s.regs.bank_BitVec_32 k :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_bank32 h k hk
+  IsaWitness.Release.TwoRun.RetWord.retFrame_bank32 h k hk
 
 theorem retFrame_bank128 (h : RetFrame s t) (k : Bank_BitVec_128)
     (hk : ∀ w ∈ retFp, w.overlaps (.bBitVec_128 k) = false) :
     t.regs.bank_BitVec_128 k = s.regs.bank_BitVec_128 k :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_bank128 h k hk
+  IsaWitness.Release.TwoRun.RetWord.retFrame_bank128 h k hk
 
 theorem retFrame_bankVB32 (h : RetFrame s t) (k : Bank_Vector_Bool_32)
     (hk : ∀ w ∈ retFp, w.overlaps (.bVector_Bool_32 k) = false) :
     t.regs.bank_Vector_Bool_32 k = s.regs.bank_Vector_Bool_32 k :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_bankVB32 h k hk
+  IsaWitness.Release.TwoRun.RetWord.retFrame_bankVB32 h k hk
 
 theorem retFrame_bankIntId (h : RetFrame s t) (k : Bank_Option_InterruptID)
     (hk : ∀ w ∈ retFp, w.overlaps (.bOption_InterruptID k) = false) :
     t.regs.bank_Option_InterruptID k = s.regs.bank_Option_InterruptID k :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_bankIntId h k hk
+  IsaWitness.Release.TwoRun.RetWord.retFrame_bankIntId h k hk
 
 theorem retFrame_bankSignal (h : RetFrame s t) (k : Bank_Signal)
     (hk : ∀ w ∈ retFp, w.overlaps (.bSignal k) = false) :
     t.regs.bank_Signal k = s.regs.bank_Signal k :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_bankSignal h k hk
+  IsaWitness.Release.TwoRun.RetWord.retFrame_bankSignal h k hk
 
 theorem retFrame_bankBool (h : RetFrame s t) (k : Bank_Bool)
     (hk : ∀ w ∈ retFp, w.overlaps (.bBool k) = false) :
     t.regs.bank_Bool k = s.regs.bank_Bool k :=
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retFrame_bankBool h k hk
+  IsaWitness.Release.TwoRun.RetWord.retFrame_bankBool h k hk
 
 /-- The EL0 views are kept by a RET step. -/
 theorem retFrame_viewKeep (h : RetFrame s t) : CT0AluCard.ViewKeep s t :=
@@ -148,7 +148,7 @@ theorem RetStepInv.of_parts {I : State → Prop}
     (impl : ∀ s, I s → ImplementationParametersWellFormed s.regs)
     (census : ∀ s, I s → CensusReady s.regs) : RetStepInv I :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.RetStepInv.of_parts hkeep off user emu edesr btt prof brbe impl census
+  IsaWitness.Release.TwoRun.RetWord.RetStepInv.of_parts hkeep off user emu edesr btt prof brbe impl census
 
 /-- **E-ret.** The RET word's decode pairing at a public set `P`, from the closure record and
 `SEE = -1` at the start. -/
@@ -170,7 +170,7 @@ theorem retWord_spairP {er : Event → Event} {real : Type} [SailReal real] [Sai
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
   haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
   haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-  CertiFFI.Card.Rules.Release.TwoRun.RetWord.retWord_spairP x hI hR hf hpc hvl hrn hbr hspe hpm hamb
+  IsaWitness.Release.TwoRun.RetWord.retWord_spairP x hI hR hf hpc hvl hrn hbr hspe hpm hamb
 
 /-! ## E-ret with BRBE absent (D2049 (2), option (b))
 
@@ -180,7 +180,7 @@ theorem retWord_spairP {er : Event → Event} {real : Type} [SailReal real] [Sai
 (`EntryLivenessConfig`). -/
 
 theorem retStepInvF_iff {I : State → Prop} :
-    RetStepInvF I ↔ CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF.RetStepInvF I :=
+    RetStepInvF I ↔ IsaWitness.Release.TwoRun.RetBrbeF.RetStepInvF I :=
   Iff.rfl
 
 /-- A RET closure record (BRBE absent) from its parts. -/
@@ -194,7 +194,7 @@ theorem RetStepInvF.of_parts {I : State → Prop}
     (impl : ∀ s, I s → ImplementationParametersWellFormed s.regs)
     (census : ∀ s, I s → CensusReady s.regs) : RetStepInvF I :=
   haveI := IsaWitness.Std.SveV1.stepSupplier
-  CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF.RetStepInvF.of_parts hkeep off user emu edesr btt prof brbe impl census
+  IsaWitness.Release.TwoRun.RetBrbeF.RetStepInvF.of_parts hkeep off user emu edesr btt prof brbe impl census
 
 /-- **E-ret, BRBE absent.** The RET word's decode pairing at a public set `P`, from the record
 with `FEAT_BRBE = false` and `SEE = -1` at the start. -/
@@ -216,6 +216,6 @@ theorem retWord_spairPF {er : Event → Event} {real : Type} [SailReal real] [Sa
   haveI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch
   haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreAlg
   haveI := IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_RestoreComposeMono
-  CertiFFI.Card.Rules.Release.TwoRun.RetBrbeF.retWord_spairPF x hI hR hf hpc hvl hrn hbr hspe hpm hamb
+  IsaWitness.Release.TwoRun.RetBrbeF.retWord_spairPF x hI hR hf hpc hvl hrn hbr hspe hpm hamb
 
 end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0RetCard

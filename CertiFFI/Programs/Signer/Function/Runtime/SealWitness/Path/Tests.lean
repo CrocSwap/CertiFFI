@@ -4,10 +4,12 @@ public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.TestBra
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
-public import CertiFFI.Card.Rules.Release.Export.CardBranchArm
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import CertiFFI.Card.Rules.Release.Export.LineCert.Progress
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept btiCases_shapeG hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
@@ -78,7 +80,7 @@ def cbnzSpec (x : CBNZ.Fields) : TestSpec :=
 structure CbnzGuard (s : State) (w : BitVec 32) (x : CBNZ.Fields) : Prop where
   cf : classifyForm w = some CBNZ.form
   enc : CBNZ.encode x = w
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : s.regs.PSTATE.BTYPE = 0#2
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
@@ -110,7 +112,7 @@ theorem cbnz {s : State} {pc : BitVec 64} {w : BitVec 32} {x : CBNZ.Fields}
     IsaWitness.Export.S4.s4_fetchInstr H w _ CBNZ.data rfl g.cf x g.enc (cbnzSpec x)
       (btiCases_shapeG CBNZ.exec _ [] x _ rfl Rat)
     (fun f m d hr => site _ m ⟨f, d, hr⟩)
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -122,14 +124,14 @@ theorem cbnz {s : State} {pc : BitVec 64} {w : BitVec 32} {x : CBNZ.Fields}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w hf _ CBNZ.data rfl g.cf x g.enc (cbnzSpec x)
       (btiCases_shapeG CBNZ.exec _ [] x _ rfl Rat) (site _) g.low hend
   have hk := test_userV1_K I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w hf _ CBNZ.data rfl g.cf x g.enc (cbnzSpec x)
       (btiCases_shapeG CBNZ.exec _ [] x _ rfl Rat) (site _) hend
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hk.1.2.2.2.2.2.2, hk.2, hp, hg,
@@ -142,7 +144,7 @@ def tbzSpec (x : TBZ.Fields) : TestSpec :=
 structure TbzGuard (s : State) (w : BitVec 32) (x : TBZ.Fields) : Prop where
   cf : classifyForm w = some TBZ.form
   enc : TBZ.encode x = w
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bt : s.regs.PSTATE.BTYPE = 0#2
   sep : IsaWitness.Cycle.Proof.User.Translation.ReadDescDisjoint (seeReset s)
@@ -175,7 +177,7 @@ theorem tbz {s : State} {pc : BitVec 64} {w : BitVec 32} {x : TBZ.Fields}
     IsaWitness.Export.S4.s4_fetchInstr H w _ TBZ.data rfl g.cf x g.enc (tbzSpec x)
       (btiCases_shapeG TBZ.exec _ [] x _ rfl Rat)
     (fun f m d hr => site _ m ⟨f, d, hr⟩)
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have cfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -187,14 +189,14 @@ theorem tbz {s : State} {pc : BitVec 64} {w : BitVec 32} {x : TBZ.Fields}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w hf _ TBZ.data rfl g.cf x g.enc (tbzSpec x)
       (btiCases_shapeG TBZ.exec _ [] x _ rfl Rat) (site _) g.low hend
   have hk := test_userV1_K I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w hf _ TBZ.data rfl g.cf x g.enc (tbzSpec x)
       (btiCases_shapeG TBZ.exec _ [] x _ rfl Rat) (site _) hend
   exact ⟨t, cyc.1, cyc.2.2.2, cyc, logged cyc.1, hk.1.2.2.2.2.2.2, hk.2, hp, hg,

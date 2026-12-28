@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkLoadPost
 public import CertiFFI.Card.Walk.LoadU
-public import CertiFFI.Card.Rules.Release.Export.CardMemArmWb
+public import IsaWitness.Release.Export.CardMemArmWb
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUViewN
 public import CertiFFI.Card.Walk.Site.Sites2
 public import CertiFFI.Card.Walk.Site.Store
@@ -11,6 +12,11 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitLoadPost (accessAt loadWbProg wbRegs)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_of_endAgree extraKept_of_prefix extraKept_see extraKept_trans extraKept_writeX64 hfw_of_fetch kit_hend_of userKept_of_endAgree)
+open IsaWitness.Release.Export.Walk (wbRegs_pstate)
+open IsaWitness.Release.Export.Walk.Site (ldr_readReadyN)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
@@ -76,35 +82,14 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 open Forms.LoadStore
 open CertiFFI.Card.Walk.Site
 
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal)
 open IsaWitness.Release.Export
 
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
-open CertiFFI.Card.Rules.Release.Export.KitLoadPost (accessAt loadWbProg wbRegs)
-
-/-- `wbRegs` keeps `PSTATE`. -/
-theorem wbRegs_pstate (Rt Rn : BitVec 5) (val a : BitVec 64) (r : Regs) :
-    (wbRegs Rt Rn val a r).PSTATE = r.PSTATE := by
-  obtain ⟨-, -, e⟩ := writeX64_frame Rt val r
-  unfold KitLoadPost.wbRegs
-  dsimp only
-  by_cases hR : Rn.toNat = 31
-  · simp only [hR, ite_true]
-    split
-    · exact e
-    · exact e
-  · simp only [hR, ite_false]
-    obtain ⟨-, -, e3⟩ := writeX64_frame Rn a
-      (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rt val r)
-    split
-    · obtain ⟨-, -, e'⟩ := speGPR_frame
-        (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rn a
-          (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rt val r))
-      rw [e', e3, e]
-    · rw [e3, e]
+open IsaWitness.Release.Export.KitLoadPost (accessAt loadWbProg wbRegs)
 
 /-- `wbRegs` keeps the vector registers and `ExtraKept`. -/
 theorem wbRegs_keep (Rt Rn : BitVec 5) (val a : BitVec 64) (r : Regs) :
@@ -132,7 +117,7 @@ the `dbytes dsz` bytes at the access address `va` (readable with value `d`,
 Normal leaves, below bit 55, naturally aligned). -/
 structure LoadWbView (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
     (Rn : BitVec 5) (va : BitVec 64) (d : BitVec (dbytes dsz * 8)) : Prop where
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bti : ∀ m : State, (∃ f y, ReachExec (seeReset s) f m y w) →
     btiFault { m with regs := Register.SEE.set see m.regs } = false
@@ -149,7 +134,7 @@ structure LoadWbView (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
 address is not naturally aligned. The SP check is still mandatory. -/
 structure LoadWbNormal (s : State) (w : BitVec 32) (see : Int) (dsz : Nat)
     (Rn : BitVec 5) (va : BitVec 64) (d : BitVec (dbytes dsz * 8)) : Prop where
-  nr : CardNoRetry.NonRaiserWord w = true
+  nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true
   av : FormAvoidsOkPL @scallPT userPcall fullInventory rebuildAvoid w
   bti : ∀ m : State, (∃ f y, ReachExec (seeReset s) f m y w) →
     btiFault { m with regs := Register.SEE.set see m.regs } = false
@@ -207,7 +192,7 @@ theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
       (IsaWitness.Std.SveV1.prefixView hS4 (reachFetchHyp H) reach).2.2.2.1
     obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep
       (st := { s0 with regs := (Register.SEE.set see s0.regs) }) rfl rfl
-    exact KitLdpPost.baseVal_congr Rn hg hsp
+    exact IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg hsp
   have site : ∀ s0 : State, (∃ sF drawn, ReachExec (seeReset s) sF s0 drawn w) →
       btiFault { s0 with regs := Register.SEE.set see s0.regs } = false ∧
       (Rn.toNat = 31 → IsaWitness.Forms.Impl.LdstKit.spBad (Register.SEE.set see s0.regs) =
@@ -254,10 +239,10 @@ theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
     have hv : v = d := IsaWitness.Release.Export.SvebM1b.eq_of_bytes fun i hi =>
       Option.some.inj ((pv i hi).symm.trans (hrd i hi))
     rw [hv]
-  have arm := CardMemArm.loadWbArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w D hdata hcf x hx
+  have arm := IsaWitness.Release.Export.CardMemArm.loadWbArm (real := Rat) I₀ rfl (fun _ _ h => h) hS4 H w D hdata hcf x hx
     see ks l1 l2 dsz regsz sg Rn Rt off post tc hshape
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -266,21 +251,21 @@ theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
   have hf := hfw_of_fetch B.hfetch
   obtain ⟨_, _, _, _, _, hpc, hg, hsp⟩ :=
-    KitLoadPost.loadWb_gpr I₀ rfl
+    IsaWitness.Release.Export.KitLoadPost.loadWb_gpr I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el _ hf D hdata hcf x hx see ks l1 l2 dsz regsz sg Rn Rt off post tc hshape
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (loadVal dsz regsz sg (Sail.BitVec.castWidth d))
       (fun s0 h => ⟨(site s0 h).1, (site s0 h).2.1, bind s0 h, (site s0 h).2.2⟩) hend
   obtain ⟨sExec, st, t1, v, hp, est, mst, ⟨⟨hfr, hc1⟩, ht, hps⟩, hmt, -, ha⟩ :=
-    KitLoadPost.loadWb_step I₀ rfl
+    IsaWitness.Release.Export.KitLoadPost.loadWb_step I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el _ hf D hdata hcf x hx see ks l1 l2 dsz regsz sg Rn Rt off post tc hshape
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun _ st t => ((∀ q : BitVec 64, q.getLsbD 55 = false →
@@ -290,7 +275,7 @@ theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
       (fun s0 hr => by
         obtain ⟨hb, hsp, hc⟩ := site s0 hr
         refine ⟨hb, hsp, fun st Dc e m => ?_⟩
-        rw [KitLdpPost.baseVal_see]
+        rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
         obtain ⟨v, t, hrun, hpost⟩ := IsaWitness.Release.Export.KitLoad.plannedReadU_run (hc st Dc e m)
         obtain ⟨sF, drawn, reach⟩ := hr
         have hsv := site_view hCL hS4 H reach sep e m
@@ -306,7 +291,7 @@ theorem loadWbNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
           rw [e]; exact (reach_regs hS4 H reach).2.2⟩)
       (fun _ st t h => by rw [h.2.1]; exact ⟨rfl, rfl, rfl⟩)
       InstrFrame.endFp hend
-  have fl := KitL1.nzcv_of_endAgree ha
+  have fl := IsaWitness.Release.Export.KitL1.nzcv_of_endAgree ha
   rw [wbRegs_pstate, ht, hps] at fl
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   have hX := extraKept_of_endAgree (fun l hl => ha l hl)
@@ -357,7 +342,7 @@ theorem ldrbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
         (baseVal x.Rn s.regs + LdrbImmPost.offset x) :=
   loadWb r LdrbImmPost.data rfl cf x enc LdrbImmPost.form.seeIndex [4474, 4475, 4476] 4463 4464
     8 32 false x.Rn x.Rt (LdrbImmPost.offset x) true true
-    (KitLoadPost.ldrbPost_shape x hov Rat) d g
+    (IsaWitness.Release.Export.KitLoadPost.ldrbPost_shape x hov Rat) d g
 
 /-- **`ldrh Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
 the halfword at the base is zero-extended into `X[Rt]`, then the base advances by
@@ -372,7 +357,7 @@ theorem ldrhPost {s : State} {pc : BitVec 64} {w : BitVec 32}
         (baseVal x.Rn s.regs + LdrhImmPost.offset x) :=
   loadWb r LdrhImmPost.data rfl cf x enc LdrhImmPost.form.seeIndex [4483, 4484, 4485] 4463 4464
     16 32 false x.Rn x.Rt (LdrhImmPost.offset x) true true
-    (KitLoadPost.ldrhPost_shape x hov Rat) d g
+    (IsaWitness.Release.Export.KitLoadPost.ldrhPost_shape x hov Rat) d g
 
 /-- **`ldrsb Xt|Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
 the byte at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
@@ -387,7 +372,7 @@ theorem ldrsbPost {s : State} {pc : BitVec 64} {w : BitVec 32}
         (baseVal x.Rn s.regs + LdrsbImmPost.offset x) :=
   loadWb r LdrsbImmPost.data rfl cf x enc LdrsbImmPost.form.seeIndex [4492, 4493, 4494] 4463 4464
     8 (LdrsbImmPost.regsz x) true x.Rn x.Rt (LdrsbImmPost.offset x) true true
-    (KitLoadPost.ldrsbPost_shape x hov Rat) d g
+    (IsaWitness.Release.Export.KitLoadPost.ldrsbPost_shape x hov Rat) d g
 
 /-- **`ldrsh Xt|Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
 the halfword at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
@@ -402,7 +387,7 @@ theorem ldrshPost {s : State} {pc : BitVec 64} {w : BitVec 32}
         (baseVal x.Rn s.regs + LdrshImmPost.offset x) :=
   loadWb r LdrshImmPost.data rfl cf x enc LdrshImmPost.form.seeIndex [4501, 4502, 4503] 4463 4464
     16 (LdrshImmPost.regsz x) true x.Rn x.Rt (LdrshImmPost.offset x) true true
-    (KitLoadPost.ldrshPost_shape x hov Rat) d g
+    (IsaWitness.Release.Export.KitLoadPost.ldrshPost_shape x hov Rat) d g
 
 /-- **`ldrsw Xt|Wt, [Xn|SP], #imm`** (post-index, no writeback overlap), one line:
 the word at the base is sign-extended into `regsz` bits of `X[Rt]`, then the base
@@ -417,7 +402,7 @@ theorem ldrswPost {s : State} {pc : BitVec 64} {w : BitVec 32}
         (baseVal x.Rn s.regs + LdrswImmPost.offset x) :=
   loadWb r LdrswImmPost.data rfl cf x enc LdrswImmPost.form.seeIndex [4510, 4511, 4512] 4463 4464
     32 (LdrswImmPost.regsz x) true x.Rn x.Rt (LdrswImmPost.offset x) true true
-    (KitLoadPost.ldrswPost_shape x hov Rat) d g
+    (IsaWitness.Release.Export.KitLoadPost.ldrswPost_shape x hov Rat) d g
 
 end CertiFFI.Card.Walk
 end

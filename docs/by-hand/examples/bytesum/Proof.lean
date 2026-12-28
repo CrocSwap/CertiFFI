@@ -8,9 +8,9 @@ import CertiFFI.Card.Entry.CallSafety.WorksRules
 so it also copies the stack guard behind the array and checks the copy before it returns. The statement is `Claim.Guarded` of the library. -/
 noncomputable section
 namespace OpenDoor.bytesum
-open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export
 open CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.Std.Cycle
 open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms

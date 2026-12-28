@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.ReplayAt
 public import IsaWitness.ModelIface.Core.Export.CardProg
 
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
@@ -15,7 +16,7 @@ variable {Rel : State → State → Prop}
   {R : List Loc} {okCall : {α : Type} → State → Call α → Prop}
 
 open IsaWitness.Forms.Impl.BtiStep (cases caseOff bumps decodePrefix)
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 
 private theorem unbumps {ks : List Nat} {p : Prog} {W : List Loc}
     (h : (bumps ks p).Writes W) : p.Writes W := by

@@ -13,6 +13,8 @@ state and on to `seeReset t` (the argument of `S3RebuildMem.next_dataBacked`). T
 along a hop: `ReadDescDisjoint`, `WriteNoAlias` of any footprint, EL0 fetchability, and the fetch
 walk's reads with their backing. No new hypothesis; no form-specific reasoning.
 -/
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildAvoid rebuildLocs_reach tc_sub)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.KitMem (WriteNoAlias)
@@ -80,7 +82,7 @@ theorem Hop.wna {s e : State} (h : Hop s e) {va : BitVec 64} {n : Nat}
 
 theorem Hop.fetchable {s e : State} (h : Hop s e) {x : BitVec 64}
     (hx : (el0FetchPA? s x).isSome) : (el0FetchPA? e x).isSome :=
-  SvebCycleTaken.fetchPA_of_taken h.1 h.2 hx
+  IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken h.1 h.2 hx
 
 /-- The fetch walk of `x` (configuration at `s`) reads the same descriptors after a hop, and each
 backed, non-device byte stays backed. -/

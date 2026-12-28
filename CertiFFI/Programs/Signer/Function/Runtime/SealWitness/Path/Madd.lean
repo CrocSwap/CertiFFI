@@ -3,6 +3,8 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Reg
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
+open IsaWitness.Release.Export.KitL1 (extraKept_writeX64S gprVec hWf_keep hWg_of_gpr onGpr userNZCV writeX64_gprA writeX64_kept)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape writeX64_hW)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path

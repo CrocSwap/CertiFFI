@@ -10,11 +10,11 @@ open ArmFull.Functions
 set_option autoImplicit false
 
 theorem record {real : Type} [Sail.SailReal real] {s t : State} (h : SailCycleV42 real s t) (single : Prop)
-    (scope : ∀ e ∈ t.events.toList.drop s.events.size, Thread.InRange e ∧ CertiFFI.Card.Rules.Std.MemModel.Bridge.FetchOnly e) :
+    (scope : ∀ e ∈ t.events.toList.drop s.events.size, Thread.InRange e ∧ IsaWitness.Std.MemModel.Bridge.FetchOnly e) :
     ∃ c : CycleObs, c.start = s ∧ c.post = t ∧
       c.trace.log = t.events.toList.drop s.events.size ∧ Recorded real single c := by
   unfold SailCycleV42 at h
-  obtain ⟨tr, hm, hl, hs, hw⟩ := CertiFFI.Card.Rules.Std.MemModel.Bridge.FetchOnly.hwISA h
+  obtain ⟨tr, hm, hl, hs, hw⟩ := IsaWitness.Std.MemModel.Bridge.FetchOnly.hwISA h
     (fun e he => (scope e he).2) single
   refine ⟨⟨tr,s,t⟩, ?_,rfl,hl,hs,?_,?_,?_⟩
   · change {s with mem := tr.mem} = s
@@ -45,7 +45,7 @@ theorem lift {real : Type} [Sail.SailReal real] {single : Prop}
   · intro x hx i c hc e he
     obtain ⟨hr,hf⟩ := (h x hx i c hc).2.2.2 e he
     exact ⟨hf.covered,hr⟩
-  · apply CertiFFI.Card.Rules.Std.MemModel.Bridge.FetchOnly.conforms
+  · apply IsaWitness.Std.MemModel.Bridge.FetchOnly.conforms
     rintro tr ⟨x,i,c,hx,hc,rfl⟩
     exact ⟨c.trace,rfl,fun e he => ((h x hx i c hc).2.2.2 e he).2⟩
 end CertiFFI.Card.FetchOnly

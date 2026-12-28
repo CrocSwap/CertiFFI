@@ -74,7 +74,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrup
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 open IsaWitness.Std.Mem.Store
-open CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Release.Export.ReadReadyView
 
 /-- There is no page-table write for an aligned, 16-byte read in this view. -/
 def CleanQ (s : State) (va : BitVec 64) : Prop :=

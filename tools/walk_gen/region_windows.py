@@ -126,6 +126,7 @@ public import {program().card}.Standalone.{name}IndexedRows
 @[expose] public noncomputable section
 namespace {owner}
 open CertiFFI.Card Interrupt Walk.OpStep Walk.WordResult Walk.Region
+open IsaWitness.Release.Export.Walk.WordResult (add64)
 open {ns}.Gen.{name}Blocks {ns}.Gen.{name}RecordedBlocks
 open {program().card}.Standalone.Indexed
 open OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle

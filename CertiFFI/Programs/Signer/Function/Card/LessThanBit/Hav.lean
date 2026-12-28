@@ -7,8 +7,8 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav.R4
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav.R5
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav.Ldp
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Hav.Ret
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
-public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
+public import CertiFFI.Card.Walk.Checks
+public import CertiFFI.Card.Walk.CallFrames
 
 /-! **`hav`** (card v2): the rebuild + BTYPE-carry avoid obligation of every body word, at
 `fullInventory`. Register words: `hav_reg` (Hav/R1..R5). The LDP words (indices 0, 1, 12, 15):
@@ -17,6 +17,8 @@ public import CertiFFI.Card.Rules.Release.Export.SvebRetAvoid
 `rebuildAvoid` only (it writes the BTYPE locations): `hav_ret` (`SvebM1b.formAvoidsOkPL_ret`), for
 `next_agree` across the RET cycle. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (btLocs)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 @[expose] public section

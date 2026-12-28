@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitBranchFrame
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Unscaled
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.OrderedReady
@@ -12,6 +12,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.KitLdpPost (baseVal_congr baseVal_see)
+open IsaWitness.Release.Export.KitLoad (extraKept_loadRegs loadRegs loadRegs_frame loadRegs_gpr userKept_loadRegs)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shapeG btiShape_run extraKept_see run_call userKeptV1_trans userKept_see)
 open IsaWitness.Release.Export.SvebM1b (BtiShape)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
@@ -76,7 +79,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
-open Forms.LoadStore KitLoad KitLdpPost
+open Forms.LoadStore KitLoad IsaWitness.Release.Export.KitLdpPost
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal)
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step

@@ -37,7 +37,7 @@ theorem one {img : Image} {plan : AccessPlan} {E : Env}
   exact ⟨v0,r0,a0,s0,h0⟩
 /-- The register X0 after the second instruction. -/
 def two (img : Image) (t : StateSnap) : StateSnap :=
-  ⟨t.g.setIfInBounds 0 (KitL1.addSubImmU false (⟨1, 0, 0, 5, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) t.g t.sp 0#4)).1, t.sp, t.fl, t.V⟩
+  ⟨t.g.setIfInBounds 0 (IsaWitness.Release.Export.KitL1.addSubImmU false (⟨1, 0, 0, 5, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) t.g t.sp 0#4)).1, t.sp, t.fl, t.V⟩
 theorem second {img : Image} {plan : AccessPlan} {E : Env}
     (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
     (s : State) (P : BitVec 64 → Prop) (t : StateSnap) :
@@ -100,13 +100,13 @@ theorem front {img : Image} {plan : AccessPlan} {E : Env} {s : State}
     have stack0 : stackOK (initial s).sp 31 := FrameSlots.aligned grant 2 (by decide) sp0
     have perm0 := acc0.2
     have held0_0 : (initial s).g[29]'(by decide) = (s.regs.gpr[29]'(by decide)) := rfl
-    have data0_0 : IsaWitness.Forms.Impl.LdstKit.storeData 64 29 (KitL1.onGpr (initial s).g) = (s.regs.gpr[29]'(by decide)) :=
-      (Versions.storeReg (initial s).g 29 (by decide)).trans held0_0
+    have data0_0 : IsaWitness.Forms.Impl.LdstKit.storeData 64 29 (IsaWitness.Release.Export.KitL1.onGpr (initial s).g) = (s.regs.gpr[29]'(by decide)) :=
+      (IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg (initial s).g 29 (by decide)).trans held0_0
     have held0_1 : (initial s).g[30]'(by decide) = (s.regs.gpr[30]'(by decide)) := rfl
-    have data0_1 : IsaWitness.Forms.Impl.LdstKit.storeData 64 30 (KitL1.onGpr (initial s).g) = (s.regs.gpr[30]'(by decide)) :=
-      (Versions.storeReg (initial s).g 30 (by decide)).trans held0_1
+    have data0_1 : IsaWitness.Forms.Impl.LdstKit.storeData 64 30 (IsaWitness.Release.Export.KitL1.onGpr (initial s).g) = (s.regs.gpr[30]'(by decide)) :=
+      (IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg (initial s).g 30 (by decide)).trans held0_1
     have view0 : (path1.after0 img (initial s)).V = patch (initial s).V ((initial s).sp + LoadStore.StpPre.offset ⟨1, 124, 30, 31, 29⟩) 16
-        (fun j => (KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 29 (KitL1.onGpr (initial s).g)) (IsaWitness.Forms.Impl.LdstKit.storeData 64 30 (KitL1.onGpr (initial s).g))).extractLsb' (8 * j) 8) := rfl
+        (fun j => (IsaWitness.Release.Export.KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 29 (IsaWitness.Release.Export.KitL1.onGpr (initial s).g)) (IsaWitness.Forms.Impl.LdstKit.storeData 64 30 (IsaWitness.Release.Export.KitL1.onGpr (initial s).g))).extractLsb' (8 * j) 8) := rfl
     have new0 := FrameSlots.storePair (V := (initial s).V) data0_0 data0_1 loc0
     have slot1_0 : Saved.Spill (path1.after0 img (initial s)).V (bottom s + BitVec.ofNat 64 0) 8 (s.regs.gpr[29]'(by decide)) :=
       by rw [view0]; exact new0.1
@@ -128,7 +128,7 @@ theorem front {img : Image} {plan : AccessPlan} {E : Env} {s : State}
       by rw [view1]; exact slot1_8
     have mem2 : Versions.Effect (initial s).V (path1.after1 img (initial s)).V (bottom s) 32 :=
       by rw [view1]; exact mem1
-    have write1 : (path1.after1 img (initial s)).g = (path1.after0 img (initial s)).g.setIfInBounds 29 (KitL1.addSubImmU false (⟨1, 29, 31, 0, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) (path1.after0 img (initial s)).g (path1.after0 img (initial s)).sp 0#4)).1 :=
+    have write1 : (path1.after1 img (initial s)).g = (path1.after0 img (initial s)).g.setIfInBounds 29 (IsaWitness.Release.Export.KitL1.addSubImmU false (⟨1, 29, 31, 0, 0⟩ : AddSubImm.Fields) (snapRegs (site img 1) (path1.after0 img (initial s)).g (path1.after0 img (initial s)).sp 0#4)).1 :=
       by dsimp only [path1.after1]
     have loc2 : ((path1.after1 img (initial s)).sp + BitVec.ofInt 64 (16)) = (bottom s + BitVec.ofNat 64 16) :=
       FrameSlots.move sp2 (by decide +kernel)
@@ -137,10 +137,10 @@ theorem front {img : Image} {plan : AccessPlan} {E : Env} {s : State}
     have stack2 : stackOK (path1.after1 img (initial s)).sp 31 := FrameSlots.aligned grant 0 (by decide) sp2
     have perm2 := acc2.2
     have held2_0 : (path1.after1 img (initial s)).g[19]'(by decide) = (s.regs.gpr[19]'(by decide)) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne]
-    have data2_0 : IsaWitness.Forms.Impl.LdstKit.storeData 64 19 (KitL1.onGpr (path1.after1 img (initial s)).g) = (s.regs.gpr[19]'(by decide)) :=
-      (Versions.storeReg (path1.after1 img (initial s)).g 19 (by decide)).trans held2_0
+    have data2_0 : IsaWitness.Forms.Impl.LdstKit.storeData 64 19 (IsaWitness.Release.Export.KitL1.onGpr (path1.after1 img (initial s)).g) = (s.regs.gpr[19]'(by decide)) :=
+      (IsaWitness.Release.Export.Entry.CallSafety.Versions.storeReg (path1.after1 img (initial s)).g 19 (by decide)).trans held2_0
     have view2 : (path1.after2 img (initial s)).V = patch (path1.after1 img (initial s)).V ((path1.after1 img (initial s)).sp + BitVec.ofInt 64 (16)) 8
-        (fun j => (Sail.BitVec.castWidth (m := 8 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 64 19 (KitL1.onGpr (path1.after1 img (initial s)).g))).extractLsb' (8 * j) 8) := rfl
+        (fun j => (Sail.BitVec.castWidth (m := 8 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData 64 19 (IsaWitness.Release.Export.KitL1.onGpr (path1.after1 img (initial s)).g))).extractLsb' (8 * j) 8) := rfl
     have new2 := FrameSlots.storeWord (V := (path1.after1 img (initial s)).V) data2_0 loc2
     have slot3_16 : Saved.Spill (path1.after2 img (initial s)).V (bottom s + BitVec.ofNat 64 16) 8 (s.regs.gpr[19]'(by decide)) :=
       by rw [view2]; exact new2

@@ -28,75 +28,75 @@ theorem kept {r j : Nat} (hj : j < 31) (diff : r ≠ j) (x : BitVec 64) :
 
 theorem xorX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     (LogicalShift.result .LogicalOp_EOR false
-      (LogicalShift.Eor.operands ⟨1,0,rm,0,rn,rd⟩) (KitL1.onGpr g)).1 =
+      (LogicalShift.Eor.operands ⟨1,0,rm,0,rn,rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] ^^^ g[rm.toNat] := by
-  change (KitL1.rd64G rn g ^^^ (KitL1.rd64G rm g <<< (0 : Nat))) = _
+  change (IsaWitness.Release.Export.KitL1.rd64G rn g ^^^ (IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat))) = _
   rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
 
 theorem bicX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     (LogicalShift.result .LogicalOp_AND true
-      (LogicalShift.Bic.operands ⟨1,0,rm,0,rn,rd⟩) (KitL1.onGpr g)).1 =
+      (LogicalShift.Bic.operands ⟨1,0,rm,0,rn,rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] &&& ~~~g[rm.toNat] := by
-  change (KitL1.rd64G rn g &&& ~~~(KitL1.rd64G rm g <<< (0 : Nat))) = _
+  change (IsaWitness.Release.Export.KitL1.rd64G rn g &&& ~~~(IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat))) = _
   rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
 
 theorem subX (pc sp : BitVec 64) (rd rn : BitVec 5) (imm : BitVec 12)
     (hn : rn.toNat < 31) :
-    (KitL1.addSubImmU true ⟨1,rd,rn,imm,0⟩ (snapRegs pc g sp 0#4)).1 =
+    (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1,rd,rn,imm,0⟩ (snapRegs pc g sp 0#4)).1 =
       g[rn.toNat] - imm.setWidth 64 := by
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
-  simp only [KitL1.op64U, dite_eq_left hn]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
+  simp only [IsaWitness.Release.Export.KitL1.op64U, dite_eq_left hn]
   rfl
 
 theorem zeroW (rd : BitVec 5) :
-    KitL1.moveWideG .MoveWideOp_Z ⟨0,0,0,rd⟩ g = 0#64 := by
-  change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,0,0⟩ (Vector.replicate 31 0) = 0#64
+    IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,0,rd⟩ g = 0#64 := by
+  change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,0,0⟩ (Vector.replicate 31 0) = 0#64
   decide +kernel
 
 theorem zeroOrr (sf : BitVec 1) (rd : BitVec 5) :
     (LogicalShift.result .LogicalOp_ORR false
-      (LogicalShift.Orr.operands ⟨sf,0,31,0,31,rd⟩) (KitL1.onGpr g)).1 = 0#64 := by
+      (LogicalShift.Orr.operands ⟨sf,0,31,0,31,rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 = 0#64 := by
   have casesSf : ∀ x : BitVec 1, x = 0 ∨ x = 1 := by decide
   rcases casesSf sf with h | h <;> subst sf
   · change (LogicalShift.result .LogicalOp_ORR false
-      (LogicalShift.Orr.operands ⟨0,0,31,0,31,0⟩) (KitL1.onGpr (Vector.replicate 31 0))).1 = 0#64
+      (LogicalShift.Orr.operands ⟨0,0,31,0,31,0⟩) (IsaWitness.Release.Export.KitL1.onGpr (Vector.replicate 31 0))).1 = 0#64
     decide +kernel
   · change (LogicalShift.result .LogicalOp_ORR false
-      (LogicalShift.Orr.operands ⟨1,0,31,0,31,0⟩) (KitL1.onGpr (Vector.replicate 31 0))).1 = 0#64
+      (LogicalShift.Orr.operands ⟨1,0,31,0,31,0⟩) (IsaWitness.Release.Export.KitL1.onGpr (Vector.replicate 31 0))).1 = 0#64
     decide +kernel
 
 theorem andX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     (LogicalShift.result .LogicalOp_AND false
-      (LogicalShift.And.operands ⟨1,0,rm,0,rn,rd⟩) (KitL1.onGpr g)).1 =
+      (LogicalShift.And.operands ⟨1,0,rm,0,rn,rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] &&& g[rm.toNat] := by
-  change (KitL1.rd64G rn g &&& (KitL1.rd64G rm g <<< (0 : Nat))) = _
+  change (IsaWitness.Release.Export.KitL1.rd64G rn g &&& (IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat))) = _
   rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
 
 theorem orX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     (LogicalShift.result .LogicalOp_ORR false
-      (LogicalShift.Orr.operands ⟨1,0,rm,0,rn,rd⟩) (KitL1.onGpr g)).1 =
+      (LogicalShift.Orr.operands ⟨1,0,rm,0,rn,rd⟩) (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] ||| g[rm.toNat] := by
-  change (KitL1.rd64G rn g ||| (KitL1.rd64G rm g <<< (0 : Nat))) = _
+  change (IsaWitness.Release.Export.KitL1.rd64G rn g ||| (IsaWitness.Release.Export.KitL1.rd64G rm g <<< (0 : Nat))) = _
   rw [BitVec.shiftLeft_zero, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
 
 theorem addLslX (rm rn rd : BitVec 5) (k : BitVec 6)
     (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
-    (AddSubShift.result false false ⟨1,0,rm,k,rn,rd⟩ (KitL1.onGpr g)).1 =
+    (AddSubShift.result false false ⟨1,0,rm,k,rn,rd⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] + (g[rm.toNat] <<< k.toNat) := by
-  change (ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
-    (AddSubImm.opnd2 false (KitL1.rd64G rm g <<< k.toNat)) (AddSubImm.cin false)).1 = _
-  rw [KitL1.awc_add64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+  change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G rn g)
+    (AddSubImm.opnd2 false (IsaWitness.Release.Export.KitL1.rd64G rm g <<< k.toNat)) (AddSubImm.cin false)).1 = _
+  rw [IsaWitness.Release.Export.KitL1.awc_add64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
 
 theorem subLslX (rm rn rd : BitVec 5) (k : BitVec 6)
     (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
-    (AddSubShift.result false true ⟨1,0,rm,k,rn,rd⟩ (KitL1.onGpr g)).1 =
+    (AddSubShift.result false true ⟨1,0,rm,k,rn,rd⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] - (g[rm.toNat] <<< k.toNat) := by
-  change (ArmFull.Functions.AddWithCarry (KitL1.rd64G rn g)
-    (AddSubImm.opnd2 true (KitL1.rd64G rm g <<< k.toNat)) (AddSubImm.cin true)).1 = _
-  rw [KitL1.awc_sub64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
+  change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G rn g)
+    (AddSubImm.opnd2 true (IsaWitness.Release.Export.KitL1.rd64G rm g <<< k.toNat)) (AddSubImm.cin true)).1 = _
+  rw [IsaWitness.Release.Export.KitL1.awc_sub64, WordResult.read64 g rn hn, WordResult.read64 g rm hm]
 
 theorem subRegX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
-    (AddSubShift.result false true ⟨1,0,rm,0,rn,rd⟩ (KitL1.onGpr g)).1 =
+    (AddSubShift.result false true ⟨1,0,rm,0,rn,rd⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       g[rn.toNat] - g[rm.toNat] := by
   simpa using subLslX g rm rn rd 0 hm hn
 
@@ -110,10 +110,10 @@ private theorem lowWord (n : Nat) :
 
 private theorem maddValue (rm ra rn rd : BitVec 5) :
     mulVal (Multiply.Madd.op ⟨1,rm,ra,rn,rd⟩) (Multiply.Madd.operands ⟨1,rm,ra,rn,rd⟩) g =
-      KitL1.rd64G ra g + KitL1.rd64G rn g * KitL1.rd64G rm g := by
+      IsaWitness.Release.Export.KitL1.rd64G ra g + IsaWitness.Release.Export.KitL1.rd64G rn g * IsaWitness.Release.Export.KitL1.rd64G rm g := by
   change ArmFull.Functions.integer_subrange
-      (((KitL1.rd64G ra g).toNat : Int) + ((KitL1.rd64G rn g).toNat : Int) *
-        ((KitL1.rd64G rm g).toNat : Int)) 63 0 = _
+      (((IsaWitness.Release.Export.KitL1.rd64G ra g).toNat : Int) + ((IsaWitness.Release.Export.KitL1.rd64G rn g).toNat : Int) *
+        ((IsaWitness.Release.Export.KitL1.rd64G rm g).toNat : Int)) 63 0 = _
   rw [← Int.natCast_mul, ← Int.natCast_add, lowWord]
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_mul, Nat.add_mod_mod]
@@ -128,18 +128,18 @@ theorem mulX (rm rn rd : BitVec 5) (hm : rm.toNat < 31) (hn : rn.toNat < 31) :
     mulVal (Multiply.Madd.op ⟨1,rm,31,rn,rd⟩) (Multiply.Madd.operands ⟨1,rm,31,rn,rd⟩) g =
       g[rn.toNat] * g[rm.toNat] := by
   rw [maddValue, WordResult.read64 g rn hn, WordResult.read64 g rm hm,
-    show KitL1.rd64G 31 g = 0#64 by rfl, BitVec.zero_add]
+    show IsaWitness.Release.Export.KitL1.rd64G 31 g = 0#64 by rfl, BitVec.zero_add]
 
 theorem lsrX (rn rd : BitVec 5) (r : BitVec 6) (wm tm : BitVec 64)
-    (hn : rn.toNat < 31) (ht : tm = KitL1.lowMask64 (64 - r.toNat))
+    (hn : rn.toNat < 31) (ht : tm = IsaWitness.Release.Export.KitL1.lowMask64 (64 - r.toNat))
     (hw : wm &&& tm = tm) :
-    KitL1.bitfieldG false true ⟨1,1,r,63,rn,rd⟩ wm tm g = g[rn.toNat] >>> r.toNat := by
-  have src : KitL1.operandG 64 rn g = g[rn.toNat] := by
-    unfold KitL1.operandG LogicalImm.operand AddSubShift.rd64 KitL1.onGpr
+    IsaWitness.Release.Export.KitL1.bitfieldG false true ⟨1,1,r,63,rn,rd⟩ wm tm g = g[rn.toNat] >>> r.toNat := by
+  have src : IsaWitness.Release.Export.KitL1.operandG 64 rn g = g[rn.toNat] := by
+    unfold IsaWitness.Release.Export.KitL1.operandG LogicalImm.operand AddSubShift.rd64 IsaWitness.Release.Export.KitL1.onGpr
     simp [hn, Nat.ne_of_lt hn]
-  change BitVec.setWidth 64 (Bitfield.result false true (KitL1.operandG 64 rd g)
-    (KitL1.operandG 64 rn g) r.toNat (63#6).toNat wm tm) = _
-  rw [KitL1.lsr64 _ _ _ _ _ _ r.isLt ht hw, BitVec.setWidth_eq, src]
+  change BitVec.setWidth 64 (Bitfield.result false true (IsaWitness.Release.Export.KitL1.operandG 64 rd g)
+    (IsaWitness.Release.Export.KitL1.operandG 64 rn g) r.toNat (63#6).toNat wm tm) = _
+  rw [IsaWitness.Release.Export.KitL1.lsr64 _ _ _ _ _ _ r.isLt ht hw, BitVec.setWidth_eq, src]
 
 /-- If both high bits are clear, extracting the high bit after subtracting
 one from the XOR and clearing the second operand tests equality. -/

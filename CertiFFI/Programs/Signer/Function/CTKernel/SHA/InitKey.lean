@@ -104,10 +104,10 @@ theorem copyKey (im : Image E base) (h : Start E c)
     (r 23 (by decide)).trans pre.cursor,pre.bytes⟩
   have target : w.g[8] = c.buf + 33#64 := by
     rw [← pre.cursor]
-    simp (disch := decide) [w,KitL1.addSubImmU_val64]
+    simp (disch := decide) [w,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
     <;> rfl
   have count : (w.g[9].setWidth 32).toNat = 32 := by
-    simp (disch := decide) [w,KitL1.moveWideG,read,movz]
+    simp (disch := decide) [w,IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
     <;> decide +kernel
   have data : Buffer w.V w.g[22] c.key := by
     rw [s.key]

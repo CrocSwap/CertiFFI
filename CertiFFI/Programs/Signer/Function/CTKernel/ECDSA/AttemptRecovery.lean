@@ -38,7 +38,7 @@ attribute [local simp] b18_g_77 b18_g_78 b18_g_79 b18_g_80 b18_g_81 b18_g_82 b18
   LogicalShift.And.operands LogicalShift.Eor.operands
 
 private theorem insertBits (g : Vector (BitVec 64) 31) :
-    (KitL1.bitfieldG false false (⟨0#1, 0#1, 31#6, 30#6, 20#5, 11#5⟩ : MaskImmediate.Fields) ((Bitfield.masks (⟨0#1, 0#1, 31#6, 30#6, 20#5, 11#5⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 ((Bitfield.masks (⟨0#1, 0#1, 31#6, 30#6, 20#5, 11#5⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 g).setWidth 2 =
+    (IsaWitness.Release.Export.KitL1.bitfieldG false false (⟨0#1, 0#1, 31#6, 30#6, 20#5, 11#5⟩ : MaskImmediate.Fields) ((Bitfield.masks (⟨0#1, 0#1, 31#6, 30#6, 20#5, 11#5⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 ((Bitfield.masks (⟨0#1, 0#1, 31#6, 30#6, 20#5, 11#5⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 g).setWidth 2 =
       (g[20].setWidth 1 +++ g[11].setWidth 1) := by
   have hm : (fun z : BitVec 32 × BitVec 32 => z) ((Bitfield.masks (⟨0#1, 0#1, 31#6, 30#6, 20#5, 11#5⟩ : MaskImmediate.Fields)).get (by decide +kernel)) = (4294967294#32,4294967295#32) := by decide +kernel
   dsimp only at hm
@@ -53,7 +53,7 @@ private theorem insertBits (g : Vector (BitVec 64) 31) :
   rcases cases with rfl | rfl <;> simp [Bitfield.result, rot]
 
 private theorem eor (g : Vector (BitVec 64) 31) :
-    (LogicalShift.result .LogicalOp_EOR false ⟨0#1,20#5,11#5,21#5,0#2,0#6⟩ (KitL1.onGpr g)).1 =
+    (LogicalShift.result .LogicalOp_EOR false ⟨0#1,20#5,11#5,21#5,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr g)).1 =
       ((g[11].setWidth 32) ^^^ (g[21].setWidth 32)).setWidth 64 := by
   change ((g[11].setWidth 32) ^^^ ((g[21].setWidth 32) <<< (0 : Nat))).setWidth 64 = _
   rw [BitVec.shiftLeft_zero]

@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PlanDomain
 /-! Recover the user cycles and the label-plan visit at an actual recorded
 position. The cursor and retry evidence justify classifying the raw cycle.
 Repeated visits share the static binding, never the dynamic pre-state. -/
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_S3Fetch arch_S3Interrupt missingSysValid modelFacts_ForArch s3V2Top_Facts s3V2Top_Leaves step_S3SyncEnd)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Recorded
@@ -22,7 +23,7 @@ variable {plan : AccessPlan} {E : Env} {P : VA → Prop} {n j : Nat} {a z : Stat
   {c : Context} {I : State → Prop} {l : Listing.Text}
 
 section
-open SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
 attribute [local instance] missingSysValid s3V2Top_Facts modelFacts_ForArch
 attribute [local instance] arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose
@@ -44,17 +45,17 @@ theorem retiredCycle {p : RunStep} {op : Listing.Op} {d : Nat}
         (seeReset p.pre) = .ok () p.post := cy
     rw [run] at top
     cases top
-    exact CardCycle.userCycle_of_el0 run (outcome.resolve_right (h.nr.visit nop _)) el
+    exact IsaWitness.Release.Export.CardCycle.userCycle_of_el0 run (outcome.resolve_right (h.nr.visit nop _)) el
   have scope : InScope (seeReset p.pre) (seeReset p.pre).regs._PC acc cfg := by
     cases H.tr <;> assumption
   have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset p.pre) :=
     ⟨H.ready.el0,H.ready.aarch64,H.hnoIllegal,r.aligned,H.ready.cfg.debugOff.mdscr.1,
       ⟨acc,cfg,H.hacc,scope⟩⟩
   obtain ⟨_,_,_,_,eq,code⟩ := r.code
-  refine CardJoinKit.userCycle_of_run I0 hI0 H start.hcs start.hWR start.hRS op.encode
+  refine IsaWitness.Release.Export.CardJoinKit.userCycle_of_run I0 hI0 H start.hcs start.hWR start.hRS op.encode
     ?_ sc (h.nr.ordinary nop) cy el
   rw [← eq]
-  exact CodeFetchView.fetchWord_of_code code
+  exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code
 end
 
 /-- The path stored by Recorded already witnesses every user cycle. -/

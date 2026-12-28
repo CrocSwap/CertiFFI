@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.Lower
-public import CertiFFI.Card.Rules.Release.Export.KitL1Cond
+public import IsaWitness.Release.Export.KitL1Cond
 
 /-! Flags of a 32-bit `SUBS`/`CMP` instruction (`AddWithCarry x (~~~y) 1#1` at 32 bits) and the
 unsigned/signed branch conditions (`B.LS`, `B.HI`, `B.LT`, `B.GE`) that read them. -/
+open IsaWitness.Release.Export.Walk.Lower (bit1 flagC flagZ)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model
 namespace CertiFFI.Card.Walk.Lower
-open CertiFFI.Card.Rules.Release.Export
 set_option autoImplicit false
 
 private theorem castWidth_toNat32 {n m : Nat} (x : BitVec n) (h : n = m) :
@@ -114,7 +114,7 @@ theorem subs32Ne (x y : BitVec 32) (h : x ≠ y) :
 /-- `B.LS` holds when `C = 0 ∨ Z = 1`. -/
 theorem lsTaken (p : ProcState) (h : p.C = 0#1 ∨ p.Z = 1#1) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 9#4 p = true := by
-  rw [KitL1.holds_nzcv]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
   rcases h with hc | hz
   · rw [hc]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
@@ -126,19 +126,19 @@ theorem lsTaken (p : ProcState) (h : p.C = 0#1 ∨ p.Z = 1#1) :
 /-- `B.LS` does not hold when `C = 1 ∧ Z = 0`. -/
 theorem lsFall (p : ProcState) (hc : p.C = 1#1) (hz : p.Z = 0#1) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 9#4 p = false := by
-  rw [KitL1.holds_nzcv, hc, hz]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv, hc, hz]
   rcases bit1 p.N with hn | hn <;> rcases bit1 p.V with hv | hv <;> rw [hn, hv] <;> decide
 
 /-- `B.HI` holds when `C = 1 ∧ Z = 0`. -/
 theorem hiTaken (p : ProcState) (hc : p.C = 1#1) (hz : p.Z = 0#1) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 8#4 p = true := by
-  rw [KitL1.holds_nzcv, hc, hz]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv, hc, hz]
   rcases bit1 p.N with hn | hn <;> rcases bit1 p.V with hv | hv <;> rw [hn, hv] <;> decide
 
 /-- `B.HI` does not hold when `C = 0 ∨ Z = 1`. -/
 theorem hiFall (p : ProcState) (h : p.C = 0#1 ∨ p.Z = 1#1) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 8#4 p = false := by
-  rw [KitL1.holds_nzcv]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
   rcases h with hc | hz
   · rw [hc]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
@@ -150,7 +150,7 @@ theorem hiFall (p : ProcState) (h : p.C = 0#1 ∨ p.Z = 1#1) :
 /-- `B.LT` holds when `N ≠ V`. -/
 theorem ltTaken (p : ProcState) (h : p.N ≠ p.V) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 11#4 p = true := by
-  rw [KitL1.holds_nzcv]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
   rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
     rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv
   all_goals (simp_all; try decide)
@@ -158,21 +158,21 @@ theorem ltTaken (p : ProcState) (h : p.N ≠ p.V) :
 /-- `B.LT` does not hold when `N = V`. -/
 theorem ltFall (p : ProcState) (h : p.N = p.V) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 11#4 p = false := by
-  rw [KitL1.holds_nzcv, h]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv, h]
   rcases bit1 p.Z with hz | hz <;> rcases bit1 p.C with hc | hc <;>
     rcases bit1 p.V with hv | hv <;> rw [hz, hc, hv] <;> decide
 
 /-- `B.GE` holds when `N = V`. -/
 theorem geTaken (p : ProcState) (h : p.N = p.V) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 10#4 p = true := by
-  rw [KitL1.holds_nzcv, h]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv, h]
   rcases bit1 p.Z with hz | hz <;> rcases bit1 p.C with hc | hc <;>
     rcases bit1 p.V with hv | hv <;> rw [hz, hc, hv] <;> decide
 
 /-- `B.GE` does not hold when `N ≠ V`. -/
 theorem geFall (p : ProcState) (h : p.N ≠ p.V) :
     IsaWitness.Forms.Impl.Forms.Conditional.holds 10#4 p = false := by
-  rw [KitL1.holds_nzcv]
+  rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
   rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
     rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv
   all_goals (simp_all; try decide)

@@ -1,8 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.BlPair
-public import CertiFFI.Card.Rules.Release.TwoRun.DecodeNoErrRetK
+public import IsaWitness.Release.Export.TwoRunDecodeNoErrRetK
 
+open IsaWitness.Release.TwoRun (btiStep_decode_ok_at)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
@@ -25,7 +26,7 @@ theorem bl_decode_ok_ready {real : Type} [SailReal real] [SailReal.Laws real]
   intro s2 hr hm
   have hWK := IsaWitness.Export.BranchWriteKeep.stepReady_link s Forms.Branch.BL.form.seeIndex
     (Forms.Branch.BL.returnAddress s.regs) hsr
-  obtain ⟨t, hok, -⟩ := CertiFFI.Card.Rules.Release.Export.KitBranch.bl_prog_run_K x s2
+  obtain ⟨t, hok, -⟩ := IsaWitness.Release.Export.KitBranch.bl_prog_run_K x s2
     (by rw [hr]; exact IsaWitness.Release.Export.ExcCallOk.gcsPushAtOff hg) StepReady
     (fun st h1 _ => IsaWitness.Export.RetWriteKeep.stepReady_same_regs (by rw [h1, hr]; rfl) hWK)
     (fun st op hs => by

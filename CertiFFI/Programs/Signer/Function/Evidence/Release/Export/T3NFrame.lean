@@ -3,12 +3,14 @@ module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NFrameDefs
 public import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NWords
-public import CertiFFI.Card.Rules.Release.Export.Advance
+public import IsaWitness.Release.Export.TwoRunAdvance
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Execution.Release.Export.TripleRun
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs rebuildLocs_end rebuildLocs_reach)
+open IsaWitness.Release.Export.SvebM1b (eretTop gpr_of_endAgree hend_of hti_of_s3)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp reach_regs)
@@ -19,7 +21,7 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
 

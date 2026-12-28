@@ -73,7 +73,7 @@ private theorem initSnap {s t : State} {j : Nat} (h : Start E c b s)
         b0_g_5,getElem_setIfInBounds_ne _ (by decide) (by decide),
         b0_g_4,getElem_setIfInBounds_ne _ (by decide) (by decide),
         b0_g_3,getElem_setIfInBounds_eq _ (by decide)]
-      unfold KitL1.moveWideG MoveWide.moveResult
+      unfold IsaWitness.Release.Export.KitL1.moveWideG MoveWide.moveResult
       simp only [show (⟨0,0,1,22⟩ : MoveWide.Fields).sf = 1#1 ↔ False by decide,
         show (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_N) = true ↔ False by decide,
         show (ArmFull.MoveWideOp.MoveWideOp_Z == ArmFull.MoveWideOp.MoveWideOp_K) = true ↔ False by decide,

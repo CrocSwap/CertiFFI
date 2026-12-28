@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
-public import CertiFFI.Card.Rules.Release.TwoRun.LdpDecodeOk
+public import IsaWitness.Release.Export.TwoRunLdpDecodeOk
 public import IsaWitness.ModelIface.Step.Export.TwoRunHaltedOff
 
 /-!
@@ -15,11 +15,12 @@ public import IsaWitness.ModelIface.Step.Export.TwoRunHaltedOff
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun.LdpDecodeOk (ldp_decode_ok)
 public section
-open CertiFFI.Card.Rules.Release.TwoRun.LdpDecodeOk
+open IsaWitness.Release.TwoRun.LdpDecodeOk
 open CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
 open CertiFFI.Card.Rules.Release.TwoRun.ViewKeep.ViewKeep
 export CertiFFI.Card.Rules.Release.TwoRun.ViewKeep (ViewKeep viewKeep_of_cfg_mem viewKeep_sameRegs viewKeep_seeSet viewKeep_writeX64 viewKeep_leafUpdate)
 export CertiFFI.Card.Rules.Release.TwoRun.ViewKeep.ViewKeep (refl trans)
-export CertiFFI.Card.Rules.Release.TwoRun.LdpDecodeOk (ldp_decode_ok)
+export IsaWitness.Release.TwoRun.LdpDecodeOk (ldp_decode_ok)
 export IsaWitness.ModelIface.Step.Export.TwoRunHaltedOff (haltedAt_false_of_debugOff)

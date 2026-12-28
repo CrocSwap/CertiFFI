@@ -5,7 +5,7 @@ import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
 
 noncomputable section
 namespace OpenDoor.total
-open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Interrupt

@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.VectorStoreSite
 
 /-! Single vector stores share a tagged memory access and project the low
 bytes of the source before any base update. -/
+open IsaWitness.Release.Export.SvebM1b (run_call)
 open IsaWitness.Release.Export.Walk.Simd (storeBody strPostShape strRegShape)
 open IsaWitness.Release.Export.SvebM1b (run_peek)
 open IsaWitness.Std.Simd (KeepsControls bank singlePrefixRun)
@@ -78,7 +79,7 @@ def strVPostResult (x : Snap) (f : SimdFpImmediate.StrPost.Fields) (sz : VectorT
 
 theorem stepStrVPost (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : SimdFpImmediate.StrPost.Fields)
     (cf : classifyForm w = some SimdFpImmediate.StrPost.form)
     (enc : SimdFpImmediate.StrPost.encode f = w)
@@ -95,14 +96,14 @@ theorem stepStrVPost (good : E.Safe) (det : OpStep.CodeDet E.code)
 def strIndex (x : Snap) (f : SimdFpRegister.Str.Fields) (sz : VectorTransferSize) : BitVec 64 :=
   IsaWitness.Forms.Impl.Forms.AddSubExtend.regValue
     (IsaWitness.Forms.Impl.Forms.AddSubExtend.kind f.optionBits)
-    (registerShift sz (f.scaleBit == 1#1)) (KitL1.rd64G f.rm x.core.g)
+    (registerShift sz (f.scaleBit == 1#1)) (IsaWitness.Release.Export.KitL1.rd64G f.rm x.core.g)
 
 def strVRegResult (x : Snap) (f : SimdFpRegister.Str.Fields) (sz : VectorTransferSize) : Snap :=
   withStore x sz f.rt (address x f.rn + strIndex x f sz)
 
 theorem stepStrVReg (good : E.Safe) (det : OpStep.CodeDet E.code)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : SimdFpRegister.Str.Fields)
     (cf : classifyForm w = some SimdFpRegister.Str.form)
     (enc : SimdFpRegister.Str.encode f = w)
@@ -119,7 +120,7 @@ theorem stepStrVReg (good : E.Safe) (det : OpStep.CodeDet E.code)
   obtain ⟨z, run, er, em⟩ := IsaWitness.Release.Export.KitLoad.bumps_run IsaWitness.Forms.Impl.Forms.AddSubExtend.extendSites u
   rw [run]
   have index : IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 f.rm u.regs =
-      KitL1.rd64G f.rm x.core.g := by
+      IsaWitness.Release.Export.KitL1.rd64G f.rm x.core.g := by
     unfold IsaWitness.Forms.Impl.Forms.AddSubShift.rd64
     rw [site.gpr]
     rfl

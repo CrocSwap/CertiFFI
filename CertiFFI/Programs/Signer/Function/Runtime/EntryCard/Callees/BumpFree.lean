@@ -12,6 +12,8 @@ in `signer_alloc.c`), each compiled to a single `ret` (`0xd65f03c0`).
 Parameterized by any low, 4-byte-aligned entry address `entry : VA`, so no image
 addresses are pinned here; after the batched signer repin, each symbol instantiates
 `bumpFreeProgress` with its concrete VA. -/
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (extraKept_refl)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
@@ -22,8 +24,8 @@ open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.Export.CalleeSummary (AbiFrame)
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 open IsaWitness.Release.Export.KitMem (Untagged)
-open CertiFFI.Card.Rules.Release.Export.S3RebuildCfg (rebuildAvoid)
-open CertiFFI.Card.Rules.Release.Export.SvebM1b (extraKept_refl)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
+open IsaWitness.Release.Export.SvebM1b (extraKept_refl)
 open CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate
 set_option autoImplicit false
@@ -125,7 +127,7 @@ theorem XBF.walk {r : LaunchRecord} {P : VA → Prop} {entry : VA} {k : LinuxK} 
   have front : (bumpFreeTable entry s.regs.gpr s.regs.SP_EL0
       (el0ReadByte? (seeReset s))).Block s 0 0 :=
     fun s' h => ⟨s', ⟨fun _ k' => ⟨[], [k'], [], .nil k' s', rfl, fun _ hm => nomatch hm⟩,
-      .refl _, TwoRunRegAgree.agree_refl _ _, extraKept_refl _, fun _ => rfl,
+      .refl _, IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _, extraKept_refl _, fun _ => rfl,
       fun _ _ _ => rfl⟩, h⟩
   refine Table.returnLR x.valid rfl x.site front x.start ?_ ?_ ?_ ?_
     (ck.indirect (w := retWord) rfl) rfl rfl rfl rfl rfl (fun _ => trivial)
@@ -150,7 +152,7 @@ theorem bumpFreeProgress : BumpFreeProgress := by
      ret.run.walk, ?_⟩,
     cardFrame x.env.level abi ret.run.extra fr⟩
   intro q lo out
-  rw [SvebM1b.el0_seeReset, SvebM1b.el0_seeReset]
+  rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset, IsaWitness.Release.Export.SvebM1b.el0_seeReset]
   exact fr q lo out
 
 end CertiFFI.Programs.Signer.Runtime.EntryCard.Callees

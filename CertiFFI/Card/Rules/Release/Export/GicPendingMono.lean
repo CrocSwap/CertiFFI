@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.GicPendingMono
 public import CertiFFI.Card.Rules.Cycle.Interface.ProgramRun
 import IsaWitness.ModelIface.Summary.Export.GicPendingMono
 
@@ -14,6 +15,7 @@ Exports:
 - `instrRun_gicPendingMono`: multi-cycle (`InstrRun real inv n s t`) induction.
 -/
 
+open IsaWitness.Release.Export.GicPendingMono (instrCycle_gicPendingMono)
 @[expose] public section
 open CertiFFI.Card.Rules.Std.Cycle
 open CertiFFI.Card.Rules.Std.Cycle.InstrRun
@@ -21,18 +23,6 @@ namespace CertiFFI.Card.Rules.Release.Export.GicPendingMono
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 set_option autoImplicit false
-
-theorem topLevel_gicPendingMono {real : Type} [SailReal real] {s t : State}
-    (h : (__TopLevel (real := real) () : SailM Unit) s = .ok () t) :
-    Register.__GIC_Pending.get t.regs = none ∨
-    Register.__GIC_Pending.get t.regs = Register.__GIC_Pending.get s.regs :=
-  IsaWitness.ModelIface.Summary.Export.GicPendingMono.topLevel_gicPendingMono h
-
-theorem instrCycle_gicPendingMono {real : Type} [SailReal real] {inv : InventoryWitnesses}
-    {s t : State} (h : InstrCycle real inv s t) :
-    Register.__GIC_Pending.get t.regs = none ∨
-    Register.__GIC_Pending.get t.regs = Register.__GIC_Pending.get s.regs :=
-  topLevel_gicPendingMono h.1
 
 theorem instrRun_gicPendingMono {real : Type} [SailReal real] {inv : InventoryWitnesses}
     {n : Nat} {s t : State} (h : InstrRun real inv n s t) :

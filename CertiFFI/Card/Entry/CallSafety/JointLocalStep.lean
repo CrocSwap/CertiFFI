@@ -264,7 +264,7 @@ theorem cell_two_w {p : BitVec 64} {k : Nat} {x y : BitVec 32} (room : StackGive
     (lo : Cell s N V k 4 x) (hi : Cell s N V (k + 4) 4 y) : ReadOK s V p 8 (Pair32.pair8 x y) :=
   localLoad room loc fit (Claim.Memory.two_words lo (by rw [BitVec.add_assoc, ← BitVec.ofNat_add]; exact hi))
 theorem cell_two_x {p : BitVec 64} {k : Nat} {x y : BitVec 64} (room : StackGiven N E s) (loc : p = below s N + BitVec.ofNat 64 k) (fit : k + 16 ≤ N)
-    (lo : Cell s N V k 8 x) (hi : Cell s N V (k + 8) 8 y) : ReadOK s V p 16 (SvebM1b.pair16 x y) :=
+    (lo : Cell s N V k 8 x) (hi : Cell s N V (k + 8) 8 y) : ReadOK s V p 16 (IsaWitness.Release.Export.SvebM1b.pair16 x y) :=
   localLoad room loc fit (WriteGen.two_longs lo (by rw [BitVec.add_assoc, ← BitVec.ofNat_add]; exact hi))
 /-- An address that a register holds: `m` bytes below the top, and an offset. -/
 theorem local_at {q c : BitVec 64} {m k : Nat} (room : StackGiven N E s) (h : q = below s m) (le : m ≤ N)

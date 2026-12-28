@@ -3,6 +3,7 @@ module
 public import CertiFFI.Card.Walk.OpStepMem
 
 /-! Use a generated prefix as lookahead from an arbitrary reached state. -/
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.Region OSWitness.Machine IsaWitness.Std IsaWitness.Std.Cycle
@@ -26,7 +27,7 @@ is a GPR and the source may be SP. Later block accesses are irrelevant. -/
 theorem Timed.addGpr {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32} (x : AddSubImm.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (dst : x.Rd.toNat < 31) (cf : classifyForm w = some AddSubImm.Add.form)
     (enc : AddSubImm.Add.data.encode x = w) :
     Timed 1 E pc nextPC (fun _ => True) (fun _ => True) := by
@@ -39,7 +40,7 @@ is a GPR and the source may be SP. Later block accesses are irrelevant. -/
 theorem Timed.subGpr {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32} (x : AddSubImm.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (dst : x.Rd.toNat < 31) (cf : classifyForm w = some AddSubImm.Sub.form)
     (enc : AddSubImm.Sub.data.encode x = w) :
     Timed 1 E pc nextPC (fun _ => True) (fun _ => True) := by
@@ -57,7 +58,7 @@ def PairReady (x : LdpOffset.Fields) (s : State) : Prop :=
 theorem Timed.ldpX {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32} (x : LdpOffset.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdpOffset.form) (enc : LdpOffset.encode x = w)
     (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
     (rt : x.Rt.toNat ≠ 31) (rt2 : x.Rt2.toNat ≠ 31) :
@@ -79,7 +80,7 @@ def ScalarReady (x : LdrImmU.Fields) (s : State) : Prop :=
 theorem Timed.ldrU {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32} (x : LdrImmU.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrImmU.form) (enc : LdrImmU.encode x = w)
     (rt : x.Rt.toNat ≠ 31) (sz : Table.Width (IsaWitness.Forms.Impl.LdstKit.dbytes (LdrImmU.dsz x))) :
     Timed 1 E pc nextPC (ScalarReady x) (fun _ => True) := by

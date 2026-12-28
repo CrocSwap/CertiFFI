@@ -7,6 +7,7 @@ import CertiFFI.Card.Rules.Release.Export.KitMem
 import IsaWitness.Base.Tools.InputDecide
 
 /-! A loaded, initialized walk cursor for short images with a four-byte output window. -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PlatformWrite

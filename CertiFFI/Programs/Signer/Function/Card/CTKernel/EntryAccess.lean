@@ -37,7 +37,7 @@ theorem CtSignX.normal (x : CtSignX L a img F sk msg nd r k s)
     {v : VA} (hv : ctDataScope L a v) :
     IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) v := by
   apply x.system.normalData v hv
-  rw [Site.el0ReadByte_seeReset]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset]
   exact x.resident.read v (.inr hv)
 
 /-- EntryY rules out aliases of a writable byte and descriptor hits from every walk.

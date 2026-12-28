@@ -4,6 +4,7 @@ public import CertiFFI.Card.Walk.SnapshotCall
 
 /-! The BL view in Walk records writes and the link. Recover NZCV for
 that very same cycle from the branch frame theorem. -/
+open IsaWitness.Release.Export.SvebM1b (hfw_of_fetch kit_hend_of site_bti)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Return
@@ -80,11 +81,11 @@ theorem blFlags {E : Env} {pc target : BitVec 64} {s t : State}
     exact h
   have cyc := post.cycle
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
-  have hk := KitBranch.bl_userV1_K I₀ rfl
+  have hk := IsaWitness.Release.Export.KitBranch.bl_userV1_K I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el w (hfw_of_fetch B.hfetch) row.cf imm row.enc site hend
   exact flagsMatch_of_eq flags hk.1.2.2.1 hk.1.2.2.2.1 hk.1.2.2.2.2.1 hk.1.2.2.2.2.2.1
 

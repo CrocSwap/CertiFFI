@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Routes
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.Assumptions.Routes
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CycleRegFrame
 
 /-!
@@ -17,7 +17,7 @@ Not a CT0 claim.
 
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0EpilogueCard
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open Sail ArmFull IsaWitness.Std IsaWitness.Std.UserView
 set_option autoImplicit false

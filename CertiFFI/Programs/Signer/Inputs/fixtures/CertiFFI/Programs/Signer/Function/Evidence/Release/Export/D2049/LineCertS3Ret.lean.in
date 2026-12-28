@@ -16,18 +16,18 @@ hypotheses are met there.
 -/
 @[expose] public section
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle
-open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart IsaWitness.Release.Export.S3RebuildStart
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regsK)
 open ArmFull.Functions IsaWitness.Std.UserView IsaWitness.Std.Translate
 open IsaWitness.Release.Instruction.Translation IsaWitness.ModelIface.Arch.L3A.Chain
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.Export.LineCert (siteReg siteRet Ready)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
   (WithS3Facts cclF s4F pnsF retW)
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3Ret
-open CertiFFI.Card.Execution.Assumptions IsaWitness.Release.Export.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
@@ -354,8 +354,8 @@ private theorem hypR : ∃ (c : Translate.Cfg) (acc : AccessDescriptor),
       IsaWitness.Release.Export.FormInventory.fullInventory (seeReset stR) c acc := by
   have N := nextR
   obtain ⟨c, acc, hacc, hIn, hoa⟩ := N.hcfg
-  have hpa := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset stR) hoa
-  obtain ⟨hW, -, tr, res⟩ := CertiFFI.Card.Rules.Release.Export.WordRunOfCode.wordRun_of_code
+  have hpa := IsaWitness.Release.Export.WordRunOfCode.hpa_of_oa (u := seeReset stR) hoa
+  obtain ⟨hW, -, tr, res⟩ := IsaWitness.Release.Export.WordRunOfCode.wordRun_of_code
     (canon := IsaWitness.Release.Export.FormInventory.fullInventory) hacc hIn os_R.memCfg N.hal hpa
     N.hcode N.hcls N.hldxp N.himp N.hesb N.h357 (fun h => absurd h (by rw [ls64_R]; decide))
     (fun _ _ h => h)
@@ -382,14 +382,14 @@ private theorem harmR {real : Type} [SailReal real] [SailReal.Laws real] :
       S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
         IsaWitness.Release.Export.FormInventory.fullInventory u c0 acc →
       siteR k u →
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory u (wordsR k) :=
   fun _ _ _ _ _ H hs => LineCert.armRet I0 hI0 (H := H) (w := retW) (hcf := by decide +kernel)
     (x := ⟨30#5⟩) (hx := by decide) (hs := hs)
 
 private theorem hnrR : ∀ k, k < 1 →
-    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord (wordsR k) = true :=
-  fun _ _ => (by decide +kernel : CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord retW = true)
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (wordsR k) = true :=
+  fun _ _ => (by decide +kernel : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord retW = true)
 
 /-- **A user cycle at `stR`** (progress at the one-word line `[RET]`). -/
 private theorem cycR {real : Type} [SailReal real] [SailReal.Laws real] :
@@ -424,8 +424,8 @@ theorem w_retStep : ∀ {real : Type} [SailReal real] [SailReal.Laws real],
     ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
       wordsR, siteR, cclF, s4F, pnsF,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, ⟨30#5⟩, stR, t,
+      IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, ⟨30#5⟩, stR, t,
       by decide +kernel, by decide, rfl, fun _ h => h, invR.2, hc⟩⟩
 
 end Closed

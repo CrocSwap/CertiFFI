@@ -14,14 +14,14 @@ set_option autoImplicit false
 /-- Keep the stack update and the two stored lanes under one symbolic snapshot. -/
 def savePair (a : StateSnap) (x : StpPre.Fields) (b : BitVec 64) : StateSnap :=
   ⟨a.g, b, none, patch a.V b 16 (fun j =>
-    (KitStp.stpLE (storeData 64 x.Rt (KitL1.onGpr a.g))
-      (storeData 64 x.Rt2 (KitL1.onGpr a.g))).extractLsb' (8 * j) 8)⟩
+    (IsaWitness.Release.Export.KitStp.stpLE (storeData 64 x.Rt (IsaWitness.Release.Export.KitL1.onGpr a.g))
+      (storeData 64 x.Rt2 (IsaWitness.Release.Export.KitL1.onGpr a.g))).extractLsb' (8 * j) 8)⟩
 
 theorem savePairTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {pc nextPC : BitVec 64} {w nextW : BitVec 32}
     {s : State} {a : StateSnap} {b : BitVec 64} (x : StpPre.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StpPre.form)
     (enc : StpPre.encode x = w)

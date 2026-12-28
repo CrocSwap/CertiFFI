@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Defs
-public import CertiFFI.Card.Rules.Release.Export.KitStp
-public import CertiFFI.Card.Rules.Release.Export.KitLdpPost
+public import IsaWitness.Release.Export.TwoRunDitDefs
+public import IsaWitness.Release.Export.KitStp
+public import IsaWitness.Release.Export.KitLdpPostFacts
 /-! D2502 S2. The BL immediate is relative to base+16. The scratch count
 excludes the saved FP/LR pair. STP signed imm7 in doublewords permits
 32 slots including that pair. No linker veneer is part of this plan. -/
@@ -32,11 +32,11 @@ def zeroX (i : Fin 19) : BitVec 32 :=
 def ret : BitVec 32 := Forms.Branch.RET.encode ⟨30⟩
 
 def Plan.pre (p : Plan) : List (BitVec 32) :=
-  [(Op.save 16).word, (Op.setBit 1).word, push, frame, Forms.Branch.BL.encode p.delta]
+  [(IsaWitness.Release.TwoRun.Dit.Op.save 16).word, (IsaWitness.Release.TwoRun.Dit.Op.setBit 1).word, push, frame, Forms.Branch.BL.encode p.delta]
 
 def Plan.post (p : Plan) : List (BitVec 32) :=
-  [pop] ++ p.slots.map zeroPair ++ [(Op.restore 16).word] ++
-    p.erase.map zeroX ++ [(Op.flags 31).word, ret]
+  [pop] ++ p.slots.map zeroPair ++ [(IsaWitness.Release.TwoRun.Dit.Op.restore 16).word] ++
+    p.erase.map zeroX ++ [(IsaWitness.Release.TwoRun.Dit.Op.flags 31).word, ret]
 
 def Plan.words (p : Plan) : List (BitVec 32) := p.pre ++ p.post
 

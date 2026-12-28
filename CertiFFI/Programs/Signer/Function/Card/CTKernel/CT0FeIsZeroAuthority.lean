@@ -5,6 +5,7 @@ import CertiFFI.Card.Walk.FormReplay
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef.AvoidBl
 
 /-! Preserve setup through the caller prefix, normalization, and caller suffix. -/
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_ret)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0FeIsZero
 open Sail ArmFull ArmFull.Functions
@@ -39,7 +40,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 open CT0Frames StoreFrame IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
 open IsaWitness.Forms.Impl
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.DecRef
 
@@ -60,7 +61,7 @@ theorem TraceData.childPtr (d : TraceData) :
     (d.child base).g[0] = (d.before base).sp := by
   simp only [child,CT0CallTiming.linked,before,block0_out,b0_g_7,Vector.getElem_setIfInBounds,
     Nat.reduceEqDiff,↓reduceIte]
-  simp only [KitL1.addSubImmU,KitL1.awc_add64]
+  simp only [IsaWitness.Release.Export.KitL1.addSubImmU,IsaWitness.Release.Export.KitL1.awc_add64]
   change (d.before base).sp + 0#64 = _
   exact BitVec.add_zero _
 
@@ -121,7 +122,7 @@ theorem normSetup (x : Site E base retPC) (h : Child E base c a) (hk : k ≤ 27)
     by_cases lt : k < 26
     · exact CT0FeNorm.leaf.step CT0FeNorm.checked CT0FeNorm.safe lt hu cur v l
     obtain rfl : k = 26 := by omega
-    exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop normRet) l
+    exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop normRet) l
       (walkRegStep cur.ready normRet l hu.walk) (back rfl)
 
 private theorem someKernel : Nonempty OSWitness.Linux.LinuxK :=

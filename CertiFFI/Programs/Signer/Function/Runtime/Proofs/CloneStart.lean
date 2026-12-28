@@ -7,14 +7,16 @@ public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Tests.State.CycleKeepsUserSplitPLWitness
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import CertiFFI.Card.Rules.Release.Export.SveV1.V.Cycle
+public import IsaWitness.Release.Export.SveV1.V.CycleFacts
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSvc
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.ReceiptTransport
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3Rebuild.NextWordFacts (h357 hal hcfg hcls hcode hesb himp hldxp hretry)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.S3Rebuild (Start)
 @[expose] public noncomputable section
@@ -30,7 +32,7 @@ open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.Us
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std.Regime IsaWitness.Std.Cycle.Proof IsaWitness.ModelIface.Step.S3DcVa
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Release.Export.CodeFetchView CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk

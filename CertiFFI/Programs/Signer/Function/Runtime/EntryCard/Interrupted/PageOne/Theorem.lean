@@ -8,6 +8,8 @@ public import CertiFFI.Card.Bridge.Std.MemModel.Variant
 
 /-! The pair `mov x0, x1; ret`, interrupted any number of times between its instructions. -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (avoidLocs_sub rebuildAvoid rebuildLocs rebuildLocs_end rebuildLocs_reach rebuildLocs_sub)
+open IsaWitness.Release.Export.SvebM1b (calls_of_btiL)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_of_checkL)
@@ -98,7 +100,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
@@ -170,7 +172,7 @@ theorem keepsEvent {s1 : State} (mov : SailCycleV42 Rat sB s1) :
   subst e
   obtain ⟨c, a, f, B⟩ := startAt.ready.start
   have ag : Agree eLocs (seeReset sB).regs t.regs :=
-    CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep.cycle_keeps_outside eReach eEnd B
+    IsaWitness.Release.Export.TwoRunCycleKeep.cycle_keeps_outside eReach eEnd B
       (fun l hl => List.mem_append_left _ (avoidLocs_sub l hl)) eSub movAvoidsE post.cycle
   rw [sB_reset] at ag
   have h := congrArg (fun r : Regs => r.bank_BitVec_1 .EventRegister)

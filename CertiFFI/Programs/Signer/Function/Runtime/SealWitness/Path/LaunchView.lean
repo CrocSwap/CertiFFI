@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Start
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Point
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Sites2
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Store
@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (extraKept_refl)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
@@ -105,7 +106,7 @@ theorem initialVisit (goal : BitVec 64) {p : Point}
     rw [pc,word]
     exact ArchWitness.ready (word ▸ st)
   refine ⟨⟨r,small,separate,fun _ _ h => h.2,⟨?_,fun _ h => normalMapped h,wna⟩,
-    .refl _,TwoRunRegAgree.agree_refl _ _⟩,gpr,sp,by simp [fl],by simp [VecAt,v0,v1],
+    .refl _,IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _⟩,gpr,sp,by simp [fl],by simp [VecAt,v0,v1],
     fun _ => by decide +kernel,extraKept_refl _,(fun _ h => readMapped h),fun _ _ => rfl⟩
   intro a ha
   change ((pageClass (page a)).isSome && wr a) = true at ha

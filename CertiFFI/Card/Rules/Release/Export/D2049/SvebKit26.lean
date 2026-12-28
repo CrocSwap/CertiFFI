@@ -2,8 +2,8 @@
 module
 public import IsaWitness.Release.Export.FormInventory
 public import CertiFFI.Card.Tests.State.CardW11
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import IsaWitness.Release.Export.SveV1ClosedFacts
+public import IsaWitness.Release.Export.D2049.RatCarrier
 /-!
 # `Release.Export.D2049.SvebKit26`: D2049 witness for `CardRegArm.regArm` (D2189 P1)
 
@@ -16,18 +16,18 @@ fetched `ADD X0, X0, #0` (0x91000000, `AddSubImm.Add`, `addX`), the export insta
 @[expose] public noncomputable section
 open IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
-open CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+open IsaWitness.Release.Export.D2049.RatCarrier
 open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.D2049.SvebKit26
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Rules.Release.Export.CardW11
 open CertiFFI.Card.Tests.State.W11
@@ -73,7 +73,7 @@ theorem w_regArm :
         ∃ (u : State) (w : BitVec 32), classifyForm w = some f ∧
         ∃ (see : Int) (ks sites : List Nat) (Wr : Regs → Regs) (fp : Footprint) (x : D.Fields),
           D.encode x = w ∧
-          (∀ c ∈ D.cases, CertiFFI.Card.Rules.Release.Export.SvebM1b.RegShape see ks sites Wr fp
+          (∀ c ∈ D.cases, IsaWitness.Release.Export.SvebM1b.RegShape see ks sites Wr fp
             (c.prog real x)) ∧
           (∀ r, (Wr r).PSTATE.EL = r.PSTATE.EL) ∧
           (∀ sF sX drawn, ReachExec u sF sX drawn w →
@@ -82,8 +82,8 @@ theorem w_regArm :
           IsaWitness.Std.Cycle.s4_fetchInstr_stmt ∧
           ∃ (canon : InventoryWitnesses) (c0 : Translate.Cfg) (acc : AccessDescriptor),
             S3HypFullG canon inv u c0 acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Export.S3Fetch.facts
   haveI := IsaWitness.Release.Export.FormInventory.formsOpen
   haveI := IsaWitness.Release.missingSysStep_inst
@@ -101,10 +101,10 @@ theorem w_regArm :
     IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data, rfl, st, 0x91000000#32, by decide +kernel,
     _, _, [3921, 3922, 3923], IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false addX,
     IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false addX, addX, encode_addX,
-    CertiFFI.Card.Rules.Release.Export.SvebM1b.btiCases_shape _ _ _ addX _ _ _ (CertiFFI.Card.Rules.Release.Export.KitL1.addSubImm_prog false false addX) Rat,
+    IsaWitness.Release.Export.SvebM1b.btiCases_shape _ _ _ addX _ _ _ (IsaWitness.Release.Export.KitL1.addSubImm_prog false false addX) Rat,
     addImm_el addX,
     fun _ _ _ reach s' hs' => by
-      have h := CertiFFI.Card.Rules.Release.Export.SvebM1b.site_bti hS4
+      have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4
         IsaWitness.Forms.Impl.Forms.AddSubImm.Add.form.seeIndex H reach hbt
       unfold IsaWitness.Std.btiFault at h ⊢; rw [hs']; exact h,
     hS4, _, c, acc, H⟩

@@ -1,11 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryInterruptedTwinPlan
 public import CertiFFI.Card.Entry.InterruptedTwinWalk
 public import CertiFFI.Card.Entry.InterruptedTwinKeys
 public import CertiFFI.Card.Entry.InterruptedTwinMemory
 
 /-! Page tables for a set of pages. A walk for an address on one of the pages ends there. A walk for every other
 address of the range ends with a fault. Both read only bytes of these tables. -/
+open IsaWitness.Release.Export.Entry.Interrupted.TwinKeys (stride_pos)
+open IsaWitness.Release.Export.Entry.Interrupted.TwinPlan (granule_ge start_aligned)
+open IsaWitness.Release.Export.Entry.Interrupted.TwinWalk (field_eq)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted.TwinPlan
 open IsaWitness.Std.Translate TwinWalk TwinKeys TwinMemory
@@ -31,14 +35,6 @@ theorem Geometry.start (g : Geometry c) : c.startLevel ≤ 3 ∧
   generalize (c.iaBits - 1 - granuleBits c.tgx) / stride c.tgx = q at d m n ⊢
   rw [show 3 - (3 - q) = q by omega, show 4 - (3 - q) = q + 1 by omega]
   omega
-
-theorem start_aligned (c : Cfg) :
-    c.tableBase0 % 2 ^ (c.iaBits - ((3 - c.startLevel) * stride c.tgx + granuleBits c.tgx) + 3) = 0 := by
-  unfold Cfg.tableBase0
-  simp only [Nat.shiftLeft_eq _ (max _ _), Nat.shiftLeft_eq _ (_ + 3)]
-  split
-  · exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.pow_dvd_pow 2 (Nat.le_max_left _ _)) (Nat.dvd_mul_left _ _))
-  · exact Nat.mod_eq_zero_of_dvd (Nat.dvd_mul_left _ _)
 
 /-- The start table has one slot per value of the remaining high index.
 It may occupy only part of a granule. -/
@@ -108,8 +104,6 @@ theorem Plan.Good.tab (h : L.Good) (g : Geometry c) {l n : Nat} (lo : c.startLev
 theorem eight_dvd {b n : Nat} (h : b % 2 ^ n = 0) (big : 3 ≤ n) : b % 8 = 0 := by
   have : 8 ∣ 2 ^ n := by rw [show 8 = 2 ^ 3 by decide]; exact Nat.pow_dvd_pow 2 big
   exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans this (Nat.dvd_of_mod_eq_zero h))
-
-theorem granule_ge : 12 ≤ granuleBits c.tgx := by cases h : c.tgx <;> simp [granuleBits]
 
 theorem Plan.Good.base8 (h : L.Good) {l κ : Nat} (t : L.Tab l κ) : L.base l κ % 8 = 0 := by
   unfold Plan.base

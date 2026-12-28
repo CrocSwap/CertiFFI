@@ -55,7 +55,7 @@ theorem internal (good : E.Safe) (det : CodeDet E.code)
   refine ⟨t',run,stop,⟨snap.1.trans run.walk,rp.gpr.trans snap.2.1,rp.sp.trans snap.2.2.1,
     flagsMatch_of_eq snap.2.2.2.1 rp.flags.1 rp.flags.2.1 rp.flags.2.2.1 rp.flags.2.2.2,?_⟩,trace⟩
   intro q hq
-  rw [CertiFFI.Card.Walk.Site.el0ReadByte_seeReset,rp.frame q]
+  rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,rp.frame q]
   exact snap.2.2.2.2 q hq
 
 private theorem resume (p : Prefix E k pc s₀ t u) (run : Run E n u dst)

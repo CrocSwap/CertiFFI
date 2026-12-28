@@ -575,7 +575,7 @@ def _compare(plan, cmp, kind, prev, j, tag, taken, registers=None):
     canonical = REVERSED_ORDER.get(tag, tag)
     guard = f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {taken} := by"
     proof = [guard,
-             f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (KitL1.onGpr {src}.g)).2, rfl, ?_⟩"]
+             f"  refine ⟨(AddSubShift.result true true ⟨1,0,{rm},0,{rn},31⟩ (IsaWitness.Release.Export.KitL1.onGpr {src}.g)).2, rfl, ?_⟩"]
     advancing = kind in ("back", "exit")
     index = "(i+1)" if advancing else "0"
     if sk.kind == "pointer-end":
@@ -666,7 +666,7 @@ def _field_test(plan, cmp, prev, j, tag, taken):
         "  rw [← swapped] at selected"]
     rule = "neFlag" if tag else "eqFlag"
     return [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {tag}#4 fl = {taken} := by",
-            f"  refine ⟨(AddSubShift.result true true ⟨0,0,{rm},0,{rn},31⟩ (KitL1.onGpr {src}.g)).2, rfl, ?_⟩",
+            f"  refine ⟨(AddSubShift.result true true ⟨0,0,{rm},0,{rn},31⟩ (IsaWitness.Release.Export.KitL1.onGpr {src}.g)).2, rfl, ?_⟩",
             f"  have loaded : WordResult.low {src}.g[{data}] = d.f{field} := by",
             f"    simp [{simp}, WordResult.low_widen]",
             f"  have passed : WordResult.low {src}.g[{selector}] = key := by",
@@ -685,7 +685,7 @@ def _indexed_address(plan, j, prev, simp):
     return [
         f"  have offset : regOffsetG {ix} 3 {shift} {g} = {g}[{ix}] <<< ({shift} : Nat) :=",
         f"    CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx",
-        f"      {ix} {shift} (by decide) (KitL1.onGpr {g})",
+        f"      {ix} {shift} (by decide) (IsaWitness.Release.Export.KitL1.onGpr {g})",
         f"  have idx : {g}[{ix}] = BitVec.ofNat 64 i := by simpa [{simp}] using hindex",
         f"  have ptr : {g}[{w.base}] = s.regs.gpr[{plan.interface.input}] := by",
         f"    simpa [{simp}] using hptr",
@@ -791,7 +791,7 @@ def _edge(plan, path, guard):
             fields = "⟨" + ",".join(map(str, f)) + "⟩"
             lines += [f"let x : AddSubImm.Fields := {fields}",
                       f"let regs := snapRegs (site img {j}) {prev}.g {prev}.sp 0#4",
-                      "have cnt : (KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
+                      "have cnt : (IsaWitness.Release.Export.KitL1.op64U x.Rn regs).toNat = xs.length - i := by",
                       f"  change {prev}.g[{f[2]}].toNat = _",
                       f"  simpa [{simp}] using hcount",
                       f"obtain ⟨dec,{'_' if tag == 'subImm' else 'test'}⟩ := Loop.countdown64 x regs hi rfl rfl cnt"]
@@ -808,7 +808,7 @@ def _edge(plan, path, guard):
         elif tag == "condBranch":
             test = str(edges[j] == r.targets[0]).lower()
             lines += [f"have guard{j} : ∃ fl, {prev}.fl = some fl ∧ condHolds {f[-1]}#4 fl = {test} := by",
-                      "  refine ⟨(KitL1.addSubImmU true x regs).2, rfl, ?_⟩"]
+                      "  refine ⟨(IsaWitness.Release.Export.KitL1.addSubImmU true x regs).2, rfl, ?_⟩"]
             if f[-1] == 0:
                 lines += ["  have invert (fl : BitVec 4) : condHolds 0#4 fl = !condHolds 1#4 fl := by",
                           "    change (Sail.BitVec.extractLsb fl 2 2 == 1#1) = !(!(Sail.BitVec.extractLsb fl 2 2 == 1#1))",

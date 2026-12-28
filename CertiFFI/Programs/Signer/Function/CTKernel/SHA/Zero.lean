@@ -7,6 +7,7 @@ public import CertiFFI.Card.Walk.ByteResult
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Frame
 
 /-! Scratch block zeroing and tail-copy setup after the public message loop. -/
+open IsaWitness.Release.Export.Walk.WordResult (add64)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.SHA.Hmac.Zero
 open CertiFFI.Card Walk.OpStep Walk.WordResult
@@ -37,16 +38,16 @@ theorem pointers :
     let t := block9_out base g sp fl V
     t.g[9] = g[29] - 72#64 ∧ t.g[23] = (g[29] - 72#64) + 56#64 := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 9#5 (snapRegs (pcAt base 63) r sp 0#4) = r[9] := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get]
+      IsaWitness.Release.Export.KitL1.op64U 9#5 (snapRegs (pcAt base 63) r sp 0#4) = r[9] := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get]
   <;> exact ⟨rfl,rfl⟩
 
 theorem setup :
     let t := block10_out base g sp fl V
     t.g[8] = g[29] - 72#64 ∧ t.g[9] = g[22] + g[8] ∧ low t.g[10] = low g[24] := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 29#5 (snapRegs (pcAt base 69) r sp 0#4) = r[29] := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get,add64,read64,mov,read]
+      IsaWitness.Release.Export.KitL1.op64U 29#5 (snapRegs (pcAt base 69) r sp 0#4) = r[29] := rfl
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,add64,read64,mov,read]
   <;> rfl
 
 theorem saved (r : Fin 31) (lo : 19 ≤ r.val) (ne : r.val ≠ 23) :
@@ -72,7 +73,7 @@ theorem stores :
     let z := Frame.push y (p g) 32 0#128
     (block9_out base g sp fl V).V = Frame.push z (p g) 48 0#128 := by
   have zr (u : Vector (BitVec 64) 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 31#5 (KitL1.onGpr u) = 0#64 := rfl
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 31#5 (IsaWitness.Release.Export.KitL1.onGpr u) = 0#64 := rfl
   simp (disch := decide) [b9_V_67,b9_V_66,b9_V_65,b9_V_63,baseOf,read64,zr]
   rw [addr g 119#7 0 (by decide +kernel),addr g 121#7 16 (by decide +kernel),
     addr g 123#7 32 (by decide +kernel),addr g 125#7 48 (by decide +kernel)]
@@ -139,17 +140,17 @@ theorem outerArgs :
     let t := block20_out base g sp fl V
     t.g[9] = p g ∧ t.g[8] = p g + 56#64 ∧ t.g[10] = sp + 40#64 ∧ t.g[11] = 32#64 := by
   have get (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 9#5 (snapRegs (pcAt base 161) r sp 0#4) = r[9] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 9#5 (snapRegs (pcAt base 161) r sp 0#4) = r[9] := rfl
   have movz (x : BitVec 32) :
       MoveWide.moveResult .MoveWideOp_Z 0#2 32#16 x =
       MoveWide.moveResult .MoveWideOp_Z 0#2 32#16 0#32 := rfl
-  simp (disch := decide) [KitL1.addSubImmU_val64,get,KitL1.moveWideG,read,movz]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,IsaWitness.Release.Export.KitL1.moveWideG,read,movz]
   <;> exact ⟨rfl,rfl,rfl,by decide +kernel⟩
 
 theorem outerSame :
     (block20_out base g sp fl V).V = (block9_out base g sp fl V).V := by
   have zr (u : Vector (BitVec 64) 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 31#5 (KitL1.onGpr u) = 0#64 := rfl
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 31#5 (IsaWitness.Release.Export.KitL1.onGpr u) = 0#64 := rfl
   simp (disch := decide) [b20_V_166,b20_V_165,b20_V_164,b20_V_163,
     b9_V_67,b9_V_66,b9_V_65,b9_V_63,baseOf,read64,zr]
 
@@ -178,8 +179,8 @@ private theorem off :
 theorem marker :
     (block12_out base g sp fl V).V = Copy.put V g[8] 128#8 := by
   have imm (u : Vector (BitVec 64) 31) :
-      KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,128#16,9#5⟩ u = 128#64 := by
-    change KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,128#16,9#5⟩ (Vector.replicate 31 0) = _
+      IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,128#16,9#5⟩ u = 128#64 := by
+    change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0#1,0#2,128#16,9#5⟩ (Vector.replicate 31 0) = _
     decide +kernel
   simp (disch := decide) [baseOf, read64, LoadStore.StrbImmU.dsz, storeByte, off, imm]
   <;> rfl

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkRegionSteps
 public import CertiFFI.Card.Walk.Region
 
 /-! Generic single-step lifters and SESE diamond combinators for `Region.Contract` and
@@ -9,6 +10,10 @@ Automatically discharges `Cursor.advance` low-half and code-disjointness side co
 `Env.Safe`, so each instruction template (register op, load, store, branch, call) and each
 SESE RC diamond (`IncDiamond` / `DecDiamond`) is a small, uniform wrapper. -/
 
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept next_btype_s3)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Region
@@ -17,7 +22,7 @@ open OSWitness.Standard.SealStep
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std.UserView
 open CertiFFI.Card.Rules.Release.Export
 open KitMem S3RebuildCfg SvebM1b CycleKeepsUser
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 set_option autoImplicit false
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
@@ -59,14 +64,6 @@ theorem stepAdvance {E : Env} (good : E.Safe) {pc nextPC : BitVec 64} {w nextW :
   obtain ⟨_, _, _, B⟩ := cur.ready.start
   exact ⟨Run.ofStep good mem atPC cur cyc walk agree extra vec frame
     (fun _ => (next_btype_s3 B hw.av hw.ne cyc).trans cur.ready.next), hp, nextW, nextMem, cur'⟩
-
-/-- Convenience `OwnWritesView` builder for any read-only / register-only instruction. -/
-theorem ownWrites_of_noWrite {W : BitVec 64 → Prop} {s t : State}
-    (h : ∀ q : BitVec 64, q.getLsbD 55 = false → el0ReadByte? t q = el0ReadByte? (seeReset s) q) :
-    OwnWritesView s t W := by
-  intro q hlo _
-  change el0ReadByte? t q = el0ReadByte? s q
-  rw [h q hlo, el0ReadByte_seeReset]
 
 /-- Convenience `OwnWritesView` builder for any bounded write instruction (`WritePost`). -/
 theorem ownWrites_of_foot {E : Env} {s t : State} {va : BitVec 64} {n : Nat}

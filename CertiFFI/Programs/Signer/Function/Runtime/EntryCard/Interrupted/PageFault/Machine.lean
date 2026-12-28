@@ -69,7 +69,7 @@ theorem comparatorFaulted {a : LArgs} (C : ChipMemConfig) (init : ComparatorRead
   obtain ⟨x,core,access⟩ := ready
   obtain ⟨xs,ks,ls,u,path,some_,_,users,clean,done,first,_⟩ := comparatorReturns atomic x core.facts access
   have away : s.regs._PC ≠ a.ret := fun back => init.1.entry.retOut (back.symm.trans
-    ((CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc s init.1.env.level).symm.trans
+    ((IsaWitness.Release.Export.SvebAbiView.abiView_pc s init.1.env.level).symm.trans
       init.1.entry.pc))
   have whole : RealPath (recordedSys r.main atomic) k s (removal :: fault :: xs) (k :: k' :: ks)
       ((none,.environment) :: (none,.entry e) :: ls) k u := by

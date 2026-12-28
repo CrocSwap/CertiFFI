@@ -4,9 +4,10 @@ public import CertiFFI.Card.Interrupt.Entry.ReplayInputs
 public import CertiFFI.Card.Interrupt.Entry.FullResidue
 public import CertiFFI.Card.Interrupt.BranchProfile
 public import CertiFFI.Card.Interrupt.InputsAgree
-public import CertiFFI.Card.Interrupt.DecoderReady
+public import IsaWitness.Release.Export.TwoRunInterruptDecoderReady
 public import CertiFFI.Card.Interrupt.Packed
 
+open IsaWitness.Release.Export.Interrupt (decoderReady)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Entry
 open CertiFFI.Card.Interrupt CertiFFI.Card.Interrupt.Replay

@@ -23,9 +23,9 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
   (fl : Option (BitVec 4)) (V : Walk.Bytes) (r : Bool)
 
 theorem moveX (u : Vector (BitVec 64) 31) (dst x : BitVec 5) :
-    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,31#5,x,0#2,0#6⟩ (KitL1.onGpr u)).1 =
-      KitL1.rd64G x u := by
-  change 0#64 ||| (KitL1.rd64G x u <<< (0 : Nat)) = _
+    (LogicalShift.result .LogicalOp_ORR false ⟨1#1,dst,31#5,x,0#2,0#6⟩ (IsaWitness.Release.Export.KitL1.onGpr u)).1 =
+      IsaWitness.Release.Export.KitL1.rd64G x u := by
+  change 0#64 ||| (IsaWitness.Release.Export.KitL1.rd64G x u <<< (0 : Nat)) = _
   rw [BitVec.shiftLeft_zero,BitVec.zero_or]
 
 def out := block0_out base g sp fl V (Retry.word r)
@@ -33,7 +33,7 @@ def out := block0_out base g sp fl V (Retry.word r)
 theorem allocated :
     b0_sp_1 base g sp fl V (Retry.word r) = sp - 96#64 := by
   unfold b0_sp_1
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
   rfl
 
 attribute [local simp] b0_g_7 b0_g_5 b0_g_4 b0_g_2 LogicalShift.Orr.operands
@@ -59,12 +59,12 @@ def single (v : Walk.Bytes) (a x : BitVec 64) :=
 
 theorem stores :
     let p := sp - 96#64
-    let a := Frame.push V p 80 (SvebM1b.pair16 g[20] g[19])
-    let b := Frame.push a p 48 (SvebM1b.pair16 g[29] g[30])
+    let a := Frame.push V p 80 (IsaWitness.Release.Export.SvebM1b.pair16 g[20] g[19])
+    let b := Frame.push a p 48 (IsaWitness.Release.Export.SvebM1b.pair16 g[29] g[30])
     (out base g sp fl V r).V = single b (p + 64#64) g[21] := by
   have store (u : Vector (BitVec 64) 31) (a : BitVec 5) (ha : a.toNat < 31) :
-      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (KitL1.onGpr u) = u[a.toNat] := by
-    change KitL1.rd64G a u = _
+      IsaWitness.Forms.Impl.LdstKit.storeData 64 a (IsaWitness.Release.Export.KitL1.onGpr u) = u[a.toNat] := by
+    change IsaWitness.Release.Export.KitL1.rd64G a u = _
     exact read64 u a ha
   have one : b0_V_8 base g sp fl V (Retry.word r) =
       single (b0_V_6 base g sp fl V (Retry.word r))
@@ -113,9 +113,9 @@ theorem access {E : Env} {s₀ : State} (slots : Slots E s₀ (sp - 96#64))
 
 structure Saved (s₀ : State) (v : Walk.Bytes) (p : BitVec 64)
     (r : Vector (BitVec 64) 31) : Prop where
-  pair29 : ReadOK s₀ v (p + 48#64) 16 (SvebM1b.pair16 r[29] r[30])
+  pair29 : ReadOK s₀ v (p + 48#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[29] r[30])
   reg21 : ReadOK s₀ v (p + 64#64) 8 r[21]
-  pair20 : ReadOK s₀ v (p + 80#64) 16 (SvebM1b.pair16 r[20] r[19])
+  pair20 : ReadOK s₀ v (p + 80#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[20] r[19])
 
 theorem saved {E : Env} {s₀ : State} (slots : Slots E s₀ (sp - 96#64)) :
     Saved s₀ (out base g sp fl V r).V (sp - 96#64) g := by

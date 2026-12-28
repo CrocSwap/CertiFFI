@@ -62,7 +62,7 @@ theorem fetch_viewKeep [IsaWitness.ModelIface.ModelFacts.ForArch]
   have halt' : alt ∈ (translate c (memOf u) fetchAccess s.regs._PC).alts := by
     rw [hmu]; exact halt
   have k2 := ViewKeep.viewKeep_leafUpdate hcu halt' (k1.sep hd)
-  have k3 : ViewKeep.ViewKeep (LeafUpdateView.upd u c alt) t :=
+  have k3 : ViewKeep.ViewKeep (IsaWitness.Release.TwoRun.LeafUpdateView.upd u c alt) t :=
     ViewKeep.viewKeep_sameRegs htr (by rw [htm, ← hu])
   exact k1.trans (k2.trans k3)
 

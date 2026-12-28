@@ -6,6 +6,7 @@ public import IsaWitness.Release.Export.TwoRunReadPair
 
 /-! LDP of two vector registers (S, D or Q) at a fixed offset. The model reads twice. The first read may set the access
 flag of its page; the second read is ready all the same (`ReadPair.readReady_after_read` of the Arm library). -/
+open IsaWitness.Release.Export.SvebM1b (run_call)
 open IsaWitness.Release.Export.Walk.Simd (ldpProgram)
 open IsaWitness.Release.Export.ReadReadyView (UnalignedReadOk unalignedReadOk_of_normal)
 open IsaWitness.Release.Export.SvebM1b (eq_of_bytes plannedRead_view site_view)
@@ -19,7 +20,7 @@ open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms IsaWitness.Forms.Impl.For
 open IsaWitness.Forms.Impl.LdstKit (VectorTransferSize VectorPairSize VectorPairAddressing pairPrefix readVectorPair writeVectorPair
   vectorPairExit ldrVectorPairProg)
 open CertiFFI.Card.Walk.Region (Env)
-open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release IsaWitness.Release.Export.ReadReadyView CertiFFI.Card.Rules.Release.Export.ReadReadyView
+open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release IsaWitness.Release.Export.ReadReadyView
 open IsaWitness.Std.Mem.Store
 open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 open Sail ArmFull ArmFull.Functions
@@ -105,7 +106,7 @@ theorem TransferSite.twoReads (site : TransferSite s₀ x s a u pc w see) (size 
 def ldpVResult (x : Snap) (rt rt2 : BitVec 5) {bits : Nat} (d e : BitVec bits) : Snap := withLoad (withLoad x rt d) rt2 e
 
 theorem stepLdpV (good : E.Safe) (det : OpStep.CodeDet E.code) (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC) (hc : KeepsControls w)
     (x : Snap) (f : LdpOffset.Fields) (cf : classifyForm w = some LdpOffset.form) (enc : LdpOffset.encode f = w)
     (sz : VectorPairSize) (size : pairSize f.opc = some sz) (ne : duplicates f.rt f.rt2 = false)
     (stack : OpStep.stackOK x.core.sp f.rn) (d e : BitVec (sz.transfer.bytes * 8))

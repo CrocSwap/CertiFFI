@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Interrupt.FetchBytes
 public import IsaWitness.ModelIface.Step.Export.S3Prefix
 public import CertiFFI.Card.Interrupt.Cycle
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import IsaWitness.Release.Export.SeeResetViewFacts
 public import IsaWitness.Release.Export.TwoRunFetchProjection
 public import IsaWitness.Cycle.Export.InstructionFacts.Proof.User.Syndrome.SeeProjectionCore
 

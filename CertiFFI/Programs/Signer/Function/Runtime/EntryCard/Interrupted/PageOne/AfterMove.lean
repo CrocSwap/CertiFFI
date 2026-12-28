@@ -6,6 +6,7 @@ public import CertiFFI.Card.Walk.WordResult
 
 /-! What holds after `mov x0, x1` from the start state. -/
 
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry
 
@@ -93,19 +94,19 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 theorem sB_quiet : NoUpdate sB pcA :=
   same.noUpdate (fun c pa u hc o => s0_quiet _ _ c pa u hc o)
 
 theorem movValue (s : State) : orrValue s movX = s.regs.gpr[1] := by
-  have vec : KitL1.gprVec (projRegs s) = s.regs.gpr := by simp [KitL1.gprVec, projRegs]
+  have vec : IsaWitness.Release.Export.KitL1.gprVec (projRegs s) = s.regs.gpr := by simp [IsaWitness.Release.Export.KitL1.gprVec, projRegs]
   unfold orrValue
   rw [vec]
   generalize s.regs.gpr = g
-  change (KitL1.rd64G 31#5 g ||| (KitL1.rd64G 1#5 g <<< (0 : Nat))) = g[1]
+  change (IsaWitness.Release.Export.KitL1.rd64G 31#5 g ||| (IsaWitness.Release.Export.KitL1.rd64G 1#5 g <<< (0 : Nat))) = g[1]
   rw [BitVec.shiftLeft_zero, CertiFFI.Card.Walk.WordResult.read64 g 1#5 (by decide)]
-  have z : KitL1.rd64G 31#5 g = 0#64 := by simp [KitL1.rd64G]
+  have z : IsaWitness.Release.Export.KitL1.rd64G 31#5 g = 0#64 := by simp [IsaWitness.Release.Export.KitL1.rd64G]
   rw [z, BitVec.zero_or]; rfl
 
 theorem viewsEq {s t : State} (m : t.mem = s.mem) (c : ∀ v, cfgAt t v = cfgAt s v) (v : VA) :
@@ -145,7 +146,7 @@ theorem afterMov : (∃ t, SailCycleV42 Rat sB t) ∧ ∀ t, SailCycleV42 Rat sB
     exact m.trans (reachMem startAt.ready sB_quiet reach)
   have dbg : s1.regs.bank_BitVec_64 .MDCCSR_EL0 = 0#64 := by
     obtain ⟨c, a, f, B⟩ := startAt.ready.start
-    have ag := S3Rebuild.next_agree B av post.cycle
+    have ag := IsaWitness.Release.Export.S3Rebuild.next_agree B av post.cycle
     have h := congrArg (fun r : Regs => r.bank_BitVec_64 .MDCCSR_EL0) (ag (.bBitVec_64 .MDCCSR_EL0)
       (by decide +kernel))
     rw [sB_reset] at h

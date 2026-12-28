@@ -3,12 +3,14 @@ module
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserReadRegs
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferFetch
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransferCycle
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleFrame
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.RetBT
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildAvoid)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPT (scallPT)
 open IsaWitness.Release.Export.S3Rebuild (Start)
@@ -19,7 +21,7 @@ open CertiFFI.Card.Interrupt.Entry (HostCfg)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.ModelIface.Model
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export
-open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT SveV1Closed
+open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 attribute [local instance] step_StepFacts modelFacts_ForArch arch_ArchFacts_Translate_PropsWalk
 
@@ -51,7 +53,7 @@ theorem after_frame {real : Type} [SailReal real] [SailReal.Laws real]
     CardEntryS base pa pb t ∧
       ∀ j < 140, (Translate.el0FetchPA? t (base + BitVec.ofNat 64 j)).isSome := by
   obtain ⟨chip, os, run, scope, emu, user⟩ := S3EntryOfFrame.entry_of_frame start avoid step
-  obtain ⟨mid, first, cfg, second, both⟩ := SvebCycleTaken.cycle_taken start avoid step
+  obtain ⟨mid, first, cfg, second, both⟩ := IsaWitness.Release.Export.SvebCycleTaken.cycle_taken start avoid step
   have last : ∀ x, Translate.cfgAt (seeReset t) x = Translate.cfgAt mid x :=
     fun x => (both x).trans (cfg x).symm
   have rdd := SvebViewKeep.readDesc_of_taken second last
@@ -61,10 +63,10 @@ theorem after_frame {real : Type} [SailReal real] [SailReal.Laws real]
         IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset s) x) :
       IsaWitness.Release.Export.ReadReadyView.NormalLeaf (seeReset t) x :=
     IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken second last (IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken first cfg
-      (ok (by rw [SvebM1b.el0_seeReset]; exact resident.1 x hx)))
+      (ok (by rw [IsaWitness.Release.Export.SvebM1b.el0_seeReset]; exact resident.1 x hx)))
   have host : HostCfg (seeReset t) := by
     obtain ⟨_, hc⟩ := Option.isSome_iff_exists.mp (prior.os.dataBacked.cfg 0)
-    obtain ⟨reg, hcr, scr⟩ := CardJoinKit.host_of_rebuildAgree hc (next_agree start avoid step)
+    obtain ⟨reg, hcr, scr⟩ := IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree hc (next_agree start avoid step)
     refine ⟨reg.trans prior.host.1, ?_, ?_⟩
     · change ArmFull.Functions._get_HCR_EL2_Type_TGE ((seeReset t).regs.bank_BitVec_64 .HCR_EL2) = _
       rw [hcr]
@@ -72,7 +74,7 @@ theorem after_frame {real : Type} [SailReal real] [SailReal.Laws real]
     · change ArmFull.Functions._get_SCR_EL3_Type_IRQ ((seeReset t).regs.bank_BitVec_64 .SCR_EL3) = _
       rw [scr]
       exact prior.host.2.2
-  have feat := TwoRunCycleKeep.feat_keep start avoid step
+  have feat := IsaWitness.Release.Export.TwoRunCycleKeep.feat_keep start avoid step
   obtain ⟨_, pending, enc⟩ := after_cycle start avoid step
   refine ⟨⟨rdd, fun i hi _ => leaf _ (.inr ⟨i, hi, .inl rfl⟩) (prior.leafA i hi),
     fun i hi _ => leaf _ (.inr ⟨i, hi, .inr rfl⟩) (prior.leafB i hi),
@@ -82,7 +84,7 @@ theorem after_frame {real : Type} [SailReal real] [SailReal.Laws real]
   · simpa only [feat] using prior.featOff
   · intro j hj
     rw [← fetch_reset]
-    exact SvebCycleTaken.fetchPA_of_taken second last (SvebCycleTaken.fetchPA_of_taken first cfg
+    exact IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken second last (IsaWitness.Release.Export.SvebCycleTaken.fetchPA_of_taken first cfg
       (by rw [fetch_reset]; exact resident.2 j hj))
 
 open IsaWitness.Std.Translate
@@ -113,18 +115,18 @@ theorem after_frame_resident {real : Type} [SailReal real] [SailReal.Laws real]
     (step : UserCycle real inv s t) :
     CardEntryS base pa pb t ∧ ResidentX base pa pb t := by
   obtain ⟨entry, fetch⟩ := after_frame prior resident start avoid step
-  obtain ⟨mid, first, cfg, second, both⟩ := SvebCycleTaken.cycle_taken start avoid step
+  obtain ⟨mid, first, cfg, second, both⟩ := IsaWitness.Release.Export.SvebCycleTaken.cycle_taken start avoid step
   refine ⟨entry, ?_, fetch⟩
   intro x hx
   have read := resident.1 x hx
-  rw [← SvebM1b.el0_seeReset] at read ⊢
+  rw [← IsaWitness.Release.Export.SvebM1b.el0_seeReset] at read ⊢
   obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp (prior.os.dataBacked.cfg x)
   have ok : (okResult (translate q (memOf (seeReset s)) ⟨false, true, false, true⟩ x)).isSome := by
     cases h : okResult (translate q (memOf (seeReset s)) ⟨false, true, false, true⟩ x) with
     | none => simp [el0ReadByte?, hq, h] at read
     | some => rfl
   exact read_present entry.os.dataBacked ((both x).trans hq)
-    (SvebCycleTaken.data_ok_of_taken second ((cfg x).trans hq)
-      (SvebCycleTaken.data_ok_of_taken first hq ok))
+    (IsaWitness.Release.Export.SvebCycleTaken.data_ok_of_taken second ((cfg x).trans hq)
+      (IsaWitness.Release.Export.SvebCycleTaken.data_ok_of_taken first hq ok))
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer

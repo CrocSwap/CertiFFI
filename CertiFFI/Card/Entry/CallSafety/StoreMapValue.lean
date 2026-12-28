@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunEntryCallSafetyStoreMapValue
 public import CertiFFI.Card.Entry.CallSafety.FlagValue
 public import CertiFFI.Card.Entry.CallSafety.StoreMap
 public import CertiFFI.Card.Walk.ByteResult
@@ -8,6 +9,7 @@ public import CertiFFI.Card.Walk.ByteResult
 a result from those of its operands, so a value goal can speak about elements
 of the declared width. A step that needs higher bits must first be evaluated
 at its own width. -/
+open IsaWitness.Release.Export.Entry.CallSafety.StoreLoop.Low (data data_zero)
 @[expose] public section
 namespace CertiFFI.Card.Entry.CallSafety.StoreLoop.Low
 open CertiFFI.Card.Rules.Release.Export
@@ -111,24 +113,6 @@ theorem rotateLeft32 (v : BitVec 32) (n : Nat) :
   rw [Nat.mod_eq_of_lt (show 32 - n % 32 < 32 by omega),
     show 32 - (32 - n % 32) = n % 32 by omega, BitVec.or_comm]
 
-/-- The bits that a store of each size takes from its data register. -/
-theorem data (g : Vector (BitVec 64) 31) (r : BitVec 5) (hr : r.toNat < 31)
-    (size : b = 8 ∨ b = 16 ∨ b = 32 ∨ b = 64) :
-    LdstKit.storeData b r (KitL1.onGpr g) = g[r.toNat].setWidth b := by
-  have cut (n : Nat) (hn : n ≤ 64) : g[r.toNat].extractLsb' 0 n = g[r.toNat].setWidth n :=
-    (BitVec.setWidth_eq_extractLsb' hn).symm
-  rcases size with e | e | e | e <;> subst b <;>
-    simp only [LdstKit.storeData, Nat.ne_of_lt hr, ↓reduceIte, KitL1.onGpr,
-      Vector.getElem?_eq_getElem hr, Option.getD_some, Nat.reduceEqDiff]
-  · exact cut 8 (by decide)
-  · exact cut 16 (by decide)
-  · exact cut 32 (by decide)
-  · exact (BitVec.setWidth_eq _).symm
-
-theorem data_zero (g : Vector (BitVec 64) 31) (size : b = 8 ∨ b = 16 ∨ b = 32 ∨ b = 64) :
-    LdstKit.storeData b 31 (KitL1.onGpr g) = 0#b := by
-  rcases size with e | e | e | e <;> subst b <;> rfl
-
 /-- A 32-bit multiply-add is specified on integers. -/
 theorem madd32 (a b c : BitVec 32) :
     ArmFull.Functions.integer_subrange ((c.toNat : Int) + (a.toNat : Int) * (b.toNat : Int)) 31 0 =
@@ -157,7 +141,7 @@ theorem store (V : Bytes) (a : BitVec 64) (g : Vector (BitVec 64) 31) (r : BitVe
     (size : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8) (hr : r.toNat < 31) {d : BitVec (n * 8)}
     (h : g[r.toNat].setWidth (n * 8) = d) :
     patch V a n (fun j => (Sail.BitVec.castWidth (m := n * 8)
-      (LdstKit.storeData (n * 8) r (KitL1.onGpr g))).extractLsb' (8 * j) 8) =
+      (LdstKit.storeData (n * 8) r (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8) =
     patch V a n (fun j => d.extractLsb' (8 * j) 8) := by
   rw [data g r hr (by omega), h]
   rcases size with e | e | e | e <;> subst n <;> rfl
@@ -165,7 +149,7 @@ theorem store (V : Bytes) (a : BitVec 64) (g : Vector (BitVec 64) 31) (r : BitVe
 theorem store_zero (V : Bytes) (a : BitVec 64) (g : Vector (BitVec 64) 31) (n : Nat)
     (size : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8) :
     patch V a n (fun j => (Sail.BitVec.castWidth (m := n * 8)
-      (LdstKit.storeData (n * 8) 31 (KitL1.onGpr g))).extractLsb' (8 * j) 8) =
+      (LdstKit.storeData (n * 8) 31 (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8) =
     patch V a n (fun j => (0#(n * 8)).extractLsb' (8 * j) 8) := by
   rw [data_zero g (by omega)]
   rcases size with e | e | e | e <;> subst n <;> rfl

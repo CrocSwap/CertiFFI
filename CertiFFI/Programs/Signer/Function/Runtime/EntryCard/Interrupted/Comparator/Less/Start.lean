@@ -3,6 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Interrupted.Comparator.Inputs
 /-! The comparator's entry over a memory with nonzero numbers: a = 5 and b = 3 * 2^64 + 7. -/
 
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 @[expose] public noncomputable section
 
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -280,7 +281,7 @@ theorem holdsB : ∀ i j, holds comparatorArg1 wordsB i j = true := by decide +k
 theorem wordAt {p : VA} {ws : List (BitVec 64)} (h : ∀ i j, holds p ws i j = true) (i : Nat)
     (hi : i < 4) : IsaWitness.Std.UserView.Abi.read64 (CertiFFI.Card.OS.Standard.abiView (userSide sL))
       (IsaWitness.Std.UserView.Abi.addr p (8 + 8 * i)) = some (ws.getD i 0) := by
-  have r := SvebAbiView.read64_of_bytes (ws.getD i 0) (CertiFFI.Card.OS.Standard.abiView (userSide sL)) 0
+  have r := IsaWitness.Release.Export.SvebAbiView.read64_of_bytes (ws.getD i 0) (CertiFFI.Card.OS.Standard.abiView (userSide sL)) 0
     (IsaWitness.Std.UserView.Abi.addr p (8 + 8 * i)) (fun j hj => by
       rw [Nat.zero_add]
       have k := h ⟨i, hi⟩ ⟨j, hj⟩

@@ -181,7 +181,7 @@ class Step:
      by rw [addr]; exact h.write wr,by rw [addr]; decide +kernel,by rw [addr]; decide +kernel⟩
 """
         else:
-            target = "pairVa" if pair else "KitStore.storeVAB"
+            target = "pairVa" if pair else "IsaWitness.Release.Export.KitStore.storeVAB"
             name = ("stpOffW" if n == 8 else "stpOff") if pair else WRITE[op][0]
             cf = " ".join([K]*(4 if pair else 2))
             guard, mapped = "writeGuard", K
@@ -203,7 +203,7 @@ class Step:
   exact ⟨t,r.cycle,h.storePair e (a := {a}) (n := {n}) (d := {value})
     r.cycle r.pc r.gpr ({sp}) r.vec r.extra fr hb {K} {K} {K} rfl rfl rfl rfl⟩
 """
-        return code + f"""  unfold KitStore.storeVAB IsaWitness.Forms.Impl.LdstKit.storeData at r
+        return code + f"""  unfold IsaWitness.Release.Export.KitStore.storeVAB IsaWitness.Forms.Impl.LdstKit.storeData at r
   rw [h.base,h.gpr] at r
   exact ⟨t,r.cycle,h.store e (a := {a}) (n := {n}) (d := {value}) r
     {K} {K} {K} rfl rfl {self.fl} rfl rfl⟩
@@ -259,10 +259,10 @@ class Step:
             rewrite = f"""  change WritePost s t {a} {n} (IsaWitness.Forms.Impl.SimdReg.readV {reg} 128 s.regs) at r
   rw [value] at r"""
         return code + f"""  obtain ⟨t,_,_,r⟩ := {name} h.track.ready {x} {K} {enc} .quad rfl
-    (h.{guard} e (a := {a}) (by unfold KitStore.storeVAB; rw [h.base]; decide +kernel)
+    (h.{guard} e (a := {a}) (by unfold IsaWitness.Release.Export.KitStore.storeVAB; rw [h.base]; decide +kernel)
       {K} wr mp {K} {K}{' ' + K if op == 'stpQ' else ''})
     (fun a hit => (h.simd a hit).1)
-  unfold KitStore.storeVAB at r
+  unfold IsaWitness.Release.Export.KitStore.storeVAB at r
   rw [h.base] at r
   have value : IsaWitness.Forms.Impl.SimdReg.readV {reg} 128 s.regs = {d['vec'][reg]}#128 :=
     h.vec.{1+reg} _ rfl
@@ -329,7 +329,7 @@ Tests Direct JoinThread Br JoinIndirect PageLoad Finish""".split()
 OPEN = """open IsaWitness.Std IsaWitness.Std.UserView IsaWitness.Std.Cycle Sail OSWitness.Machine
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary
-open SvebM1b S3RebuildCfg KitL1
+open SvebM1b IsaWitness.Release.Export.SvebM1b S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg KitL1 IsaWitness.Release.Export.KitL1
 open IsaWitness.Forms.Impl Forms.Branch
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch"""
 
@@ -370,7 +370,7 @@ def checks(stage, points, refs):
     modules = []
     representatives = list(refs.items())
     for start in range(0, len(representatives), 8):
-        body = ["open CertiFFI.Card.Rules.Release.Export S3RebuildCfg", "open SvebM1b"]
+        body = ["open CertiFFI.Card.Rules.Release.Export S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg", "open SvebM1b IsaWitness.Release.Export.SvebM1b"]
         name = f"Checks{start//8}"
         modules.append("Route." + name)
         for op, index in representatives[start:start+8]:

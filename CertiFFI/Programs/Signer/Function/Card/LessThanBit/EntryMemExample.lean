@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryMem
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitnessMStart
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryMemExample (D2592 M -> T7 joint witness)

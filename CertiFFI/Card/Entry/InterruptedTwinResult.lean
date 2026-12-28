@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Entry.InterruptedTwinPlan
 
 /-! What the translation of an address returns with the tables of a plan, for every kind of access. -/
+open IsaWitness.Release.Export.Entry.Interrupted.TwinPlan (granule_ge)
+open IsaWitness.Release.Export.Entry.Interrupted.TwinWalk (field_eq)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted.TwinPlan
 open IsaWitness.Std.Translate TwinWalk TwinKeys TwinMemory

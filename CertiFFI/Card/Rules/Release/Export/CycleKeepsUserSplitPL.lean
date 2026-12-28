@@ -26,6 +26,8 @@ userPcall keepLocs avoidLocs`, with every model fact from the exports.
 - `cycleKeepsUserSplitP` and `cycleKeepsUserSplit` follow by `cycleKeepsUserSplitP_of_PL` and
   `cycleKeepsUserSplit_of_P`.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (keepLocs_end)
+open IsaWitness.Release.Export.CycleKeepsUserOk (keeps_of_agree)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_seeReset keepLocs keepLocs_reach)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP userP_det)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (avoidLocs userPcall userPcall_at_exec userPcall_det)

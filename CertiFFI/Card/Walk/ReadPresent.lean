@@ -28,7 +28,7 @@ private theorem sameRead (e : Step.Hop s t) (p : (el0ReadByte? s x).isSome) :
     cases ok : okResult (translate c (memOf s) ⟨false,true,false,true⟩ x) with
     | none => simp [el0ReadByte?, cfg, ok] at p
     | some r =>
-      have h := SvebCycleTaken.data_ok_of_taken e.1 cfg (by rw [ok]; rfl)
+      have h := IsaWitness.Release.Export.SvebCycleTaken.data_ok_of_taken e.1 cfg (by rw [ok]; rfl)
       obtain ⟨⟨pa,u⟩,eq⟩ := Option.isSome_iff_exists.mp h
       have hit : el0ReadPA? t x = some pa := by
         simp only [el0ReadPA?, e.2 x, cfg, Option.bind_eq_bind, Option.bind_some, eq]

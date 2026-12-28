@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CardCore
+public import IsaWitness.Release.Export.TwoRunWalkProgress
+public import IsaWitness.Release.Export.TwoRunCardCore
 public import CertiFFI.Card.Walk.Ready
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
@@ -9,7 +10,7 @@ open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Forms.Impl
@@ -39,31 +40,6 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 
 local instance : IsaWitness.Cycle.Proof.S3V2Top.Facts fullInventory :=
   IsaWitness.Release.s3V2Facts_of_remaining IsaWitness.Release.Export.FormInventory.fullInstance rfl
-/-- Turn the form-specific execution arm into an actual successful cycle. -/
-theorem Ready.progress {s : State} {pc : BitVec 64} {w : BitVec 32}
-    (r : Ready s pc w) (nr : CardNoRetry.NonRaiserWord w = true)
-    (arm : FormRunOkAt Rat fullInventory (seeReset s) w) :
-    ∃ t, UserCycle Rat fullInventory s t := by
-  haveI := IsaWitness.Export.S3Fetch.facts
-  haveI := IsaWitness.Release.Export.FormInventory.formsOpen
-  haveI := IsaWitness.Release.missingSysStep_inst
-  obtain ⟨c, acc, f, B⟩ := r.start
-  have H := B.H
-  have hIn : InScope (seeReset s) (seeReset s).regs._PC acc c := by
-    cases H.tr <;> assumption
-  have al : (seeReset s).regs._PC.toNat % 4 = 0 := by
-    change s.regs._PC.toNat % 4 = 0
-    rw [r.atPC]; exact r.aligned
-  have sc : IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF (seeReset s) :=
-    ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, al,
-      H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
-  obtain ⟨b0, b1, b2, b3, eq, code⟩ := r.code
-  have fw : fetchWord? (seeReset s) (seeReset s).regs._PC = some w := by
-    change fetchWord? (seeReset s) s.regs._PC = some w
-    rw [r.atPC, ← eq]
-    exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code
-  exact progress_of_code H B.hcs B.hWR B.hRS r.quiet w
-    fw sc arm nr (fun _ _ h => h)
 
 /-- Compose per-form results without losing the intermediate state or changing the log. -/
 theorem Steps.prepend {s t u : State} {xs : List State}

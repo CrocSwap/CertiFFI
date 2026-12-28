@@ -5,6 +5,8 @@ public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
 /-! `ADDS` immediate and shifted-register as walker steps (twins of `Subs.subsImm` and
 `Shift.subsShift`). -/
+open IsaWitness.Release.Export.KitL1 (addSubImmU addSubImm_hK addSubImm_hW addSubImm_hWf addSubImm_hWg addSubImm_hWx addSubImm_prog addSub_hWf addSub_hWgA addSub_hWx flagWrite_hW flagWrite_kept gprVec hWg_of_gpr onGpr)
+open IsaWitness.Release.Export.SvebM1b (addSub_prog btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

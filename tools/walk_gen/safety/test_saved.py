@@ -122,7 +122,7 @@ class SavedTests(unittest.TestCase):
             info.append((i, step, pre, None))
         effects = block_stores(info, steps, lambda i: f"va{i}")
         self.assertEqual([e.window.size for e in effects], [16, 8, 1])
-        self.assertIn("KitStp.stpLE", effects[0].value[0].view)
+        self.assertIn("IsaWitness.Release.Export.KitStp.stpLE", effects[0].value[0].view)
         self.assertIn("Sail.BitVec.castWidth", effects[1].value[0].view)
         self.assertEqual(effects[2].value[1], "va2")
         with self.assertRaises(ValueError):

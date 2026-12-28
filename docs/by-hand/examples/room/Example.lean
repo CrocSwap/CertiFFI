@@ -6,7 +6,7 @@ noncomputable section
 namespace OpenDoor.room.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
-open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 set_option maxRecDepth 16000

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Mrs
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Path.Point
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.Sites2
@@ -12,6 +12,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (eretTop extraKept_trans)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -77,7 +78,7 @@ open IsaWitness.Forms.System.Missing11
 theorem Segment.thread (e : Edge L p q) (rt : BitVec 5)
     (cf : classifyForm p.word = some Mrs.form)
     (enc : Mrs.encode (Step.tpidrFields rt) = p.word) (dst : rt.toNat < 31)
-    (nr : CardNoRetry.NonRaiserWord p.word = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord p.word = true)
     (ne : p.word.extractLsb' 12 20 ≠ eretTop)
     (clear : p.clear = true)
     (host : (_get_HCR_EL2_Type_E2H (Register.HCR_EL2.get o.regs) +++
@@ -89,7 +90,7 @@ theorem Segment.thread (e : Edge L p q) (rt : BitVec 5)
   apply Segment.one e
   intro s h
   have hc : Register.HCR_EL2.get (seeReset s).regs = Register.HCR_EL2.get o.regs :=
-    (TwoRunRegAgree.agree_bank64 h.track.controls (reg := .HCR_EL2) (by decide +kernel)).symm
+    (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64 h.track.controls (reg := .HCR_EL2) (by decide +kernel)).symm
   have fg : Step.FgtTpidrOff (seeReset s).regs := Or.inr (by rw [hc]; exact host)
   obtain ⟨t,_,_,r,ag,bt,cp⟩ := mrs h.track.ready rt cf enc dst nr ne (h.bt clear) fg h.track.sep
   have tp : Register.TPIDR_EL0.get s.regs = Register.TPIDR_EL0.get o.regs := h.extra.2.2.2.1

@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.E2.Wrapper
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Witness
 public import CertiFFI.Programs.Signer.Function.Runtime.EntryCard.Callees.FreeObjState
 
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree rebuildLocs)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.E2.Witness
 open CertiFFI.Card.Interrupt.Entry
@@ -59,7 +60,7 @@ theorem bytes (q : VA) : userMem (machine a ptr status) q = userMem cs q :=
 theorem word (p w : VA)
     (h : ∀ i : Fin 8, (pageClass (page (p + BitVec.ofNat 64 i.val))).isSome = true ∧
       virtualByte (p + BitVec.ofNat 64 i.val) = octet w i.val) : WordAt (machine a ptr status) p w := by
-  have hw := SvebAbiView.read64_of_bytes w
+  have hw := IsaWitness.Release.Export.SvebAbiView.read64_of_bytes w
     (CertiFFI.Card.OS.Standard.abiView (userSide (machine a ptr status))) 0 p (by
       intro i hi
       rw [Nat.zero_add]

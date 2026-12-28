@@ -84,7 +84,7 @@ def effective(row, pre, *, frame=True):
     if row.tag == "ldrReg" or _extended(row):
         rm, opt, shift = _index(row)
         return f"({base} + regOffsetG {rm} {opt} {shift} ({pre}).g)"
-    delta = (f"KitL1.rd64G {row.fields[0]} ({pre}).g" if off is None else
+    delta = (f"IsaWitness.Release.Export.KitL1.rd64G {row.fields[0]} ({pre}).g" if off is None else
              f"BitVec.ofInt 64 ({off})")
     return f"({base} + {delta})"
 
@@ -115,7 +115,7 @@ def loaded(row, data):
         return f"(({data}.signExtend 32).setWidth 64)", f"Transfer.loadSW {data} (by decide)"
     if size == 8:
         return data, f"Transfer.loadX {data}"
-    return f"({data}.setWidth 64)", f"Transfer.loadW {data} (by decide)"
+    return f"({data}.setWidth 64)", f"IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW {data} (by decide)"
 
 
 def result(row, pre, address, data=None, *, frame=True):
@@ -135,7 +135,7 @@ def result(row, pre, address, data=None, *, frame=True):
     else:
         view = (f"patch {view} ({address}) {size} (fun j => "
                 f"(Sail.BitVec.castWidth (m := {size} * 8) "
-                f"({kit}.storeData {8*size} {rt} (KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
+                f"({kit}.storeData {8*size} {rt} (IsaWitness.Release.Export.KitL1.onGpr {g}))).extractLsb' (8 * j) 8)")
     sp = f"({pre}).sp"
     if wb is not None:
         # Pre-index writes back the address of the access itself.

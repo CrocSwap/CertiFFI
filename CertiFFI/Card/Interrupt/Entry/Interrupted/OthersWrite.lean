@@ -85,7 +85,7 @@ theorem written_backed (free : NoTable s p) (old : DataMemoryBacked s) (u : User
     rw [written_walk free hc] at ha
     rw [written_walk free hc'] at hd
     exact old.tablesProtected va c hc a hf hw alt ha pa attrs nG gp ok va' c' hc' a' d hd
-  · exact S3RebuildMem.littleEndian_of_agree (a := s) (b := written s p b)
+  · exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree (a := s) (b := written s p b)
       (fun l _ => IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl
         (l := l) (r := s.regs) l (List.mem_singleton_self l))
       ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩ ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩
@@ -106,7 +106,7 @@ theorem written_profile (free : NoTable s p) (old : MachineProfile entry s) :
     fun v c lo h => tbi v c lo ((written_cfg v).symm.trans h), next⟩, ?_, ?_, ?_⟩
   · rw [same]; exact written_early early
   · rw [same]; exact written_backed free' back early.ready
-  · rw [same]; exact ⟨mem.1, mem.2, S3RebuildCfg.noAlignCheck_of_agree (a := resetSeeV42 s)
+  · rw [same]; exact ⟨mem.1, mem.2, IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree (a := resetSeeV42 s)
       (fun l _ => IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Restore.Facts.agree_refl
         (l := l) (r := (resetSeeV42 s).regs) l (List.mem_singleton_self l))
       early.ready.el0 early.ready.noAArch32Above ⟨0, back.cfg 0⟩ mem.3⟩

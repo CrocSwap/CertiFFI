@@ -7,7 +7,7 @@ import IsaWitness.Base.Tools.InputDecide
 import OpenDoor.draw.Example
 import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
 import CertiFFI.Card.Entry.CallSafety.RetryPlan
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 import IsaWitness.Release.Instruction.Atomic.ReadBytePA
 
 /-! `AccessOK` at the start states of the handbook, for every mapping that passes three checks. -/

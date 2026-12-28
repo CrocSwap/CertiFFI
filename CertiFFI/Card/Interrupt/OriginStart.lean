@@ -31,15 +31,15 @@ theorem MachineProfile.dataAtStart (h : MachineProfile entry s) : DataMemoryBack
     exact b.pageBacked v c ((cfg v).trans x)
   · intro v c x a nf wr alt mem p attrs n g ok w d y
     exact b.tablesProtected v c ((cfg v).trans x) a nf wr alt mem p attrs n g ok w d ((cfg w).trans y)
-  · have sep : ∀ l ∈ S3RebuildCfg.rebuildLocs, ∀ w ∈ IsaWitness.Forms.Impl.BtiStep.seeFootprint,
+  · have sep : ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs, ∀ w ∈ IsaWitness.Forms.Impl.BtiStep.seeFootprint,
         w.overlaps l = false := by decide +kernel
-    have ag : Agree S3RebuildCfg.rebuildLocs (resetSeeV42 s).regs s.regs := by
+    have ag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs (resetSeeV42 s).regs s.regs := by
       intro l hl
       have fr : Agree [l] s.regs (resetSeeV42 s).regs :=
         agree_of_frames (IsaWitness.Forms.Impl.BtiStep.see_frames (-1)) (sep l hl) s.regs
       exact agree_symm fr l (.head _)
     have e := h.early.ready
-    exact S3RebuildMem.littleEndian_of_agree ag
+    exact IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree ag
       ⟨e.el0,e.aarch64,e.noAArch32Above,e.aa64el0⟩
       ⟨e.el0,e.aarch64,e.noAArch32Above,e.aa64el0⟩ b.littleEndian
 

@@ -64,7 +64,7 @@ def tail(rows, steps, snapshots, loop, *, taken, count, header):
             term = f"""have step := (Loop.countdown32 (n := {count}) (i := i) {x} {u}
         inRange (by decide) (by decide +kernel) {pre}).1
       have updated : t.g[{j}] = BitVec.ofNat 64 ({count} - (i+1)) := by
-        change (g.setIfInBounds {j} (KitL1.addSubImmU true {x} {u}).1)[{j}] = _
+        change (g.setIfInBounds {j} (IsaWitness.Release.Export.KitL1.addSubImmU true {x} {u}).1)[{j}] = _
         rw [Scalar.written _ (by decide) (by decide)]
         exact step
       have old : (BitVec.setWidth 32 g[{j}]).toNat = {count} - i := {pre}

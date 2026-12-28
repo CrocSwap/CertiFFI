@@ -3,20 +3,20 @@ module
 public import IsaWitness.Release.Export.Walk.Ready
 public import CertiFFI.Card.Walk.Log
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildDefs
+public import IsaWitness.Release.Export.S3RebuildDefsFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImageDefs
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Rules.Release.Export.SvebViewKeep
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 public import CertiFFI.Card.Rules.Release.Export.CardProgress
-public import CertiFFI.Card.Rules.Release.Export.KitL1Step
+public import IsaWitness.Release.Export.KitL1Step
 public import CertiFFI.Card.Rules.Release.Export.KitL1Arm
-public import CertiFFI.Card.Rules.Release.Export.SvebStepHyps
+public import IsaWitness.Release.Export.SvebStepHyps
 public import CertiFFI.Card.Rules.Release.Export.SvebNextCfg
 public import IsaWitness.Release.Export.SvebReachFrame
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import IsaWitness.Release.Export.CanonDraws
 
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

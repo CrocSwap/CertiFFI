@@ -49,7 +49,7 @@ theorem walkRegsEq_of_content {r1 r2 : Regs} (h : IsaWitness.Std.Leak.UserConten
 /-- The two entries share every translation configuration. -/
 theorem CT0X.cfg_eq (X : CT0X r k₁ k₂ s₁ s₂ e₁ e₂) (va : BitVec 64) :
     cfgAt s₁ va = cfgAt s₂ va :=
-  CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
+  IsaWitness.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
     (IsaWitness.ModelIface.Step.TwoRun.WalkCongr.walkRegsEqHDE_of_walkRegsEq
       (walkRegsEq_of_content X.content)) va
 

@@ -76,7 +76,7 @@ def emit(interface, row, plans, specs, *, groups, leaves, projections, interior=
         post = f"Standalone.{child}.Result z s₀ x mid"
         same = (" ∧ (∀ q, IsaWitness.Release.Export.KitMem.Untagged q → el0ReadByte? d q = el0ReadByte? u q)"
                 if leaf == "read" else "")
-        finish = f"({finish} ∧ RetPost mid d CalleeFrame.retX30Fields{same})"
+        finish = f"({finish} ∧ RetPost mid d IsaWitness.Release.Export.Walk.CalleeFrame.retX30Fields{same})"
     else:
         bufs, _, vals, _, _, expand = field_terms(target, callee.depth, env="env")
         require(vals and all(b.size == 32 and b.align == 8 for b in bufs),

@@ -15,6 +15,9 @@ counts and per-step `Cursor` witnesses, and `Region.RelContract` provides relati
 (`RelContract.seq`, `RelContract.branch` under public-determined branch conditions) so CT/secrecy
 can be layered on later without redoing functional chunk proofs. -/
 
+open IsaWitness.Release.Export.KitMem (OwnWritesView)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_refl extraKept_trans)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Region
@@ -71,7 +74,7 @@ structure Run (E : Env) (n : Nat) (s t : State) : Prop where
 
 theorem Run.refl (E : Env) (s : State) : Run E 0 s s :=
   ⟨fun main k => ⟨[], [k], [], .nil _ _, rfl, fun _ h => by cases h⟩,
-    .refl _, TwoRunRegAgree.agree_refl _ _, extraKept_refl _, fun _ => rfl, fun _ _ _ => rfl⟩
+    .refl _, IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _, extraKept_refl _, fun _ => rfl, fun _ _ _ => rfl⟩
 
 theorem Run.append {E : Env} {i j : Nat} {s t u : State} (x : Run E i s t) (y : Run E j t u) :
     Run E (i + j) s u := by

@@ -4,6 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.SharedViews
 
 /-! Instantiate each entry obligation at a selected key. The linked layout and
 the two buffer overlays determine all addresses and bytes used below. -/
+open IsaWitness.Release.Export.Bridge.Cycle (FetchBackedScope)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.Shared
 open CertiFFI.Card.Interrupt.Entry
@@ -15,7 +16,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Translate IsaWitness.Std
 open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.ModelIface.Model
 open CertiFFI.Card.Bridge.Cycle
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.OS.Standard
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
@@ -191,14 +192,14 @@ private theorem patched (s : State) (sp : BitVec 64) (g : Vector (BitVec 64) 31)
   rebaseEdit (t := patchGprSp s sp g) e rfl rfl rfl same
 
 theorem platform : Facts (seeReset (state i)) := by
-  have ag : Agree S3RebuildCfg.rebuildLocs witnessState.regs (state i).regs := by
+  have ag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs witnessState.regs (state i).regs := by
     have h := descriptor.agree (s := witnessState) (seed := witnessState) (keyBytes i) rfl
     rw [descriptor.regs] at h
     unfold state
     rw [descriptor.regs]
     exact h
   have same (v : VA) : cfgAt witnessState v = cfgAt cs v :=
-    (S3RebuildCfg.cfgAt_of_agree ag v).symm.trans (cfg i v)
+    (IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree ag v).symm.trans (cfg i v)
   have ed : HeapEdit witnessState (state i) :=
     patched cs witnessArgs.sp0 (Vector.ofFn witnessX) (edit i) same
   have back : IsaWitness.Release.Export.CodeFetchView.FetchBacked (seeReset (state i)) descriptor.pc :=
@@ -212,7 +213,7 @@ theorem system : CtSignEntryMemOS layout args F (state i) := by
   have h := witnessFacts.1.system
   have p := platform i
   refine ⟨h.disjoint, ?_, walks i, ?_, p.os,p.host,p.chip,
-    ⟨Soft.ofMaintained p.os.software,h.controls.id⟩,p.run,p.cfgScope,p.emu,p.user,p.cfg0,
+    ⟨IsaWitness.Release.Export.OS.Standard.Soft.ofMaintained p.os.software,h.controls.id⟩,p.run,p.cfgScope,p.emu,p.user,p.cfg0,
     h.hostVhe,h.e0eZero,?_,rfl,h.btypeNext,h.feat,h.featOff,h.tlb,h.a64⟩
   · rw [reset]; exact rdd i
   · rw [reset]

@@ -2,9 +2,9 @@
 module
 public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeafDefs
 
-public import CertiFFI.Card.Rules.Release.Export.SvebFetchLeaf
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
-public import CertiFFI.Card.Rules.Release.Export.WordRunOfCode
+public import IsaWitness.Release.Export.SvebFetchLeaf
+public import IsaWitness.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.WordRunOfCode
 public import CertiFFI.Card.Execution.Cycle.Export.MemFetch
 public import IsaWitness.Cycle.Export.UserReadMap
 public import IsaWitness.ModelIface.Step.Export.InstructionFacts.TwoRun.Internal.Trace.Leak.Flat.FlatCore
@@ -29,8 +29,8 @@ nothing when the fetch faults (a migrated or reclaimed code page). It is what
 -/
 
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.SvebFetchLeaf
-open CertiFFI.Card.Rules.Release.Export.WordRunOfCode
+open IsaWitness.Release.Export.SvebFetchLeaf
+open IsaWitness.Release.Export.WordRunOfCode
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.ModelIface.Model IsaWitness.Std.UserView
 
 namespace CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
@@ -105,7 +105,7 @@ theorem codeLeafOK_of_code (base : BitVec 64) (u : State) (hal : base.toNat % 4 
       simp [hc, h'] at x0
     | some y => exact ⟨y, rfl⟩
   obtain ⟨y, hf⟩ := hex
-  refine ⟨CertiFFI.Card.Rules.Release.Export.WordRunOfCode.residuals_nil_of_fetch_ok _ _ _ hf, ?_⟩
+  refine ⟨IsaWitness.Release.Export.WordRunOfCode.residuals_nil_of_fetch_ok _ _ _ hf, ?_⟩
   intro pa up hok i hi
   obtain ⟨hcl, hokl⟩ :=
     IsaWitness.ModelIface.Arch.ArchFacts.Fetch.FetchWord.Facts.fetchWord_translateLane u _ c hc
@@ -128,6 +128,6 @@ theorem codeLeafOK_of_taken [IsaWitness.ModelIface.ModelFacts.ForArch]
   intro j hj c hc
   rw [hcfg j hj] at hc
   obtain ⟨r, b⟩ := h j hj c hc
-  exact CertiFFI.Card.Rules.Release.Export.SvebFetchLeaf.fetchLeaf_of_taken ti hc r b
+  exact IsaWitness.Release.Export.SvebFetchLeaf.fetchLeaf_of_taken ti hc r b
 
 end CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf

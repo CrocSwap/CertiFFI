@@ -1,13 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Tests.State.CardW11Defs
-public import CertiFFI.Card.Rules.Release.Export.KitL1Prog
+public import IsaWitness.Release.Export.KitL1Prog
 public import CertiFFI.Card.Tests.State.CardProgress
-public import CertiFFI.Card.Rules.Release.Export.CardCore
-public import CertiFFI.Card.Rules.Release.Export.CardRegArm
+public import IsaWitness.Release.Export.TwoRunCardCore
+public import IsaWitness.Release.Export.CardRegArm
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
 public import IsaWitness.ModelIface.Arch.Export.S4
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import IsaWitness.Release.Export.SvebSiteMemFacts
 /-!
 # IsaWitness.Release.Export.CardW11
 
@@ -21,24 +21,26 @@ concrete state `W11.st`, whose word is `0x91000000` (`ADD X0, X0, #0`):
 So a user cycle exists from W11, with every hypothesis discharged.
 -/
 
+open IsaWitness.Release.Export.CardCore (progress_of_code)
+open IsaWitness.Release.Export.CardCycle (FormRunOkAt)
 @[expose] public noncomputable section
-open CertiFFI.Card.Rules.Release.Export.CardCore
-open CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry
+open IsaWitness.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry
 open CertiFFI.Card.Rules.Release.Export.CardProgress
-open CertiFFI.Card.Rules.Release.Export.CardRegArm
+open IsaWitness.Release.Export.CardRegArm
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open IsaWitness.Release.Export.S3Rebuild.Start
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
+open IsaWitness.Release.Export.SvebM1b
 set_option autoImplicit false
 
 namespace CertiFFI.Card.Rules.Release.Export.CardW11
 open IsaWitness.Release.Export.CodeFetchView (codeWord)
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
 open CertiFFI.Card.Tests.State.W11
 
@@ -76,21 +78,21 @@ theorem userCycle_w11 (real : Type) [SailReal real] [SailReal.Laws real] :
     ⟨H.ready.el0, H.ready.aarch64, H.hnoIllegal, by rw [hpc]; decide,
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw : fetchWord? st st.regs._PC = some 0x91000000#32 := by
-    rw [← hw]; exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code code_st
+    rw [← hw]; exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code code_st
   have hS4 := IsaWitness.Export.S4.s4_fetchInstr
   have hbt : st.regs.PSTATE.BTYPE = 0#2 := by decide +kernel
   have hok : FormRunOkAt real IsaWitness.Release.Export.FormInventory.fullInventory st 0x91000000#32 :=
-    CertiFFI.Card.Rules.Release.Export.CardRegArm.regArm
+    IsaWitness.Release.Export.CardRegArm.regArm
       (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
         (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl
       (fun _ _ h => h) _ IsaWitness.Forms.Impl.Forms.AddSubImm.Add.data rfl st 0x91000000#32
       (by decide +kernel) _ _ [3921, 3922, 3923]
       (IsaWitness.Forms.Impl.Forms.AddSubImm.writeResult false false addX)
       (IsaWitness.Forms.Impl.Forms.AddSubImm.resultFootprint false addX) addX encode_addX
-      (SvebM1b.btiCases_shape _ _ _ addX _ _ _ (KitL1.addSubImm_prog false false addX) real)
+      (IsaWitness.Release.Export.SvebM1b.btiCases_shape _ _ _ addX _ _ _ (IsaWitness.Release.Export.KitL1.addSubImm_prog false false addX) real)
       (addImm_el addX)
       (fun _ _ _ reach s' hs' => by
-        have h := SvebM1b.site_bti hS4
+        have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4
           IsaWitness.Forms.Impl.Forms.AddSubImm.Add.form.seeIndex H reach hbt
         unfold btiFault at h ⊢; rw [hs']; exact h)
       hS4 H
@@ -100,7 +102,7 @@ theorem userCycle_w11 (real : Type) [SailReal real] [SailReal.Laws real] :
   rw [hst] at hq
   exact progress_of_code B.H B.hcs B.hWR B.hRS (by rw [hst]; exact hq) 0x91000000#32
     (by rw [hst]; exact hfw) (by rw [hst]; exact sc) (by rw [hst]; exact hok)
-    CertiFFI.Card.Rules.Release.Export.CardNoRetry.nonRaiser_w11 (fun _ _ h => h)
+    IsaWitness.Release.Export.CardNoRetry.nonRaiser_w11 (fun _ _ h => h)
 
 end CertiFFI.Card.Rules.Release.Export.CardW11
 end

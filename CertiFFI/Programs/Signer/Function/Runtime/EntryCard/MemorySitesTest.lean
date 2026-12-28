@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Interrupt.Entry.IndexedSites
+public import CertiFFI.Card.Interrupt.Entry.StorePreRow
 
 /-! Register offset, unscaled and post-indexed loads have overlapping high
 opcode bits. Exercise the full site proof, including the address used. -/

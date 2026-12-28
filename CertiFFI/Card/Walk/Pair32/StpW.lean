@@ -13,13 +13,16 @@ pair (`stp Wt, Wt2`, `KitStp.stpOffW_gpr`, `KitStp.stpOffW_mem`): no writeback, 
 kept, every low byte outside the 8 written reads as at `seeReset s`, the written bytes read back
 `stpLEW` of the pair.
 -/
+open IsaWitness.Release.Export.KitStore (storeData_congr)
+open IsaWitness.Release.Export.SvebM1b (ExtraKept extraKept_of_endAgree extraKept_of_prefix extraKept_see extraKept_trans gpr_of_projRegs kit_hend_of see_gpr userKept_of_endAgree)
+open IsaWitness.Release.Export.Walk.Site (baseVal_proj)
 open IsaWitness.Release.Export.KitMem (InFoot WriteNoAlias)
 open IsaWitness.Release.Export.SvebM1b (reach_regs)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
-open CertiFFI.Card.Rules.Release.Export.KitMem CertiFFI.Card.Rules.Release.Export.KitStore
+open CertiFFI.Card.Rules.Release.Export.KitMem IsaWitness.Release.Export.KitStore
 namespace CertiFFI.Card.Walk.Pair32
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
@@ -104,15 +107,15 @@ theorem stpOffWStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOff
       ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 32,
         Translate.el0ReadByte? t (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x + BitVec.ofNat 64 j) =
-          some ((KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt s.regs)
+          some ((IsaWitness.Release.Export.KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt s.regs)
             (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt2 s.regs)).extractLsb' (8 * j) 8) := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, hpc, hg, hsp⟩ :=
-    KitStp.stpOffW_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffW_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (hsl _ hsite) hend
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, mst, hPW, hmm, -, he, -⟩ :=
-    KitStp.stpOffW_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffW_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => by
         obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
@@ -126,9 +129,9 @@ theorem stpOffWStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOff
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x =
       IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
         IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x := by
-    rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]
+    rw [est, IsaWitness.Release.Export.KitLdpPost.baseVal_see, baseVal_proj hp]
     rfl
-  rw [hva, KitStp.stpDataW_le _ _ _ hbe, storeData_congr 32 x.Rt hgg,
+  rw [hva, IsaWitness.Release.Export.KitStp.stpDataW_le _ _ _ hbe, storeData_congr 32 x.Rt hgg,
     storeData_congr 32 x.Rt2 hgg] at hPW
   obtain ⟨fr, rb⟩ := bytes_of_store hCL hS4 H reach sep est mst hPW hna
     (he.memPreserved.trans hmm) hcfg
@@ -148,7 +151,7 @@ theorem stpOffWKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOffs
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, hPW, -, hsm, -, ha⟩ :=
-    KitStp.stpOffW_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffW_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => by
         obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
@@ -186,7 +189,7 @@ theorem stpOffWFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOff
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, hPW, -, hsm, -, ha⟩ :=
-    KitStp.stpOffW_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffW_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => by
         obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
@@ -195,10 +198,10 @@ theorem stpOffWFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.StpOff
   have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := (reach_regs hS4 H reach).2.2
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   rw [hsm] at hU
-  have hps : (KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
+  have hps : (IsaWitness.Release.Export.KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
       (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
         IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) t1.regs).PSTATE = s.regs.PSTATE := by
-    have hsr : ∀ r : Regs, (KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+    have hsr : ∀ r : Regs, (IsaWitness.Release.Export.KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold IsaWitness.Release.Export.KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
     rw [hsr, hPW.1, est]; exact hPx
   exact ⟨hU.2.2.1.trans (congrArg _ hps), hU.2.2.2.1.trans (congrArg _ hps),
     hU.2.2.2.2.1.trans (congrArg _ hps), hU.2.2.2.2.2.1.trans (congrArg _ hps)⟩
@@ -227,15 +230,15 @@ theorem stpOffWHalfStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.St
       ∀ j < IsaWitness.Forms.Impl.LdstKit.pbytes2 32,
         Translate.el0ReadByte? t (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
           IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x + BitVec.ofNat 64 j) =
-          some ((KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt s.regs)
+          some ((IsaWitness.Release.Export.KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt s.regs)
             (IsaWitness.Forms.Impl.LdstKit.storeData 32 x.Rt2 s.regs)).extractLsb' (8 * j) 8) := by
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨_, _, _, _, hpc, hg, hsp⟩ :=
-    KitStp.stpOffWHalf_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffWHalf_gpr I hI hCL hS4 hP hClean hDraws H hcyc hel _ hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (hsl _ hsite) hend
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, mst, hPW, hmm, -, he, -⟩ :=
-    KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => by
         obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
@@ -249,9 +252,9 @@ theorem stpOffWHalfStepF (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.St
       IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x =
       IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs +
         IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x := by
-    rw [est, KitLdpPost.baseVal_see, baseVal_proj hp]
+    rw [est, IsaWitness.Release.Export.KitLdpPost.baseVal_see, baseVal_proj hp]
     rfl
-  rw [hva, KitStp.stpDataW_le _ _ _ hbe, storeData_congr 32 x.Rt hgg,
+  rw [hva, IsaWitness.Release.Export.KitStp.stpDataW_le _ _ _ hbe, storeData_congr 32 x.Rt hgg,
     storeData_congr 32 x.Rt2 hgg] at hPW
   obtain ⟨fr, rb⟩ := bytes_of_store hCL hS4 H reach sep est mst hPW hna
     (he.memPreserved.trans hmm) hcfg
@@ -271,7 +274,7 @@ theorem stpOffWHalfKeep (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.Stp
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, hPW, -, hsm, -, ha⟩ :=
-    KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => by
         obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
@@ -309,7 +312,7 @@ theorem stpOffWHalfFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.St
   obtain ⟨c0, acc, H, hcs, hWR, hRS, hf, hel, hsite, -⟩ := hR
   have hend := kit_hend_of (w := words k) H hcs hWR hRS hcyc.1
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, reach⟩, hp, est, -, hPW, -, hsm, -, ha⟩ :=
-    KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
+    IsaWitness.Release.Export.KitStp.stpOffWHalf_mem I hI hCL hS4 hP hClean hDraws H hcyc (words k) hf hcf x hx hsf hov
       IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun s0 h => by
         obtain ⟨a, b, c, -, d⟩ := hsl _ hsite s0 h
@@ -318,10 +321,10 @@ theorem stpOffWHalfFlags (k : Nat) (x : IsaWitness.Forms.Impl.Forms.LoadStore.St
   have hPx : sExec.regs.PSTATE = (seeReset s).regs.PSTATE := (reach_regs hS4 H reach).2.2
   have hU := userKept_of_endAgree (fun l hl => ha l hl)
   rw [hsm] at hU
-  have hps : (KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
+  have hps : (IsaWitness.Release.Export.KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn
       (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) +
         IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) t1.regs).PSTATE = s.regs.PSTATE := by
-    have hsr : ∀ r : Regs, (KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
+    have hsr : ∀ r : Regs, (IsaWitness.Release.Export.KitStp.stpRegs x.Rn false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (Register.SEE.set IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.form.seeIndex sExec.regs) + IsaWitness.Forms.Impl.Forms.LoadStore.StpOffset.offset x) r).PSTATE = r.PSTATE := fun r => by unfold IsaWitness.Release.Export.KitStp.stpRegs IsaWitness.Forms.Impl.LdstKit.speGPR; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl
     rw [hsr, hPW.1, est]; exact hPx
   exact ⟨hU.2.2.1.trans (congrArg _ hps), hU.2.2.2.1.trans (congrArg _ hps),
     hU.2.2.2.2.1.trans (congrArg _ hps), hU.2.2.2.2.2.1.trans (congrArg _ hps)⟩

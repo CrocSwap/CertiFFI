@@ -2,12 +2,13 @@
 module
 public import CertiFFI.Card.Bridge.Release.Export.UserSveReached
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NWordsDefs
-public import CertiFFI.Card.Rules.Release.Export.Advance
+public import IsaWitness.Release.Export.TwoRunAdvance
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildFromFrame
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildMem
 public import CertiFFI.Card.Execution.Release.Export.TripleRun
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.T3NLaunch
 set_option autoImplicit false
@@ -15,7 +16,7 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.CardCycle CertiFFI.Card.Rules.Release.Export.CardCore
+open IsaWitness.Release.Export.CardCycle IsaWitness.Release.Export.CardCore
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.FormInventory
 open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Forms.Impl
 open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.CardProgress

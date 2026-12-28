@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.EC.BlockGlue
 
 /-! Split the incoming stack window at the EC prologue and transport the
 callee's part to the actual state reached by a BL. -/
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (Untagged)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.EC
@@ -63,7 +64,7 @@ theorem StackWindow.separate (h : StackWindow E s sp frame depth) (hle : d ≤ d
 open CertiFFI.Card.Walk.OpStep
 open S3Rebuild S3RebuildCfg SvebM1b CycleKeepsUser
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-open CertiFFI.Card.Walk.Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 
 /-- Only the linked state needs a mapped LR. The same step leaves the
 read-only data protected by P unchanged. -/

@@ -20,5 +20,6 @@ open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint
 open IsaWitness.Std IsaWitness.Std.Translate CertiFFI.Card.Rules.Release.Export.Waypoint
+open IsaWitness.Release.Export.Waypoint (Rec mkState)
 
 @@record@@end CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntry

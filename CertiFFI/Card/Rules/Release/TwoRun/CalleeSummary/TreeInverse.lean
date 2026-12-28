@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.KitMem
 /-! A page-table inverse for 4 KiB, 48-bit, tagged or untagged EL0 trees.
 Each table is labeled with its VA prefix. Each valid descriptor extends the
 prefix by its nine-bit slot index. At a leaf the label is the virtual page number. -/
+open IsaWitness.Release.Export.KitMem (writeNoAlias_of_X)
 open IsaWitness.Release.Export.KitMem (WriteNoAlias untag)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.TreeInverse

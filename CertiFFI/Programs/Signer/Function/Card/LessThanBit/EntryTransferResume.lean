@@ -7,6 +7,7 @@ public import CertiFFI.Card.Rules.Release.Export.CT0LdpHcall
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Witness
 
+open IsaWitness.Release.TwoRun.DataBackedFrame (dataMemoryBacked_of_cfg_mem)
 public section
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.EntryTransfer
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView

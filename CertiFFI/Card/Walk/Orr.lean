@@ -5,6 +5,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Reg
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Bytes
 public import CertiFFI.Card.Rules.Release.Export.KitL1Frame
 
+open IsaWitness.Release.Export.KitL1 (flagWrite_hW flagWrite_kept gprVec hWg_of_gpr logical_cases logical_hWf_keep logical_hWgA logical_hWx onGpr userNZCV)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

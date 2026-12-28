@@ -7,6 +7,7 @@ public import CertiFFI.Card.Walk.LdpPre
 `LDRH` and `LDP` before the access (`[Xn|SP, #imm]!`), and `STRH` after it (`[Xn|SP], #imm`). Before the access means:
 it goes to the new base, and the base register receives that same address. NZCV stays as it was. -/
 
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left pair16 site_bti)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy
@@ -27,15 +28,15 @@ private theorem strPre_shape (x : StrImmPre.Fields)
     ∀ c ∈ StrImmPre.data.cases, ∃ b : Bool,
       c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
         StrImmPre.form.seeIndex [4522, 4523, 4524]
-        (IsaWitness.Forms.Impl.EodCases.eodW b (KitStorePost.storeWbProg 4463 4464
+        (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464
           (StrImmPre.dsz x) x.Rn x.Rt (StrImmPre.offset x) false true)) := by
   intro c hc
   rcases List.mem_cons.1 hc with rfl | hc1
   · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   rcases List.mem_cons.1 hc1 with rfl | hc2
   · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   · cases hc2
 
 theorem stepStrPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -44,7 +45,7 @@ theorem stepStrPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrImmPre.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrImmPre.form)
     (enc : StrImmPre.encode x = w)
@@ -60,14 +61,14 @@ theorem stepStrPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
         (if x.Rn.toNat = 31 then b else sp) fl
         (patch V b (dbytes (StrImmPre.dsz x))
           (fun j => (Sail.BitVec.castWidth (m := dbytes (StrImmPre.dsz x) * 8)
-            (storeData (StrImmPre.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+            (storeData (StrImmPre.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
   have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrImmPre.offset x = b := by
     rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
+  have hva : IsaWitness.Release.Export.KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrImmPre.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrImmPre.data rfl cf x enc
     StrImmPre.form.seeIndex [4522, 4523, 4524] 4463 4464
@@ -89,15 +90,15 @@ private theorem strbPre_shape (x : StrbImmPre.Fields)
     ∀ c ∈ StrbImmPre.data.cases, ∃ b : Bool,
       c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
         StrbImmPre.form.seeIndex [4531, 4532, 4533]
-        (IsaWitness.Forms.Impl.EodCases.eodW b (KitStorePost.storeWbProg 4463 4464
+        (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464
           (StrbImmPre.dsz x) x.Rn x.Rt (StrbImmPre.offset x) false true)) := by
   intro c hc
   rcases List.mem_cons.1 hc with rfl | hc1
   · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrbImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   rcases List.mem_cons.1 hc1 with rfl | hc2
   · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrbImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   · cases hc2
 
 theorem stepStrbPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -106,7 +107,7 @@ theorem stepStrbPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrbImmPre.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrbImmPre.form)
     (enc : StrbImmPre.encode x = w)
@@ -120,14 +121,14 @@ theorem stepStrbPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
         (if x.Rn.toNat = 31 then b else sp) fl
         (patch V b (dbytes (StrbImmPre.dsz x))
           (fun j => (Sail.BitVec.castWidth (m := dbytes (StrbImmPre.dsz x) * 8)
-            (storeData (StrbImmPre.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+            (storeData (StrbImmPre.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
   have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrbImmPre.offset x = b := by
     rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
+  have hva : IsaWitness.Release.Export.KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrbImmPre.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrbImmPre.data rfl cf x enc
     StrbImmPre.form.seeIndex [4531, 4532, 4533] 4463 4464
@@ -151,15 +152,15 @@ private theorem strhPre_shape (x : StrhImmPre.Fields)
     ∀ c ∈ StrhImmPre.data.cases, ∃ b : Bool,
       c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
         StrhImmPre.form.seeIndex [4540, 4541, 4542]
-        (IsaWitness.Forms.Impl.EodCases.eodW b (KitStorePost.storeWbProg 4463 4464
+        (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464
           (StrhImmPre.dsz x) x.Rn x.Rt (StrhImmPre.offset x) false true)) := by
   intro c hc
   rcases List.mem_cons.1 hc with rfl | hc1
   · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrhImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   rcases List.mem_cons.1 hc1 with rfl | hc2
   · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrhImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   · cases hc2
 
 theorem stepStrhPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -168,7 +169,7 @@ theorem stepStrhPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrhImmPre.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrhImmPre.form)
     (enc : StrhImmPre.encode x = w)
@@ -184,14 +185,14 @@ theorem stepStrhPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
         (if x.Rn.toNat = 31 then b else sp) fl
         (patch V b (dbytes (StrhImmPre.dsz x))
           (fun j => (Sail.BitVec.castWidth (m := dbytes (StrhImmPre.dsz x) * 8)
-            (storeData (StrhImmPre.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+            (storeData (StrhImmPre.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
   have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrhImmPre.offset x = b := by
     rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
+  have hva : IsaWitness.Release.Export.KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrhImmPre.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrhImmPre.data rfl cf x enc
     StrhImmPre.form.seeIndex [4540, 4541, 4542] 4463 4464
@@ -213,15 +214,15 @@ private theorem strhPost_shape (x : StrhImmPost.Fields)
     ∀ c ∈ StrhImmPost.data.cases, ∃ b : Bool,
       c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
         StrhImmPost.form.seeIndex [4537, 4538, 4539]
-        (IsaWitness.Forms.Impl.EodCases.eodW b (KitStorePost.storeWbProg 4463 4464
+        (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitStorePost.storeWbProg 4463 4464
           (StrhImmPost.dsz x) x.Rn x.Rt (StrhImmPost.offset x) true true)) := by
   intro c hc
   rcases List.mem_cons.1 hc with rfl | hc1
   · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrhImmPost.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   rcases List.mem_cons.1 hc1 with rfl | hc2
   · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, StrhImmPost.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, KitStorePost.storeWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapST, hov, IsaWitness.Release.Export.KitStorePost.storeWbProg]⟩
   · cases hc2
 
 theorem stepStrhPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
@@ -230,7 +231,7 @@ theorem stepStrhPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : StrhImmPost.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some StrhImmPost.form)
     (enc : StrhImmPost.encode x = w)
@@ -246,13 +247,13 @@ theorem stepStrhPostTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
         (if x.Rn.toNat = 31 then b + StrhImmPost.offset x else sp) fl
         (patch V b (dbytes (StrhImmPost.dsz x))
           (fun j => (Sail.BitVec.castWidth (m := dbytes (StrhImmPost.dsz x) * 8)
-            (storeData (StrhImmPost.dsz x) x.Rt (KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
+            (storeData (StrhImmPost.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) := by
   intro s hAt hSt
   obtain ⟨atPC, w', mem', cur'⟩ := hAt
   have heq : w' = w := det pc w' w mem' mem
   subst heq
   have back : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs = b := by rw [baseVal_of_atState hSt, addr]
-  have hva : KitLoadPost.accessAt true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
+  have hva : IsaWitness.Release.Export.KitLoadPost.accessAt true (IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs)
       (StrhImmPost.offset x) = b := back
   obtain ⟨t, _, _, r⟩ := storeWb cur'.ready StrhImmPost.data rfl cf x enc
     StrhImmPost.form.seeIndex [4537, 4538, 4539] 4463 4464
@@ -273,13 +274,13 @@ theorem loadPreView_of_atState {code : Text} {s₀ s : State} {pc : BitVec 64} {
     {g : Vector (BitVec 64) 31} {sp : BitVec 64} {fl : Option (BitVec 4)} {V : Bytes}
     {see : Int} {dsz : Nat} {rn : BitVec 5} {b off : BitVec 64}
     {d : BitVec (dbytes dsz * 8)}
-    (cur : Cursor code s pc w) (hw : Continues w) (nr : CardNoRetry.NonRaiserWord w = true)
+    (cur : Cursor code s pc w) (hw : Continues w) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hSt : atState s₀ g sp fl V s)
     (addr : baseOf g sp rn + off = b) (hsp : stackOK sp rn)
     (sz : Table.Width (dbytes dsz)) (read : ReadOK s₀ V b (dbytes dsz) d)
     (al : Mem.Store.isAligned b (dbytes dsz) = true) :
-    LoadWbView s w see dsz rn (KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) off) d := by
-  have back : KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) off = b := by
+    LoadWbView s w see dsz rn (IsaWitness.Release.Export.KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) off) d := by
+  have back : IsaWitness.Release.Export.KitLoadPost.accessAt false (IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs) off = b := by
     change IsaWitness.Release.Export.KitLdpPost.baseVal rn s.regs + off = b
     rw [baseVal_of_atState hSt, addr]
   rw [back]
@@ -295,15 +296,15 @@ private theorem ldrPre_shape (x : LdrImmPre.Fields)
     ∀ c ∈ LdrImmPre.data.cases, ∃ b : Bool,
       c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
         LdrImmPre.form.seeIndex [4468, 4469, 4470]
-        (IsaWitness.Forms.Impl.EodCases.eodW b (KitLoadPost.loadWbProg 4463 4464
+        (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464
           (LdrImmPre.dsz x) (LdrImmPre.regsz x) false x.Rn x.Rt (LdrImmPre.offset x) false true)) := by
   intro c hc
   rcases List.mem_cons.1 hc with rfl | hc1
   · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, IsaWitness.Release.Export.KitLoadPost.loadWbProg]⟩
   rcases List.mem_cons.1 hc1 with rfl | hc2
   · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, IsaWitness.Release.Export.KitLoadPost.loadWbProg]⟩
   · cases hc2
 
 /-- `LDR` pre-index: the base register receives the address of the load. -/
@@ -313,7 +314,7 @@ theorem stepLdrPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrImmPre.Fields) (d : BitVec (dbytes (LdrImmPre.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrImmPre.form)
     (enc : LdrImmPre.encode x = w)
@@ -346,7 +347,7 @@ theorem stepLdrPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
   · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 private theorem ldrbPre_shape (x : LdrbImmPre.Fields)
@@ -354,15 +355,15 @@ private theorem ldrbPre_shape (x : LdrbImmPre.Fields)
     ∀ c ∈ LdrbImmPre.data.cases, ∃ b : Bool,
       c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
         LdrbImmPre.form.seeIndex [4477, 4478, 4479]
-        (IsaWitness.Forms.Impl.EodCases.eodW b (KitLoadPost.loadWbProg 4463 4464
+        (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464
           (LdrbImmPre.dsz x) (LdrbImmPre.regsz x) false x.Rn x.Rt (LdrbImmPre.offset x) false true)) := by
   intro c hc
   rcases List.mem_cons.1 hc with rfl | hc1
   · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrbImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, IsaWitness.Release.Export.KitLoadPost.loadWbProg]⟩
   rcases List.mem_cons.1 hc1 with rfl | hc2
   · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrbImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, IsaWitness.Release.Export.KitLoadPost.loadWbProg]⟩
   · cases hc2
 
 /-- `LDRB` pre-index: the base register receives the address of the load. -/
@@ -372,7 +373,7 @@ theorem stepLdrbPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrbImmPre.Fields) (d : BitVec (dbytes (LdrbImmPre.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrbImmPre.form)
     (enc : LdrbImmPre.encode x = w)
@@ -404,7 +405,7 @@ theorem stepLdrbPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
   · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 private theorem ldrhPre_shape (x : LdrhImmPre.Fields)
@@ -412,15 +413,15 @@ private theorem ldrhPre_shape (x : LdrhImmPre.Fields)
     ∀ c ∈ LdrhImmPre.data.cases, ∃ b : Bool,
       c.prog real x = IsaWitness.Forms.Impl.BtiStep.decodePrefix
         LdrhImmPre.form.seeIndex [4486, 4487, 4488]
-        (IsaWitness.Forms.Impl.EodCases.eodW b (KitLoadPost.loadWbProg 4463 4464
+        (IsaWitness.Forms.Impl.EodCases.eodW b (IsaWitness.Release.Export.KitLoadPost.loadWbProg 4463 4464
           (LdrhImmPre.dsz x) (LdrhImmPre.regsz x) false x.Rn x.Rt (LdrhImmPre.offset x) false true)) := by
   intro c hc
   rcases List.mem_cons.1 hc with rfl | hc1
   · exact ⟨false, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrhImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, IsaWitness.Release.Export.KitLoadPost.loadWbProg]⟩
   rcases List.mem_cons.1 hc1 with rfl | hc2
   · exact ⟨true, by simp [IsaWitness.Forms.Impl.EodCases.caseB, LdrhImmPre.D,
-      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, KitLoadPost.loadWbProg]⟩
+      IsaWitness.Forms.Impl.LdstKit.wbOverlapLD, hov, IsaWitness.Release.Export.KitLoadPost.loadWbProg]⟩
   · cases hc2
 
 /-- `LDRH` pre-index: the base register receives the address of the load. -/
@@ -430,7 +431,7 @@ theorem stepLdrhPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
     (x : LdrhImmPre.Fields) (d : BitVec (dbytes (LdrhImmPre.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrhImmPre.form)
     (enc : LdrhImmPre.encode x = w)
@@ -463,7 +464,7 @@ theorem stepLdrhPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
   · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 /-- A 64-bit `LDP` pre-index, any base: both registers are loaded, then the base register receives the address. -/
@@ -473,7 +474,7 @@ theorem stepLdpPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {lo hi b : BitVec 64}
     (x : LdpPre.Fields)
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
     (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdpPre.form)
     (enc : LdpPre.encode x = w)
@@ -502,7 +503,7 @@ theorem stepLdpPreTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
   · rw [r.gpr, hSt.2.1, back]
   · rw [r.sp, hSt.2.2.1, back]
   · intro q hq
-    rw [Site.el0ReadByte_seeReset, r.frame q hq.low]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
     exact hSt.2.2.2.2 q hq
 
 end CertiFFI.Card.Walk.OpStep

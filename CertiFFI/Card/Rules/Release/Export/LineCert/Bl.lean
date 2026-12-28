@@ -1,11 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.CodeFetchView
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
-public import CertiFFI.Card.Rules.Release.Export.KitBranchStep
+public import IsaWitness.Release.Export.KitBranchStep
 /-!
 # `Release.Export.LineCert.Bl`: a line ending at `BL imm26`
 
@@ -14,12 +14,14 @@ one user cycle from `Ready k (seeReset s)` lands at the branch target with `X30 
 other registers kept (`KitBranchStep.bl_gpr_K`, with `hend` from `kit_hend_of`). This is the
 `hlast` of `line_run` for a BL terminal (with `Fin` the caller's post-call invariant).
 -/
+open IsaWitness.Release.Export.KitBranch (bl_gpr_K)
+open IsaWitness.Release.Export.SvebM1b (kit_hend_of)
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.KitBranch
+open IsaWitness.Release.Export.KitBranch
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.KitBranch
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.KitBranch
 
 namespace CertiFFI.Card.Rules.Release.Export.LineCert
 set_option linter.unusedSectionVars false

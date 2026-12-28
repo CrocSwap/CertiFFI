@@ -5,7 +5,7 @@ public import OSWitness.Deploy.Execution.Premises
 import IsaWitness.Base.Tools.InputDecide
 import IsaWitness.Release.Export.WalkCongr
 import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import IsaWitness.Release.Export.SveV1ClosedFacts
 import IsaWitness.ModelIface.Core.Export.ModelFacts
 public import CertiFFI.Card.Tests.State.SynCore
 public import CertiFFI.Card.Tests.State.W11.Debug

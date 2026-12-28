@@ -1,8 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebCycleTaken
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 import IsaWitness.Cycle.Export.UserReadMap
 import IsaWitness.ModelIface.Arch.Export.UserReadFrame
 

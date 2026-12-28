@@ -1,11 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptGprReplay
 public import CertiFFI.Card.Interrupt.Descriptor
 public import CertiFFI.Card.Interrupt.AccessProgram
 
 /-! Independent draws at a GPR descriptor node. The peek after the
 skip depends on the seed, so only the body after that peek is replayed
 with the ordinary descriptor rule. -/
+open IsaWitness.Release.Export.Interrupt.Replay (bindEq occMemory occRegs skipMem skipRun)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt.Replay
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -36,11 +38,6 @@ def FromInputs (Rel : State → State → Prop)
     p.run r = .ok () r' → Ends Rel Stop p r' a
 
 variable {rm am : Memory} {rr ar : Regs}
-
-theorem skipMem (ks : List Nat) (s : State) : (skipState ks s).mem = s.mem := by
-  induction ks generalizing s with
-  | nil => rfl
-  | cons k ks ih => exact ih (bumpState k s)
 
 theorem pureRegisterTail {p : Prog} (post : RegisterTail p) : PureTail p := by
   obtain ⟨draws,calls,nr⟩ := post

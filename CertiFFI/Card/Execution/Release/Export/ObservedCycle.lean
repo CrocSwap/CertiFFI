@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.ObservedCycle
 public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Execution.Release.Export.EntryFlagsCycle
 import IsaWitness.ModelIface.Step.Export.UserSvc
 import IsaWitness.Release.Export.SveV1.Step
 
+open IsaWitness.Release.Export.Faults (dispatchByte dispatchWord)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open OSWitness.Deploy.Execution.Proof (l1CycleStart357S_toS3HypFullG)
 open IsaWitness.Release.Export.Faults (entryStatusChanged)
@@ -23,7 +25,6 @@ set_option autoImplicit false
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
-
 open IsaWitness.Cycle.Proof.User.Lanes
 variable {real : Type} [SailReal real] [SailReal.Laws real] {inv : InventoryWitnesses}
     {s t : State} {c : Translate.Cfg} {acc : AccessDescriptor}
@@ -33,27 +34,6 @@ open IsaWitness.Std.Exception.SvcDecode
 open IsaWitness.ModelIface.Step.Cycle.Internal.UserObserved
 
 local instance : IsaWitness.ModelIface.Step.StepFacts := SveV1.stepSupplier
-def dispatchWord (s : State) : Bool :=
-  (cycleA64Word s).any fun w => (systemUserSys ++ systemSys).any (fun g => matchesForm g w)
-
-theorem dispatchMask : ∀ g ∈ systemUserSys ++ systemSys,
-    g.mask &&& 0xff000000#32 = 0xff000000#32 ∧
-    g.value &&& 0xff000000#32 = 0xd5000000#32 := by decide +kernel
-
-theorem dispatchByte (h : dispatchWord s = true) :
-    ∃ w, cycleA64Word s = some w ∧ w &&& 0xff000000#32 = 0xd5000000#32 := by
-  unfold dispatchWord at h
-  cases obs : cycleA64Word s with
-  | none => simp [obs] at h
-  | some w =>
-    rw [obs] at h
-    obtain ⟨g, mem, matchG⟩ := List.any_eq_true.mp h
-    obtain ⟨mask, val⟩ := dispatchMask _ mem
-    have hit : w &&& g.mask = g.value := by
-      simp only [matchesForm, Bool.and_eq_true, beq_iff_eq] at matchG
-      exact matchG.1
-    refine ⟨w, rfl, ?_⟩
-    rw [← val, ← hit, BitVec.and_assoc, mask]
 
 omit [SailReal.Laws real] in
 theorem dispatchWord_of_reach (start : L1CycleStartPremises357S fullInventory inv s c acc)

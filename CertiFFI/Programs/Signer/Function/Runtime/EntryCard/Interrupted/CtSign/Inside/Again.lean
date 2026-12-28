@@ -8,6 +8,10 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.ResumeJoin
 
 /-! A return leaves the program at the same instruction, with its whole code in place. -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_agree cfgCarry_of_hyp rLocs rLocs_sub)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP_det)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry
@@ -90,7 +94,7 @@ open IsaWitness.Chip
 open IsaWitness.Forms.Impl.Forms
 open CertiFFI.Card.Rules.Release.Export.KitMem (TagClosed)
 
-open S3RebuildMem CycleKeepsUser CertiFFI.Card.Execution.Assumptions
+open S3RebuildMem CycleKeepsUser IsaWitness.Release.Export.Assumptions
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Release IsaWitness.Release.Export IsaWitness.Std.Regime
 
@@ -155,7 +159,7 @@ theorem Returned.cursor {code : Text} {e s t : State} {pc : BitVec 64} {w : BitV
     ⟨⟨c, acc, ha, scope, cur.small c hin.cfg⟩, by rw [at']; exact cur.ready.aligned,
       by rw [at']; exact code', cls, l, i, e', k', retry⟩
   have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs (seeReset t).regs :=
-    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
+    fun l hl => ag l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have start := S3RebuildStart.start_of_entry (real := Rat) (s := t)
     ⟨rdy.aa64el0, rdy.noAArch32Above, rdy.implementationParameters,
       rdy.securityEncoding, rdy.census, hc.intCfg, hc.nonSecure, hc.gcsEnRes0,

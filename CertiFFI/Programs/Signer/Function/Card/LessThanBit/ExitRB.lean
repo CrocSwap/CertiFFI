@@ -40,12 +40,13 @@ bytes: those say the 32 bytes of each object are EL0-readable, which would make 
 unreachable (linecert-fam, D2479). `CfgAtControlLocal` and `Undef.model .AccessDescriptor` purity
 are closed isaw exports at the claim.
 -/
+open IsaWitness.Release.Export.CardExitHcr (RouteQuiet)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-open CertiFFI.Card.Rules.Release.Export.CardExitHcr IsaWitness.Std.Exception IsaWitness.Std.Release
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry IsaWitness.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardExitHcr IsaWitness.Std.Exception IsaWitness.Std.Release
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
 
@@ -212,16 +213,16 @@ theorem ldp_low (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs) (k : Nat) (r : R
     intro o ho; rw [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
   rcases hL with rfl | rfl | rfl | rfl
   · obtain rfl := f0 x hx
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.rd64_of _ _ (by decide), off0]
+    rw [IsaWitness.Release.Export.SvebM1b.rd64_of _ _ (by decide), off0]
     exact (show r.gpr[(1 : Nat)] = g0.x1 from h1) ▸ hgB 8 (by omega)
   · obtain rfl := f1 x hx
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.rd64_of _ _ (by decide), off1]
+    rw [IsaWitness.Release.Export.SvebM1b.rd64_of _ _ (by decide), off1]
     exact (show r.gpr[(0 : Nat)] = g0.x0 from h0) ▸ hgA 8 (by omega)
   · obtain rfl := f12 x hx
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.rd64_of _ _ (by decide), off12]
+    rw [IsaWitness.Release.Export.SvebM1b.rd64_of _ _ (by decide), off12]
     exact (show r.gpr[(0 : Nat)] = g0.x0 from h0) ▸ hgA 24 (by omega)
   · obtain rfl := f15 x hx
-    rw [CertiFFI.Card.Rules.Release.Export.SvebM1b.rd64_of _ _ (by decide), off15]
+    rw [IsaWitness.Release.Export.SvebM1b.rd64_of _ _ (by decide), off15]
     exact (show r.gpr[(1 : Nat)] = g0.x1 from h1) ▸ hgB 24 (by omega)
 
 /-- D2483. Retain the fetch guard in both fault cases. On a nonresident
@@ -253,7 +254,7 @@ theorem card_exit_classify_at (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
   rcases H.tr with ⟨-, -, allOk⟩ | ⟨kk, lvl, hIn, -, allFault⟩
   · -- every fetch alternative mapped: the fetched word is `words k`, its 4 bytes EL0-fetchable
     obtain ⟨w, sF, hfw', hfi, hb⟩ :=
-      CertiFFI.Card.Rules.Release.Export.CardFetchOk.fetch_mapped_of_allOk (H := H) (hal := hal)
+      IsaWitness.Release.Export.CardFetchOk.fetch_mapped_of_allOk (H := H) (hal := hal)
         (allOk := allOk)
     by_cases hT : TouchedRes k (seeReset p)
     · obtain ⟨cls, hcls, hout, hhcr⟩ := hready hT
@@ -282,7 +283,7 @@ theorem card_exit_classify_at (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) (g0 : Rs)
     · exact .inl ⟨.inr np, cls, hcls, hout, fun hT' => absurd hT' hT⟩
     · exact .inr (.inr ⟨hb, hL, hT, habort⟩)
   · -- every fetch alternative faults: an interrupt or the fetch's own abort (V2f)
-    rcases CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit_poll (H := H)
+    rcases IsaWitness.Release.Export.CardFetchAbortExit.el_ne0_fetchAbort_exit_poll (H := H)
         (hCfg := hcs) (wr := hwr) (hS := hrs) (hal := hal) (hall := ⟨kk, lvl, allFault⟩)
         (hrun := hc) (hel := hel) with ⟨np, cls, hcls, hout⟩ | habort
     · exact .inl ⟨.inr np, cls, hcls, hout, fun hT => (hready hT).choose_spec.2.2⟩

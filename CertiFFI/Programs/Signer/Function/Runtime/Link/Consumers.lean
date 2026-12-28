@@ -8,7 +8,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitCiteBody
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Words
 public import CertiFFI.Card.CardFrame
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 
 open IsaWitness.Std.UserView.Abi (Image)
 public section

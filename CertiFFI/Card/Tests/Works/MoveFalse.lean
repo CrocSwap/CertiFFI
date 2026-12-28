@@ -83,7 +83,7 @@ theorem after_8 (g : Vector (BitVec 64) 31) (a b : BitVec 64) : (after g a b)[8]
 theorem after_9 (g : Vector (BitVec 64) 31) (a b : BitVec 64) : (after g a b)[9] = b := by
   simp [after]
 theorem base_is (g : Vector (BitVec 64) 31) (sp : BitVec 64) (r : BitVec 5) (h : r.toNat < 31) : baseOf g sp r = g[r.toNat] := by
-  simp only [baseOf, KitL1.rd64G, Nat.ne_of_lt h, ↓reduceIte, Vector.getElem?_eq_getElem h, Option.getD_some]
+  simp only [baseOf, IsaWitness.Release.Export.KitL1.rd64G, Nat.ne_of_lt h, ↓reduceIte, Vector.getElem?_eq_getElem h, Option.getD_some]
 
 def snap0 (s : State) : StateSnap := ⟨s.regs.gpr, s.regs.SP_EL0, none, memory s⟩
 def snap1 (s : State) (x : Contents pt) : StateSnap := ⟨after s.regs.gpr (one x) (two x), s.regs.SP_EL0, none, memory s⟩
@@ -91,7 +91,7 @@ def snap1 (s : State) (x : Contents pt) : StateSnap := ⟨after s.regs.gpr (one 
 def snap2 (s : State) (x : Contents pt) (v : BitVec (16 * 8)) : StateSnap :=
   ⟨after s.regs.gpr (one x) (two x), s.regs.SP_EL0, none, patch (memory s) (dst.base s) 16 (fun j => v.extractLsb' (8 * j) 8)⟩
 
-theorem fine : [0, 1].all (fun i => wordContinuesOk (code.text.words i) && CardNoRetry.NonRaiserWord (code.text.words i)) = true := by
+theorem fine : [0, 1].all (fun i => wordContinuesOk (code.text.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (code.text.words i)) = true := by
   decide +kernel
 theorem load_offset : LoadStore.LdpOffset.offset load = 0#64 := by decide +kernel
 theorem store_offset : LoadStore.StpOffset.offset store = 0#64 := by decide +kernel
@@ -120,7 +120,7 @@ theorem load_step (loaded : Layout.Placed plan E code.pc code.text code.width) (
       (atSnap s (snap0 s)) (atSnap s (snap1 s x)) := by
   have grant : Access.ReadGrant s (src.base s) 16 := (given.read (Or.inl rfl)).1
   have pair := numbers (given.holds (Or.inl rfl))
-  have read : ReadOK s (memory s) (src.base s) 16 (SvebM1b.pair16 (one x) (two x)) := grant.readOK (WriteGen.two_longs pair.1 pair.2)
+  have read : ReadOK s (memory s) (src.base s) 16 (IsaWitness.Release.Export.SvebM1b.pair16 (one x) (two x)) := grant.readOK (WriteGen.two_longs pair.1 pair.2)
   have span := given.span (al := 8) (src_here s) (off := 0) (n := 16) (by decide) (by decide) (by decide)
   rw [at_zero] at span
   have row := loaded.instruction (i := 0) (by decide) (op := .ldp load) rfl
@@ -144,7 +144,7 @@ theorem rename {pc next : BitVec 64} {P : State → Prop} {x : Contents pt} {v w
 theorem store_step (loaded : Layout.Placed plan E code.pc code.text code.width) (good : E.Safe) (det : CodeDet E.code)
     {x old : Contents pt} (given : BlockGiven dst E s old) :
     RecordedContractN plan E (InAreas (here s)) 1 (Layout.pc code.pc code.text 1) (Layout.pc code.pc code.text 2)
-      (atSnap s (snap1 s x)) (atSnap s (snap2 s x (SvebM1b.pair16 (two x) (one x)))) := by
+      (atSnap s (snap1 s x)) (atSnap s (snap2 s x (IsaWitness.Release.Export.SvebM1b.pair16 (two x) (one x)))) := by
   have write : WriteNormalOK E s (dst.base s) 16 := (given.write (by decide)).writeNormalOK
   have span := given.span (al := 8) (dst_here s) (off := 0) (n := 16) (by decide) (by decide) (by decide)
   rw [at_zero] at span
@@ -153,8 +153,8 @@ theorem store_step (loaded : Layout.Placed plan E code.pc code.text code.width) 
   have go := continues_of_all fine 1 (by decide)
   have nr := nonRaiser_of_all fine 1 (by decide)
   have same : (Listing.Op.stp store).encode = code.text.words 1 := valid.encoded
-  have data := WriteGen.two_x (WriteGen.half_x (after s.regs.gpr (one x) (two x)) 9#5 (by decide) (after_9 _ _ _))
-    (WriteGen.half_x (after s.regs.gpr (one x) (two x)) 8#5 (by decide) (after_8 _ _ _))
+  have data := IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen.two_x (IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen.half_x (after s.regs.gpr (one x) (two x)) 9#5 (by decide) (after_9 _ _ _))
+    (IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen.half_x (after s.regs.gpr (one x) (two x)) 8#5 (by decide) (after_8 _ _ _))
   have step := rename (s := s) (x := x) data
     (stepStpXHalfTimed (s₀ := s) (g := after s.regs.gpr (one x) (two x)) (sp := s.regs.SP_EL0) (fl := none) (V := memory s)
       (b := dst.base s) good det store (loaded.code 1 (by decide)) (loaded.code 2 (by decide)) go nr next1 valid.classified same rfl
@@ -168,7 +168,7 @@ theorem runs (loaded : Layout.Placed plan E code.pc code.text code.width) (good 
     (start : At E (Layout.pc code.pc code.text 0) s) {x old : Contents pt} (d : BlockGiven dst E s old) (c : BlockGiven src E s x)
     (low : E.ret.toNat < 2^55) (lr : s.regs.gpr[30] = E.ret) :
     ∃ t, Run E 3 s t ∧ Recorded plan E (InAreas (here s)) 3 s t ∧ t.regs._PC = E.ret ∧
-      atSnap s (snap2 s x (SvebM1b.pair16 (two x) (one x))) t := by
+      atSnap s (snap2 s x (IsaWitness.Release.Export.SvebM1b.pair16 (two x) (one x))) t := by
   obtain ⟨u, run, cursor, snap, log⟩ := (load_step loaded good det c).seq (store_step loaded good det d) s start (WriteGen.startSnap s)
   exact Finish.atRet (i := 2) loaded good det (by decide) run cursor snap log low lr
     (after_other s.regs.gpr _ _ (j := 30) (by decide) (by decide) (by decide)) (fun _ h => h) rfl
@@ -274,7 +274,7 @@ theorem leaves_two : ∃ t, Run world 3 first t ∧ t.regs._PC = world.ret ∧
   refine ⟨t, run, stop, (snap.2.2.2.2 _ ?_).trans ?_⟩
   · show (dst.base first + BitVec.ofNat 64 0).toNat < 2^55
     rw [dst_place]; decide
-  · refine (Versions.wordView.ofPatch (memory first) (dst.base first) 16 (SvebM1b.pair16 (two held) (one held)) (by decide) 0 (by decide)).trans ?_
+  · refine (Versions.wordView.ofPatch (memory first) (dst.base first) 16 (IsaWitness.Release.Export.SvebM1b.pair16 (two held) (one held)) (by decide) 0 (by decide)).trans ?_
     decide +kernel
 
 /-- The claim is false for the wrong program: the model puts 1 at `d`, and two runs from one state to the return end in one state. -/

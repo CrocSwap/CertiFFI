@@ -7,8 +7,10 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSu
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CalleeSummary.Step.PairCycle
 public import CertiFFI.Card.Walk.PairOff
 
+open IsaWitness.Release.Export.Walk (pairState)
 public section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
-export CertiFFI.Card.Walk (pairState PairGuard PairResult pairOff)
+export CertiFFI.Card.Walk (PairGuard PairResult pairOff)
+export IsaWitness.Release.Export.Walk (pairState)
 end CertiFFI.Programs.Signer.Runtime.SealWitness.Path
 end

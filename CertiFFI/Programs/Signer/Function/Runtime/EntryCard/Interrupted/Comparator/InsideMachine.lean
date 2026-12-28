@@ -6,6 +6,7 @@ public import CertiFFI.Card.Interrupt.Counted
 
 /-! The comparator, interrupted after its first instruction, given a return to that place. -/
 
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open modelFacts_Model_Regime modelFacts_Model_SimdAccess)
 open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.Comparator.InsideMachine
@@ -31,7 +32,7 @@ open IsaWitness.Std (State)
 open IsaWitness.Std.MemModel IsaWitness.Std.MemModel.Bridge
 open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.ModelIface.Arch.Export.QuietPoll (QuietPend)
-open SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 set_option maxRecDepth 40000
 set_option maxHeartbeats 1000000
@@ -94,7 +95,7 @@ theorem halfway {r : LaunchRecord} {e : LArgs} {k : LinuxK} {s : State}
   have lr : (track s.regs.gpr).x30 = ret := entry.x30
   subst lr
   have pc : s.regs._PC = ltbImg.start r.base :=
-    (SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
+    (IsaWitness.Release.Export.SvebAbiView.abiView_pc s env.level).symm.trans entry.pc
   have hyp := Comparator.hyp_of_pre (lb := r.base) (img := ltbImg) (pa := pa) (pb := pb)
     (a0 := a.w0.toBitVec) (a1 := a.w1.toBitVec) (a2 := a.w2.toBitVec) (a3 := a.w3.toBitVec)
     (b0 := b.w0.toBitVec) (b1 := b.w1.toBitVec) (b2 := b.w2.toBitVec) (b3 := b.w3.toBitVec)

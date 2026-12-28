@@ -227,9 +227,9 @@ theorem sameMap : userMap cs = userMap state := by
     exact e ∅
   have hc : ∀ v, IsaWitness.Std.Translate.cfgAt cs v = IsaWitness.Std.Translate.cfgAt state v := by
     intro v
-    apply S3RebuildCfg.cfgAt_of_agree
+    apply IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree
     rw [q]
-    exact Callees.agree_edit (ls := S3RebuildCfg.rebuildLocs) state.regs
+    exact Callees.agree_edit (ls := IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs) state.regs
       ctKernelEntry (Vector.ofFn initialX) (by decide +kernel) (by decide +kernel)
   have mm : IsaWitness.Std.Translate.memOf cs = IsaWitness.Std.Translate.memOf state := by
     unfold IsaWitness.Std.Translate.memOf; rw [hm]

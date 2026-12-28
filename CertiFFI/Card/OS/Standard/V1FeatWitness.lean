@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.OS.Standard.V1FeatWitness
 public import CertiFFI.Card.OS.Standard.V1Witness
 /-!
 # The card's chip-feature premise holds at the v1 witness state (Doug D2060 witness audit)
@@ -10,6 +11,7 @@ It holds at `V1Witness`'s concrete state `V1W11M.stM` (W11's state), which satis
 (`st_matched`): both features are implemented on every GB10 core (`GB10Data`), so `gb10Feat`
 gives them at any matching state. This is a non-vacuity witness, not a new premise.
 -/
+open IsaWitness.Release.Export.OS.Standard.V1FeatWitness (gb10_dit_ssbs_all)
 open OSWitness.Standard.V1W11M (stM)
 @[expose] public section
 namespace CertiFFI.Card.OS.Standard.V1FeatWitness
@@ -17,11 +19,6 @@ open OSWitness.Standard.V1Cfg CertiFFI.Card.OS.Standard.V1Witness
 open IsaWitness.Chip.GB10 (core gb10Feat)
 open OSWitness.Standard.V1W11M renaming stM → st
 set_option autoImplicit false
-
-/-- FEAT_DIT and FEAT_SSBS are implemented on every GB10 core. -/
-theorem gb10_dit_ssbs_all : ∀ i : Fin IsaWitness.Chip.GB10.gb10.peCount,
-    (core i).implemented .FEAT_DIT = some true ∧ (core i).implemented .FEAT_SSBS = some true := by
-  decide
 
 /-- **`TrustV.feat` witness**: at the v1 witness state, FEAT_DIT and FEAT_SSBS are on. -/
 theorem st_feat : IsaWitness.Std.featureAt st.regs .FEAT_DIT = true ∧

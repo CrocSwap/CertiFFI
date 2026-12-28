@@ -5,9 +5,9 @@ public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.CallNoSee
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.ModelCallsNoSee
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Card.Bridge.Sail.AbstractRealRat
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 
 /-! # `LessThanBit.CT0Close`: `CT0LessThanBitC` closed (T6, O15)
 
@@ -58,17 +58,17 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] CertiFFI.Card.Rules.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
 -- the 3 named closed instances (sve-byte 9c578ba56, repin 4), preferred over the anonymous
 -- `instFacts_73/74` and Internal `openIgpFacts` that resolution otherwise picks (C-card)
-attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] CertiFFI.Card.Rules.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 
@@ -77,18 +77,18 @@ attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchF
 `real := Rat`, binder-free. -/
 theorem ct0C_closed (base pa pb : BitVec 64) (sec : Nat → Prop) (r0 : ArmFull.Regs) :
     CT0LessThanBitC IsaWitness.Release.Export.SveV1Closed.I0
-      CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec r0 :=
+      IsaWitness.Release.Export.SveV1Closed.hI0 (real := Rat) base pa pb sec r0 :=
   CT0Assembly.ct0C (I := IsaWitness.Release.Export.SveV1Closed.I0)
-    (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) (real := Rat)
+    (hI := IsaWitness.Release.Export.SveV1Closed.hI0) (real := Rat)
     (hCL := IsaWitness.Export.C2.cfgAtControlLocal) (hS4 := IsaWitness.Export.S4.s4_fetchInstr)
     (hP := ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩)
-    (hClean := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean
+    (hClean := IsaWitness.Release.Export.CanonDraws.canon_seeClean
       (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0))
-    (hDraws := CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0))
+    (hDraws := IsaWitness.Release.Export.CanonDraws.canon_drawsSafe
       (I := IsaWitness.Release.Export.SveV1Closed.I0)
-      (hI := CertiFFI.Card.Rules.Release.Export.SveV1Closed.hI0) Rat)
+      (hI := IsaWitness.Release.Export.SveV1Closed.hI0) Rat)
     base pa pb sec r0
 
 end CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Close

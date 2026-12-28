@@ -38,10 +38,10 @@ theorem tagArgs (base : BitVec 64) (h : First c t) :
     let z := (block11_out base t.g t.sp t.fl t.V)
     z.g[0] = c.dst + 32#64 ∧ z.g[1] = c.dst + 32#64 ∧ z.g[2] = c.buf ∧ z.g[21] = c.buf := by
   have get (pc : BitVec 64) (r : Vector (BitVec 64) 31) :
-      KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
+      IsaWitness.Release.Export.KitL1.op64U 19#5 (snapRegs pc r t.sp 0#4) = r[19] := rfl
   have dst : (b11_g_51 base t.g t.sp t.fl t.V)[19] = c.dst := by
     simp (disch := decide) [b11_g_51,b11_g_50,b11_g_49,b11_g_48,Conditional.Csel.operands,h.dst]
-  simp (disch := decide) [KitL1.addSubImmU_val64,get,dst]
+  simp (disch := decide) [IsaWitness.Release.Export.KitL1.addSubImmU_val64,get,dst]
   <;> simp only [h.sp,Call.buf]
   <;> repeat' first | apply And.intro | rfl
 

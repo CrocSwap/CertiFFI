@@ -18,6 +18,7 @@ and word 0's core facts (`CT0T6W3.wordCore_stK`):
   access-flag update.
 -/
 
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public section
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Translate
@@ -25,7 +26,7 @@ open CertiFFI.Card.Rules.Release.TwoRun
 open CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun
 open IsaWitness.Release.TwoRun IsaWitness.Std.Mem.Store IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.Release.TwoRun.LdpScope CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CycleRegFrame
+open IsaWitness.Release.TwoRun.LdpReadOk CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CycleRegFrame
 open IsaWitness.Std.UserView (NonSecureCycle fetchAccess)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK regs_stK secK)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.ObsKeepFactsWitness (tB obsKeep_tB obsKeep_fetchInstr)
@@ -84,7 +85,7 @@ private theorem ldpVA_of_gpr {s t : State} (h : ∀ i : Fin 31, t.regs.gpr[i] = 
     ldpVA xL t.regs = ldpVA xL s.regs := by
   show IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 _ t.regs + _ =
     IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 _ s.regs + _
-  rw [CertiFFI.Card.Rules.Release.Export.KitL1.rd64_G, CertiFFI.Card.Rules.Release.Export.KitL1.rd64_G]
+  rw [IsaWitness.Release.Export.KitL1.rd64_G, IsaWitness.Release.Export.KitL1.rd64_G]
   congr 1 <;> exact h ⟨1, by decide⟩
 
 private theorem regs_with (s : State) (r : Regs) : ({ s with regs := r } : State).regs = r :=
@@ -109,7 +110,7 @@ theorem ldpReadFacts_obsKeep_witness :
       (t.regs.«__ThisInstrEnc» = s.regs.«__ThisInstrEnc» ∨
         t.regs.«__ThisInstrEnc» = .__A64) ∧
       (s.regs.«__ThisInstrEnc» ≠ .__T16) ∧ (CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.WordCore w t) ∧
-      (ldpVA x t.regs = ldpVA x s.regs) ∧ (LdpReadFacts.LdpReadFacts pubMem x s) :=
+      (ldpVA x t.regs = ldpVA x s.regs) ∧ (IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) :=
   ⟨fun p => ¬ secK p, xL, stK true, tB, CT0T6Witness.wW, obsKeep_tB, tB_mem,
     .inl (by rw [tB_regs]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LdpFactsObs.fetchInstrRegs_enc _ _),
     t16_stK, wordCore_fetchInstr _ tB_regs obsKeep_tB.view (CT0T6W3.wordCore_stK true),
@@ -127,7 +128,7 @@ theorem ldpReadFacts_fetchObs_witness :
         (fetchInstrGp (translate c (memOf s) fetchAccess s.regs._PC))) ∧
       (t.mem = applyUpdate c.ee s.mem upd) ∧
       (s.regs.«__ThisInstrEnc» ≠ .__T16) ∧ (CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6.WordCore w t) ∧
-      (ldpVA x t.regs = ldpVA x s.regs) ∧ (LdpReadFacts.LdpReadFacts pubMem x s) := by
+      (ldpVA x t.regs = ldpVA x s.regs) ∧ (IsaWitness.Release.TwoRun.LdpReadFacts.LdpReadFacts pubMem x s) := by
   have h := (CT0T6W3.codeAtK true).2.2.2.2.1
   unfold el0FetchPA? at h
   cases hc : cfgAt (stK true) (stK true).regs._PC with

@@ -7,6 +7,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScCmovCensus
 
 /-! Preservation of the translation and decode environment at the scalar conditional move. -/
 
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ScCmov
 open Sail ArmFull ArmFull.Functions
@@ -22,7 +23,7 @@ open CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0KernelEnv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen
 open CtScCmovBlocks
 open CT0ScIsZero (Setup zeroStep extraFor AuthorityFor PairSource ImageAt physicalOfImageAt authorityFor_cursor same_run sourceOfRead unsnoc)
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 set_option autoImplicit false
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
@@ -87,7 +88,7 @@ theorem storeSiteBase {E : Env} {s : State} {pc : BitVec 64} {w : BitVec 32} {x 
   obtain ⟨c, a, f, B⟩ := cur.ready.start
   have hva : IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (seeReset s).regs + StpOffset.offset x = pairVa x s := by
     unfold pairVa seeReset
-    rw [KitLdpPost.baseVal_see]
+    rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see]
   refine siteStpOffHalf_of_view (inv := fullInventory) IsaWitness.Export.C2.cfgAtControlLocal
     IsaWitness.Export.S4.s4_fetchInstr w x B.H cur.bt cur.sep sp ?_ ?_ ?_ ?_
   · rw [hva]; exact wr.access.wr
@@ -130,7 +131,7 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
     by_cases hl : load k
     · obtain ⟨_, lo, hi, view⟩ := pairs hl
       have av := memAvoid k (by unfold load at hl; omega)
-      have drop := CardJoinKit.formAvoidsOkPL_append_drop av
+      have drop := IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av
       have ag : Agree g4Locs (seeReset u).regs s.regs := by
         apply pairAgree (x := fields k) (lo := lo) (hi := hi) cur.ready _ _ _ last
         all_goals rcases hl with rfl | rfl | rfl | rfl
@@ -148,11 +149,11 @@ theorem prefixSetup {E : Env} (good : E.Safe) (det : CodeDet E.code)
       have ag : Agree g4Locs (seeReset u).regs s.regs := by
         refine storeAgree cur.ready ?_ ?_ ?_ ?_ site last
         all_goals rcases hs with rfl|rfl <;> decide +kernel
-      exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+      exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkStep cur.ready av (fun _ h => h) ag last hu.walk)
         (zeroStep cur.ready (continuesAt k (by omega)) last)
     · have av := regAvoid k (by unfold store at hs; unfold load at hl; omega)
-      exact hu.step cur.ready (CardJoinKit.formAvoidsOkPL_append_drop av) last
+      exact hu.step cur.ready (IsaWitness.Release.Export.CardJoinKit.formAvoidsOkPL_append_drop av) last
         (walkRegStep cur.ready av last hu.walk)
         (zeroStep cur.ready (continuesAt k (by omega)) last)
 
@@ -194,14 +195,14 @@ theorem storeOk {w : BitVec 32} {x : StpOffset.Fields}
     exact ⟨user.el0, user.aarch64, user.aa64el0, see ▸ (by decide), (fun k hk => nomatch hk),
       user.noAArch32Above, impl, user.securityEncoding, census⟩
   intro c hc
-  obtain ⟨_, _, t, _, _, _, run, _⟩ := KitStp.stpOff_case_run x _
-    (KitStp.stpOff_shape x sf ov Rat c hc) s bt sp lse
+  obtain ⟨_, _, t, _, _, _, run, _⟩ := IsaWitness.Release.Export.KitStp.stpOff_case_run x _
+    (IsaWitness.Release.Export.KitStp.stpOff_shape x sf ov Rat c hc) s bt sp lse
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor (fun _ _ => True) (by
       intro st D e m
       obtain ⟨hw, al⟩ := ready st D e m
       rw [← e]
-      obtain ⟨v, run, _⟩ := KitStore.writePCallHalf_post hw rfl rfl al
-        (KitStp.stpData x.Rt x.Rt2 st.regs)
+      obtain ⟨v, run, _⟩ := IsaWitness.Release.Export.KitStore.writePCallHalf_post hw rfl rfl al
+        (IsaWitness.Release.Export.KitStp.stpData x.Rt x.Rt2 st.regs)
       exact ⟨v, run, trivial⟩)
   exact ⟨t, run⟩
 

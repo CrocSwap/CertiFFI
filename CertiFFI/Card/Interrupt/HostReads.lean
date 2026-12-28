@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptHostReads
 public import CertiFFI.Card.Interrupt.Static
 public import CertiFFI.Card.Rules.Release.Export.LineCert.SingleMode
 
@@ -9,6 +10,7 @@ With such a kernel, `SCTLR_EL2` and `TCR_EL2` control EL0, and `SCTLR_EL1` and `
 A program model still names all four, because it also covers a kernel at EL1. Here two runs are
 compared only at states where EL2 is in control. The two EL1 registers may then differ, for example
 because a virtual machine ran in between. -/
+open IsaWitness.Release.Export.Interrupt (pick)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open IsaWitness.Std IsaWitness.ModelIface.Model
@@ -139,10 +141,6 @@ theorem HostAgree.level {ls : List Loc} {r r' : Regs} (apart : Apart ls)
     have old : Agree [l] r r' := by
       simpa [Agree] using h.same l (List.mem_filter.mpr ⟨hl,decide_eq_true g⟩)
     exact Facts.agree_trans old (Facts.agree_of_frames (guestSet_frames _ _) away r') l (.head _)
-
-theorem pick {ls : List Loc} {r r' : Regs} (h : Agree ls r r') {l : Loc} (hl : l ∈ ls) :
-    Agree [l] r r' := by
-  simpa [Agree] using h l hl
 
 theorem Blind.reads {ls : List Loc} (apart : Apart ls) {p : Prog} (b : Blind p)
     (h : HostReads ls p) : HostReads (ls.filter fun l => decide (l ∉ guestFields)) p := by

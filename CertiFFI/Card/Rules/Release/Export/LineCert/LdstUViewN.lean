@@ -16,7 +16,7 @@ lemma covers LDR X/W, LDRB/LDRH (zero-extend) and LDRSB/LDRSH into W or X and LD
 -/
 
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 open CertiFFI.Card.Rules.Release.Export.SvebM1b
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate
@@ -119,7 +119,7 @@ theorem loadBindsB_of_view_n (hCL : IsaWitness.Std.ArchFacts.CfgAtControlLocal)
   have hg0 : s0.regs.gpr = u.regs.gpr := by rw [← hg, hr]; rfl
   have hsp : s0.regs.SP_EL0 = u.regs.SP_EL0 :=
     (IsaWitness.Std.SveV1.prefixView hS4 (IsaWitness.Release.Export.SvebM1b.reachFetchHyp H) reach).2.2.2.1
-  rw [KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
+  rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg0 hsp] at hp
   have hrd : ∀ i < IsaWitness.Forms.Impl.LdstKit.dbytes dsz, el0ReadByte? st
       (IsaWitness.Release.Export.KitLdpPost.baseVal Rn u.regs + off + BitVec.ofNat 64 i) =
         some (d.extractLsb' (8 * i) 8) :=

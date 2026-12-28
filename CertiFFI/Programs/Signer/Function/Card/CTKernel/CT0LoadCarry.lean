@@ -4,6 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.ScalarLoadFacts
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Load
 
 /-! Scalar read facts across the register and fetch frames of a CT0 word. -/
+open IsaWitness.Release.TwoRun.ScalarLoad (Facts)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Load
 open Sail ArmFull ArmFull.Functions
@@ -44,9 +45,9 @@ theorem update {c : Cfg} {pa : Nat} {upd : Option LeafUpdate}
   exact ⟨ldpScope_applyUpdate hc rfl mem h.scope,
     by rw [view.readByte]; exact h.read⟩
 
-private theorem free : ∀ l ∈ S3RebuildCfg.rebuildLocs, BookFree l = true := by decide +kernel
+private theorem free : ∀ l ∈ IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs, BookFree l = true := by decide +kernel
 
-theorem move (hag : Agree S3RebuildCfg.rebuildLocs s.regs t.regs)
+theorem move (hag : Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs s.regs t.regs)
     (hm : t.mem = s.mem) (hv : ViewKeep.ViewKeep s t)
     (wc : WordCore w t) (enc : t.regs.«__ThisInstrEnc» ≠ .__T16)
     (h : Facts pub va s) : Facts pub va t := by

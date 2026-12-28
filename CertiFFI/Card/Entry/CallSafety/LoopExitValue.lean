@@ -86,9 +86,9 @@ theorem scaled {k rm : Nat} {opt : BitVec 3} {g : Vector (BitVec 64) 31} {v : Bi
   subst ho
   have same : (BitVec.ofNat 5 rm).toNat = rm := by rw [BitVec.toNat_ofNat]; omega
   have h := CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.KitLoadReg.regOff_uxtx
-    (BitVec.ofNat 5 rm) k hk (KitL1.onGpr g)
+    (BitVec.ofNat 5 rm) k hk (IsaWitness.Release.Export.KitL1.onGpr g)
   refine Eq.trans h ?_
-  change KitL1.rd64G (BitVec.ofNat 5 rm) g <<< k = _
+  change IsaWitness.Release.Export.KitL1.rd64G (BitVec.ofNat 5 rm) g <<< k = _
   rw [WordResult.read64 g _ (by omega)]
   simp only [same, eq]
 
@@ -233,7 +233,7 @@ private theorem signedDiff {w : Nat} (a b : BitVec w) (pos : 0 < w) :
   split <;> split <;> omega
 
 theorem lt64 (a b : BitVec 64) : condHolds 11#4 (arithmetic true a b) = BitVec.slt a b := by
-  rw [arithmetic, KitL1.sub64_flags, signed, ← signedDiff a b (by decide)]
+  rw [arithmetic, IsaWitness.Release.Export.KitL1.sub64_flags, signed, ← signedDiff a b (by decide)]
   congr 1
   cases decide ((a - b).toInt ≠ a.toInt - b.toInt) <;> rfl
 theorem lt32 (a b : BitVec 32) : condHolds 11#4 (arithmetic true a b) = BitVec.slt a b := by
@@ -244,7 +244,7 @@ theorem lt32 (a b : BitVec 32) : condHolds 11#4 (arithmetic true a b) = BitVec.s
     simp only [Int.bmod]
     split <;> split <;> omega
   change condHolds 11#4 (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 = _
-  rw [KitL1.awc32_flags, sum, sign32, signed, ← signedDiff a b (by decide)]
+  rw [IsaWitness.Release.Export.KitL1.awc32_flags, sum, sign32, signed, ← signedDiff a b (by decide)]
   congr 1
   apply overflowBit
   rw [flip]
@@ -322,8 +322,8 @@ private theorem bitZero {w : Nat} (d : BitVec w) (k : Nat) :
 
 theorem bitW (g : Vector (BitVec 64) 31) (k r : BitVec 5) (hr : r.toNat < 31) :
     tbzIsZero 0#1 k r g = !(BitVec.setWidth 32 g[r.toNat]).getLsbD k.toNat := by
-  have value : Branch.Compare.operand 0#1 r.toNat (KitL1.onGpr g) = BitVec.setWidth 32 g[r.toNat] := by
-    unfold Branch.Compare.operand Branch.Compare.gprValue Branch.Compare.size KitL1.onGpr
+  have value : Branch.Compare.operand 0#1 r.toNat (IsaWitness.Release.Export.KitL1.onGpr g) = BitVec.setWidth 32 g[r.toNat] := by
+    unfold Branch.Compare.operand Branch.Compare.gprValue Branch.Compare.size IsaWitness.Release.Export.KitL1.onGpr
     simp only [show (0#1 == 1#1) = false by decide, Bool.false_eq_true, ↓reduceIte, hr, ↓reduceDIte]
     rfl
   have pos : (0#1 +++ k).toNat = k.toNat := by revert k; decide +kernel
@@ -333,8 +333,8 @@ theorem bitW (g : Vector (BitVec 64) 31) (k r : BitVec 5) (hr : r.toNat < 31) :
 
 theorem bitX (g : Vector (BitVec 64) 31) (k r : BitVec 5) (hr : r.toNat < 31) :
     tbzIsZero 1#1 k r g = !(g[r.toNat]).getLsbD (32 + k.toNat) := by
-  have value : Branch.Compare.operand 1#1 r.toNat (KitL1.onGpr g) = g[r.toNat] := by
-    unfold Branch.Compare.operand Branch.Compare.gprValue Branch.Compare.size KitL1.onGpr
+  have value : Branch.Compare.operand 1#1 r.toNat (IsaWitness.Release.Export.KitL1.onGpr g) = g[r.toNat] := by
+    unfold Branch.Compare.operand Branch.Compare.gprValue Branch.Compare.size IsaWitness.Release.Export.KitL1.onGpr
     simp only [show (1#1 == 1#1) = true by decide, ↓reduceIte, hr, ↓reduceDIte]
     exact BitVec.setWidth_eq _
   have pos : (1#1 +++ k).toNat = 32 + k.toNat := by revert k; decide +kernel

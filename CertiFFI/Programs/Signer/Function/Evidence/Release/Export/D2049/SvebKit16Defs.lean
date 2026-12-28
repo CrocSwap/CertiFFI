@@ -1,17 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundlesDefs
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAvoid
+public import CertiFFI.Card.Walk.Checks
 public import CertiFFI.Card.Bridge.Release.Export.TwoRunSeeReset
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Walk.Table
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.TwoRunLdpScope
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.SvebKit16
 set_option autoImplicit false
@@ -22,9 +23,9 @@ open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.TwoRun IsaWitness.Std.Transl
 open IsaWitness.ModelIface.Step.TwoRun.WalkCongr
 open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT
-open CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+open IsaWitness.Release.Export.TwoRunCycleKeep
 open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 
 /-- Public memory of the CT0 pair: every byte outside the two secret limbs. -/
 abbrev pubK : Nat → Prop := fun p => ¬ CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.secK p

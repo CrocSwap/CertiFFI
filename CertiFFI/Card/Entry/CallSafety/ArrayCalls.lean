@@ -28,7 +28,7 @@ def ArrayCalls (size : Nat) (f : Code) (reaches : List Code) (ptr : Nat) (ends :
     ByteBudget E s bottom frame →
     (frame ≤ s.regs.SP_EL0.toNat ∧ s.regs.SP_EL0.toNat ≤ 2^55 ∧ s.regs.SP_EL0.toNat % 16 = 0) →
     Versions.Apart bottom frame (arg 64 s ptr) (size * xs.length) →
-    Returns plan E s (fun p => KitMem.InFootX bottom frame p ∨ bytes (arg 64 s ptr) (size * xs.length) p)
+    Returns plan E s (fun p => IsaWitness.Release.Export.KitMem.InFootX bottom frame p ∨ bytes (arg 64 s ptr) (size * xs.length) p)
       (steps s xs) fun t =>
         ∃ g V, atState s g s.regs.SP_EL0 none V t ∧ Kept kept s g ∧
           Versions.Effect (memory s) V bottom frame ∧ reg bits g result = value s xs

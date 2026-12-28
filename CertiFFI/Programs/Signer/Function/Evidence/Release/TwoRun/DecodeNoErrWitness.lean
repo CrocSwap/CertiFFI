@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrWitnessFields
 public import CertiFFI.Card.Bridge.Release.TwoRun.DecodeNoErrAlu
-public import CertiFFI.Card.Rules.Release.TwoRun.DecodeNoErrRet
+public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetOffRWitness
 import CertiFFI.Card.Bridge.Release.Export.SveV1.Step
 import CertiFFI.Card.Bridge.ModelIface.Core.Export.TwoRunFacts

@@ -1,9 +1,9 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.S3HypFullGBundles
 public import CertiFFI.Card.Tests.State.S3RebuildStartW11
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 /-!
 # `Release.Export.D2049.SvebKit15`: D2049 joint witnesses, S3RebuildCfg card-interface rows
 
@@ -24,11 +24,11 @@ open CertiFFI.Card.Tests.State
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Cycle.InstrFrame
-open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg
+open IsaWitness.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildCfg IsaWitness.Release.Export.S3RebuildCfg
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPT IsaWitness.Release.Export.CycleKeepsUserSplitPT
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness (seeReset_st)
 open CertiFFI.Card.Tests.State.W11 CertiFFI.Card.Rules.Release.Export.S3RebuildStartW11
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 1000000
@@ -40,8 +40,8 @@ S3RebuildCfg.CfgCarry.pmuUserOff, S3RebuildCfg.CfgCarry.intCfg, S3RebuildCfg.Cfg
 theorem w_cfgCarry :
     Exists fun {s : IsaWitness.Std.State} =>
     IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
   have hC := cfgCarry_of_hyp B.H
   exact ⟨_, hC⟩
@@ -51,8 +51,8 @@ theorem w_cfgCarry_gcsEnRes0 :
     Exists fun {s : IsaWitness.Std.State} => And
     (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s) (Eq (IsaWitness.Std.featureAt
     s.regs ArmFull.Feature.FEAT_GCS) Bool.false) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
   have hC := cfgCarry_of_hyp B.H
   exact ⟨_, hC, by rw [seeReset_st]; decide +kernel⟩
@@ -62,8 +62,8 @@ theorem w_cfgCarry_esm :
     Exists fun {s : IsaWitness.Std.State} => And
     (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s) (Eq (IsaWitness.Std.featureAt
     s.regs ArmFull.Feature.FEAT_SME) Bool.false) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
   have hC := cfgCarry_of_hyp B.H
   exact ⟨_, hC, by rw [seeReset_st]; decide +kernel⟩
@@ -74,8 +74,8 @@ theorem w_cfgCarry_pien :
     (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry s) (And (Eq (IsaWitness.Std.featureAt
     s.regs ArmFull.Feature.FEAT_S1PIE) Bool.false) (Eq (IsaWitness.Std.featureAt s.regs
     ArmFull.Feature.FEAT_S1POE) Bool.false)) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
   have hC := cfgCarry_of_hyp B.H
   exact ⟨_, hC, by rw [seeReset_st]; decide +kernel, by rw [seeReset_st]; decide +kernel⟩
@@ -103,8 +103,8 @@ theorem w_cfgCarry_mk :
     (BitVec.ofNat 1 0)) (And (IsaWitness.Std.PerfUserAccessOff s) (And (Eq
     (IsaWitness.Std.featureAt s.regs ArmFull.Feature.FEAT_LSE2) Bool.true) (Eq
     (IsaWitness.Std.featureAt s.regs ArmFull.Feature.FEAT_MTE2) Bool.false))))))))))) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
   have hC := cfgCarry_of_hyp B.H
   exact ⟨_, hC.syncCfg, hC.intCfg, hC.nonSecure, hC.gcsEnRes0, hC.ls64Dep, hC.noMteStoreOnly,
@@ -113,7 +113,7 @@ theorem w_cfgCarry_mk :
 /-- D2049 joint witness of: S3RebuildCfg.rLocs_avoid, S3RebuildCfg.rLocs_sub. -/
 theorem w_mem_rLocs :
     Exists fun (l : IsaWitness.Std.Loc) => List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rLocs l := by
+    IsaWitness.Release.Export.S3RebuildCfg.rLocs l := by
   exact ⟨_,
     (show Loc.pstate .EL ∈ rLocs by simp [rLocs])⟩
 
@@ -126,13 +126,13 @@ theorem w_mem_tc :
 /-- D2049 joint witness of: S3RebuildCfg.extra_sub. -/
 theorem w_mem_extra :
     Exists fun (l : IsaWitness.Std.Loc) => List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.extraLocs l := by
+    IsaWitness.Release.Export.S3RebuildCfg.extraLocs l := by
   exact ⟨_, (show Loc.pstate .SS ∈ extraLocs by simp [extraLocs])⟩
 
 /-- D2049 joint witness of: S3RebuildCfg.rebuildLocs_sub. -/
 theorem w_mem_rebuildLocs :
     Exists fun (l : IsaWitness.Std.Loc) => List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs l := by
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs l := by
   exact ⟨_, tc_sub _ el_mem_tc⟩
 
 /-- D2049 joint witness of: S3RebuildCfg.avoidLocs_sub. -/
@@ -145,7 +145,7 @@ theorem w_mem_avoidLocs :
 /-- D2049 joint witness of: S3RebuildCfg.rLocs_end. -/
 theorem w_rLocs_end :
     Exists fun (l : IsaWitness.Std.Loc) => And (List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rLocs l) (Exists fun (x : IsaWitness.Std.Loc)
+    IsaWitness.Release.Export.S3RebuildCfg.rLocs l) (Exists fun (x : IsaWitness.Std.Loc)
     => List.instMembership.mem IsaWitness.Std.Cycle.InstrFrame.endFp x) := by
   exact ⟨_,
     (show Loc.pstate .EL ∈ rLocs by simp [rLocs]),
@@ -154,7 +154,7 @@ theorem w_rLocs_end :
 /-- D2049 joint witness of: S3RebuildCfg.extraLocs_end. -/
 theorem w_extraLocs_end :
     Exists fun (l : IsaWitness.Std.Loc) => And (List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.extraLocs l) (Exists fun (x :
+    IsaWitness.Release.Export.S3RebuildCfg.extraLocs l) (Exists fun (x :
     IsaWitness.Std.Loc) => List.instMembership.mem IsaWitness.Std.Cycle.InstrFrame.endFp
     x) := by
   exact ⟨_, (show Loc.pstate .SS ∈ extraLocs by simp [extraLocs]),
@@ -163,7 +163,7 @@ theorem w_extraLocs_end :
 /-- D2049 joint witness of: S3RebuildCfg.rebuildLocs_end. -/
 theorem w_rebuildLocs_end :
     Exists fun (l : IsaWitness.Std.Loc) => And (List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs l) (Exists fun (x :
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs l) (Exists fun (x :
     IsaWitness.Std.Loc) => List.instMembership.mem IsaWitness.Std.Cycle.InstrFrame.endFp
     x) := by
   exact ⟨_, tc_sub _ el_mem_tc,
@@ -172,7 +172,7 @@ theorem w_rebuildLocs_end :
 /-- D2049 joint witness of: S3RebuildCfg.rLocs_reach. -/
 theorem w_rLocs_reach :
     Exists fun (l : IsaWitness.Std.Loc) => And (List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rLocs l) (Exists fun (x : IsaWitness.Std.Loc)
+    IsaWitness.Release.Export.S3RebuildCfg.rLocs l) (Exists fun (x : IsaWitness.Std.Loc)
     => List.instMembership.mem (instHAppendOfAppend.hAppend (instHAppendOfAppend.hAppend
     IsaWitness.Std.Cycle.InstrFrame.prefixFp IsaWitness.Std.Cycle.InstrFrame.fetchFp)
     IsaWitness.ModelIface.Step.S3ExecChain.userMidFp) x) := by
@@ -183,7 +183,7 @@ theorem w_rLocs_reach :
 /-- D2049 joint witness of: S3RebuildCfg.extraLocs_reach. -/
 theorem w_extraLocs_reach :
     Exists fun (l : IsaWitness.Std.Loc) => And (List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.extraLocs l) (Exists fun (x :
+    IsaWitness.Release.Export.S3RebuildCfg.extraLocs l) (Exists fun (x :
     IsaWitness.Std.Loc) => List.instMembership.mem (instHAppendOfAppend.hAppend
     (instHAppendOfAppend.hAppend IsaWitness.Std.Cycle.InstrFrame.prefixFp
     IsaWitness.Std.Cycle.InstrFrame.fetchFp)
@@ -194,7 +194,7 @@ theorem w_extraLocs_reach :
 /-- D2049 joint witness of: S3RebuildCfg.rebuildLocs_reach. -/
 theorem w_rebuildLocs_reach :
     Exists fun (l : IsaWitness.Std.Loc) => And (List.instMembership.mem
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs l) (Exists fun (x :
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs l) (Exists fun (x :
     IsaWitness.Std.Loc) => List.instMembership.mem (instHAppendOfAppend.hAppend
     (instHAppendOfAppend.hAppend IsaWitness.Std.Cycle.InstrFrame.prefixFp
     IsaWitness.Std.Cycle.InstrFrame.fetchFp)
@@ -206,9 +206,9 @@ theorem w_rebuildLocs_reach :
 S3RebuildCfg.pstate_EL_of_agree. -/
 theorem w_agree :
     Exists fun {r : ArmFull.Regs} => Exists fun {r' : ArmFull.Regs} =>
-    IsaWitness.Std.Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs r r' := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+    IsaWitness.Std.Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs r r' := by
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
@@ -218,13 +218,13 @@ theorem w_agree :
   have hAg := next_agree B hav hcyc
   exact ⟨_, _, hAg⟩
 
-/-- D2049 joint witness of: S3RebuildCfg.cfgAt_of_agree. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.S3RebuildCfg.cfgAt_of_agree. -/
 theorem w_cfgAt_of_agree :
     And IsaWitness.ModelIface.Step.StepFacts (Exists fun {a : IsaWitness.Std.State} =>
     Exists fun {b : IsaWitness.Std.State} => IsaWitness.Std.Agree
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs a.regs b.regs) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs a.regs b.regs) := by
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
@@ -237,10 +237,10 @@ theorem w_cfgAt_of_agree :
 /-- D2049 joint witness of: S3RebuildCfg.cfgCarry_of_agree. -/
 theorem w_cfgCarry_of_agree :
     Exists fun {a : IsaWitness.Std.State} => Exists fun {b : IsaWitness.Std.State} => And
-    (IsaWitness.Std.Agree CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs a.regs
+    (IsaWitness.Std.Agree IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs a.regs
     b.regs) (IsaWitness.Release.Export.S3RebuildCfg.CfgCarry a) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
@@ -256,8 +256,8 @@ theorem w_cfgCarry_of_hyp :
     IsaWitness.Std.Cycle.InventoryWitnesses} => Exists fun {s : IsaWitness.Std.State} =>
     Exists fun {c : IsaWitness.Std.Translate.Cfg} => Exists fun {acc :
     ArmFull.AccessDescriptor} => IsaWitness.Std.Cycle.Proof.S3HypFullG canon inv s c acc := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨c, acc, sF, B⟩ := start_of_entry_W11 Rat
   exact ⟨_, _, _, _, _, B.H⟩
 
@@ -293,19 +293,19 @@ theorem w_formAvoidsOkPL_locs_anti :
     l) (IsaWitness.Std.Cycle.FormAvoidsOkPL (fun {α : Type} => S) P inv ls' w) := by
   exact ⟨_, _, _, rebuildLocs, rebuildAvoid, _, rebuildLocs_sub, formAvoidsOkPL_rebuild_W11⟩
 
-/-- D2049 joint witness of: S3RebuildCfg.noAlignCheck_of_agree. -/
+/-- D2049 joint witness of: IsaWitness.Release.Export.S3RebuildCfg.noAlignCheck_of_agree. -/
 theorem w_noAlignCheck_of_agree :
     And IsaWitness.ModelIface.Arch.ArchFacts.Translate.Internal.Facts.Facts (And
     IsaWitness.ModelIface.Step.S3MemHelpers.Facts (And
     IsaWitness.ModelIface.Step.StepFacts (Exists fun {a : IsaWitness.Std.State} => Exists
     fun {b : IsaWitness.Std.State} => And (IsaWitness.Std.Agree
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildLocs a.regs b.regs) (And (Eq
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildLocs a.regs b.regs) (And (Eq
     a.regs.PSTATE.EL (BitVec.ofNat 2 0)) (And (IsaWitness.Std.Regime.noAArch32Above
     a.regs) (And (Exists fun (va : BitVec 64) => Eq (IsaWitness.Std.Translate.cfgAt a
     va).isSome Bool.true) (Eq (IsaWitness.Std.Translate.runVal
     (ArmFull.Functions.AlignmentEnforced Unit.unit) a) (Option.some Bool.false)))))))) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
-  haveI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
+  haveI := IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   haveI := IsaWitness.Std.SveV1.stepSupplier
   haveI := s3V2Leaves_of_remaining
   haveI : IsaWitness.Cycle.Proof.S3V2Top.Facts IsaWitness.Release.Export.FormInventory.fullInventory :=
@@ -319,7 +319,7 @@ theorem w_noAlignCheck_of_agree :
 /-- D2049 joint witness of: S3RebuildCfg.formAvoidsOkPL_rebuild_of_check. -/
 theorem w_formAvoidsOkPL_rebuild_of_check :
     Exists fun {w : BitVec 32} => And (Eq
-    (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.writesOkR w) Bool.true) (∀ (d :
+    (IsaWitness.Release.Export.S3RebuildCfg.writesOkR w) Bool.true) (∀ (d :
     IsaWitness.Std.Cycle.DecodedForm IsaWitness.Release.Export.FormInventory.fullInventory), Or
     (Eq (IsaWitness.Std.Cycle.classify IsaWitness.Release.Export.FormInventory.fullInventory w)
     (Option.some d)) (Exists fun (see : Int) => Eq (IsaWitness.Std.Cycle.classifyAbove
@@ -330,7 +330,7 @@ theorem w_formAvoidsOkPL_rebuild_of_check :
     (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
     IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall k ws)) (∀ (y :
     IsaWitness.Std.Loc), List.instMembership.mem ws y → ∀ (l : IsaWitness.Std.Loc),
-    List.instMembership.mem CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid l → Eq
+    List.instMembership.mem IsaWitness.Release.Export.S3RebuildCfg.rebuildAvoid l → Eq
     (y.overlaps l) Bool.false)) := by
   exact ⟨0x@@addZero:x@@#32, by decide +kernel, calls_of_bti (by decide +kernel)⟩
 
@@ -338,7 +338,7 @@ theorem w_formAvoidsOkPL_rebuild_of_check :
 theorem w_calls_of_bti :
     Exists fun {w : BitVec 32} => And (Eq ((List.filter (fun (x : IsaWitness.Std.Form) =>
     IsaWitness.Std.Cycle.matchesForm x w) IsaWitness.Std.Cycle.allForms).all fun (f :
-    IsaWitness.Std.Form) => CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.writesOkR.match_1 f
+    IsaWitness.Std.Form) => IsaWitness.Release.Export.S3RebuildCfg.writesOkR.match_1 f
     (fun (x : Option (IsaWitness.Std.FormWitness f)) => Bool)
     (IsaWitness.Release.Export.FormInventory.fullInventory f) (fun (_ : Unit) => Bool.true) fun
     (W : IsaWitness.Std.FormWitness f) => W.effects.calls.all fun (k :
@@ -395,7 +395,7 @@ theorem w_rebuild_agree :
     (ArmFull.__InstrEnc.__A64, w) sF)) (And (IsaWitness.Std.Cycle.FormAvoidsOkPL
     (@IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT)
     IsaWitness.Release.Export.CycleKeepsUserSplitPL.userPcall inv
-    CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.rebuildAvoid w) (And
+    IsaWitness.Release.Export.S3RebuildCfg.rebuildAvoid w) (And
     (IsaWitness.Std.Cycle.CycleReadyKept s) (And
     (IsaWitness.Release.Export.CycleKeepsUserOk.userP s) (IsaWitness.Std.Cycle.InstrCycle
     real inv s t)))))))))))))))))))))))))))))) := by

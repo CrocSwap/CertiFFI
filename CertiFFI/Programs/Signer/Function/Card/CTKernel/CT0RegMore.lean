@@ -2,6 +2,8 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0ReadLeaf
 
+open IsaWitness.Release.Export.KitL1 (addSubImm_prog)
+open IsaWitness.Release.Export.SvebM1b (btiCases_shape)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Reg
 open Sail ArmFull ArmFull.Functions

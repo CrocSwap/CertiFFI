@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtSha256CompressBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Stack
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Rules.Release.Export.KitLoadVal
 
 /-! Mathematical output of the generated SHA block-input loop. -/
@@ -22,7 +22,7 @@ variable (base : BitVec 64) (g : Vector (BitVec 64) 31) (sp : BitVec 64)
 theorem counter (k : Nat) (count : (g[9].setWidth 32).toNat = k+1) :
     (block1_out base g sp fl V d).g[9] = BitVec.ofNat 64 k ∧
     condHolds 1#4 (b1_fl_7 base g sp fl V d) = (k != 0) := by
-  have h := Walk.Counter.countdown ⟨0,9,9,1,0⟩ (snapRegs (pcAt base 6) g sp 0#4) k
+  have h := IsaWitness.Release.Export.Walk.Counter.countdown ⟨0,9,9,1,0⟩ (snapRegs (pcAt base 6) g sp 0#4) k
     (by decide) rfl count
   constructor
   · simp only [block1_out, b1_g_10, b1_g_9, b1_g_8, b1_g_7, Vector.getElem_setIfInBounds,
@@ -30,7 +30,7 @@ theorem counter (k : Nat) (count : (g[9].setWidth 32).toNat = k+1) :
       show (1 = 9) = False by decide, ↓reduceIte]
     exact h.1
   · unfold condHolds
-    exact Walk.Counter.branch_ne _ k h.2
+    exact IsaWitness.Release.Export.Walk.Counter.branch_ne _ k h.2
 
 theorem source :
     baseOf (b1_g_7 base g sp fl V d) sp 1#5 = g[1] := by
@@ -58,13 +58,13 @@ theorem untouched (i : Fin 31) (h1 : i.val ≠ 1) (h8 : i.val ≠ 8)
     Ne.symm h1, Ne.symm h8, Ne.symm h9, Ne.symm h10]
 
 theorem loaded :
-    KitL1.rd32G 10#5 (b1_g_8 base g sp fl V d) = d := by
+    IsaWitness.Release.Export.KitL1.rd32G 10#5 (b1_g_8 base g sp fl V d) = d := by
   change ((b1_g_8 base g sp fl V d)[10]).extractLsb' 0 32 = d
   simp [b1_g_8]
   change (IsaWitness.Forms.Impl.LdstKit.loadVal 32 32 false d).extractLsb' 0 32 = d
   apply BitVec.eq_of_toNat_eq
   change (IsaWitness.Forms.Impl.LdstKit.loadVal 32 32 false d).toNat % 2^32 = d.toNat
-  rw [KitLoad.loadVal_w_zx (by decide), Nat.mod_eq_of_lt d.isLt]
+  rw [IsaWitness.Release.Export.KitLoad.loadVal_w_zx (by decide), Nat.mod_eq_of_lt d.isLt]
 
 theorem reversed :
     (b1_g_9 base g sp fl V d)[10] = (Walk.revWord d).setWidth 64 := by
@@ -119,13 +119,13 @@ theorem start (b : Bytes 64) : Progress g[1] b 0 (block0_out base g sp fl V) := 
   constructor
   · simp [block0_out, b0_g_3, b0_g_2]
   · simp [block0_out, b0_g_3, b0_g_2]
-    change (KitL1.addSubImmU false ⟨1,8,31,0,0⟩
+    change (IsaWitness.Release.Export.KitL1.addSubImmU false ⟨1,8,31,0,0⟩
       (snapRegs (pcAt base 1) g (b0_sp_1 base g sp fl V) 0#4)).1 = _
-    rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+    rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
     exact BitVec.add_zero _
   · have init (r : Vector (BitVec 64) 31) :
-        KitL1.moveWideG .MoveWideOp_Z ⟨0,0,16,9⟩ r = 16#64 := by
-      change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,16,9⟩ (Vector.replicate 31 0) = _
+        IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,16,9⟩ r = 16#64 := by
+      change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,16,9⟩ (Vector.replicate 31 0) = _
       decide +kernel
     simp only [block0_out, b0_g_3, Vector.getElem_setIfInBounds_self, init]
     <;> rfl

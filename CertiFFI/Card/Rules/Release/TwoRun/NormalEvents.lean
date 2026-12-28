@@ -6,6 +6,11 @@ public import CertiFFI.Card.Rules.Release.TwoRun.ScalarIndexFacts
 public import IsaWitness.Release.Export.TwoRunMemReadUnalignedWH
 
 /-! Read observations for a wide pair or a four-byte scalar in normal memory. -/
+open IsaWitness.Release.Export.KitLdpExact (after_eq after_occ)
+open IsaWitness.Release.Export.KitTwoRunStep (skipState_choiceState skipState_events skipState_mem)
+open IsaWitness.Release.TwoRun (writeRelated)
+open IsaWitness.Release.TwoRun.LdpExact (NormalFacts scopeAddress)
+open IsaWitness.Release.TwoRun.ScalarIndex.Read (Normal NormalEvents)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Rules.Release.TwoRun.LdpExact
 open IsaWitness.Release.TwoRun
@@ -14,7 +19,7 @@ open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.UserView IsaWitne
 open IsaWitness.ModelIface.Step.TwoRun IsaWitness.Std.Leak
 open IsaWitness.Forms IsaWitness.Forms.TwoRun IsaWitness.Forms.Impl
 open IsaWitness.ModelIface.ModelFacts.Kit.LoadStore
-open CertiFFI.Card.Rules.Release.Export KitLdpExact KitTwoRunStep SvebM1b LdpWord
+open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export.KitLdpExact IsaWitness.Release.Export.KitTwoRunStep IsaWitness.Release.Export.SvebM1b LdpWord
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
 set_option maxRecDepth 40000
@@ -34,12 +39,12 @@ theorem normalEvents : NormalEvents := by
     (inv := (aluLab pub pubMem).inv)
     (fun s h => inv.loadReady s h.1)
     (fun s t h => walk_of_inv inv sub igp s t ⟨h.1,h.2.1.1,h.2.2.1⟩)
-    (fun s t hr hm h => ⟨inv.sameRegs s t hr hm h.1,h.2.same hr hm⟩)
+    (fun s t hr hm h => ⟨inv.sameRegs s t hr hm h.1,CertiFFI.Card.Rules.Release.TwoRun.LdpExact.FactsAt.same h.2 hr hm⟩)
     (fun s z c acc alt h hc hw ha =>
-      ⟨inv.leafUpdate s z c acc alt h.1 hc hw ha,h.2.updated hc hw ha⟩)
+      ⟨inv.leafUpdate s z c acc alt h.1 hc hw ha,CertiFFI.Card.Rules.Release.TwoRun.LdpExact.FactsAt.updated h.2 hc hw ha⟩)
     va tc _ ⟨D,s.regs,rfl,inv.accRegs s lo.2.1⟩ agree aligned
     (fun u hu _ => by unfold PairByteScope; exact hu.2.byteScope tc D s.regs (inv.accRegs s lo.2.1))
-  rw [← KitStpExact.load_descriptor_eq sys tc D] at right
+  rw [← IsaWitness.Release.Export.KitStpExact.load_descriptor_eq sys tc D] at right
   unfold SPairAtE at pair
   rw [show IsaWitness.Std.Mem.accGPR0 .MemOp_LOAD false false tc D s.regs =
     IsaWitness.Forms.Impl.Mem.accGPR0 .MemOp_LOAD false false tc D s.regs from rfl,left,right] at pair
@@ -72,7 +77,7 @@ private theorem ready4 {pub : Nat → Prop} {va : BitVec 64} {acc : AccessDescri
   refine ⟨fun q => h.quantity q _, fun _ => ⟨Normal pub va acc,h,?_⟩⟩
   constructor
   · intro u v hu f
-    exact hu.same f.1 f.2.1
+    exact CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex.Read.Normal.same hu f.1 f.2.1
   intro u hu i hi flag
   obtain ⟨c,scope,k⟩ := hu.byteScope i hi flag
   refine ⟨c,scope,hu.scope.1.tables _ c _ scope.cfg,?_⟩
@@ -88,14 +93,14 @@ private theorem ready4 {pub : Nat → Prop} {va : BitVec 64} {acc : AccessDescri
   intro v hr hm
   have load : DataLoadAcc acc := by
     obtain ⟨tag,D,rfl⟩ := hu.access
-    exact ReadReadyViewTc.dataLoadAcc_accGPR0T tag D u.regs
-  exact (hu.updated scope.cfg load.write ha).same hr hm
+    exact IsaWitness.Release.Export.ReadReadyViewTc.dataLoadAcc_accGPR0T tag D u.regs
+  exact CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex.Read.Normal.same (CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex.Read.Normal.updated hu scope.cfg load.write ha) hr hm
 
 theorem normalEvents : NormalEvents := by
   intro L s t va acc lo walk h k a b _
   obtain ⟨tag,D,rfl⟩ := a.access
   exact UnalignedRead.scalar4 (writeRelated lo walk h k) h.tables (ready4 a) (ready4 b)
-    (ReadReadyViewTc.dataLoadAcc_accGPR0T tag D s.regs) rfl rfl
+    (IsaWitness.Release.Export.ReadReadyViewTc.dataLoadAcc_accGPR0T tag D s.regs) rfl rfl
 
 end CertiFFI.Card.Rules.Release.TwoRun.ScalarIndex.Read
 end

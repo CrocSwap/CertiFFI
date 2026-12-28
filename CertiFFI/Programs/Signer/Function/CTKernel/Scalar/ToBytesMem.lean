@@ -5,6 +5,7 @@ public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.ToBytesSelect
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScToBytesBlocks
 
 /-! Track every stored octet independently of store order. -/
+open IsaWitness.Release.Export.Walk.WordResult (shiftRight)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScToBytes
 open CertiFFI.Math.Limbs4 Scalar.Math SimStep CondSubN SnapEval
@@ -77,14 +78,14 @@ theorem put (h : Placed v p b w js) {o : BitVec 64} {n : Nat} {f : Nat → BitVe
     rw [ite_eq_right sep,h.far q far]
 
 theorem byteStore (r : BitVec 5) (h : r.toNat < 31) :
-    (Sail.BitVec.castWidth (m := 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 r (KitL1.onGpr g))).extractLsb' (8*0) 8 =
+    (Sail.BitVec.castWidth (m := 8) (IsaWitness.Forms.Impl.LdstKit.storeData 8 r (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8*0) 8 =
       g[r.toNat].extractLsb' 0 8 := by
-  simp [IsaWitness.Forms.Impl.LdstKit.storeData,KitL1.onGpr,Nat.ne_of_lt h,h,Sail.BitVec.castWidth]
+  simp [IsaWitness.Forms.Impl.LdstKit.storeData,IsaWitness.Release.Export.KitL1.onGpr,Nat.ne_of_lt h,h,Sail.BitVec.castWidth]
   <;> rfl
 
 theorem right (x : MaskImmediate.Fields) (wm tm : BitVec 64) (lr : x.Rn.toNat < 31)
-    (mask : tm = KitL1.lowMask64 (64 - x.immr.toNat)) (part : wm &&& tm = tm) :
-    KitL1.bitfieldG false true x wm tm g = g[x.Rn.toNat] >>> x.immr.toNat := by
+    (mask : tm = IsaWitness.Release.Export.KitL1.lowMask64 (64 - x.immr.toNat)) (part : wm &&& tm = tm) :
+    IsaWitness.Release.Export.KitL1.bitfieldG false true x wm tm g = g[x.Rn.toNat] >>> x.immr.toNat := by
   rw [shiftRight g x wm tm x.Rn _ rfl x.immr.isLt rfl mask part,read64 _ _ lr]
 
 theorem emit {g : Vector (BitVec 64) 31} {sp : BitVec 64} {o : BitVec 12} {r : BitVec 5}
@@ -92,7 +93,7 @@ theorem emit {g : Vector (BitVec 64) 31} {sp : BitVec 64} {o : BitVec 12} {r : B
     (addr : g[0] = p) (value : g[r.toNat].extractLsb' 0 8 = b[o.toNat]) :
     Placed v p b (Walk.patch w (baseOf g sp 0#5 + LoadStore.StrbImmU.offset ⟨o,0,r⟩)
       1 (fun j => (Sail.BitVec.castWidth (m := 8)
-        (IsaWitness.Forms.Impl.LdstKit.storeData 8 r (KitL1.onGpr g))).extractLsb' (8*j) 8))
+        (IsaWitness.Forms.Impl.LdstKit.storeData 8 r (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8*j) 8))
       (o.toNat :: js) := by
   refine put h _ hi rfl ?_ ((byteStore g r hr).trans value)
   rw [← addr]

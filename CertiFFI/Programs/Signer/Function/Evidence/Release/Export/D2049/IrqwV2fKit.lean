@@ -1,15 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
-public import CertiFFI.Card.Rules.Release.Export.CardFetchAbort
-public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortEsr
-public import CertiFFI.Card.Rules.Release.Export.CardFetchAbortExit
+public import IsaWitness.Release.Export.TwoRunCardFetchAbort
+public import IsaWitness.Release.Export.TwoRunCardFetchAbortEsr
+public import IsaWitness.Release.Export.TwoRunCardFetchAbortExit
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.Cycle.Export.S3
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Interrupt.FetchAt
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserEntryFlags
 import CertiFFI.Card.Bridge.ModelIface.Step.Export.UserSyncEnd
 /-!
@@ -24,6 +24,7 @@ the word premises hold because no alternative is ok). `WitnessedRetry` holds for
 `fetchFault_at`). The cycle and its level above EL0 are S3's own classification
 (`Export.S3.s3Classified`): every alternative faults, so the cycle ends in an exception entry.
 -/
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0)
 open OSWitness.Deploy.Execution.Assumptions (L1CycleStartPremises357S)
 open IsaWitness.Release.Export.Assumptions (WordPremises357S)
 open IsaWitness.Release.Export.Assumptions (RunPremises)
@@ -31,13 +32,13 @@ open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch
 @[expose] public noncomputable section
 set_option autoImplicit false
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.IrqwV2fKit
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Release IsaWitness.Release.Export
 open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release IsaWitness.Std.UserView IsaWitness.Std.Translate
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultWitness (stF)
 section Closed
 attribute [local instance] missingSysValid modelFacts_ForArch modelFacts_Kit_Memory_Security
@@ -268,9 +269,9 @@ theorem w_fetchFault_at :
       (IsaWitness.Std.Translate.memOf s) (IsaWitness.Std.Translate.accessOf acc true)
       s.regs._PC).alts, alt.outcome = IsaWitness.Std.Translate.Outcome.fault k
           lvl))))))))))))))))))))))))))) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
   obtain ⟨c, acc, H, -, -, -, hal, hall, ⟨s4, drawn, hreach⟩, -⟩ := @faultBundle Rat _
-    CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+    IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
       inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
       inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
@@ -302,9 +303,9 @@ theorem w_fetchAbort_ec :
     (And (Ne s.regs.«__ThisInstrEnc» ArmFull.__InstrEnc.__T16)
     (IsaWitness.Std.Cycle.ExceptionOutcomeFrom IsaWitness.Std.Cycle.fetchEntryFp
       IsaWitness.Std.Cycle.ExceptionClass.instrAbort s4 tE))))))) := by
-  letI := CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratReal
+  letI := IsaWitness.Release.Export.D2049.RatCarrier.ratReal
   obtain ⟨c, acc, H, -, -, -, hal, hall, ⟨s4, drawn, hreach⟩, -⟩ := @faultBundle Rat _
-    CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier.ratLaws
+    IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
   obtain ⟨tE, -, hout, -⟩ :=
     IsaWitness.Release.Export.FetchFaultAt.fetchFault_at H hreach hal hall
   exact ⟨inferInstance, inferInstance, inferInstance, inferInstance, _, _, _, s4, tE, c, acc,

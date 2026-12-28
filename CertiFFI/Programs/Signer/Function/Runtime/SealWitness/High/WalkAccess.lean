@@ -3,9 +3,9 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.High.BootAccess
 public import CertiFFI.Card.Walk.Cursor
 public import CertiFFI.Card.Interrupt.ReadFrame
-public import CertiFFI.Card.Rules.Release.Export.SeeResetView
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CodeImage
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildR
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import CertiFFI.Card.Rules.Release.Export.SvebCodeLeaf
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.Seal.HighWitness
@@ -93,7 +93,7 @@ private theorem beforeOK {u : Option LeafUpdate}
     (ok : okResult (translate c (memOf t) a v) = some (p,u)) :
     ∃ u', okResult (translate c (memOf stateH) a v) = some (p,u') ∧
       okAttrs (translate c (memOf t) a v) = okAttrs (translate c (memOf stateH) a v) := by
-  obtain ⟨attrs,n,g,one⟩ := S3RebuildR.okResult_alts ok
+  obtain ⟨attrs,n,g,one⟩ := IsaWitness.Release.Export.S3RebuildR.okResult_alts ok
   obtain ⟨⟨o,u'⟩,hb,e⟩ := (walkBefore k cfg a).2 ⟨.ok p attrs n g,u⟩
     (by rw [one]; exact List.mem_singleton_self _) p attrs n g rfl
   have init := bootSuccess cfg hb e
@@ -149,7 +149,7 @@ private theorem readForward (k : Walks s t) (cfg : cfgAt s v = some c)
   induction k with
   | refl => exact h
   | snoc front hop ih =>
-    exact SvebCycleTaken.data_ok_of_taken hop.1 ((cfgWalk front v).trans cfg) ih
+    exact IsaWitness.Release.Export.SvebCycleTaken.data_ok_of_taken hop.1 ((cfgWalk front v).trans cfg) ih
 
 private theorem ramForward (k : Walks s t) (h : BackedRam s p) : BackedRam t p := by
   induction k with
@@ -196,7 +196,7 @@ private theorem ramAt (k : Walks stateH t) (tr : EntryY.translated t v p) :
     simp [ram.2]
   · have tr' : readTranslation t v = some (translate c (memOf t) rd v) := by
       unfold readTranslation UserTranslation.readTranslation; rw [now]; rfl
-    obtain ⟨a,n,g,one⟩ := S3RebuildR.okResult_alts ok
+    obtain ⟨a,n,g,one⟩ := IsaWitness.Release.Export.S3RebuildR.okResult_alts ok
     have attrs : okAttrs (translate c (memOf stateH) rd v) = some (p,a) := by
       unfold okAttrs UserTranslation.okAttrs; rw [one]
     apply mapOfReadAttrs ⟨_,tr',same.trans attrs⟩

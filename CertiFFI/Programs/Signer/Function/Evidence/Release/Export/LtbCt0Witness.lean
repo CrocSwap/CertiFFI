@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Re
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Secret
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Memory
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0State
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness
 public import CertiFFI.Card.Tests.State.W11.Debug
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.QuietPoll
@@ -33,11 +33,11 @@ open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.ModelIface.Arch.L3A.Chain
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness (stC pageByte)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
 attribute [local instance] IsaWitness.Std.SveV1.stepSupplier

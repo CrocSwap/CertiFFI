@@ -31,7 +31,7 @@ theorem snapshotCallExact {plan : AccessPlan} {E : Env} {scope : VA → Prop}
       simp [linked,Vector.setIfInBounds,Array.setIfInBounds]
       <;> rfl
     · intro q hq
-      rw [Site.el0ReadByte_seeReset,bp.frame q]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,bp.frame q]
       exact h.2.2.2.2 q hq
   exact call (childPre := fun _ v x => x = v)
     (childPost := fun _ _ => holds s₀ A) good det site placed plain (fun _ _ _ _ _ _ _ => rfl)

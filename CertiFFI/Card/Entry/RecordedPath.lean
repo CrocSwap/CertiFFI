@@ -4,6 +4,7 @@ public import CertiFFI.Card.Entry.RecordedJoin
 
 /-! The path occupies the execution field of an ordinary contract. This lets
 direct proofs retain their tuple patterns and compose records with append. -/
+open IsaWitness.Release.Export.Walk.CalleeFrame (retX30Fields)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -62,7 +63,7 @@ theorem ret (good : E.Safe) (det : CodeDet E.code)
   · intro s t h rp last
     refine ⟨h.1.trans last.walk,rp.gpr.trans h.2.1,rp.sp.trans h.2.2.1,trivial,?_⟩
     intro q hq
-    rw [Site.el0ReadByte_seeReset,rp.frame q]
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,rp.frame q]
     exact h.2.2.2.2 q hq
 
 /-- Bind a child only after the real BL, retaining the original walk anchor. -/
@@ -82,7 +83,7 @@ theorem call {target : BitVec 64} {imm : BitVec 26} {u : State}
     refine ⟨h.1.trans step.walk,?_,bp.sp.trans h.2.2.1,trivial,?_⟩
     · rw [bp.gpr,start.1,h.2.1]
     · intro q hq
-      rw [Site.el0ReadByte_seeReset,bp.frame q]
+      rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset,bp.frame q]
       exact h.2.2.2.2 q hq
   obtain ⟨n,t,path,exit,post⟩ := child v hv (bind v start bp step) v atV rfl
   exact ⟨1+n,t,⟨step.append path.run,bl.append path.log⟩,exit,v,hv,post,hv.1.trans path.run.walk⟩

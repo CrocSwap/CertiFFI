@@ -5,6 +5,7 @@ import CertiFFI.Card.Rules.Release.TwoRun.TranslatePres
 
 /-! A table word and its eight bytes in memory. -/
 
+open IsaWitness.Release.TwoRun (testBit_readDesc_applyUpdate_hit)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside
 open IsaWitness.Std IsaWitness.Std.Translate

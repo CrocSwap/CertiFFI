@@ -50,7 +50,7 @@ theorem step (good : E.Safe) (det : CodeDet E.code)
     {fl : Option (BitVec 4)} {V : Bytes} {b : VA}
     (x : LdrImmPost.Fields) (d : BitVec (dbytes (LdrImmPost.dsz x) * 8))
     (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
-    (nr : CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (hnext : pc + 4#64 = nextPC)
     (cf : classifyForm w = some LdrImmPost.form)
     (enc : LdrImmPost.encode x = w) (hov : LdrImmPost.overlap x = false)
     (addr : baseOf g sp x.Rn = b) (hsp : stackOK sp x.Rn)
@@ -73,7 +73,7 @@ theorem step (good : E.Safe) (det : CodeDet E.code)
   · change (LdrImmPost.encode x).extractLsb' 12 20 ≠ _
     rw [enc]
     exact hw.ne
-  · change CardNoRetry.NonRaiserWord (LdrImmPost.encode x) = true
+  · change IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (LdrImmPost.encode x) = true
     rw [enc]
     exact nr
   · change Access.Valid E scope p ⟨x.Rn,0,dbytes (LdrImmPost.dsz x),false,none⟩ align

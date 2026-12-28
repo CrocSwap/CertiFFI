@@ -10,6 +10,8 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (gpr_of_endAgree gpr_of_projRegs hfw_of_fetch kit_hend_of see_gpr)
+open IsaWitness.Release.Export.Walk.Site (ldr_readReadyN)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp reach_regs site_view)
 @[expose] public noncomputable section
@@ -73,7 +75,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 open Forms.LoadStore
 open CertiFFI.Card.Walk.Site
 
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
 open CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Forms.Impl.LdstKit (dbytes loadVal)
@@ -82,12 +84,12 @@ open IsaWitness.Release.Export
 open IsaWitness.Forms.Impl.Forms.LoadStore IsaWitness.Forms.Impl.LdstKit
 
 private theorem loadRegs_gpr_xzr (Rt : BitVec 5) (v : BitVec 64) (r : Regs) (hRt : Rt.toNat = 31) :
-    (KitLoad.loadRegs Rt v r).gpr = r.gpr := by
+    (IsaWitness.Release.Export.KitLoad.loadRegs Rt v r).gpr = r.gpr := by
   have hw : (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 Rt v r).gpr = r.gpr := by
     unfold IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64
     simp [hRt]
   have hs : ∀ q : Regs, (IsaWitness.Forms.Impl.LdstKit.speGPR q).gpr = q.gpr := fun _ => rfl
-  unfold KitLoad.loadRegs
+  unfold IsaWitness.Release.Export.KitLoad.loadRegs
   dsimp only
   split <;> simp only [hs, hw]
 
@@ -123,7 +125,7 @@ theorem loadUXzr {s : State} {pc : BitVec 64} {w : BitVec 32}
     obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep
       (st := { s0 with regs := (Register.SEE.set see s0.regs) }) rfl rfl
     have hbase : IsaWitness.Release.Export.KitLdpPost.baseVal Rn s0.regs = IsaWitness.Release.Export.KitLdpPost.baseVal Rn (seeReset s).regs :=
-      KitLdpPost.baseVal_congr Rn hg hsp
+      IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg hsp
     refine ⟨g.bti s0 ⟨sF, drawn, reach⟩, fun h31 => ?_, fun st D hr hm => ?_⟩
     · unfold IsaWitness.Forms.Impl.LdstKit.spBad
       rw [show (Register.SEE.set see s0.regs).SP_EL0 = s0.regs.SP_EL0 from rfl, hsp, hspA h31,
@@ -134,7 +136,7 @@ theorem loadUXzr {s : State} {pc : BitVec 64} {w : BitVec 32}
           (hn i hi)) hlow _ D
   have arm := armLoadUB (real := Rat) I₀ rfl fullInventory hS4 (fun _ _ h => h)
     H w D hdata hcf E see ks hc x hx dsz regsz sg Rn Rt off hE site
-  obtain ⟨t, cyc⟩ := CertiFFI.Card.Walk.Ready.progress r g.nr arm
+  obtain ⟨t, cyc⟩ := IsaWitness.Release.Export.Walk.Ready.progress r g.nr arm
   obtain ⟨_, h1, h2⟩ := Step.cycle_hops B g.av cyc
   have hcfg : ∀ q, cfgAt t q = cfgAt (seeReset s) q := by
     intro q
@@ -146,16 +148,16 @@ theorem loadUXzr {s : State} {pc : BitVec 64} {w : BitVec 32}
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el _ hf D hdata hcf E see ks hc
     x hx dsz regsz sg Rn Rt off hE IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (site) hend
   obtain ⟨sExec, st, t1, v, hp, est, mst, ⟨⟨hfr, hc1⟩, ht, hps⟩, hmt, hpc, ha⟩ :=
-    KitLoad.loadU_stepB I₀ rfl
+    IsaWitness.Release.Export.KitLoad.loadU_stepB I₀ rfl
     IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
     ⟨IsaWitness.Export.CallNoSee.primNoSee_call
       IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-    (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
     H cyc r.el _ hf D hdata hcf E see ks hc x hx
       dsz regsz sg Rn Rt off hE IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun _ st t => ((∀ q : BitVec 64, q.getLsbD 55 = false →
@@ -179,8 +181,8 @@ theorem loadUXzr {s : State} {pc : BitVec 64} {w : BitVec 32}
           rw [e]; exact (reach_regs hS4 H reach).2.2⟩)
       (fun _ st t h => by rw [h.2.1]; exact ⟨rfl, rfl, rfl⟩)
       InstrFrame.endFp hend
-  have fl := KitL1.nzcv_of_endAgree ha
-  rw [(KitLoad.loadRegs_frame _ _ _).2.2, ht, hps] at fl
+  have fl := IsaWitness.Release.Export.KitL1.nzcv_of_endAgree ha
+  rw [(IsaWitness.Release.Export.KitLoad.loadRegs_frame _ _ _).2.2, ht, hps] at fl
   have hg : t.regs.gpr = s.regs.gpr.setIfInBounds Rt.toNat
       (loadVal dsz regsz sg (Sail.BitVec.castWidth d)) := by
     have h0 : t.regs.gpr = s.regs.gpr := by

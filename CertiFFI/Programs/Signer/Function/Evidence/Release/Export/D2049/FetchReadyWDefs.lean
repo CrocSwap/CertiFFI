@@ -3,16 +3,16 @@ module
 public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
 public import CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyPair
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
-public import CertiFFI.Card.Rules.Release.Export.D2049.RatCarrier
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.FetchReadyW
 set_option autoImplicit false
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.UserView IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness (stK)
 open IsaWitness.Std.TwoRun (Lab SLab SLow Low)

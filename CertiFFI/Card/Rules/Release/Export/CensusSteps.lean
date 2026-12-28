@@ -4,8 +4,8 @@ public import IsaWitness.Release.Export.CensusSteps
 public import IsaWitness.Release.Export.FormInventory
 public import OSWitness.Deploy.Execution.Premises
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPL
-public import CertiFFI.Card.Rules.Release.Export.ExcCallOk
-public import CertiFFI.Card.Rules.Release.Export.RetryScope357
+public import IsaWitness.Release.Export.ExcCallOkFacts
+public import IsaWitness.Release.Export.RetryScope357
 public import CertiFFI.Card.Execution.Cycle.Export.Core
 public import IsaWitness.Cycle.Export.S3Census
 public import IsaWitness.ModelIface.Arch.Export.S3Fetch
@@ -14,10 +14,10 @@ open IsaWitness.Release
 open IsaWitness.Release.Export.FormInventory
 open OSWitness.Deploy.Execution.Assumptions
 open IsaWitness.Release.Export.Assumptions.WordPremises357S
-open CertiFFI.Card.Execution.Memory.Translation.Scope357
+open IsaWitness.Release.Export.Memory.Translation.Scope357
 open CertiFFI.Card.Rules.Release.Export.CycleKeepsUserOk
-open CertiFFI.Card.Rules.Release.Export.ExcCallOk
-open CertiFFI.Card.Rules.Release.Instruction.Translation.Scope357
+open IsaWitness.Release.Export.ExcCallOk
+open IsaWitness.Release.Instruction.Translation.Scope357
 open CertiFFI.Card.Rules.Std.Cycle
 namespace CertiFFI.Card.Rules.Release.Export.CycleKeepsUserSplitPLWitness
 open Sail ArmFull

@@ -8,6 +8,7 @@ public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Bl
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Route
 
 /-! Transfer local decode and single-cycle proofs to the shared route interface. -/
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Caller
 open Sail ArmFull ArmFull.Functions
@@ -31,9 +32,9 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Mode
 
 def Core (c : Context) (s : State) := extraFor c.r0 c.sec (pairFields 0) False True s
 
-def LoadAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : LdpExact.Op) (s : State) :=
+def LoadAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : IsaWitness.Release.TwoRun.LdpExact.Op) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.rn ∧
-    LdpExact.FactsAtN (LdpExact.len x) (fun a => ¬ c.sec a) (anchor (LdpExact.addr x s)) (LdpExact.addr x s) s
+    IsaWitness.Release.TwoRun.LdpExact.FactsAtN (IsaWitness.Release.TwoRun.LdpExact.len x) (fun a => ¬ c.sec a) (anchor (IsaWitness.Release.TwoRun.LdpExact.addr x s)) (IsaWitness.Release.TwoRun.LdpExact.addr x s) s
 
 abbrev Load := LoadAt id
 
@@ -41,7 +42,7 @@ open IsaWitness.Forms.Impl.Forms.LoadStore
 
 def Store (c : Context) (x : StpOffset.Fields) (s : State) :=
   Core c s ∧ stackOK s.regs.SP_EL0 x.Rn ∧
-    StpWord.Facts (fun a => ¬ c.sec a) (StpWord.addr x s) s
+    IsaWitness.Release.TwoRun.StpWord.Facts (fun a => ¬ c.sec a) (IsaWitness.Release.TwoRun.StpWord.addr x s) s
 
 def Dec (c : Context) (f mid : Nat → Bool) (w : BitVec 32) (D : State → Prop) :=
   let A := kernelDLab f c.sec w c.r0 D
@@ -55,7 +56,7 @@ theorem coreFrame (c : Context) (w : BitVec 32) : Framed w (Core c) :=
   ⟨fun _ _ h o m e wc => ⟨wc,extra_reg h.2 o m e wc⟩,
     fun _ _ _ _ _ h o a b r m wc => ⟨wc,extra_fetch h.2 o a b r m wc⟩⟩
 
-theorem loadFrameAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : LdpExact.Op) (w : BitVec 32) : Framed w (LoadAt anchor c x) := by
+theorem loadFrameAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : IsaWitness.Release.TwoRun.LdpExact.Op) (w : BitVec 32) : Framed w (LoadAt anchor c x) := by
   constructor
   · intro s t h o m e wc
     have ax := extra_reg h.2.1 o m e wc
@@ -70,13 +71,13 @@ theorem loadFrameAt (anchor : BitVec 64 → BitVec 64) (c : Context) (x : LdpExa
     rw [CT0Pop.addrObs x o]
     exact CT0Pop.fetch h.2.2.2 o a b m h.1 wc ax.2.2.2.1
 
-theorem loadFrame (c : Context) (x : LdpExact.Op) (w : BitVec 32) : Framed w (Load c x) :=
+theorem loadFrame (c : Context) (x : IsaWitness.Release.TwoRun.LdpExact.Op) (w : BitVec 32) : Framed w (Load c x) :=
   loadFrameAt id c x w
 
 theorem storeObs {s t : State} (x : StpOffset.Fields) (o : ObsKeep s t) :
-    StpWord.addr x t = StpWord.addr x s := by
-  unfold StpWord.addr StpWord.seen
-  rw [KitLdpPost.baseVal_see,KitLdpPost.baseVal_see,CT0Pop.baseObs o]
+    IsaWitness.Release.TwoRun.StpWord.addr x t = IsaWitness.Release.TwoRun.StpWord.addr x s := by
+  unfold IsaWitness.Release.TwoRun.StpWord.addr IsaWitness.Release.TwoRun.StpWord.seen
+  rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see,IsaWitness.Release.Export.KitLdpPost.baseVal_see,CT0Pop.baseObs o]
 
 theorem storeFrame (c : Context) (x : StpOffset.Fields) (w : BitVec 32) : Framed w (Store c x) := by
   constructor
@@ -139,38 +140,38 @@ theorem baseEq {f : Nat → Bool} {s t : Regs} (h : Agree (kernelPub f) s t)
   exact (CT0StackReg.readAgree rn vis h).1
 
 theorem loadDecAt (anchor : BitVec 64 → BitVec 64)
-    (events : LdpExact.PairEvents (fun pub va _ => LdpExact.FactsAt pub (anchor va) va))
+    (events : LdpExact.PairEvents (fun pub va _ => IsaWitness.Release.TwoRun.LdpExact.FactsAt pub (anchor va) va))
     (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
     (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
     (vis : x.Rn.toNat < 31 → f x.Rn.toNat = false)
     (r : f x.Rt.toNat = true) (r' : f x.Rt2.toNat = true) :
-    Dec c f f (LdpOffset.data.encode x) (LoadAt anchor c (LdpExact.offset x sf ov)) := by
-  let y := LdpExact.offset x sf ov
+    Dec c f f (LdpOffset.data.encode x) (LoadAt anchor c (IsaWitness.Release.TwoRun.LdpExact.offset x sf ov)) := by
+  let y := IsaWitness.Release.TwoRun.LdpExact.offset x sf ov
   have hv := (IsaWitness.Forms.Export.Inventory.fullInstance I₀ rfl).valid
     LdpOffset.form LdpOffset.data rfl
   refine CT0Pop.pairedAtWith anchor y ?_ hv (by change -1 < LdpOffset.form.seeIndex; decide) rfl (by intro h; cases h) f r r'
     c.sec c.r0 (LoadAt anchor c y) (fun s h => h.1.2.1) ?_ (fun s h => h.2.2) ?_
-  · rw [LdpExact.offset_len x sf ov]
+  · rw [IsaWitness.Release.TwoRun.LdpExact.offset_len x sf ov]
     exact @events
   · intro s h eq
     have al := h.2.1 eq
     change (_ && (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16)) = false
     simp only [al,Bool.and_false]
   intro s t h
-  unfold LdpExact.addr KitLdpExact.address LdpExact.seen
-  rw [KitLdpPost.baseVal_see,KitLdpPost.baseVal_see,baseEq h.1.regs y.rn vis]
+  unfold IsaWitness.Release.TwoRun.LdpExact.addr IsaWitness.Release.Export.KitLdpExact.address IsaWitness.Release.TwoRun.LdpExact.seen
+  rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see,IsaWitness.Release.Export.KitLdpPost.baseVal_see,baseEq h.1.regs y.rn vis]
 
 theorem loadDec (c : Context) (f : Nat → Bool) (x : LdpOffset.Fields)
     (sf : x.sf = 1#1) (ov : LdpOffset.ovLDP x = false)
     (vis : x.Rn.toNat < 31 → f x.Rn.toNat = false)
     (r : f x.Rt.toNat = true) (r' : f x.Rt2.toNat = true) :
-    Dec c f f (LdpOffset.data.encode x) (Load c (LdpExact.offset x sf ov)) := by
+    Dec c f f (LdpOffset.data.encode x) (Load c (IsaWitness.Release.TwoRun.LdpExact.offset x sf ov)) := by
   refine loadDecAt id ?_ c f x sf ov vis r r'
   intro pub mem r I i ctl u g s t x y va tc D a b h sys l m rx ry left right
   letI := IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch.Kit_LoadStore_Reads
   exact LdpExact.observe i ctl u g (Or.inr rfl) h sys (l.aligned tc (Or.inr rfl)) (m.aligned tc (Or.inr rfl)) rx ry left right
 
-theorem storeDec (events : StpWord.WriteEvents) (c : Context) (f : Nat → Bool) (x : StpOffset.Fields)
+theorem storeDec (events : IsaWitness.Release.TwoRun.StpWord.WriteEvents) (c : Context) (f : Nat → Bool) (x : StpOffset.Fields)
     (sf : x.sf = 1#1) (ov : StpOffset.ovST x = false)
     (vis : x.Rn.toNat < 31 → f x.Rn.toNat = false) :
     Dec c f f (StpOffset.data.encode x) (Store c x) := by
@@ -181,8 +182,8 @@ theorem storeDec (events : StpWord.WriteEvents) (c : Context) (f : Nat → Bool)
     change (_ && (s.regs.SP_EL0 != Align_bits s.regs.SP_EL0 16)) = false
     simp only [al,Bool.and_false]
   intro s t h
-  unfold StpWord.addr StpWord.seen
-  rw [KitLdpPost.baseVal_see,KitLdpPost.baseVal_see,baseEq h.1.regs x.Rn vis]
+  unfold IsaWitness.Release.TwoRun.StpWord.addr IsaWitness.Release.TwoRun.StpWord.seen
+  rw [IsaWitness.Release.Export.KitLdpPost.baseVal_see,IsaWitness.Release.Export.KitLdpPost.baseVal_see,baseEq h.1.regs x.Rn vis]
 
 theorem branchDec (c : Context) (f : Nat → Bool) (x : BitVec 26) :
     Dec c f f (CT0Bl.word x) (Core c) :=
@@ -210,32 +211,32 @@ structure PairView (n : Nat) (u : State) (va : BitVec 64) : Prop where
   bytes : ∀ i < n, (IsaWitness.Std.Translate.el0ReadByte? u (va + BitVec.ofNat 64 i)).isSome
   normal : ∀ i < n, IsaWitness.Release.Export.ReadReadyView.NormalLeaf u (va + BitVec.ofNat 64 i)
 
-theorem pairAuth (f : Nat → Bool) (x : LdpExact.Op) (cur : Cursor E.code s pc w)
+theorem pairAuth (f : Nat → Bool) (x : IsaWitness.Release.TwoRun.LdpExact.Op) (cur : Cursor E.code s pc w)
     (p : Physical c.sec c.r0 (seeReset s)) (sp : stackOK s.regs.SP_EL0 x.rn)
-    (src : PairView (LdpExact.len x) (seeReset s) (LdpExact.addr x (seeReset s))) :
+    (src : PairView (IsaWitness.Release.TwoRun.LdpExact.len x) (seeReset s) (IsaWitness.Release.TwoRun.LdpExact.addr x (seeReset s))) :
     AuthorityFor c.sec c.r0 f w (Load c x) s := by
   obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur p
   obtain ⟨_,_,_,b⟩ := cur.ready.start
-  exact ⟨⟨wc,wb,ex,sp,TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc _ src.aligned src.low,
+  exact ⟨⟨wc,wb,ex,sp,IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc _ src.aligned src.low,
     b.H.hdataBacked,cur.sep,src.low,src.bytes,src.normal⟩,fr⟩
 
-theorem loadAuth (f : Nat → Bool) (x : LdpExact.Op) (cur : Cursor E.code s pc w)
+theorem loadAuth (f : Nat → Bool) (x : IsaWitness.Release.TwoRun.LdpExact.Op) (cur : Cursor E.code s pc w)
     (p : Physical c.sec c.r0 (seeReset s)) (sp : stackOK s.regs.SP_EL0 x.rn)
-    (src : PairSource (seeReset s) (LdpExact.addr x (seeReset s))) :
+    (src : PairSource (seeReset s) (IsaWitness.Release.TwoRun.LdpExact.addr x (seeReset s))) :
     AuthorityFor c.sec c.r0 f w (Load c x) s := by
-  have sz : LdpExact.len x ≤ 16 := by unfold LdpExact.len; have := x.size; omega
+  have sz : IsaWitness.Release.TwoRun.LdpExact.len x ≤ 16 := by unfold IsaWitness.Release.TwoRun.LdpExact.len; have := x.size; omega
   exact pairAuth f x cur p sp ⟨src.aligned,src.low,fun i hi => src.bytes i (by omega),
     fun i hi => src.normal i (by omega)⟩
 
 theorem storeAuth (f : Nat → Bool) (x : StpOffset.Fields) (cur : Cursor E.code s pc w)
     (p : Physical c.sec c.r0 (seeReset s)) (sp : stackOK s.regs.SP_EL0 x.Rn)
-    (wr : WriteNormalOK E s (StpWord.addr x (seeReset s)) 16)
-    (al : isAligned (StpWord.addr x (seeReset s)) 8 = true)
-    (dst : Destination (fun a => ¬ c.sec a) (seeReset s) (StpWord.addr x (seeReset s)) 16) :
+    (wr : WriteNormalOK E s (IsaWitness.Release.TwoRun.StpWord.addr x (seeReset s)) 16)
+    (al : isAligned (IsaWitness.Release.TwoRun.StpWord.addr x (seeReset s)) 8 = true)
+    (dst : Destination (fun a => ¬ c.sec a) (seeReset s) (IsaWitness.Release.TwoRun.StpWord.addr x (seeReset s)) 16) :
     AuthorityFor c.sec c.r0 f w (Store c x) s := by
   obtain ⟨⟨wc,wb,ex⟩,fr⟩ := coreAuth (c := c) f cur p
   obtain ⟨_,_,_,b⟩ := cur.ready.start
-  exact ⟨⟨wc,wb,ex,sp,TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc _ (beq_iff_eq.mp al)
+  exact ⟨⟨wc,wb,ex,sp,IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H p.enc _ (beq_iff_eq.mp al)
     wr.access.low,b.H.hdataBacked,dst,wr.access.low,wr.normal,al⟩,fr⟩
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Caller

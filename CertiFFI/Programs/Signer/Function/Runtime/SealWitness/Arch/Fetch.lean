@@ -3,7 +3,7 @@ module
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Inverse
 public import CertiFFI.Programs.Signer.Function.Runtime.SealWitness.Arch.Maintained
 import CertiFFI.Card.Rules.Release.Export.CT0Frame
-import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+import CertiFFI.Card.Interrupt.FetchAt
 
 @[expose] public noncomputable section
 set_option autoImplicit false
@@ -11,7 +11,7 @@ namespace CertiFFI.Programs.Signer.Runtime.Seal.ArchWitness
 variable {bt : ProgramWitness.Boot}
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Translate IsaWitness.Std.Release IsaWitness.ModelIface.Model
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
+open IsaWitness.Std.Leak IsaWitness.ModelIface.Step.Leak.L3A.Mapped
 open IsaWitness.ModelIface.Arch.L3A.Chain IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open Sail ArmFull ArmFull.Functions
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch

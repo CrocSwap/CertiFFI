@@ -4,7 +4,7 @@ public import CertiFFI.Programs.Signer.Function.Card.LessThanBitJoin
 public import OSWitness.Standard.V1ResumeEl0
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.EntrySpsrBtype
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.EntrySpsrBits
-public import CertiFFI.Card.Rules.Release.Export.EntryReadsView
+public import IsaWitness.Release.Export.EntryReadsView
 
 /-!
 # `Card.LessThanBit.ResumeUser`: the user half of `hRes` (P1, tworun)
@@ -41,7 +41,7 @@ open IsaWitness.Std.Translate (el0ReadByte? el0FetchPA?)
 theorem views_seeReset [IsaWitness.ModelIface.Step.StepFacts] (p : State) (x : BitVec 64) :
     el0ReadByte? (seeReset p) x = el0ReadByte? p x ∧
       el0FetchPA? (seeReset p) x = el0FetchPA? p x := by
-  exact CertiFFI.Card.Rules.Release.Export.EntryReadsView.views_seeReset p x
+  exact IsaWitness.Release.Export.EntryReadsView.views_seeReset p x
 
 variable {Q : ∀ {α : Type}, State → Call α → Prop} {V : Prog → Prop}
   (I : IsaWitness.Forms.Api.Instance Q V) (hI : I.data = IsaWitness.Forms.Export.data)
@@ -142,7 +142,7 @@ theorem hRes_user_of_el0 {O : OSContract} {F : VA → Prop} (base : BitVec 64)
   -- registers
   obtain ⟨q, d, hRd, hr, hsp, -, -, -, hfp, -, -⟩ := hrec
   have hqbt : q.psr.extractLsb' 10 2 = 0#2 := by
-    rw [CertiFFI.Card.Rules.Release.Export.EntryReadsView.psr_btype_of_reads (seeReset p)
+    rw [IsaWitness.Release.Export.EntryReadsView.psr_btype_of_reads (seeReset p)
       H.ready.aarch64 H.ready.aa64el0 hRd]
     have : (seeReset p).regs.PSTATE.BTYPE = 0#2 := hbt0
     split <;> simp [this]
@@ -283,9 +283,9 @@ theorem hRes_user_ditSsbs {vvar vdso : VA}
   have essbs := congrArg (fun r => r.ssbs) hR
   simp only [userSide, userRegs, hel', hne, beq_self_eq_true, ↓reduceIte, beq_iff_eq]
     at edit essbs
-  have hdit := CertiFFI.Card.Rules.Release.Export.EntryReadsView.psr_dit_of_reads (seeReset p)
+  have hdit := IsaWitness.Release.Export.EntryReadsView.psr_dit_of_reads (seeReset p)
     H.ready.aarch64 H.ready.aa64el0 hRd
-  have hssbs := CertiFFI.Card.Rules.Release.Export.EntryReadsView.psr_ssbs_of_reads (seeReset p)
+  have hssbs := IsaWitness.Release.Export.EntryReadsView.psr_ssbs_of_reads (seeReset p)
     H.ready.aarch64 H.ready.aa64el0 hRd
   refine ⟨?_, ?_⟩
   · simp only [CertiFFI.Card.OS.Standard.abiView, userSide, userRegs, hel', hp0, beq_self_eq_true, ↓reduceIte]

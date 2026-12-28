@@ -2,6 +2,10 @@
 module
 public import CertiFFI.Card.Walk.DirectReady
 public import CertiFFI.Card.Walk.System
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (eretTop extraKept_trans)
+open IsaWitness.Release.Export.Walk (BranchOk)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
@@ -63,7 +67,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 
 open KitMem
 open IsaWitness.Forms.System.Missing11
-open Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 
 namespace Table
 variable {a : Table} {s₀ s t : State} {i : Nat}
@@ -89,7 +93,7 @@ theorem At.direct (cur : a.At s₀ i s) (good : a.Valid) (hi : i+1 < a.len)
 theorem thread (good : a.Valid) (hi : i+1 < a.len) (rt : BitVec 5)
     (cf : classifyForm (a.word i) = some Mrs.form)
     (enc : Mrs.encode (Step.tpidrFields rt) = a.word i) (dst : rt.toNat < 31)
-    (nr : CardNoRetry.NonRaiserWord (a.word i) = true)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (a.word i) = true)
     (ne : (a.word i).extractLsb' 12 20 ≠ eretTop)
     (fg : Step.FgtTpidrOff (seeReset s₀).regs)
     (pc : a.pc i + 4#64 = a.pc (i+1))

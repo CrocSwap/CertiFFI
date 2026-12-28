@@ -14,9 +14,10 @@ view (`ViewKeep`: code image, limb PAs) and `BookFree` registers (`WalkBaseM`: e
 is `BookFree`); `ReadyCfg` by `ObsKeepFacts`; `x0`/`x1`, `PC`, `SEE` spelled out in `ObsKeep`;
 the `LDP` words' read facts by `LdpFactsObs`, the RET word's BRBE by `featureAt_of_obsKeep`. -/
 
+open IsaWitness.Release.Export.TwoRunRegAgree (agree_bank32 agree_bankOptIrq agree_bankVecBool32)
 @[expose] public section
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.TwoRun
-open CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+open IsaWitness.Release.Export.TwoRunRegAgree
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WAluX
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0WLdpT CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0AsmWords
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0AsmCore
@@ -95,9 +96,9 @@ theorem ltbD_obs {k : Nat} {s t : State} (hk : ObsKeep s t) (wc : WordCore (word
   · rw [hk.see]; exact h.1.2.2
 
 theorem va_eq {s t : State} (hk : ObsKeep s t) (x : IsaWitness.Forms.Impl.Forms.LoadStore.LdpOffset.Fields) :
-    CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA x t.regs =
-      CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA x s.regs := by
-  simp only [CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk.ldpVA, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
+    IsaWitness.Release.TwoRun.LdpReadOk.ldpVA x t.regs =
+      IsaWitness.Release.TwoRun.LdpReadOk.ldpVA x s.regs := by
+  simp only [IsaWitness.Release.TwoRun.LdpReadOk.ldpVA, IsaWitness.Forms.Impl.Forms.AddSubShift.rd64,
     gpr_eq hk]
 
 

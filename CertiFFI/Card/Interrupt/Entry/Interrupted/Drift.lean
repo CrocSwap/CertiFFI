@@ -19,6 +19,8 @@ Arm's model does this in a separate step (`__CycleEnd`) that no instruction runs
 it: every register outside `settings` may change. Memory, the registers a program can see and the
 machine settings stay.
 -/
+open IsaWitness.Release.Export.CycleKeepsUser (agree_emu)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgAt_of_agree noAlignCheck_of_agree pstate_EL_of_agree pstate_IL_of_agree pstate_SS_of_agree rLocs rLocs_sub rebuildLocs)
 open IsaWitness.Release.Export.CycleKeepsUser (agree_comp agree_nRW agree_seeReset agree_tstate census_of_agree kmc_of_agree midLocs nonSecure_of_agree secEnc_of_agree)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Entry.Interrupted
@@ -225,7 +227,7 @@ private theorem Drift.early (h : Drift s t) (old : EarlyControls s)
 private theorem Drift.backing (h : Drift s t) (old : DataMemoryBacked s) (u : UserReadyCycle s)
     (v : UserReadyCycle t) : DataMemoryBacked t := by
   have e := h.cfg
-  have le := S3RebuildMem.littleEndian_of_agree h.rebuild
+  have le := IsaWitness.Release.Export.S3RebuildMem.littleEndian_of_agree h.rebuild
     ⟨u.el0, u.aarch64, u.noAArch32Above, u.aa64el0⟩ ⟨v.el0, v.aarch64, v.noAArch32Above, v.aa64el0⟩
     old.littleEndian
   obtain ⟨_, rfl, _⟩ := h

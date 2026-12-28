@@ -1,13 +1,13 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Rules.Release.TwoRun.SecKeepDefs
-public import CertiFFI.Card.Rules.Release.Export.SvebCycleTaken
+public import IsaWitness.Release.Export.SvebCycleTaken
 public import IsaWitness.Release.Export.SvebLeafFlags
 public import IsaWitness.Release.Export.TwoRunSeeReset
 public import CertiFFI.Card.Rules.Release.TwoRun.CycleFetchPairHDE
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildCfg
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+public import IsaWitness.Release.Export.ReadReadyViewFacts
 
 /-!
 # `Release.TwoRun.SecKeep`: generic translation-PA, `IsaWitness.Release.TwoRun.FetchReady`, and `WalkRegsEqHDE` exports
@@ -24,6 +24,8 @@ Thin, card-independent exports for D2122 (`L-a`, `L-b`, `L-c`):
   `WalkNonPubEq`, and `Debug.Off`.
 -/
 
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs tc_sub)
+open IsaWitness.Release.TwoRun (cfgAt_eq_of_walkRegsEqHDE_closed edscr_hde_eq_of_debugOff_closed edscr_hde_zero_of_debugOff_closed edscr_nonHalted_eq_of_debugOff_closed)
 @[expose] public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun
@@ -300,8 +302,8 @@ theorem fetchReady_of_s3Hyp_taken2
           { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none } va =
           some c := (cfgAt_fetchInstrRegs s va).trans hc_s
       have ha' : a ∈ (Translate.translate c (Translate.memOf (seeReset t)) acc va).reads := ha
-      rw [CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t2 hc_x acc,
-          CertiFFI.Card.Rules.Release.Export.SvebCycleTaken.reads_of_taken t1 hc_s0 acc] at ha'
+      rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t2 hc_x acc,
+          IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken t1 hc_s0 acc] at ha'
       exact hFR.tables va c acc hc_sN a ha' i hi
     inScope := by
       have hacc_t : ifetchAcc t = some acc20 := by

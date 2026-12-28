@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.WriteReadyProbeDefs
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscSealWitnessStart
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUMem
+public import CertiFFI.Card.Rules.Release.Export.KitStpGpr
 
 /-!
 # `WriteReady` is satisfiable (D2049 store-kit probe)

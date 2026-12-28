@@ -1,10 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunInterruptHalf
 public import CertiFFI.Card.Interrupt.DataStart
 public import CertiFFI.Card.Interrupt.Paired
 
 /-! A pair aligned to its element width has two individually aligned
 halves. The second translation is taken in the actual intermediate state. -/
+open IsaWitness.Release.Export.Interrupt (halfBounds)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Interrupt
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux
@@ -20,10 +22,6 @@ variable {P : VA → Prop} {v : VA} {s t : State} {acc : ArmFull.AccessDescripto
   {c : Cfg} {p : RunStep}
 
 variable {n : Nat}
-
-theorem halfBounds (w : n = 8 ∨ n = 16) :
-    readHalf n + readHalf n = n ∧ (readHalf n = 4 ∨ readHalf n = 8) := by
-  rcases w with rfl | rfl <;> decide
 
 abbrev upper (v : VA) (n : Nat) := Sail.BitVec.addInt v (readHalf n)
 

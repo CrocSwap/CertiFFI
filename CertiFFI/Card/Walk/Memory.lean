@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Walk.Step
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.WriteKeep
 public import CertiFFI.Card.Bridge.Release.Export.UserSveReached
+open IsaWitness.Release.Export.KitMem (InFootX OwnWritesView)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 open IsaWitness.Release.Export.KitMem (InFoot Untagged WriteNoAlias)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -65,7 +67,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 
 open KitMem
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf)
-open Site (el0ReadByte_seeReset)
+open IsaWitness.Release.Export.Walk.Site (el0ReadByte_seeReset)
 
 variable {s t : State} {q b : BitVec 64} {n : Nat}
 

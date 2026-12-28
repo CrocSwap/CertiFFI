@@ -2,10 +2,12 @@
 module
 public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.ComparatorStep
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.FrameV1
-public import CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.CycleKeepsUser
 public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Keeps
 
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0 modelFacts_Model_Regime modelFacts_Model_SimdAccess)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Open_Translate_IgpCongr arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
@@ -15,7 +17,7 @@ open IsaWitness.Std.UserView.Abi
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof IsaWitness.Std.Release
 open CertiFFI.Card.Rules.Release.Export
-open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT SveV1Closed
+open S3Rebuild S3RebuildCfg CycleKeepsUserSplitPL CycleKeepsUserSplitPT IsaWitness.Release.Export.SveV1Closed
 set_option autoImplicit false
 
 attribute [local instance] missingSysValid s3V2Top_Facts
@@ -43,7 +45,7 @@ attribute [local instance] arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receip
 attribute [local instance] modelFacts_Model_Regime modelFacts_Model_SimdAccess
 attribute [local instance] arch_ArchFacts_Open_Translate_IgpCongr
 
-open CardNoRetry CertiFFI.Card.Rules.Std.Cycle
+open IsaWitness.Release.Export.CardNoRetry CertiFFI.Card.Rules.Std.Cycle
 
 open CalleeSummary SvebM1b
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary
@@ -59,7 +61,7 @@ The whole low user read view is preserved, including aliases. -/
 variable {u t : State}
 
 theorem Frame.refl (s : State) : Frame s s :=
-  ⟨regFrameV1_refl _, TwoRunRegAgree.agree_refl _ _, Step.Keeps.refl _, fun _ _ => rfl⟩
+  ⟨regFrameV1_refl _, IsaWitness.Release.Export.TwoRunRegAgree.agree_refl _ _, Step.Keeps.refl _, fun _ _ => rfl⟩
 
 theorem Frame.trans (f : Frame s u) (h : Frame u t) : Frame s t :=
   ⟨regFrameV1_trans f.1 h.1, IsaWitness.Release.Export.CycleKeepsUser.agree_comp f.2.1 h.2.1,
@@ -71,7 +73,7 @@ private theorem tls {A B : Regs} (k : Bank_BitVec_64) (h : B.bank_BitVec_64 k = 
   cases List.mem_singleton.mp mem
   change { B with bank_BitVec_64 := RegMap.set B.bank_BitVec_64 k (A.bank_BitVec_64 k) } = B
   rw [← h]
-  exact TwoRunRegAgree.agree_refl [.bBitVec_64 k] B (.bBitVec_64 k) mem
+  exact IsaWitness.Release.Export.TwoRunRegAgree.agree_refl [.bBitVec_64 k] B (.bBitVec_64 k) mem
 
 theorem frame_step {base : BitVec 64} {g : Rs} {k : Nat} (hk : k < 35)
     (line : Running base a0 a1 a2 a3 b0 b1 b2 b3 g k u)

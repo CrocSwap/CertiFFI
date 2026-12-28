@@ -5,6 +5,7 @@ public import CertiFFI.Card.Walk.Direct
 public import CertiFFI.Card.Walk.Cbz
 public import CertiFFI.Card.Walk.Cbnz
 public import CertiFFI.Card.Walk.Bl
+open IsaWitness.Release.Export.SvebM1b (formAvoidsOkPL_append_left)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView

@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.KitStoreUSp
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.StoreF
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Scalar
 public import CertiFFI.Card.Walk.WritePair
 public import CertiFFI.Card.Walk.LoadU
@@ -13,8 +13,10 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
 public import CertiFFI.Card.Walk.PairOff
-public import CertiFFI.Card.Rules.Release.Export.SvebLdpAgree
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.MrsFrame
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0Step
+open IsaWitness.Release.Export.SvebM1b (hfw_of_fetch kit_hend_of)
+open IsaWitness.Release.TwoRun.ScalarStore (Op word)
 open IsaWitness.Release.Export.Walk (Ready)
 open IsaWitness.Release.Export.SvebM1b (canon_eq_full reachFetchHyp)
 @[expose] public noncomputable section
@@ -79,9 +81,9 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 open Forms.LoadStore
 open CertiFFI.Card.Walk.Site
 
-open CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step
-open CertiFFI.Card.Rules.Release.Export.KitLdpPost
+open IsaWitness.Release.Export.KitLdpPost
 open IsaWitness.Std.Mem.Store
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
 
@@ -110,10 +112,10 @@ theorem storeAgreeBase {s t : State} {pc : BitVec 64} {w : BitVec 32}
   have hend := kit_hend_of (w := w) H B.hcs B.hWR B.hRS cyc.1
   have hf := hfw_of_fetch B.hfetch
   obtain ⟨sExec, st, t1, sMid, ⟨sF, drawn, hre⟩, _, est, _, post, _, hm, _, ha⟩ :=
-    KitStore.storeU_instrB I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
+    IsaWitness.Release.Export.KitStore.storeU_instrB I₀ rfl IsaWitness.Export.C2.cfgAtControlLocal IsaWitness.Export.S4.s4_fetchInstr
       ⟨IsaWitness.Export.CallNoSee.primNoSee_call
         IsaWitness.ModelIface.Step.Export.ModelCallsNoSee.modelCallsNoSee⟩
-      (CanonDraws.canon_seeClean _ rfl) (CanonDraws.canon_drawsSafe _ rfl Rat)
+      (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl) (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl Rat)
       H cyc _ hf data full cf exec form.seeIndex ks cases_eq fields enc
       dsz rn rt offset shape IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
       (fun a b => b.regs = a.regs) (fun s0 hr => by
@@ -121,7 +123,7 @@ theorem storeAgreeBase {s t : State} {pc : BitVec 64} {w : BitVec 32}
         refine ⟨bt,sp, fun u D e m => ?_⟩
         obtain ⟨hw,al⟩ := ready u D e m
         rw [← e]
-        obtain ⟨v,run,post⟩ := KitStore.writeCall_post hw rfl rfl al
+        obtain ⟨v,run,post⟩ := IsaWitness.Release.Export.KitStore.writeCall_post hw rfl rfl al
           (Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData dsz rt u.regs))
         refine ⟨v,?_,post.1⟩
         exact run) InstrFrame.endFp hend
@@ -140,7 +142,7 @@ theorem storeAgreeBase {s t : State} {pc : BitVec 64} {w : BitVec 32}
       exact ok l hl)
   have mid : Agree [l] st.regs sMid.regs := by
     rw [hm, post]
-    unfold KitStore.storeRegs
+    unfold IsaWitness.Release.Export.KitStore.storeRegs
     split
     · exact agree_of_restore (IsaWitness.Forms.Impl.LdstKit.spe_frames _) (by
         have ok : ∀ z ∈ g4Locs, ∀ y ∈ IsaWitness.Forms.Impl.LdstKit.speFp, y.overlaps z = false :=

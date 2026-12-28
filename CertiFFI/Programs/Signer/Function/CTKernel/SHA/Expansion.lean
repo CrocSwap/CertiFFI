@@ -2,10 +2,11 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtSha256CompressBlocks
 public import CertiFFI.Programs.Signer.Function.CTKernel.SHA.Stack
-public import CertiFFI.Card.Walk.Counter
+public import CertiFFI.Card.Walk.Compare
 public import CertiFFI.Card.Walk.WordResult
 
 /-! The schedule expansion loop in the generated compression block. -/
+open IsaWitness.Release.Export.Walk.WordResult (add64)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.SHA.Expansion
 open CertiFFI.Programs.Signer.Function.Card.EcdsaSign
@@ -40,7 +41,7 @@ theorem dest :
 theorem nextOffset :
     (b3_g_20 base g sp fl V a b c)[9] = g[9] + 4#64 := by
   simp
-  rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
   change (b3_g_16 base g sp fl V a b c)[9] + 4#64 = _
   simp
 
@@ -71,8 +72,8 @@ theorem untouched (i : Fin 31) (hi : i.val < 8 ∨ 16 < i.val) :
 theorem branch (k : Nat) (off : g[9].toNat + 4 + 4 * k = 256) :
     condHolds 1#4 (b3_fl_21 base g sp fl V a b c) = (k != 0) := by
   unfold condHolds
-  apply Walk.Counter.branch_ne _ k
-  apply Walk.Counter.compareEnd ⟨1,31,9,256,0⟩
+  apply IsaWitness.Release.Export.Walk.Counter.branch_ne _ k
+  apply IsaWitness.Release.Export.Walk.Counter.compareEnd ⟨1,31,9,256,0⟩
     (snapRegs (pcAt base 20) (b3_g_20 base g sp fl V a b c) sp 0#4)
     256 4 k rfl rfl _ (by decide)
   change (b3_g_20 base g sp fl V a b c)[9].toNat + 4 * k = 256
@@ -91,13 +92,13 @@ theorem start (msg : Bytes 64) (h : Stack V sp msg 16) :
   · simp [block2_out, b2_g_14, b2_g_13, b2_g_12]
     exact low_load _
   · have init (r : Vector (BitVec 64) 31) :
-        KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,9⟩ r = 64#64 := by
-      change KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,9⟩ (Vector.replicate 31 0) = _
+        IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,9⟩ r = 64#64 := by
+      change IsaWitness.Release.Export.KitL1.moveWideG .MoveWideOp_Z ⟨0,0,64,9⟩ (Vector.replicate 31 0) = _
       decide +kernel
     simp [block2_out, b2_g_14, b2_g_13]
     exact init _
   · simp [block2_out, b2_g_14]
-    rw [KitL1.addSubImmU_val64 _ _ _ rfl]
+    rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]
     exact BitVec.add_zero _
   · exact h
 

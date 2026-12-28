@@ -12,7 +12,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CycleReg
 public import CertiFFI.Card.Bridge.Release.TwoRun.FetchReadySame
 public import CertiFFI.Card.Rules.Release.TwoRun.ViewKeep
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.DebugOffRegs
-public import CertiFFI.Card.Rules.Release.Export.QuietOff
+public import IsaWitness.Release.Export.QuietOff
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.FetchViewKeep
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.ChoiceAgreeOff
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.PmuOcc
@@ -36,6 +36,8 @@ Internal (stage 1). Non-vacuity: by the CT0 card instance, at the Export land (s
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.Export.QuietOff (pmuEvent_keeps_off spePre_keeps_off)
+open IsaWitness.Release.TwoRun (hpoll_of_quiet sFetchPairAt_weakHDE₀)
 @[expose] public section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.CT0T6
 open CertiFFI.Card.Rules.Release.TwoRun
@@ -48,7 +50,7 @@ open IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.Translate Is
 open IsaWitness.Release.TwoRun IsaWitness.Release.Export
 open IsaWitness.Std.Cycle.InstrFrame (agree_sub)
 open IsaWitness.ModelIface.Arch.QuietEdscr (pmuEvent_edscr spePre_edscr)
-open CertiFFI.Card.Rules.Release.Export.QuietOff (pmuEvent_keeps_off spePre_keeps_off)
+open IsaWitness.Release.Export.QuietOff (pmuEvent_keeps_off spePre_keeps_off)
 open IsaWitness.Std.Mem IsaWitness.Std.Mem.Store IsaWitness.ModelIface.Step.TwoRun
 set_option autoImplicit false
 
@@ -229,7 +231,7 @@ set_option maxRecDepth 30000
 private theorem scr_keep {fp : List Loc} {s t : State} (h : FpKeep fp s t)
     (hd : Disj fp [.bBitVec_64 .SCR_EL3]) :
     Register.SCR_EL3.get t.regs = Register.SCR_EL3.get s.regs :=
-  (CertiFFI.Card.Rules.Release.Export.TwoRunRegAgree.agree_bank64
+  (IsaWitness.Release.Export.TwoRunRegAgree.agree_bank64
     (h.agree (ls := [.bBitVec_64 .SCR_EL3]) hd) (by simp)).symm
 
 private theorem nsc_keep {fp : List Loc} {s t : State} (h : FpKeep fp s t)
@@ -595,11 +597,11 @@ theorem ct0V_of_words {real : Type} [SailReal real] [SailReal.Laws real]
     have hsinvP₀ : ∀ s, q0 (D k) s → q0 (D k) (IsaWitness.ModelIface.Arch.S3Fetch.setReg
         IsaWitness.ModelIface.Arch.S3Fetch.pipeReg () s) := fun s hs =>
       ⟨hbookD k hk _ _ hs.1 (CycleRegFrame.bookKeep_pipeReg s) (.inl rfl),
-        FetchPre.fetchReady_pipeReg hs.2⟩
+        IsaWitness.Release.TwoRun.FetchPre.fetchReady_pipeReg hs.2⟩
     have hsinvA₀ : ∀ s, q0 (D k) s → q0 (D k) { s with regs := fetchAddrSet s.regs } :=
       fun s hs => ⟨hbookD k hk _ _ hs.1 (CycleRegFrame.bookKeep_fetchAddr s)
         (.inl rfl),
-        FetchPre.fetchReady_fetchAddrSet hs.2⟩
+        IsaWitness.Release.TwoRun.FetchPre.fetchReady_fetchAddrSet hs.2⟩
     have hF : SFetchPairAt eraseValue ⟨(fetchLab (D k)).lab, q0 (D k)⟩ (fetchLab (D k))
         (fetchLab (D k)) (fun _ => True) := by
       refine sFetchPairAt_weakHDE₀ (hpcPub k hk)
@@ -616,7 +618,7 @@ theorem ct0V_of_words {real : Type} [SailReal real] [SailReal.Laws real]
         (__FetchInstr u.regs._PC : SailM (__InstrEnc × BitVec 32)) u = .ok f t →
         f = (.__A64, w k) := fun u t f hu hf => by
       obtain ⟨b0, b1, b2, b3, hcd, hw⟩ := (hc u hu.1).code
-      rw [CertiFFI.Card.FetchWord.fetch_eq_of_fetchReady hu.2 hcd hf, hw]
+      rw [IsaWitness.Release.Export.FetchWord.fetch_eq_of_fetchReady hu.2 hcd hf, hw]
     have okff : ∀ t, q0 (D k) t → ∃ f u, (userFetchAddr >>= fun pc =>
         (__FetchInstr pc : SailM (__InstrEnc × BitVec 32))) t = .ok f u := fun t ht => by
       obtain ⟨b0, b1, b2, b3, hcd, -⟩ := (hc t ht.1).code

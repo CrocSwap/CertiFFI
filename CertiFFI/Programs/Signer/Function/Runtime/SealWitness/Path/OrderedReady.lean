@@ -6,8 +6,8 @@ open IsaWitness.Release.Export.SvebM1b (site_mem site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
-open CertiFFI.Card.Rules.Release.Export.SvebM1b
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
+open IsaWitness.Release.Export.SvebM1b
+open IsaWitness.Release.Export.CodeFetchView
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
@@ -16,7 +16,7 @@ open CertiFFI.Card.Rules.Std.Cycle
 open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.ReadReadyViewTc
 set_option autoImplicit false
 
-open IsaWitness.Release.Export.ReadReadyView CertiFFI.Card.Rules.Release.Export.ReadReadyView in
+open IsaWitness.Release.Export.ReadReadyView in
 theorem orderedReady [IsaWitness.ModelIface.ModelFacts.ForArch]
     [IsaWitness.ModelIface.Arch.S3Fetch.Facts]
     [IsaWitness.ModelIface.ModelFacts.Kit.Memory.Internal.Security.Facts]

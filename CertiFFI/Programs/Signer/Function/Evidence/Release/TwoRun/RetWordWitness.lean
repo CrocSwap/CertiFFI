@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.RetFrameKeep
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetPublicDefs
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.RetEntryState
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.DecodeNoErrRetWitness
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import CertiFFI.Card.Interrupt.FetchAt
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.GprsScope
 
 /-! # `Release.TwoRun.RetWordWitness`: D2049 witnesses for E-ret
@@ -17,6 +17,7 @@ the step-start `SEE` reset it holds with `SEE = -1`, so the start predicate `I �
 every field of the record is used along a real run. Instances: the closed ones (`SveV1Closed`).
 -/
 
+open IsaWitness.Release.TwoRun.RetWord (RetBase retBase_stepInv ret_decode_run_flat)
 @[expose] public section
 open Sail ArmFull IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Forms
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness IsaWitness.Release.TwoRun.RetWord
@@ -63,10 +64,10 @@ theorem retWord_nonvacuous {real : Type} [SailReal real] [SailReal.Laws real] (k
   haveI := IsaWitness.Std.SveV1.stepSupplier
   have hb := retBase_st0 k
   have hu : UserReady Impl.Forms.Branch.RET.form (st0 k) :=
-    RetWord.RetStepInv.userReady retBase_stepInv hb (see_st0 k)
+    IsaWitness.Release.TwoRun.RetWord.RetStepInv.userReady retBase_stepInv hb (see_st0 k)
   have hbf := IsaWitness.Release.TwoRun.btiFault_of_btype
     (see := Impl.Forms.Branch.RET.form.seeIndex) hb.2.1.1.1
-  obtain ⟨t, ht⟩ := CertiFFI.Card.Rules.Release.TwoRun.ret_decode_ok_ready (real := real) RetWord.retX30 pc hu hbf
+  obtain ⟨t, ht⟩ := IsaWitness.Release.TwoRun.ret_decode_ok_ready (real := real) RetWord.retX30 pc hu hbf
     hb.1 hb.2.1.1.2
   have hf := ret_decode_run_flat RetWord.retX30 pc hu hbf hb.1 hb.2.1.1.2 ht
   have enc : Impl.Forms.Branch.RET.data.encode RetWord.retX30 = 0xd65f03c0#32 := by decide

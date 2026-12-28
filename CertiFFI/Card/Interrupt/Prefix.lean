@@ -76,7 +76,7 @@ theorem OpenStart.branch {w : BitVec 32} (start : OpenStart P k p l s)
     (el : s.regs.PSTATE.EL = 0#2) (ref : p.pre.regs.PSTATE.EL = 0#2)
     (gp : GuardTemplate entry p.pre) (gp' : GuardTemplate entry s)
     (got : fetchWord? (resetSeeV42 s) s.regs._PC = some w)
-    (h : CertiFFI.Card.Walk.BranchOk p.pre) : CertiFFI.Card.Walk.BranchOk s := by
+    (h : IsaWitness.Release.Export.Walk.BranchOk p.pre) : IsaWitness.Release.Export.Walk.BranchOk s := by
   have bt := start.saved.btype
   rw [btype_of_el el,btype_of_el ref] at bt
   rcases bt with bt | bt

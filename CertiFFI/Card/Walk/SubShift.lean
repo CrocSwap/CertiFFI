@@ -3,6 +3,8 @@ module
 public import CertiFFI.Card.Walk.Shift
 
 /-! `SUB` with a shifted register operand, as a walker step (the twin of `addShift`). -/
+open IsaWitness.Release.Export.KitL1 (addSub_hWf_keep addSub_hWgA addSub_hWx flagWrite_hW flagWrite_kept gprVec hWg_of_gpr onGpr userNZCV)
+open IsaWitness.Release.Export.SvebM1b (addSub_prog btiCases_shape)
 open IsaWitness.Release.Export.Walk (Ready)
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk

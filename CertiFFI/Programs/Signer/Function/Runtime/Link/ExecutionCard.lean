@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.Card
 public import CertiFFI.Programs.Signer.Function.Runtime.Link.Actual
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 missingSysValid)
 open IsaWitness.Std.UserView.Abi (Image)
 public section
@@ -14,7 +15,7 @@ open IsaWitness.Std (State)
 open OSWitness.Standard.SealStep LinkConsumers
 set_option autoImplicit false
 open IsaWitness.Std.UserView.Abi OSWitness.Standard.V1Join
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open IsaWitness.Std.UserView IsaWitness.Std.Cycle
 
 open CertiFFI.Programs.Signer.Function.Card.LessThanBitClose

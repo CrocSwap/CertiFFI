@@ -5,7 +5,7 @@ public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.S4
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.C2
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.CallNoSee
 public import CertiFFI.Card.Bridge.ModelIface.Step.Export.ModelCallsNoSee
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Card.Bridge.Release.Export.DrawsPure
 public import CertiFFI.Card.Rules.Release.Export.GicPendingMono
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
@@ -58,10 +58,10 @@ theorem ct0_witness_facts :
     (type_of% @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.x1) ∧
     (type_of% @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cfgAt_low) ∧
     (type_of% @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.mem) ∧
-    (type_of% @_root_.CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe) ∧
-    (type_of% @_root_.CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean) ∧
+    (type_of% @_root_.IsaWitness.Release.Export.CanonDraws.canon_drawsSafe) ∧
+    (type_of% @_root_.IsaWitness.Release.Export.CanonDraws.canon_seeClean) ∧
     (type_of% @_root_.IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor) ∧
-    (type_of% @_root_.CertiFFI.Card.Rules.Release.Export.GicPendingMono.instrCycle_gicPendingMono) ∧
+    (type_of% @_root_.IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono) ∧
     (type_of% @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.mem_stK_low) ∧
     IsaWitness.Std.Cycle.s4_fetchInstr_stmt ∧ IsaWitness.Std.ArchFacts.CfgAtControlLocal ∧
     IsaWitness.Cycle.Proof.S3V2.SeeRetryInv.PrimNoSee := by
@@ -92,10 +92,10 @@ theorem ct0_witness_facts :
      @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.x1,
      @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cfgAt_low,
      @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.mem,
-     @_root_.CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe,
-     @_root_.CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean,
+     @_root_.IsaWitness.Release.Export.CanonDraws.canon_drawsSafe,
+     @_root_.IsaWitness.Release.Export.CanonDraws.canon_seeClean,
      @_root_.IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor,
-     @_root_.CertiFFI.Card.Rules.Release.Export.GicPendingMono.instrCycle_gicPendingMono,
+     @_root_.IsaWitness.Release.Export.GicPendingMono.instrCycle_gicPendingMono,
      @_root_.CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness.mem_stK_low,
      IsaWitness.Export.S4.s4_fetchInstr, IsaWitness.Export.C2.cfgAtControlLocal,
      ⟨IsaWitness.Export.CallNoSee.primNoSee_call

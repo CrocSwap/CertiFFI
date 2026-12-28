@@ -13,6 +13,9 @@ public import CertiFFI.Programs.Signer.Function.Card.EntryInterrupted
 
 /-! As Theorem.lean, and others write one byte outside the declared memory before the return instruction runs. -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_agree cfgCarry_of_hyp rebuildLocs)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP_det)
 @[expose] public noncomputable section
 open CertiFFI.Card.Interrupt.Entry CertiFFI.Card.Interrupt.Entry.Interrupted
@@ -34,7 +37,7 @@ set_option maxRecDepth 20000
 set_option maxHeartbeats 300000
 open CertiFFI.Programs.Signer.Runtime.Seal.ProgramWitness
 open CertiFFI.Programs.Signer.Runtime.SealWitness.Path
-open S3RebuildMem CycleKeepsUser CertiFFI.Card.Execution.Assumptions
+open S3RebuildMem CycleKeepsUser IsaWitness.Release.Export.Assumptions
 open IsaWitness.Std.Cycle.InstrFrame IsaWitness.Std.Cycle.Proof.S3V2Surge
 open IsaWitness.Release IsaWitness.Release.Export IsaWitness.Std.Regime
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
@@ -108,7 +111,7 @@ open IsaWitness.Cycle.Proof.User.Translation (ReadDescDisjoint)
 
 open CertiFFI.Programs.Signer.Runtime.Seal.Evidence.Join (kernel record)
 open CertiFFI.Programs.Signer.Runtime (SignerFootprint)
-open IsaWitness.Std.Regime CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Std.Regime IsaWitness.Release.Export.Assumptions
 
 open OSWitness.Contract OSWitness.Machine OSWitness.Linux OSWitness.Standard OSWitness.Deploy
 open OSWitness.Standard.SealStep OSWitness.Deploy.MemLink OSWitness.Standard.SealHardware
@@ -207,7 +210,7 @@ theorem atWritten {F : VA → Prop} {e s : State} {k : LinuxK} {pc : BitVec 64} 
       by rw [at']; exact code', cls, l, i, e', k', retry⟩
   have hS : Agree IsaWitness.Release.Export.CycleKeepsUser.keepLocs (seeReset s).regs
       (seeReset (written s q b)).regs :=
-    fun l hl => ag l (CertiFFI.Card.Rules.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
+    fun l hl => ag l (IsaWitness.Release.Export.S3RebuildCfg.keepLocs_sub l hl)
   have start := S3RebuildStart.start_of_entry (real := Rat) (s := written s q b)
     ⟨rdy.aa64el0, rdy.noAArch32Above, rdy.implementationParameters,
       rdy.securityEncoding, rdy.census, hc.intCfg, hc.nonSecure, hc.gcsEnRes0,
@@ -300,7 +303,7 @@ theorem edge {atomic : Edge} {s u : State} {pc : BitVec 64} {w : BitVec 32}
     (h : At P sB s kernel pc w)
     (cyc : SailCycleV42 Rat s u) (el : u.regs.PSTATE.EL = 0#2)
     (bytes : ∀ v, userMem s v = userMem u v)
-    (nr : CardNoRetry.NonRaiserWord w = true) (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true) (plain : w.extractLsb' 12 20 ≠ 0xD69F0#20)
     (low : pc.toNat + 4 ≤ 2^55) (cov : ∀ i < 4, P (pc + BitVec.ofNat 64 i))
     (row : RowEvidence P (step s u) w → FullResidue sB P (step s u) w) :
     ∃ c, (recordedSys record.main atomic).step kernel (step s u) (some c,.user) kernel := by

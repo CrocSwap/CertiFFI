@@ -1,11 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Execution.Assumptions.Routes
+public import IsaWitness.Release.Export.Assumptions.Routes
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealLdp
 public import CertiFFI.Card.Rules.Release.Export.S3EntryOfFrame
-public import CertiFFI.Card.Rules.Release.Export.S3RebuildFetchFrame
-public import CertiFFI.Card.Rules.Release.Export.CardJoinKit
-public import CertiFFI.Card.Rules.Release.Export.TwoRunCycleKeep
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameNext
+public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FrameQuiet
+public import CertiFFI.Card.Walk.Table
 public import CertiFFI.Card.Rules.Release.Export.SvebBtypeEnd
 /-!
 # The sealed card's first instruction: the post state's entry facts (D2504 S4)
@@ -21,12 +21,14 @@ encoding latch. The memory facts move along the cycle's two `TakenInv` hops
 (`SvebCycleTaken.cycle_taken`) with the configuration kept; the register facts along the rebuild
 agreement (`next_agree`).
 -/
+open IsaWitness.Release.Export.S3Rebuild (next_agree)
+open IsaWitness.Release.Export.S3RebuildCfg (rebuildLocs rebuild_agree tc_sub)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 @[expose] public noncomputable section
 set_option autoImplicit false
 
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealLdp
-open CertiFFI.Card.Execution.Assumptions
+open IsaWitness.Release.Export.Assumptions
 open IsaWitness.Release IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
@@ -50,7 +52,7 @@ private theorem readsBacked_taken {s e : State} (ti : TakenInv s e)
         (e.mem.get? (a + i)).isSome ∧ isMMIO (a + i) = false := by
   intro va c hce acc a ha i hi
   have hcs : cfgAt s va = some c := (hc va).symm.trans hce
-  rw [SvebCycleTaken.reads_of_taken ti hcs acc] at ha
+  rw [IsaWitness.Release.Export.SvebCycleTaken.reads_of_taken ti hcs acc] at ha
   exact ⟨S3V2Surge.takenInv_dom' ti _ (hb va c hcs acc a ha i hi).1,
     (hb va c hcs acc a ha i hi).2⟩
 
@@ -88,7 +90,7 @@ theorem ldp0_post (real : Type) [SailReal real] [SailReal.Laws real] :
   obtain ⟨t, ⟨c, acc, sF, B⟩, hcyc, hc, hpc, hg, hview, hcfgT, hres⟩ := ldp0_cycle real
   have hst := seeReset_stS
   have hav := hav0
-  obtain ⟨sX, ti1, c1, ti2, c2⟩ := SvebCycleTaken.cycle_taken B hav hcyc
+  obtain ⟨sX, ti1, c1, ti2, c2⟩ := IsaWitness.Release.Export.SvebCycleTaken.cycle_taken B hav hcyc
   rw [hst] at ti1 c1 c2
   have c2' : ∀ va, cfgAt (seeReset t) va = cfgAt sX va := fun va => (c2 va).trans (c1 va).symm
   have hag := next_agree B hav hcyc
@@ -102,10 +104,10 @@ theorem ldp0_post (real : Type) [SailReal real] [SailReal.Laws real] :
       B.hfetch hav B.hK B.hP hcyc
   obtain ⟨chip, os, run, cs, emu, up⟩ := S3EntryOfFrame.entry_of_frame B hav hcyc
   have hb := readsBacked_taken ti2 c2' (readsBacked_taken ti1 c1 readsBacked)
-  have hfeat := TwoRunCycleKeep.feat_keep B hav hcyc
+  have hfeat := IsaWitness.Release.Export.TwoRunCycleKeep.feat_keep B hav hcyc
   have hc0 : cfgAt stS 0x80#64 = cfgAt stS 0#64 := cfgAt_low 0x80 (by omega)
   obtain ⟨c0, hc0'⟩ : ∃ c0, cfgAt stS 0#64 = some c0 := Option.isSome_iff_exists.mp (total _)
-  have hreg := (CardJoinKit.host_of_rebuildAgree (hc0.trans hc0') hag)
+  have hreg := (IsaWitness.Release.Export.CardJoinKit.host_of_rebuildAgree (hc0.trans hc0') hag)
   have hpcR : (seeReset t).regs._PC = 0x84#64 := hpc
   have hIn : InScope (seeReset stS) (seeReset stS).regs._PC acc c := by
     cases B.H.tr <;> assumption
@@ -123,10 +125,10 @@ theorem ldp0_post (real : Type) [SailReal real] [SailReal.Laws real] :
       exact hIn.cfg
     exact hb _ c e fetchAccess
   refine ⟨t, hc, hpc, hg, hview, hres, ?_, fun i hi => ?_, hb, ?_, ?_, ?_, chip, os, run, cs, emu,
-    up, ?_, SvebM1b.next_btypeNext hcyc, ⟨by rw [hfeat]; decide +kernel,
+    up, ?_, IsaWitness.Release.Export.SvebM1b.next_btypeNext hcyc, ⟨by rw [hfeat]; decide +kernel,
       by rw [hfeat]; decide +kernel⟩,
     ⟨by rw [hfeat]; decide +kernel, by rw [hfeat]; decide +kernel, by rw [hfeat]; decide +kernel⟩,
-    ?_, TwoRunCycleKeep.enc_a64 B hav hcyc⟩
+    ?_, IsaWitness.Release.Export.TwoRunCycleKeep.enc_a64 B hav hcyc⟩
   · exact (IsaWitness.Cycle.Proof.User.Translation.read_map_taken ti2 c2').1
       ((IsaWitness.Cycle.Proof.User.Translation.read_map_taken ti1 c1).1 readDescDisjoint)
   · exact IsaWitness.Release.Export.SvebLeafFlags.normalLeaf_of_taken ti2 c2'
@@ -138,7 +140,7 @@ theorem ldp0_post (real : Type) [SailReal real] [SailReal.Laws real] :
   · rw [show Register.SCR_EL3.get (seeReset t).regs = Register.SCR_EL3.get stS.regs from
       hreg.2.2]
     exact irq
-  · exact S3RebuildFromFrame.hcfg B hraw hcyc hoa
+  · exact IsaWitness.Release.Export.S3RebuildFromFrame.hcfg B hraw hcyc hoa
       (by rw [hpcR, hst, pc]; decide) hdesc
   · have h := congrArg (fun q : Regs => Register.__tlb_enabled.get q)
       (next_agree B hav hcyc (.bBool .__tlb_enabled) (tc_sub (.bBool .__tlb_enabled)

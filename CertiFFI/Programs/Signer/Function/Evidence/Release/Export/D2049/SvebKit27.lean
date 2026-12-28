@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CardExitHcr
+public import IsaWitness.Release.Export.TwoRunCardExitHcr
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqCycle
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqWitness
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3
@@ -17,6 +17,8 @@ bytes from `readByte`) and word 0's static facts (`LineCertS3.static0`); the wor
 (`siteLdp_of_view`: X1 = 0 at `stP`, the 16 bytes at VA 8 read zero). `RouteQuiet` holds by
 `HCR_EL2.TGE = 1` (`LtbIrqWitness.tge`).
 -/
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.SveV1Closed (arch_ArchFacts_Debug_Config arch_ArchFacts_Exception_AbortHandoff_Part1 arch_ArchFacts_Exception_EntryCatchRuns arch_ArchFacts_Exception_EntryIesbObserved arch_ArchFacts_Exception_EntryInterruptRoutes arch_ArchFacts_Exception_IntHookEl0 arch_Fetch_Receipt_Lo32_Open hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0 arch_ArchFacts_Debug_Off_Pmu arch_ArchFacts_Exception_RestoreAlg arch_ArchFacts_Exception_RestoreCompose arch_ArchFacts_Exception_RestoreComposeMono arch_ArchFacts_Fetch_FetchControl arch_ArchFacts_Fetch_FetchTransport arch_ArchFacts_Fetch_FetchWord arch_ArchFacts_Translate arch_ArchFacts_Translate_L2_AFDB arch_ArchFacts_Translate_L2_Igp arch_ArchFacts_Translate_L2_Loop arch_ArchFacts_Translate_L2_Pre arch_ArchFacts_Translate_L2_S1Top arch_ArchFacts_Translate_L2_Tail arch_ArchFacts_Translate_L2_TopAddr arch_ArchFacts_Translate_L2_TopFrame arch_ArchFacts_Translate_L2_TopFull arch_ArchFacts_Translate_PropsWalk arch_ArchFacts_Translate_WpDet arch_S3Fetch arch_S3Interrupt arch_S3ProfileOff missingSysValid modelFacts_Add_PairReads modelFacts_ForArch modelFacts_Kit_Memory_Security modelFacts_Model_EndOfDecode modelFacts_Model_LocFrame_Restore s3V2Top_Facts s3V2Top_Leaves step_S3ExecChain step_S3ExecSet step_S3MemHelpers step_S3SyncEnd step_S3Undef step_StepFacts step_UserEndFrame)
 @[expose] public noncomputable section
 set_option autoImplicit false
@@ -28,7 +30,7 @@ open Sail ArmFull ArmFull.Functions
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Release IsaWitness.Std.UserView IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqWitness (stP)
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (cb word0 static0 x0F s4F cclF)
 
@@ -94,14 +96,14 @@ theorem viewP : CertiFFI.Card.Rules.Release.Export.LineCert.LdpView
   have key : ∀ i < 16, (0x8#64 : BitVec 64) + BitVec.ofNat 64 i = BitVec.ofNat 64 (0x8 + i) := by
     decide
   have hb : ∀ i < 16, CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.pageByte (0x8 + i) =
-      (CertiFFI.Card.Rules.Release.Export.SvebM1b.pair16 0 0).extractLsb' (8 * i) 8 := by decide +kernel
+      (IsaWitness.Release.Export.SvebM1b.pair16 0 0).extractLsb' (8 * i) 8 := by decide +kernel
   refine ⟨CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqWitness.readDescDisjoint, fun i hi => ?_,
     fun i hi => ?_, by decide⟩
   · rw [key i hi, (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqWitness.readByte _ (by omega)).1, hb i hi]
   · rw [key i hi]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbIrqWitness.normalLeaf _ (by omega)
 
 theorem nonRaiser0 :
-    CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord
+    IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
       (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) = true := by decide +kernel
 
 /-- **The IRQ start set at `stP`**: S3's hypotheses and scopes, word 0 fetched with its fetch
@@ -114,7 +116,7 @@ theorem irqBundle (real : Type) [SailReal real] [SailReal.Laws real] :
       S3RunScope real @LandScopeQ357S IsaWitness.Release.Export.FormInventory.fullInventory stP ∧
       fetchWord? stP stP.regs._PC = some (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) ∧
       IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF stP ∧
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory stP
         (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) ∧
       ∃ t, (__TopLevel (real := real) () : SailM Unit) stP = .ok () t ∧
@@ -140,7 +142,7 @@ theorem irqBundle (real : Type) [SailReal real] [SailReal.Laws real] :
       H.ready.cfg.debugOff.mdscr.1, ⟨acc, c, H.hacc, hIn⟩⟩
   have hfw :
       fetchWord? stP stP.regs._PC = some (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) := by
-    rw [← word0]; exact CertiFFI.Card.Rules.Release.Export.CodeFetchView.fetchWord_of_code codeAtP
+    rw [← word0]; exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code codeAtP
   have hs := CertiFFI.Card.Rules.Release.Export.LineCert.siteLdp_of_view
     (inv := IsaWitness.Release.Export.FormInventory.fullInventory) cclF s4F x0F 0 0
     (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness.cardWord 0) H
@@ -203,15 +205,15 @@ theorem w_el_ne0_irq :
     (And
     (IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF u)
     (And
-    (CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt
+    (IsaWitness.Release.Export.CardCycle.FormRunOkAt
     real inv u w0)
     (And
     (Eq
-    (CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord
+    (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
     w0)
     Bool.true)
     (And
-    (CertiFFI.Card.Rules.Release.Export.CardExitHcr.RouteQuiet
+    (IsaWitness.Release.Export.CardExitHcr.RouteQuiet
     u.regs)
     (Exists fun {s' : IsaWitness.Std.State} => And (Eq ((ArmFull.Functions.__TopLevel (real :=
     real) Unit.unit : SailM Unit) u) (EStateM.Result.ok Unit.unit s')) (Ne s'.regs.PSTATE.EL
@@ -274,15 +276,15 @@ theorem w_el_ne0_interrupt_hcr :
     (And
     (IsaWitness.ModelIface.Arch.S3Fetch.FetchScopeF u)
     (And
-    (CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt
+    (IsaWitness.Release.Export.CardCycle.FormRunOkAt
     real inv u w0)
     (And
     (Eq
-    (CertiFFI.Card.Rules.Release.Export.CardNoRetry.NonRaiserWord
+    (IsaWitness.Release.Export.CardNoRetry.NonRaiserWord
     w0)
     Bool.true)
     (And
-    (CertiFFI.Card.Rules.Release.Export.CardExitHcr.RouteQuiet
+    (IsaWitness.Release.Export.CardExitHcr.RouteQuiet
     u.regs)
     (Exists fun {s' : IsaWitness.Std.State} => And (Eq ((ArmFull.Functions.__TopLevel (real :=
     real) Unit.unit : SailM Unit) u) (EStateM.Result.ok Unit.unit s')) (Ne s'.regs.PSTATE.EL

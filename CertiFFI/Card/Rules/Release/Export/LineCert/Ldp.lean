@@ -1,14 +1,14 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.CodeFetchView
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpDefs
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
-public import CertiFFI.Card.Rules.Release.Export.SvebD2Arms
+public import IsaWitness.Release.Export.SvebD2Arms
 public import IsaWitness.Release.Export.DrawsPure
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteMem
+public import IsaWitness.Release.Export.SvebSiteMemFacts
 public import IsaWitness.Release.Export.SvebLeafFlags
 /-!
 # `Release.Export.LineCert.Ldp`: the 64-bit LDP (offset) words of any line
@@ -20,9 +20,10 @@ and `Rt := lo`, `Rt2 := hi` (`ldp_gpr`). `armLdp`: the progress arm (`SvebM1b.ld
 `LdpView`, `siteLdp_of_view`: the site from the view facts of the 16 bytes read (the example’s
 `ldp_site`).
 -/
+open IsaWitness.Release.Export.SvebM1b (kit_hend_of ldp_arm ldp_gpr ldp_readReady ldp_value_of_view site_bti)
 open IsaWitness.Release.Export.SvebM1b (site_mem site_view)
 @[expose] public section
-open CertiFFI.Card.Rules.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardCycle
 open IsaWitness.Release.Export.SvebLeafFlags
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
@@ -108,7 +109,7 @@ theorem armLdp {u : State} {c0 : Translate.Cfg} {acc : AccessDescriptor}
     (x : Forms.LoadStore.LdpOffset.Fields) (hx : Forms.LoadStore.LdpOffset.encode x = w)
     (hsf : x.sf = 1#1) (hne : Forms.LoadStore.LdpOffset.ovLDP x = false)
     (hRn : x.Rn.toNat ≠ 31) (lo hi : BitVec 64) (hs : siteLdp w x lo hi u) :
-    CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real inv u w :=
+    IsaWitness.Release.Export.CardCycle.FormRunOkAt real inv u w :=
   ldp_arm I hI hS4 H w hcf x hx hsf hne hRn
     IsaWitness.Release.Export.DrawsPure.pure_AccessDescriptor
     (fun s0 h => ⟨(hs s0 h).1, (hs s0 h).2.1, (hs s0 h).2.2.2.2⟩)
@@ -120,7 +121,7 @@ no BTI fault (`site_bti`), FEAT_LSE2 and little-endian data (`site_mem`), the 16
 theorem siteLdp_of_view {canon : InventoryWitnesses} {u : State} {c : Translate.Cfg}
     {acc : AccessDescriptor} (x : Forms.LoadStore.LdpOffset.Fields) (lo hi : BitVec 64)
     (w : BitVec 32)
-    (H : S3HypFullG canon inv u c acc) (hbt : Walk.BranchOk u)
+    (H : S3HypFullG canon inv u c acc) (hbt : IsaWitness.Release.Export.Walk.BranchOk u)
     (hv : LdpView (IsaWitness.Forms.Impl.Forms.AddSubShift.rd64 x.Rn u.regs +
       Forms.LoadStore.LdpOffset.offset x) lo hi u) :
     siteLdp w x lo hi u := by

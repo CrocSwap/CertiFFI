@@ -316,7 +316,7 @@ class Loads:
             f"  rw [addr{word}]",
             f"  exact given{k}.load (by decide) {view}",
             f"have write{i} : {post}.g = {target} :="]
-        rule = "Transfer.loadX _" if size == 8 else "Transfer.loadW _ (by decide)"
+        rule = "Transfer.loadX _" if size == 8 else "IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW _ (by decide)"
         lines.append("  rfl" if len(lanes) == 2 else
                      f"  congrArg (fun z => {g(i)}.setIfInBounds {lanes[0]} z) ({rule})")
         return lines, loaded

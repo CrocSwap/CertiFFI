@@ -4,6 +4,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.ScalarLoadFacts
 public import CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Reg
 
 /-! Unsigned scalar loads with a public address and a secret destination. -/
+open IsaWitness.Release.Export.KitStoreExact (before)
+open IsaWitness.Release.Export.KitTwoRunStep (agree_of_frames skipState_choiceOcc_congr)
+open IsaWitness.Release.TwoRun.ScalarLoad (Facts Op ReadEvents addr finish n seen start word)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Load
 open Sail ArmFull ArmFull.Functions
@@ -24,7 +27,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Add_
 variable {len : Nat} {s t : State} {w : BitVec 32} {pub : Nat → Prop} {va : BitVec 64}
 
 open IsaWitness.Forms.TwoRun
-open KitStore KitStoreExact KitTwoRunStep CT0KernelEnv
+open IsaWitness.Release.Export.KitStore IsaWitness.Release.Export.KitStoreExact KitTwoRunStep CT0KernelEnv
 open Sail.ConcurrencyInterfaceV1
 
 theorem agreeSeen (x : Op) {pub : List Loc} (h : Agree pub s.regs t.regs) :
@@ -53,7 +56,7 @@ theorem agreeSeen (x : Op) {pub : List Loc} (h : Agree pub s.regs t.regs) :
 theorem walkStart (x : Op) (h : WalkCongr.WalkRegsEqHDE s.regs t.regs) :
     WalkCongr.WalkRegsEqHDE (start x s).regs (start x t).regs := by
   unfold start before
-  rw [KitTwoRunStep.skipState_regs,KitTwoRunStep.skipState_regs]
+  rw [IsaWitness.Release.Export.KitTwoRunStep.skipState_regs,IsaWitness.Release.Export.KitTwoRunStep.skipState_regs]
   obtain ⟨a,b,c⟩ := h
   refine ⟨⟨a.pstate,a.feat,a.variant,a.tstate,a.b64,a.b128,a.b32,a.b2,?_,a.bBool,
     a.bVecBool32,a.bOptIrq,a.bSignal⟩,b,c⟩
@@ -94,7 +97,7 @@ theorem postEq (x : Op) (a : BitVec (n x * 8)) (u : State)
     (h : Debug.Off s) (e : u.regs = (seen x s).regs) :
     (finish x a u).regs = IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 x.rt (val x a) (seen x s).regs := by
   have off : Register.SPESampleInFlight.get (seen x s).regs = false := h.speIdle
-  simp only [finish,KitLoad.loadRegs,e]
+  simp only [finish,IsaWitness.Release.Export.KitLoad.loadRegs,e]
   have off' : Register.SPESampleInFlight.get
       (IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64 x.rt (val x a) (seen x s).regs) = false := by
     unfold IsaWitness.Forms.Impl.Forms.AddSubShift.writeX64
@@ -145,12 +148,12 @@ theorem pairedAt (events : ReadEvents) (x : Op)
   · intro s hs
     have u := hs.1.user
     obtain ⟨_,see,impl,census⟩ := a _ hs.2.2
-    exact (facts s hs.2.2).ready size
+    exact CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.Facts.ready (facts s hs.2.2) size
       ⟨u.el0,u.aarch64,u.aa64el0,see ▸ lt,(fun k hk => by simp [floor] at hk),
         u.noAArch32Above,impl,u.securityEncoding,census⟩
       hs.1.off (btiFault_of_btype hs.1.btype _ rfl)
   · intro s hs
-    exact (facts s hs.2.2).starting x |>.scope.1
+    exact (CertiFFI.Card.Rules.Release.TwoRun.ScalarLoad.Facts.starting x (facts s hs.2.2)).scope.1
   · intro s t h
     have ag := agreeSeen x (s := s) (t := t) h.1.regs
     refine ⟨⟨ag,h.1.choice,skipState_choiceOcc_congr [x.k1,x.k2,x.k3] h.1.occ,h.1.mem,trivial,trivial⟩,

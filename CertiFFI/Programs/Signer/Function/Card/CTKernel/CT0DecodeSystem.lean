@@ -6,6 +6,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.Dit.Execute
 public import CertiFFI.Card.Rules.Release.Export.KitEnvelopeSys
 
 /-! Two-run decode for user-mode system operations. -/
+open IsaWitness.Release.Export.KitTwoRunStep (agree_of_frames sameObs_of_events_eq sameObs_of_events_push)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Decode
 open Sail ArmFull ArmFull.Functions
@@ -41,7 +42,7 @@ open IsaWitness.Forms.Impl.Forms.System
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.CT0LdpCard
 open SvebM1b KitTwoRunStep
 open IsaWitness.ModelIface.Decode.MissingSys
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 local notation "I₀" => (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
   (V := IsaWitness.Release.Export.FormInventory.quiet))
 
@@ -53,9 +54,9 @@ inductive Kind where
   | barrier
 
 def Kind.word : Kind → BitVec 32
-  | .save d => (Dit.Op.save d).word
-  | .restore d => (Dit.Op.restore d).word
-  | .dit b => (Dit.Op.setBit b).word
+  | .save d => (IsaWitness.Release.TwoRun.Dit.Op.save d).word
+  | .restore d => (IsaWitness.Release.TwoRun.Dit.Op.restore d).word
+  | .dit b => (IsaWitness.Release.TwoRun.Dit.Op.setBit b).word
   | .ssbs b => MsrImmediate.rawEncode ⟨3,b.zeroExtend 4,1⟩
   | .barrier => 0xd50330ff#32
 
@@ -66,13 +67,13 @@ def Kind.feature : Kind → Feature
 
 def Kind.result (k : Kind) (s : State) : State :=
   match k with
-  | .save d => (Dit.Op.save d).result s
-  | .restore d => (Dit.Op.restore d).result s
-  | .dit b => (Dit.Op.setBit b).result s
+  | .save d => (IsaWitness.Release.TwoRun.Dit.Op.save d).result s
+  | .restore d => (IsaWitness.Release.TwoRun.Dit.Op.restore d).result s
+  | .dit b => (IsaWitness.Release.TwoRun.Dit.Op.setBit b).result s
   | .ssbs b =>
-    let v := Dit.start 703 s
+    let v := IsaWitness.Release.TwoRun.Dit.start 703 s
     { skipState [4662,4663] v with regs := {v.regs with PSTATE := {v.regs.PSTATE with SSBS := BitVec.access (b.zeroExtend 4) 0}} }
-  | .barrier => { Dit.start 768 s with events := s.events.push (.barrier (.Barrier_SB ())) }
+  | .barrier => { IsaWitness.Release.TwoRun.Dit.start 768 s with events := s.events.push (.barrier (.Barrier_SB ())) }
 
 variable {c : Context} {s t : State} {f : Mask} {k : Kind}
 
@@ -84,9 +85,9 @@ theorem run (k : Kind) (w : WordCore k.word s) (a : AluExtra s) (feat : featureA
     ⟨w.user.el0,w.user.aarch64,w.user.aa64el0,by rw [a.2.1]; exact lo,
       (fun _ h => by rw [fl] at h; cases h),w.user.noAArch32Above,a.2.2.1,w.user.securityEncoding,a.2.2.2⟩
   cases k with
-  | save d => exact Dit.execute (.save d) s ⟨w.user,w.off,ready Mrs.form (by decide) rfl,w.btype,w.tme,feat⟩
-  | restore d => exact Dit.execute (.restore d) s ⟨w.user,w.off,ready Msr.form (by decide) rfl,w.btype,w.tme,feat⟩
-  | dit b => exact Dit.execute (.setBit b) s ⟨w.user,w.off,ready MsrImmediate.form (by decide) rfl,w.btype,w.tme,feat⟩
+  | save d => exact IsaWitness.Release.TwoRun.Dit.execute (.save d) s ⟨w.user,w.off,ready Mrs.form (by decide) rfl,w.btype,w.tme,feat⟩
+  | restore d => exact IsaWitness.Release.TwoRun.Dit.execute (.restore d) s ⟨w.user,w.off,ready Msr.form (by decide) rfl,w.btype,w.tme,feat⟩
+  | dit b => exact IsaWitness.Release.TwoRun.Dit.execute (.setBit b) s ⟨w.user,w.off,ready MsrImmediate.form (by decide) rfl,w.btype,w.tme,feat⟩
   | ssbs b =>
     have valid : ∀ x : BitVec 1,
         MsrImmediate.rawEncode ⟨3,x.zeroExtend 4,1⟩ ≠ 0xD500405F#32 ∧
@@ -156,8 +157,8 @@ theorem endCore {r0 : Regs} (h : LoadInv r0 s) (k : Kind) : EndCore (k.result s)
   cases k with
   | save d => exact end_of_load_regs (loadInv_write d (0#39 +++ s.regs.PSTATE.DIT +++ 0#24) _ (a 701 s h)) rfl
   | restore d =>
-    apply ditEnd (a 702 s h) (Dit.bit24 (rd64 d (Dit.start 702 s).regs))
-    simp only [Kind.result,Dit.Op.result,Dit.setDit,Dit.writes,SysTable.Dit.skip_regs]
+    apply ditEnd (a 702 s h) (IsaWitness.Release.TwoRun.Dit.bit24 (rd64 d (IsaWitness.Release.TwoRun.Dit.start 702 s).regs))
+    simp only [Kind.result,IsaWitness.Release.TwoRun.Dit.Op.result,IsaWitness.Release.TwoRun.Dit.setDit,IsaWitness.Release.TwoRun.Dit.writes,SysTable.Dit.skip_regs]
     rfl
   | dit b => exact ditEnd (a 703 s h) b rfl
   | ssbs b => exact ssbsEnd (a 703 s h) _ rfl
@@ -229,7 +230,7 @@ theorem agree (h : Agree (kernelPub f) s.regs t.regs) (ok : k.check f = true) :
   | restore d =>
     have vis : d.toNat < 31 → f d.toNat = false := visibleBase ok
     have eq := (CT0StackReg.readAgree d vis (agreeSee 702 h)).1
-    simp only [Kind.result,Dit.Op.result,Dit.setDit,Dit.writes,SysTable.Dit.skip_regs,Dit.start]
+    simp only [Kind.result,IsaWitness.Release.TwoRun.Dit.Op.result,IsaWitness.Release.TwoRun.Dit.setDit,IsaWitness.Release.TwoRun.Dit.writes,SysTable.Dit.skip_regs,IsaWitness.Release.TwoRun.Dit.start]
     have e : Forms.AddSubShift.rd64 d (Register.SEE.set 702 s.regs) =
         Forms.AddSubShift.rd64 d (Register.SEE.set 702 t.regs) := eq
     rw [e]
@@ -250,15 +251,15 @@ theorem dec (k : Kind) (c : Context) (f : Mask) (ok : k.check f = true) :
     unfold SPairAt
     rw [run k w a.2.1 fs,run k v b.2.1 ft]
     have skip (j : Int) (ks : List Nat) :=
-      skipped ks (Dit.start j s) (Dit.start j t) lo.choice lo.occ
+      skipped ks (IsaWitness.Release.TwoRun.Dit.start j s) (IsaWitness.Release.TwoRun.Dit.start j t) lo.choice lo.occ
     have occ : (k.result s).choiceState = (k.result t).choiceState ∧
         (k.result s).choiceOcc = (k.result t).choiceOcc := by
       cases k with
       | save _ => exact skip 701 [2895,2896]
       | restore _ =>
-        simp only [Kind.result,Dit.Op.result,Dit.setDit,Dit.writes]
+        simp only [Kind.result,IsaWitness.Release.TwoRun.Dit.Op.result,IsaWitness.Release.TwoRun.Dit.setDit,IsaWitness.Release.TwoRun.Dit.writes]
         have pe := pmu (f := f) (agreeSee 702 lo.regs)
-        change SysTable.pmuMaskSites (Dit.start 702 s).regs = SysTable.pmuMaskSites (Dit.start 702 t).regs at pe
+        change SysTable.pmuMaskSites (IsaWitness.Release.TwoRun.Dit.start 702 s).regs = SysTable.pmuMaskSites (IsaWitness.Release.TwoRun.Dit.start 702 t).regs at pe
         rw [pe]
         exact skip 702 _
       | dit _ | ssbs _ => exact skip 703 [4662,4663]
@@ -267,13 +268,13 @@ theorem dec (k : Kind) (c : Context) (f : Mask) (ok : k.check f = true) :
       ⟨endCore a.1 k,trivial⟩,endCore b.1 k,trivial⟩
     · cases k with
       | barrier => exact sameObs_of_events_push (e := .barrier (.Barrier_SB ())) rfl rfl
-      | restore d => exact sameObs_of_events_eq (Dit.quiet (.restore d) s).1 (Dit.quiet (.restore d) t).1
+      | restore d => exact sameObs_of_events_eq (IsaWitness.Release.TwoRun.Dit.quiet (.restore d) s).1 (IsaWitness.Release.TwoRun.Dit.quiet (.restore d) t).1
       | _ => exact sameObs_of_events_eq rfl rfl
     intro i hi
     cases k with
     | restore d =>
-      change ((Dit.Op.restore d).result s).mem.get? i = ((Dit.Op.restore d).result t).mem.get? i
-      rw [(Dit.quiet (.restore d) s).2.1,(Dit.quiet (.restore d) t).2.1]
+      change ((IsaWitness.Release.TwoRun.Dit.Op.restore d).result s).mem.get? i = ((IsaWitness.Release.TwoRun.Dit.Op.restore d).result t).mem.get? i
+      rw [(IsaWitness.Release.TwoRun.Dit.quiet (.restore d) s).2.1,(IsaWitness.Release.TwoRun.Dit.quiet (.restore d) t).2.1]
       exact lo.mem i hi
     | _ => exact lo.mem i hi
   intro s h

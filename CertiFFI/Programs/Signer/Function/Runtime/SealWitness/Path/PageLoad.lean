@@ -11,6 +11,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.CycleHop
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Rebuild
 
+open IsaWitness.Release.Export.SvebM1b (extraKept_trans formAvoidsOkPL_append_left next_btype_s3)
 open IsaWitness.Release.Export.KitLdpPost (baseVal)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Runtime.SealWitness.Path
@@ -89,11 +90,11 @@ theorem codeClear {v : BitVec 64} (hv : ArchWitness.untag v < 2^31)
   cases e
   exact gp
 
-open Forms.LoadStore KitLdpPost IsaWitness.Forms.Impl.LdstKit
+open Forms.LoadStore IsaWitness.Release.Export.KitLdpPost IsaWitness.Forms.Impl.LdstKit
 variable {L : Layout} {o s t : State} {p q : Point} {m : Bytes}
 
 theorem Visit.clearView (h : Visit L o p m s) (cp : ClearPage (seeReset o) p.pc)
-    (cont : Continues p.word) (nr : CardNoRetry.NonRaiserWord p.word = true)
+    (cont : Continues p.word) (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord p.word = true)
     {see : Int} {dsz : Nat} {rn : BitVec 5} {off a : BitVec 64}
     {d : BitVec (dbytes dsz * 8)}
     (addr : baseVal rn s.regs + off = a)

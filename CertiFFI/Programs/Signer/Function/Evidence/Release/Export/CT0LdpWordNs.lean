@@ -23,12 +23,12 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadF
 Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun.LdpReadFacts (LdpReadFacts bigEndPre_of_userCtx ldpVA_writeX64)
 public section
 export CertiFFI.Card.Rules.Release.TwoRun.LdpWordNs (ldpWord_spairNs ldp_decodeExecute_spairWXHNs)
 export IsaWitness.Forms.TwoRun (sysReadsNs)
-export CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts (LdpReadFacts ldpReadFacts_regs_mem ldpReadFacts_occ
-  ldpReadFacts_seeSet ldpVA_writeX64 ldpReadFacts_writeX64 ldpReadFacts_leafUpdate
-  ldpReadFacts_hcall bigEndPre_of_userCtx)
+export CertiFFI.Card.Rules.Release.TwoRun.LdpReadFacts (ldpReadFacts_regs_mem ldpReadFacts_occ ldpReadFacts_seeSet ldpReadFacts_writeX64 ldpReadFacts_leafUpdate ldpReadFacts_hcall)
+export IsaWitness.Release.TwoRun.LdpReadFacts (LdpReadFacts ldpVA_writeX64 bigEndPre_of_userCtx)
 export CertiFFI.Card.Rules.Release.TwoRun.ViewKeepRead (rdAcc readOk_back readPAs_keep)
 export CertiFFI.Programs.Signer.Function.Evidence.Release.TwoRun.LdpReadFactsWitness (ldpReadFacts_stK ldpReadFacts_nonvacuous
   readPAs_keep_nonvacuous)

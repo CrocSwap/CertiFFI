@@ -2,7 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.Waypoint.CardEntrySys
 public import CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-public import CertiFFI.Card.Rules.Release.Export.ReadReadyView
+public import CertiFFI.Card.Rules.Release.Export.KitMem
 public import CertiFFI.Card.Bridge.ModelIface.Arch.Export.UserTree
 /-!
 # `Release.Export.Waypoint.CardEntryStart`: the rest of the entry's system side

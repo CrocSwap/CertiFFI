@@ -1,11 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.CodeFetchView
+public import IsaWitness.Release.Export.CodeFetchView
 public import CertiFFI.Card.Rules.Release.Export.S3Rebuild
 public import CertiFFI.Card.Rules.Release.Export.SvebCardKit
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 public import CertiFFI.Card.Rules.Release.TwoRun.SecKeep
-public import CertiFFI.Card.Rules.Release.Export.SveV1Closed
+public import IsaWitness.Release.Export.SveV1ClosedFacts
 public import CertiFFI.Card.Rules.Release.Export.LineCert.Defs
 
 /-!
@@ -27,7 +27,7 @@ fetch-register update by `WalkRegsEq` (`fetchInstrRegs _ none` changes no walk r
 
 @[expose] public section
 open CertiFFI.Card.Rules.Release.Export.LineCert
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Card.Rules.Release.TwoRun
 namespace CertiFFI.Card.Rules.Release.Export.LineCert.FetchReadyOfReady
 open Sail ArmFull ArmFull.Functions
@@ -53,7 +53,7 @@ theorem cfgAt_fetchInstrRegs_none (u : State) (va : BitVec 64) :
       { u with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs u.regs none } va =
       Translate.cfgAt u va := by
   haveI := IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-  exact (CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
+  exact (IsaWitness.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed
     (walkRegsEqHDE_of_walkRegsEq (walkRegsEq_fetchInstrRegs_none u.regs)) va).symm
 
 /-- The fetch scope at a state holds at its fetch-register update. -/
@@ -69,7 +69,7 @@ private theorem inScope_fetchInstrRegs_none [IsaWitness.ModelIface.Step.StepFact
   have hcfg : Translate.cfgAt s va =
       Translate.cfgAt
         { s with regs := IsaWitness.ModelIface.Step.TwoRun.fetchInstrRegs s.regs none } va :=
-    CertiFFI.Card.Rules.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed (walkRegsEqHDE_of_walkRegsEq hw) va
+    IsaWitness.Release.TwoRun.cfgAt_eq_of_walkRegsEqHDE_closed (walkRegsEqHDE_of_walkRegsEq hw) va
   have hrv := fun {α : Type} {m : SailM α} (hm : WalkCongr m) => runVal_eq_of_walkCongr hm hs
   refine {
     cfg := hcfg.symm.trans hI.cfg

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunCardProgress
 public import CertiFFI.Card.Rules.Release.Export.CardProgressDefs
 public import IsaWitness.ModelIface.Core.Export.ModelFactsAdd
 public import IsaWitness.ModelIface.Core.Export.ModelFacts
@@ -59,21 +60,6 @@ theorem progressQuiet_eq (real : Type) [SailReal real] (inv : InventoryWitnesses
     (R : BitVec 64 → State → Prop) (inRegion : BitVec 64 → Prop) :
     ProgressQuiet real inv R inRegion =
       StepProgG (UserCycle real inv) R inRegion (fun s => QuietPend s.regs) := rfl
-
-/-- **D2b at the cycle.** At a quiet EL0 AArch64 user state, the cycle's own request (all take flags
-true) gets `false` from `TakePendingInterrupts`, keeping registers, memory, tags and events. -/
-theorem quiet_cycleTakePending {s : State} (user : Debug.UserCtx s)
-    (noNmi : featureAt s.regs .FEAT_NMI = false) (hq : QuietPend s.regs) :
-    ∃ req s1, cycleDraws s = .ok req s ∧ TakePendingInterrupts req s = .ok false s1 ∧
-      Exception.Drive.Same s s1 := by
-  obtain ⟨s1, h, same⟩ := takePending_quiet s _ user noNmi hq
-  exact ⟨_, s1, IsaWitness.ModelIface.Step.TwoRun.cycleDraws_run s, h, same⟩
-
-/-- `FEAT_NMI = false` for D2b comes from the cycle's interrupt-entry configuration (`intCfg` of
-`S3HypFullG`). -/
-theorem noNmi_of_intCfg {r : Regs} (h : CycleInterruptEntryConfig r) :
-    featureAt r .FEAT_NMI = false :=
-  h.2.1
 
 end CertiFFI.Card.Rules.Release.Export.CardProgress
 end

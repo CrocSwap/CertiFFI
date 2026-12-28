@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Programs.Signer.Function.Card.LessThanBit.Progress
-public import CertiFFI.Card.Rules.Release.Export.CardExitHcr
+public import IsaWitness.Release.Export.TwoRunCardExitHcr
 /-!
 # CertiFFI.Programs.Signer.Function.Card.LessThanBit.Exit
 
@@ -16,9 +16,9 @@ and `FormRunOkAt` from the word's arm (`formOk_of_ready`: the same dispatch as `
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
 open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.User IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
-open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.CardCycle
-open CertiFFI.Card.Rules.Release.Export.CardNoRetry CertiFFI.Card.Rules.Release.Export.CardNoRetryG
-open CertiFFI.Card.Rules.Release.Export.CardExitHcr
+open CertiFFI.Card.Rules.Release.Export.SvebM1b IsaWitness.Release.Export.SvebM1b IsaWitness.Release.Export.CardCycle
+open IsaWitness.Release.Export.CardNoRetry IsaWitness.Release.Export.CardNoRetryG
+open IsaWitness.Release.Export.CardExitHcr
 set_option autoImplicit false
 set_option linter.unusedSectionVars false
 

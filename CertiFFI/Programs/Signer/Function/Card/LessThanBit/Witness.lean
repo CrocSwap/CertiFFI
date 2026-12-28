@@ -81,27 +81,27 @@ private theorem pageByte_code (k : Nat) (hk : k < 140) :
   beq_iff_eq.mp (List.all_eq_true.mp pageByte_all k (List.mem_range.mpr hk))
 
 private theorem view_eq : CertiFFI.Card.OS.Standard.abiView (userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS) =
-    CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS :=
+    IsaWitness.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS :=
   CertiFFI.Card.OS.Standard.abiView_userSide _ CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.el
 
 theorem witness_mem (n : Nat) (hn : n < 0x180) :
-    (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS).mem (BitVec.ofNat 64 n) =
+    (IsaWitness.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS).mem (BitVec.ofNat 64 n) =
       some (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.pageByte n) :=
   (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.readByte n hn).1
 
 theorem witness_exec (n : Nat) (hn : n < 0x180) :
-    (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS).exec (BitVec.ofNat 64 n) = true := by
-  rw [CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_exec]; exact (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.readByte n hn).2
+    (IsaWitness.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS).exec (BitVec.ofNat 64 n) = true := by
+  rw [IsaWitness.Release.Export.SvebAbiView.abiView_exec]; exact (CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.readByte n hn).2
 
 private theorem readLE_page : ∀ (n m : Nat), m + n ≤ 0x180 →
-    readLE (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS) (BitVec.ofNat 64 m) n = some (pageNat m n)
+    readLE (IsaWitness.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS) (BitVec.ofNat 64 m) n = some (pageNat m n)
   | 0, _, _ => rfl
   | n + 1, m, h => by
     have ih := readLE_page n (m + 1) (by omega)
     simp [readLE, witness_mem m (by omega), addr_ofNat, ih, pageNat]
 
 /-- The object at VA 0: limb 0 is the seal record's saved LR, the others are 0. -/
-private theorem obj : ∀ i < 4, read64 (CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS)
+private theorem obj : ∀ i < 4, read64 (IsaWitness.Release.Export.SvebAbiView.abiView CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS)
     (addr (BitVec.ofNat 64 0) (8 + 8 * i)) =
       some ([CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.sealLR, 0#64, 0#64, 0#64].getD i 0) := by
   intro i hi
@@ -114,7 +114,7 @@ theorem cardEntryU_stS :
     CardEntryU CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.sealLR 0 0 0 CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.sealLR 0 0 0 0x80#64 0#64 0#64 0#64
       0x80#64 imgW
       (userSide CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.stS) where
-  pc := by rw [view_eq, CertiFFI.Card.Rules.Release.Export.SvebAbiView.abiView_pc _ CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.el]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.pc
+  pc := by rw [view_eq, IsaWitness.Release.Export.SvebAbiView.abiView_pc _ CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.el]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.pc
   x0 := by rw [view_eq]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.x0
   x1 := by rw [view_eq]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.x1
   x30 := by rw [view_eq]; exact CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbSealWitness.x30

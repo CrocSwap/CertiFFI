@@ -6,6 +6,7 @@ public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.Lt
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbFaultVhe
 /-! D2483. Model witness for the fetch abort inputs at word zero.
 The PC points into the missing page. No image binding. -/
+open IsaWitness.Release.Export.SveV1Closed (hI0)
 open IsaWitness.Release.Export.SveV1Closed (I0)
 @[expose] public noncomputable section
 set_option autoImplicit false
@@ -15,7 +16,7 @@ set_option maxHeartbeats 2000000
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView IsaWitness.Std.Translate
 open CertiFFI.Card.Rules.Release.Export
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export
-open IsaWitness.Release.Export CertiFFI.Card.Rules.Release.Export.SveV1Closed
+open IsaWitness.Release.Export IsaWitness.Release.Export.SveV1Closed
 open Sail ArmFull ArmFull.Functions
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid
 namespace CertiFFI.Programs.Signer.Function.Card.LessThanBit.ExitRWitnessB
@@ -90,7 +91,7 @@ theorem joint (real : Type) [SailReal real] [SailReal.Laws real] :
       (track stF.regs.gpr) 0 stF ∧
     XViewR 0x1000#64 (track stF.regs.gpr).x0 (track stF.regs.gpr).x1 0 0 0 0 0 0 0 0 stF ∧
     stF.regs._PC = 0x1000#64 + BitVec.ofNat 64 (4 * 0) ∧
-    HostCfg (seeReset stF) ∧ CardExitHcr.RouteQuiet (seeReset stF).regs ∧
+    HostCfg (seeReset stF) ∧ IsaWitness.Release.Export.CardExitHcr.RouteQuiet (seeReset stF).regs ∧
     el0FetchPA? (seeReset stF) (seeReset stF).regs._PC = none ∧
     ∃ t, (__TopLevel (real := real) () : SailM Unit) (seeReset stF) = .ok () t ∧
       t.regs.PSTATE.EL ≠ 0#2 := by

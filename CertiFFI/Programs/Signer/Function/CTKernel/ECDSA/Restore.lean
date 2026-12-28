@@ -16,11 +16,11 @@ set_option maxHeartbeats 800000
 
 structure Saved (s₀ : State) (v : Walk.Bytes) (p : BitVec 64)
     (r : Vector (BitVec 64) 31) : Prop where
-  pair29 : ReadOK s₀ v (p + 208#64) 16 (SvebM1b.pair16 r[29] r[30])
-  pair28 : ReadOK s₀ v (p + 224#64) 16 (SvebM1b.pair16 r[28] r[25])
-  pair24 : ReadOK s₀ v (p + 240#64) 16 (SvebM1b.pair16 r[24] r[23])
-  pair22 : ReadOK s₀ v (p + 256#64) 16 (SvebM1b.pair16 r[22] r[21])
-  pair20 : ReadOK s₀ v (p + 272#64) 16 (SvebM1b.pair16 r[20] r[19])
+  pair29 : ReadOK s₀ v (p + 208#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[29] r[30])
+  pair28 : ReadOK s₀ v (p + 224#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[28] r[25])
+  pair24 : ReadOK s₀ v (p + 240#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[24] r[23])
+  pair22 : ReadOK s₀ v (p + 256#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[22] r[21])
+  pair20 : ReadOK s₀ v (p + 272#64) 16 (IsaWitness.Release.Export.SvebM1b.pair16 r[20] r[19])
 
 variable {s₀ : State}
 
@@ -58,7 +58,7 @@ theorem restored (saved : ∀ i : Fin 31, 26 ≤ i.val → i.val < 28 → g[i.va
   <;> rfl
 
 theorem stack : (out base g sp fl V r).sp = sp + 288#64 := by
-  simp [out,block13_out,b13_sp_128,KitL1.addSubImmU_val64]
+  simp [out,block13_out,b13_sp_128,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   <;> rfl
 
 theorem retValue : (out base g sp fl V r).g[0] = g[0] := by

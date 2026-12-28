@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.GprLoadAccess
+public import IsaWitness.Release.Export.GprLoadAccess
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Ready
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0View
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Scope
@@ -20,16 +20,17 @@ security state, debug quiet, the EL0 regime, `AlignmentEnforced`) are decided on
 `StepReady` is `retDecodeNoErr_nonvacuous`'s. The LdpScope conjunct of CT0's `ltbS` at word 0 is
 thus satisfiable at the card's entry (OPEN ledger L4, `docs/ct/CT0-O9B-LDP-OPEN.md`).
 -/
+open IsaWitness.Release.Export.GprLoadAccess (accessOf_load)
 open Sail ArmFull ArmFull.Functions IsaWitness.Std IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model
 open IsaWitness.Std.Translate IsaWitness.Std.Cycle IsaWitness.Std.Release
-open CertiFFI.Card.Execution.Memory.Translation IsaWitness.ModelIface.Arch.L3A.Chain
+open IsaWitness.ModelIface.Arch.L3A.Chain
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbWitness (stC byteC)
 open IsaWitness.Release.TwoRun IsaWitness.Release.TwoRun.LdpScope
 open IsaWitness.Std.Mem.Store (MemPremises)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Evidence.Release.Export.LtbCt0Witness
-open CertiFFI.Card.Rules.Release.Export.GprLoadAccess
+open IsaWitness.Release.Export.GprLoadAccess
 open IsaWitness.Release IsaWitness.Release.Export
 set_option autoImplicit false
 attribute [local instance] IsaWitness.Std.SveV1.stepSupplier

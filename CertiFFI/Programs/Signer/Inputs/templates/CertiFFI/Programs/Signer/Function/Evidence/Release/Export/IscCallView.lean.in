@@ -2,9 +2,9 @@
 module
 public import CertiFFI.Programs.Signer.Function.Evidence.Release.Export.IscBlEntry
 public import CertiFFI.Card.Rules.Release.Export.UserCallView
-public import CertiFFI.Card.Rules.Release.Export.CardCore
-public import CertiFFI.Card.Rules.Release.Export.CardNoRetry
-public import CertiFFI.Card.Rules.Release.Export.CanonDraws
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit24
+public import CertiFFI.Card.Rules.Release.Export.D2049.SvebKit11
 public import CertiFFI.Card.Bridge.Cycle.Export.InstrFramePhases
 
 /-!
@@ -69,7 +69,7 @@ theorem userBlEntryW_witness (real : Type) [SailReal real] [SailReal.Laws real] 
   have hbti : ∀ s0 : State, (∃ sF drawn, ReachExec IscVarBl.stS sF s0 drawn @site{branchLink}#32) →
       ∀ s' : State, s'.regs = Register.SEE.set Forms.Branch.BL.form.seeIndex s0.regs →
         btiFault s' = false := fun s0 ⟨sF, drawn, reach⟩ s' hs' => by
-    have h := SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
+    have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
     unfold btiFault at h ⊢
     rw [hs']
     exact h
@@ -93,8 +93,8 @@ theorem userBlEntryW_witness (real : Type) [SailReal real] [SailReal.Laws real] 
   exact UserCallView.blEntryW_user
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl hCL hS4 hP
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ rfl)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H IscVarBl.el
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H IscVarBl.el
     @site{branchLink}#32 hfw IscBlArm.clsBl 2#26 (by decide +kernel) hbti hlow hend
     (by decide +kernel)
     (fun _ _ => trivial) (fun _ _ => trivial)
@@ -127,7 +127,7 @@ theorem preserved_witness (real : Type) [SailReal real] [SailReal.Laws real] :
   have hbti : ∀ s0 : State, (∃ sF drawn, ReachExec IscVarBl.stS sF s0 drawn @site{branchLink}#32) →
       ∀ s' : State, s'.regs = Register.SEE.set Forms.Branch.BL.form.seeIndex s0.regs →
         btiFault s' = false := fun s0 ⟨sF, drawn, reach⟩ s' hs' => by
-    have h := SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
+    have h := IsaWitness.Release.Export.SvebM1b.site_bti hS4 Forms.Branch.BL.form.seeIndex H reach IscVarBl.btype
     unfold btiFault at h ⊢
     rw [hs']
     exact h
@@ -145,17 +145,17 @@ theorem preserved_witness (real : Type) [SailReal real] [SailReal.Laws real] :
     intro t hcyc sX sExec sMid d cs hform hr hmid
     obtain ⟨sF, drawn, hre⟩ := hr
     exact IsaWitness.Std.Cycle.InstrFrame.endAgree H hcs hWR hRS hcyc.1 hre hform hmid
-  obtain ⟨-, hg, -, -⟩ := CertiFFI.Card.Rules.Release.Export.KitBranch.bl_gpr_K
+  obtain ⟨-, hg, -, -⟩ := IsaWitness.Release.Export.KitBranch.bl_gpr_K
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl hCL hS4 hP
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ rfl)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarBl.el
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarBl.el
     @site{branchLink}#32 hfw IscBlArm.clsBl 2#26 (by decide +kernel) hbti hlow (hend t hcyc)
-  have hk := CertiFFI.Card.Rules.Release.Export.KitBranch.bl_userV1_K
+  have hk := IsaWitness.Release.Export.KitBranch.bl_userV1_K
     (IsaWitness.Forms.Export.instance (Q := @CensusEncQV2)
       (V := IsaWitness.Release.Export.FormInventory.quiet)) rfl hCL hS4 hP
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean _ rfl)
-    (CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarBl.el
+    (IsaWitness.Release.Export.CanonDraws.canon_seeClean _ rfl)
+    (IsaWitness.Release.Export.CanonDraws.canon_drawsSafe _ rfl real) H hcyc IscVarBl.el
     @site{branchLink}#32 hfw IscBlArm.clsBl 2#26 (by decide +kernel) hbti (hend t hcyc)
   refine UserCallView.preserved_of_userKeptV1 hk fun i _ h2 => ?_
   rw [hg]

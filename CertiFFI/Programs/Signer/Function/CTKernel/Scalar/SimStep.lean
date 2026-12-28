@@ -14,6 +14,7 @@ public import CertiFFI.Card.Walk.Shift
 
 /-! Reusable 64-bit ALU evaluators for CT scalar walk proofs. -/
 
+open IsaWitness.Release.Export.KitL1 (addSubImmU bitfieldG gprVec holdsU moveWideG onGpr op64U operandG rd64G selectU userNZCV)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.SimStep
 
@@ -49,7 +50,7 @@ theorem awc_add64_c (a b : BitVec 64) :
     (ArmFull.Functions.AddWithCarry a b 0#1).1 = a + b ∧
     Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a b 0#1).2 1 1 = addCarry64 a b := by
   have h1 : (ArmFull.Functions.AddWithCarry a b 0#1).1 = a + b := by
-    have := KitL1.awc_add64 a b
+    have := IsaWitness.Release.Export.KitL1.awc_add64 a b
     simpa [AddSubImm.opnd2, AddSubImm.cin] using this
   refine ⟨h1, ?_⟩
   rw [IsaWitness.ModelIface.KitL1BitsM.awc64_snd, flagC]
@@ -71,10 +72,10 @@ theorem addsShift64_val_c (s : State) (rn rm rd : BitVec 5)
     r.1 = s.regs.gpr[rn.toNat]'ln + s.regs.gpr[rm.toNat]'lm ∧
     Sail.BitVec.extractLsb r.2 1 1 = addCarry64 (s.regs.gpr[rn.toNat]'ln) (s.regs.gpr[rm.toNat]'lm) := by
   have hrm : AddSubShift.rd64 rm (onGpr (gprVec (projRegs s))) = s.regs.gpr[rm.toNat]'lm := by
-    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt lm,
+    simp [AddSubShift.rd64, IsaWitness.Release.Export.KitL1.onGpr, Nat.ne_of_lt lm,
       Vector.getElem?_eq_getElem lm, gprVec, projRegs]
   have hrn : AddSubShift.rd64 rn (onGpr (gprVec (projRegs s))) = s.regs.gpr[rn.toNat]'ln := by
-    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt ln,
+    simp [AddSubShift.rd64, IsaWitness.Release.Export.KitL1.onGpr, Nat.ne_of_lt ln,
       Vector.getElem?_eq_getElem ln, gprVec, projRegs]
   have hsh : ∀ v : BitVec 64, AddSubShift.shiftV (AddSubShift.decShift 0#2) v (0#6 : BitVec 6).toNat = v := by
     intro v
@@ -121,7 +122,7 @@ theorem sbc64_xn_xzr (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rd : BitVec 
     exact (BitVec.sub_eq_add_neg _ _).symm
   · rw [h1]; simp only [↓reduceIte]
     change (ArmFull.Functions.AddWithCarry (s.regs.gpr[rn.toNat]'ln) (-1#64) 1#1).1 = _
-    have h := KitL1.awc_sub64 (s.regs.gpr[rn.toNat]'ln) 0#64
+    have h := IsaWitness.Release.Export.KitL1.awc_sub64 (s.regs.gpr[rn.toNat]'ln) 0#64
     simp only [AddSubImm.opnd2, AddSubImm.cin, ↓reduceIte, hnot0] at h
     rw [h]; exact BitVec.sub_zero _
 
@@ -135,12 +136,12 @@ theorem csinc_hs_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rd : BitVec 
     AddSubShift.rd64, Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, Option.getD_some,
     Conditional.alter]
   have hclear : ∀ p : ProcState, p.C = 0#1 → Conditional.holds 3#4 p = true := by
-    intro p hp; rw [KitL1.holds_nzcv, hp]
+    intro p hp; rw [IsaWitness.Release.Export.KitL1.holds_nzcv, hp]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.V with hv | hv <;> rw [hn, hz, hv] <;> decide
   rcases bit1 s.regs.PSTATE.C with h0 | h1
-  · rw [h0, hclear _ rfl]; simp [KitL1.onGpr, gprVec]
-  · rw [h1, Lower.carrySet _ rfl]; simp [KitL1.onGpr, gprVec, AddSubImm.opnd2, Sail.BitVec.addInt]
+  · rw [h0, hclear _ rfl]; simp [IsaWitness.Release.Export.KitL1.onGpr, gprVec]
+  · rw [h1, IsaWitness.Release.Export.Walk.Lower.carrySet _ rfl]; simp [IsaWitness.Release.Export.KitL1.onGpr, gprVec, AddSubImm.opnd2, Sail.BitVec.addInt]
 
 /-- `movz` 64-bit value is independent of old `Rd`, so concrete immediates close by `decide`. -/
 theorem movz64_eq (s : State) (hw : BitVec 2) (imm : BitVec 16) (rd : BitVec 5) :
@@ -171,7 +172,7 @@ theorem operandG_64 (s : State) (rn : BitVec 5) (ln : rn.toNat < 31) :
   simp only [operandG, LogicalImm.operand, ↓reduceIte]
   apply BitVec.eq_of_toNat_eq
   simp only [Sail.BitVec.castWidth]
-  unfold AddSubShift.rd64 KitL1.onGpr
+  unfold AddSubShift.rd64 IsaWitness.Release.Export.KitL1.onGpr
   simp [Nat.ne_of_lt ln, Vector.getElem?_eq_getElem ln, gprVec, projRegs]
 
 /-- `sbfm`/`ubfm` 64-bit value (`inzero = true`) depends only on `Rn`, not old `Rd`. -/
@@ -212,7 +213,7 @@ theorem awc_sub64_cz (a b : BitVec 64) :
     Sail.BitVec.extractLsb (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).2 2 2 =
       (if a = b then 1#1 else 0#1) := by
   have h1 : (ArmFull.Functions.AddWithCarry a (~~~b) 1#1).1 = a - b := by
-    have := KitL1.awc_sub64 a b
+    have := IsaWitness.Release.Export.KitL1.awc_sub64 a b
     simpa [AddSubImm.opnd2, AddSubImm.cin] using this
   refine ⟨h1, ?_, ?_⟩
   · rw [IsaWitness.ModelIface.KitL1BitsM.awc64_snd, flagC]
@@ -246,10 +247,10 @@ theorem subsShift64_val_cz (s : State) (rn rm rd : BitVec 5)
     Sail.BitVec.extractLsb r.2 1 1 = subCarry64 (s.regs.gpr[rn.toNat]'ln) (s.regs.gpr[rm.toNat]'lm) ∧
     Sail.BitVec.extractLsb r.2 2 2 = (if s.regs.gpr[rn.toNat]'ln = s.regs.gpr[rm.toNat]'lm then 1#1 else 0#1) := by
   have hrm : AddSubShift.rd64 rm (onGpr (gprVec (projRegs s))) = s.regs.gpr[rm.toNat]'lm := by
-    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt lm,
+    simp [AddSubShift.rd64, IsaWitness.Release.Export.KitL1.onGpr, Nat.ne_of_lt lm,
       Vector.getElem?_eq_getElem lm, gprVec, projRegs]
   have hrn : AddSubShift.rd64 rn (onGpr (gprVec (projRegs s))) = s.regs.gpr[rn.toNat]'ln := by
-    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt ln,
+    simp [AddSubShift.rd64, IsaWitness.Release.Export.KitL1.onGpr, Nat.ne_of_lt ln,
       Vector.getElem?_eq_getElem ln, gprVec, projRegs]
   have hsh : ∀ v : BitVec 64, AddSubShift.shiftV (AddSubShift.decShift 0#2) v (0#6 : BitVec 6).toNat = v := by
     intro v; change v <<< (Sail.Int.toNatChecked (0 : Int)) = v; exact BitVec.shiftLeft_zero v
@@ -265,7 +266,7 @@ theorem csinv_ls_xzr_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rd : BitVec
     AddSubShift.rd64, show (31#5 : BitVec 5).toNat = 31 by decide, Conditional.alter]
   have hls : ∀ p : ProcState,
       Conditional.holds 9#4 p = (if p.C = 1#1 ∧ p.Z = 0#1 then false else true) := by
-    intro p; rw [KitL1.holds_nzcv]
+    intro p; rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
       rw [hn, hz, hc, hv] <;> decide
@@ -281,7 +282,7 @@ theorem orn64_xzr_val (s : State) (rm rd : BitVec 5) (lm : rm.toNat < 31) :
   simp only [beq_self_eq_true, ↓reduceIte, AddSubShift.rd64,
     show (31#5 : BitVec 5).toNat = 31 by decide,
     Nat.ne_of_lt lm, Vector.getElem?_eq_getElem lm, Option.getD_some,
-    KitL1.onGpr, gprVec, projRegs, Vector.getElem_ofFn,
+    IsaWitness.Release.Export.KitL1.onGpr, gprVec, projRegs, Vector.getElem_ofFn,
     BitVec.toNat_ofNat, Nat.zero_mod, LogicalShift.value, AddSubShift.decShift,
     AddSubImm.opnd2, VariableShift.shift, LogicalImm.applyOp]
   change 0#64 ||| ~~~(s.regs.gpr[rm.toNat]'lm <<< (0 : Nat)) = _
@@ -336,9 +337,9 @@ theorem csel_eq_xzr_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rm rd : BitV
   simp only [Conditional.Csel.operands, projRegs, hel, beq_self_eq_true, ↓reduceIte,
     AddSubShift.rd64, show (31#5 : BitVec 5).toNat = 31 by decide,
     Nat.ne_of_lt lm, Vector.getElem?_eq_getElem lm, Option.getD_some,
-    KitL1.onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
+    IsaWitness.Release.Export.KitL1.onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
   have heq : ∀ p : ProcState, Conditional.holds 0#4 p = (if p.Z = 1#1 then true else false) := by
-    intro p; rw [KitL1.holds_nzcv]
+    intro p; rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
       rw [hn, hz, hc, hv] <;> decide
@@ -351,10 +352,10 @@ theorem addShift_asr63_val (s : State) (rn rm rd : BitVec 5)
     (AddSubShift.result false false ⟨1#1, 2#2, rm, 63#6, rn, rd⟩ (onGpr (gprVec (projRegs s)))).1 =
     s.regs.gpr[rn.toNat]'ln + (s.regs.gpr[rm.toNat]'lm).sshiftRight 63 := by
   have hrm : AddSubShift.rd64 rm (onGpr (gprVec (projRegs s))) = s.regs.gpr[rm.toNat]'lm := by
-    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt lm,
+    simp [AddSubShift.rd64, IsaWitness.Release.Export.KitL1.onGpr, Nat.ne_of_lt lm,
       Vector.getElem?_eq_getElem lm, gprVec, projRegs]
   have hrn : AddSubShift.rd64 rn (onGpr (gprVec (projRegs s))) = s.regs.gpr[rn.toNat]'ln := by
-    simp [AddSubShift.rd64, KitL1.onGpr, Nat.ne_of_lt ln,
+    simp [AddSubShift.rd64, IsaWitness.Release.Export.KitL1.onGpr, Nat.ne_of_lt ln,
       Vector.getElem?_eq_getElem ln, gprVec, projRegs]
   have hsh : ∀ v : BitVec 64,
       AddSubShift.shiftV (AddSubShift.decShift 2#2) v (63#6 : BitVec 6).toNat = v.sshiftRight 63 := by
@@ -388,7 +389,7 @@ theorem awc_adc64_c (a b : BitVec 64) (c : BitVec 1) :
   have h1 : (ArmFull.Functions.AddWithCarry a b c).1 = a + b + c.setWidth 64 := by
     rcases bit1 c with rfl | rfl
     · rw [(awc_add64_c a b).1]; exact (BitVec.add_zero _).symm
-    · have h := KitL1.awc_sub64 a (~~~b)
+    · have h := IsaWitness.Release.Export.KitL1.awc_sub64 a (~~~b)
       simp only [AddSubImm.opnd2, AddSubImm.cin, ↓reduceIte, BitVec.not_not] at h
       rw [h]; bv_omega
   refine ⟨h1, ?_⟩
@@ -453,12 +454,12 @@ theorem csinc32_hs_xzr_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rd : BitV
     AddSubShift.rd32, show (31#5 : BitVec 5).toNat = 31 by decide,
     Conditional.alter, Sail.BitVec.zeroExtend]
   have hclear : ∀ p : ProcState, p.C = 0#1 → Conditional.holds 3#4 p = true := by
-    intro p hp; rw [KitL1.holds_nzcv, hp]
+    intro p hp; rw [IsaWitness.Release.Export.KitL1.holds_nzcv, hp]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.V with hv | hv <;> rw [hn, hz, hv] <;> decide
   rcases bit1 s.regs.PSTATE.C with h0 | h1
   · rw [h0, hclear _ rfl]; decide
-  · rw [h1, Lower.carrySet _ rfl]; decide
+  · rw [h1, IsaWitness.Release.Export.Walk.Lower.carrySet _ rfl]; decide
 
 /-- `sbcs xd, xn, xzr` (64-bit) when result is `if b then 0#64 else -1#64`: `N = if b then 0#1 else 1#1`. -/
 theorem sbcs64_xn_xzr_n_flag (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rd : BitVec 5)
@@ -498,9 +499,9 @@ theorem csel_mi_val (s : State) (hel : s.regs.PSTATE.EL = 0#2) (rn rm rd : BitVe
   simp only [Conditional.Csel.operands, projRegs, hel, beq_self_eq_true, ↓reduceIte,
     AddSubShift.rd64, Nat.ne_of_lt ln, Nat.ne_of_lt lm,
     Vector.getElem?_eq_getElem ln, Vector.getElem?_eq_getElem lm, Option.getD_some,
-    KitL1.onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
+    IsaWitness.Release.Export.KitL1.onGpr, gprVec, Conditional.alter, AddSubImm.opnd2]
   have hmi : ∀ p : ProcState, Conditional.holds 4#4 p = (if p.N = 1#1 then true else false) := by
-    intro p; rw [KitL1.holds_nzcv]
+    intro p; rw [IsaWitness.Release.Export.KitL1.holds_nzcv]
     rcases bit1 p.N with hn | hn <;> rcases bit1 p.Z with hz | hz <;>
       rcases bit1 p.C with hc | hc <;> rcases bit1 p.V with hv | hv <;>
       rw [hn, hz, hc, hv] <;> decide

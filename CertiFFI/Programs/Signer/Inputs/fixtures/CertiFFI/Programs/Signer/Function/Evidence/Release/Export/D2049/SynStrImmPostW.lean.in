@@ -11,9 +11,9 @@ public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstReg
 -/
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
-open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild
+open IsaWitness.Std.Release CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild
 open CertiFFI.Card.Rules.Release.Export.S3RebuildStart
-open CertiFFI.Card.Rules.Release.Export.SveV1Closed IsaWitness.Release.Export.SveV1Closed
+open IsaWitness.Release.Export.SveV1Closed
 open CertiFFI.Programs.Signer.Function.Evidence.Release.Export.D2049.LineCertS3 (WithS3Facts s4F cclF pnsF)
 open CertiFFI.Card.Rules.Release.Export.LineCert
     (SingleMode SingleCase storeSingleProg siteStoreSingle offsetAt Ready)
@@ -25,8 +25,8 @@ open IsaWitness.Release IsaWitness.Release.Export
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof
 open IsaWitness.Std.Translate IsaWitness.Std.UserView IsaWitness.Std.Release
 open IsaWitness.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.CodeFetchView
-open CertiFFI.Card.Rules.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
+open IsaWitness.Release.Export.CodeFetchView
+open CertiFFI.Card.Rules.Release.Export.S3Rebuild IsaWitness.Release.Export.S3Rebuild CertiFFI.Card.Rules.Release.Export.S3RebuildStart
 open IsaWitness.Forms.Impl
 
 private theorem hnuW {c : Translate.Cfg} {acc : AccessDescriptor}
@@ -118,7 +118,7 @@ private theorem siteW {canon inv : InventoryWitnesses} {c : Translate.Cfg}
     {acc : AccessDescriptor} (H : S3HypFullG canon inv SynStrImmPost.stS c acc) :
     siteStoreSingle mode strW seeW 64 0#5 0x10#64 SynStrImmPost.stS := by
   intro s0 ⟨sF, drawn, reach⟩
-  refine ⟨SvebM1b.site_bti s4F _ H reach SynStrImmPost.btype, (fun h => absurd h (by decide)), ?_⟩
+  refine ⟨IsaWitness.Release.Export.SvebM1b.site_bti s4F _ H reach SynStrImmPost.btype, (fun h => absurd h (by decide)), ?_⟩
   intro st D hr hm
   obtain ⟨-, -, hg⟩ := IsaWitness.Release.Export.SvebM1b.site_view cclF s4F H reach SynStrImmPost.readDescDisjoint hr hm
   have hIn : IsaWitness.Std.Translate.InScope SynStrImmPost.stS SynStrImmPost.stS.regs._PC acc c
@@ -176,7 +176,7 @@ private theorem armW {real : Type} [SailReal real] [SailReal.Laws real] :
       S3HypFullG (IsaWitness.Forms.Export.Inventory.canon I0 hI0)
         IsaWitness.Release.Export.FormInventory.fullInventory u c0 acc →
       siteEW k u →
-      CertiFFI.Card.Rules.Release.Export.CardCycle.FormRunOkAt real
+      IsaWitness.Release.Export.CardCycle.FormRunOkAt real
         IsaWitness.Release.Export.FormInventory.fullInventory u strW := by
   intro k _ u c0 acc H hs
   subst hs
@@ -269,8 +269,8 @@ theorem w_storeSingleStep : ∀ {real : Type} [SailReal real] [SailReal.Laws rea
     exact ⟨_, _, I0, hI0, missingSysValid, modelFacts_ForArch, withS3Facts ⟨step_S3Undef,
       arch_S3ProfileOff, step_StepFacts, IsaWitness.Release.Export.FormInventory.fullInventory,
       fun _ => strW, siteEW, cclF, s4F, pnsF,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_seeClean I0 hI0,
-      CertiFFI.Card.Rules.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, _,
+      IsaWitness.Release.Export.CanonDraws.canon_seeClean I0 hI0,
+      IsaWitness.Release.Export.CanonDraws.canon_drawsSafe I0 hI0 real, 0, _,
       IsaWitness.Forms.Impl.Forms.LoadStore.StrImmPost.data, rfl, SynStrImmPostArm.clsW,
       seeW, [4519, 4520, 4521], SynStrImmPostArm.fieldsW, by decide +kernel,
       mode, 64, 0#5, 7#5, 0x10#64, shapeAt, validAt,

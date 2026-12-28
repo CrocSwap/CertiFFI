@@ -47,7 +47,7 @@ theorem restored (saved : ∀ i : Fin 31, 24 ≤ i.val → i.val < 29 → g[i.va
   <;> rfl
 
 theorem stack : (out base g sp fl V r).sp = sp + 240#64 := by
-  simp [out,block17_out,b17_sp_86,KitL1.addSubImmU_val64]
+  simp [out,block17_out,b17_sp_86,IsaWitness.Release.Export.KitL1.addSubImmU_val64]
   <;> rfl
 
 theorem exit {E : Env} (ok : Slots E s₀ sp) (saved : Saved s₀ V sp r) :

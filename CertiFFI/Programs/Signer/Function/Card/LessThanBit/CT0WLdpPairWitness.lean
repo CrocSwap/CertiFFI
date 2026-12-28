@@ -128,21 +128,21 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3ProfileO
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_S3Interrupt
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_S3SyncEnd
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
-attribute [local instance] SveV1Closed.arch_ArchFacts_Debug_Config
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
-attribute [local instance] SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
-attribute [local instance] SveV1Closed.arch_Fetch_Receipt_Lo32_Open
-attribute [local instance high] SveV1Closed.modelFacts_Model_Regime
-attribute [local instance high] SveV1Closed.modelFacts_Model_SimdAccess
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_AbortHandoff_Part1
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryCatchRuns
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryIesbObserved
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_EntryInterruptRoutes
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Exception_IntHookEl0
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_Fetch_Receipt_Lo32_Open
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_Regime
+attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_SimdAccess
 attribute [local instance high] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Open_Translate_IgpCongr
 
 /-- **D2049, closed**: `ct0_ldp_premises_witness` at `SveV1Closed`, `real := Rat`. -/
 theorem ct0_ldp_premises_witness' :
     SLow (ltbSL 0x80#64 0#64 0x40#64 secK CT0Entry.r0K 0 x0w) (stK true) (stK false) :=
-  ct0_ldp_premises_witness IsaWitness.Release.Export.SveV1Closed.I0 SveV1Closed.hI0 Rat
+  ct0_ldp_premises_witness IsaWitness.Release.Export.SveV1Closed.I0 IsaWitness.Release.Export.SveV1Closed.hI0 Rat
 
 end Closed
 

@@ -75,7 +75,7 @@ theorem prove (img : Image) (shape : Certify.MultiShape)
 _PROJECT = """  have unchanged : Versions.Effect a.V z.V (base a.sp 16) 16 := by
     intro q away
     have out : ¬ P q := by
-      change ¬ KitMem.InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 16) 16 q
+      change ¬ IsaWitness.Release.Export.KitMem.InFootX (s.regs.SP_EL0 - BitVec.ofNat 64 16) 16 q
       rintro ⟨j,hj,rfl⟩
       rw [atBottom, BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat] at away
       change j < 16 at hj

@@ -2,6 +2,7 @@
 module
 public import CertiFFI.Programs.Signer.Function.CTKernel.Scalar.InvSetup
 
+open IsaWitness.Release.Export.SvebM1b (pair16)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.CTKernel.Scalar.CtScInv
 open CertiFFI.Programs.Signer.Function.CTKernel.Gen.CtScInvBlocks
@@ -21,7 +22,7 @@ set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 
 def putPair (V : Bytes) (p a b : W) :=
-  patch V p 16 (fun j => (KitStp.stpLE a b).extractLsb' (8 * j) 8)
+  patch V p 16 (fun j => (IsaWitness.Release.Export.KitStp.stpLE a b).extractLsb' (8 * j) 8)
 
 def saveLow (V : Bytes) (p : W) (g : Regs) (a : ScLimbs) :=
   putPair (putPair (putPair V (p + 384#64) g[20] g[19]) (p + 352#64) g[29] g[30])

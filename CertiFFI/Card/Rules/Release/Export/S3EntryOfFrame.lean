@@ -14,6 +14,8 @@ word's rebuild obligation), the same premises hold at `seeReset t`: `ChipPremise
 fields `S3RebuildFromFrame.rebuild` assembles before it needs the next word; no next-word fact is
 used here. Data-memory backing comes from `S3RebuildMem.next_dataBacked`.
 -/
+open IsaWitness.Release.Export.S3Rebuild (next_agree next_noReset)
+open IsaWitness.Release.Export.S3RebuildCfg (cfgCarry_of_agree cfgCarry_of_hyp noAlignCheck_of_agree pstate_IL_of_agree pstate_SS_of_agree rebuildAvoid)
 open IsaWitness.Release.Export.Assumptions (ChipPremises)
 open IsaWitness.Release.Export.CycleKeepsUserOk (userP)
 open IsaWitness.Release.Export.CycleKeepsUserSplitPL (userPcall)

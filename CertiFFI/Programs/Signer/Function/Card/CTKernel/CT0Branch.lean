@@ -53,17 +53,17 @@ def nzcv64 (sub : Bool) (x : AddSubImm.Fields) (arg : BitVec 64) :=
     (AddSubImm.opnd2 sub (AddSubImm.immOf x.imm12 x.sh)) (AddSubImm.cin sub)).2
 
 theorem match32 {sub : Bool} {x : AddSubImm.Fields} {u : IsaWitness.Std.UserView.UserRegs} {arg : BitVec 32}
-    (sf : x.sf ≠ 1#1) (input : (KitL1.op64U x.Rn u).setWidth 32 = arg)
-    (snap : flagsMatch (some (KitL1.addSubImmU sub x u).2) s) :
+    (sf : x.sf ≠ 1#1) (input : (IsaWitness.Release.Export.KitL1.op64U x.Rn u).setWidth 32 = arg)
+    (snap : flagsMatch (some (IsaWitness.Release.Export.KitL1.addSubImmU sub x u).2) s) :
     flagsMatch (some (nzcv32 sub x arg)) s := by
-  rw [KitL1.addSubImmU,ite_eq_right sf,input] at snap
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU,ite_eq_right sf,input] at snap
   exact snap
 
 theorem match64 {sub : Bool} {x : AddSubImm.Fields} {u : IsaWitness.Std.UserView.UserRegs} {arg : BitVec 64}
-    (sf : x.sf = 1#1) (input : KitL1.op64U x.Rn u = arg)
-    (snap : flagsMatch (some (KitL1.addSubImmU sub x u).2) s) :
+    (sf : x.sf = 1#1) (input : IsaWitness.Release.Export.KitL1.op64U x.Rn u = arg)
+    (snap : flagsMatch (some (IsaWitness.Release.Export.KitL1.addSubImmU sub x u).2) s) :
     flagsMatch (some (nzcv64 sub x arg)) s := by
-  rw [KitL1.addSubImmU,ite_eq_left sf,input] at snap
+  rw [IsaWitness.Release.Export.KitL1.addSubImmU,ite_eq_left sf,input] at snap
   exact snap
 
 end CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0Branch

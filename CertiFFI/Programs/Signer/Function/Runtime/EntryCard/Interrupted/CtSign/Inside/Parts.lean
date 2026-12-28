@@ -6,6 +6,7 @@ public import CertiFFI.Card.Walk.FormReplay
 /-! The uninterrupted signer in three parts: up to the call of the inner function, the call, and
 the clean-up with the return. -/
 
+open IsaWitness.Release.Export.Walk.OpStep (feat_of_rebuildAgree)
 @[expose] public noncomputable section
 attribute [local instance] CertiFFI.Programs.Signer.Function.Card.CTKernel.Load.signed
 namespace CertiFFI.Programs.Signer.Runtime.EntryCard.Interrupted.CtSign.Inside

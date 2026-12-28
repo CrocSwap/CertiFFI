@@ -62,12 +62,12 @@ theorem run {code : Text} {s0 : State} (h : Start code s0) :
     ∃ s1 s2 s3 s4 s5 s6 s7 s8,
       Steps s0 [s0,s1,s2,s3,s4,s5,s6,s7] s8 ∧ Cursor code s8 p8 w8 ∧
       ReadFrame s0 s8 ∧
-      s1.regs.gpr = s0.regs.gpr.setIfInBounds @@d0@@ (KitL1.rd64G @@r0@@#5 s0.regs.gpr) ∧
-      s2.regs.gpr = s1.regs.gpr.setIfInBounds @@d1@@ (KitL1.rd64G @@r1@@#5 s1.regs.gpr) ∧
-      s3.regs.gpr = s2.regs.gpr.setIfInBounds @@d2@@ (KitL1.rd64G @@r2@@#5 s2.regs.gpr) ∧
-      s4.regs.gpr = s3.regs.gpr.setIfInBounds @@d3@@ (KitL1.rd64G @@r3@@#5 s3.regs.gpr) ∧
-      s5.regs.gpr = s4.regs.gpr.setIfInBounds @@d4@@ (KitL1.rd64G @@r4@@#5 s4.regs.gpr) ∧
-      s6.regs.gpr = s5.regs.gpr.setIfInBounds @@d5@@ (KitL1.rd64G @@r5@@#5 s5.regs.gpr) ∧
+      s1.regs.gpr = s0.regs.gpr.setIfInBounds @@d0@@ (IsaWitness.Release.Export.KitL1.rd64G @@r0@@#5 s0.regs.gpr) ∧
+      s2.regs.gpr = s1.regs.gpr.setIfInBounds @@d1@@ (IsaWitness.Release.Export.KitL1.rd64G @@r1@@#5 s1.regs.gpr) ∧
+      s3.regs.gpr = s2.regs.gpr.setIfInBounds @@d2@@ (IsaWitness.Release.Export.KitL1.rd64G @@r2@@#5 s2.regs.gpr) ∧
+      s4.regs.gpr = s3.regs.gpr.setIfInBounds @@d3@@ (IsaWitness.Release.Export.KitL1.rd64G @@r3@@#5 s3.regs.gpr) ∧
+      s5.regs.gpr = s4.regs.gpr.setIfInBounds @@d4@@ (IsaWitness.Release.Export.KitL1.rd64G @@r4@@#5 s4.regs.gpr) ∧
+      s6.regs.gpr = s5.regs.gpr.setIfInBounds @@d5@@ (IsaWitness.Release.Export.KitL1.rd64G @@r5@@#5 s5.regs.gpr) ∧
       s7.regs.gpr = s6.regs.gpr.set 30 (p6 + 4#64) (by decide) ∧
       s8.regs.gpr = s7.regs.gpr ∧
       s8.regs.SP_EL0 = s0.regs.SP_EL0 - @@delta@@#64 := by

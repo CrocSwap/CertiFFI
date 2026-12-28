@@ -14,12 +14,13 @@ not keep; `F` may carry a stronger one that they do keep (`PSTATE.BTYPE = 0`). `
 from), a weaker premise than `nuP`'s at `S.sinv`; likewise `hund`. Not a CT0 claim.
 -/
 
+open IsaWitness.Release.TwoRun (UndefLike caughtBlock instructionExecute_spairAt_nu sFetchPairAt_weak₀)
 public section
 namespace CertiFFI.Card.Rules.Release.TwoRun
 open IsaWitness.Release.TwoRun
 open Sail Sail.ConcurrencyInterfaceV1 ArmFull ArmFull.Functions
 open IsaWitness.ModelIface.Model IsaWitness.Std IsaWitness.Std.TwoRun IsaWitness.Std.Translate
-open IsaWitness.Std.Mem IsaWitness.Std.Mem.Store IsaWitness.Std.Leak CertiFFI.Grades
+open IsaWitness.Std.Mem IsaWitness.Std.Mem.Store IsaWitness.Std.Leak
 open IsaWitness.Std.Regime IsaWitness.Std.UserView IsaWitness.ModelIface.Step.TwoRun
 open IsaWitness.ModelIface.Arch.S3Fetch (pipeReg setReg)
 set_option autoImplicit false

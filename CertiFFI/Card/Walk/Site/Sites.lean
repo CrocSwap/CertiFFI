@@ -4,7 +4,7 @@ public import CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.Branch
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdstUB
 public import CertiFFI.Card.Rules.Release.Export.LineCert.LdpStp
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF
-public import CertiFFI.Card.Rules.Release.Export.SvebSiteFrame
+public import IsaWitness.Release.Export.SvebSiteFrameFacts
 /-!
 # `Walk.Site.Sites`: a trace's sites from view facts (D2309 C1)
 
@@ -14,10 +14,12 @@ from `BTYPE = 0` and what the trace invariant knows at `u`:
 * `siteStoreUB_of_view`: a single store's site from EL0-writability of its bytes at `u`
   (`store_writeReady_af`), alignment, and the SP alignment for `Rn = 31`.
 -/
+open IsaWitness.Release.Export.SvebM1b (site_bti)
+open IsaWitness.Release.Export.Walk (BranchOk)
 open IsaWitness.Release.Export.SvebM1b (reachFetchHyp site_view)
 @[expose] public section
 open IsaWitness.Std IsaWitness.ModelIface.Model IsaWitness.Std.Cycle IsaWitness.Std.UserView
-open IsaWitness.Std.Cycle.Proof CertiFFI.Card.Execution.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
+open IsaWitness.Std.Cycle.Proof IsaWitness.Cycle.Proof.S3V2.SeeRetryInv
 open CertiFFI.Card.Rules.Release.Export.SvebM1b CertiFFI.Card.Rules.Release.Export.LineCert
 open IsaWitness.Std.Mem.Store CertiFFI.Card.Rules.Release.Export.WriteReadyViewAF IsaWitness.Std.Translate
 
@@ -117,13 +119,13 @@ theorem siteStoreUB_of_view {canon : InventoryWitnesses} {u : State} {c : Transl
     (hspA : Rn.toNat = 31 →
       (u.regs.SP_EL0 != ArmFull.Functions.Align_bits u.regs.SP_EL0 16) = false)
     (hw : ∀ i < IsaWitness.Forms.Impl.LdstKit.dbytes dsz,
-      (el0Write? u (KitStore.storeVAB Rn off u.regs + BitVec.ofNat 64 i)).isSome)
-    (hal : isAligned (KitStore.storeVAB Rn off u.regs)
+      (el0Write? u (IsaWitness.Release.Export.KitStore.storeVAB Rn off u.regs + BitVec.ofNat 64 i)).isSome)
+    (hal : isAligned (IsaWitness.Release.Export.KitStore.storeVAB Rn off u.regs)
       (IsaWitness.Forms.Impl.LdstKit.dbytes dsz) = true)
     (size : IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 1 ∨
       IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 2 ∨ IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 4 ∨
       IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 8 ∨ IsaWitness.Forms.Impl.LdstKit.dbytes dsz = 16)
-    (hlow : (KitStore.storeVAB Rn off u.regs).toNat + IsaWitness.Forms.Impl.LdstKit.dbytes dsz ≤
+    (hlow : (IsaWitness.Release.Export.KitStore.storeVAB Rn off u.regs).toNat + IsaWitness.Forms.Impl.LdstKit.dbytes dsz ≤
       2 ^ 55) :
     siteStoreUB w see dsz Rn off u := by
   haveI : IsaWitness.ModelIface.Arch.ArchFacts.Memory.Internal.StorePair.Facts :=
@@ -137,9 +139,9 @@ theorem siteStoreUB_of_view {canon : InventoryWitnesses} {u : State} {c : Transl
       Bool.and_false]
   · obtain ⟨-, -, hg⟩ := site_view hCL hS4 H reach sep hr hm
     have hspt : st.regs.SP_EL0 = u.regs.SP_EL0 := by rw [hr]; exact hsp
-    have hva : KitStore.storeVAB Rn off st.regs = KitStore.storeVAB Rn off u.regs := by
-      unfold KitStore.storeVAB
-      rw [KitLdpPost.baseVal_congr Rn hg hspt]
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB Rn off st.regs = IsaWitness.Release.Export.KitStore.storeVAB Rn off u.regs := by
+      unfold IsaWitness.Release.Export.KitStore.storeVAB
+      rw [IsaWitness.Release.Export.KitLdpPost.baseVal_congr Rn hg hspt]
     rw [hva]
     exact ⟨store_writeReady_af hCL hS4 H reach hr hm hw hal size (pair := false)
       (fun h => absurd h (by decide)) hlow _ D,

@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
+public import IsaWitness.Release.Export.TwoRunWalkValues
 public import CertiFFI.Card.Walk.Scalar
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk
@@ -62,32 +63,5 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_
 
 open KitL1 Forms
 
-theorem copyW (g : Vector (BitVec 64) 31) (rm rd : BitVec 5) (lt : rm.toNat < 31) :
-    (LogicalShift.result .LogicalOp_ORR false
-      (LogicalShift.Orr.operands ⟨0,0,rm,0,31,rd⟩) (onGpr g)).1 =
-      ((g[rm.toNat]).setWidth 32).setWidth 64 := by
-  change (0#32 ||| (rd32G rm g <<< (0 : Nat))).setWidth 64 = _
-  rw [BitVec.shiftLeft_zero,BitVec.zero_or]
-  simp only [rd32G,ite_eq_right (Nat.ne_of_lt lt),Vector.getElem?_eq_getElem lt,Option.getD_some]
-  rfl
-
-theorem sumX (g : Vector (BitVec 64) 31) (rm rn rd : BitVec 5)
-    (lm : rm.toNat < 31) (ln : rn.toNat < 31) :
-    (IsaWitness.Forms.Impl.Forms.AddSubShift.result false false ⟨1,0,rm,0,rn,rd⟩ (onGpr g)).1 =
-      g[rn.toNat] + g[rm.toNat] := by
-  change (AddWithCarry (rd64G rn g)
-    (IsaWitness.Forms.Impl.Forms.AddSubImm.opnd2 false (rd64G rm g <<< (0 : Nat))) (IsaWitness.Forms.Impl.Forms.AddSubImm.cin false)).1 = _
-  rw [awc_add64,BitVec.shiftLeft_zero]
-  simp only [rd64G,ite_eq_right (Nat.ne_of_lt ln),ite_eq_right (Nat.ne_of_lt lm),
-    Vector.getElem?_eq_getElem ln,Vector.getElem?_eq_getElem lm,Option.getD_some]
-
-theorem maskX (g : Vector (BitVec 64) 31) (rn : BitVec 5) (mask : BitVec 64)
-    (lt : rn.toNat < 31) :
-    Sail.BitVec.zeroExtend (logicalImmG .LogicalOp_AND rn mask g) 64 =
-      g[rn.toNat] &&& mask := by
-  unfold logicalImmG logicalOperandG
-  simp only [LogicalImm.applyOp, rd64G, ite_eq_right (Nat.ne_of_lt lt),
-    Vector.getElem?_eq_getElem lt,Option.getD_some,Sail.BitVec.zeroExtend,BitVec.setWidth_eq]
-  rfl
 end CertiFFI.Card.Walk
 end

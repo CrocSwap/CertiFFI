@@ -32,7 +32,7 @@ variable {P : VA → Prop} {entry s a f : State} {c : Cfg} {acc : AccessDescript
 
 theorem liveInput (pre : entryControls (MachineProfile entry) s)
     (y : EntryY.AccessOK (TagClosed P) l s) (save : SaveFeatures (resetSeeV42 s))
-    (branch : CertiFFI.Card.Walk.BranchOk s)
+    (branch : IsaWitness.Release.Export.Walk.BranchOk s)
     (fetch : FetchHyp (resetSeeV42 s) c acc)
     (word : fetchWord? (resetSeeV42 s) s.regs._PC = some w)
     (reach : ReachExec (resetSeeV42 s) f a d w)

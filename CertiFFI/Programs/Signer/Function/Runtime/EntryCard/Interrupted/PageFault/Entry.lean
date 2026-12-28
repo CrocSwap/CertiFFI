@@ -7,6 +7,8 @@ public import CertiFFI.Programs.Signer.Function.Card.PublicInverseLoop.Comparato
 /-! The state without the input page meets every condition of the fault theorem, so the comparator's
 first instruction really faults there. -/
 
+open IsaWitness.Release.Export.S3Rebuild (NextWordFacts)
+open IsaWitness.Release.Export.SvebM1b (fetchScopeAt)
 @[expose] public noncomputable section
 open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.Cycle.Proof IsaWitness.Std.UserView
 open IsaWitness.ModelIface.Model IsaWitness.Std.Release IsaWitness.Std.Translate
@@ -254,7 +256,7 @@ theorem faults : ∃ t, EntryStep Rat sE t ∧ Faulted sE t hole := by
   · rw [regsE]; decide +kernel
   · exact cut.sep (Comparator.Start.same.sep readDescDisjoint)
   · rw [regsE]; exact bt
-  · rw [← word0]; exact CodeFetchView.fetchWord_of_code codeE
+  · rw [← word0]; exact IsaWitness.Release.Export.CodeFetchView.fetchWord_of_code codeE
   · rw [x1]; decide +kernel
   · rw [x1]; decide +kernel
   · rw [regsE]; exact q

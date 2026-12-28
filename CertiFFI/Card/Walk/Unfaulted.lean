@@ -1,6 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
-public import CertiFFI.Card.Rules.Release.Export.BranchOk
+public import IsaWitness.Release.Export.BranchOk
 public import IsaWitness.Base.Interface.EndOfDecode
 
 /-! The branch-target check at the decoder input. -/

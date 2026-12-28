@@ -6,6 +6,9 @@ public import CertiFFI.Card.Rules.Release.TwoRun.LdpNormal
 
 
 /-! Normal-memory paired loads from public base registers at arbitrary alignment. -/
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.StoreFrame (Destination)
+open IsaWitness.Release.TwoRun.StpWord (WriteEvents)
 @[expose] public noncomputable section
 namespace CertiFFI.Programs.Signer.Function.Card.CTKernel.CT0PairLeaf
 open Sail ArmFull ArmFull.Functions
@@ -32,13 +35,13 @@ set_option maxHeartbeats 3000000
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.missingSysValid IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_Model_LocFrame_Restore
 attribute [local instance] IsaWitness.Release.Export.FormInventory.formsOpen
-attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch SveV1Closed.arch_ArchFacts_Debug_Config
+attribute [local instance] IsaWitness.Release.Export.SveV1Closed.modelFacts_ForArch IsaWitness.Release.Export.SveV1Closed.arch_ArchFacts_Debug_Config
 
 
 
 namespace Shape
 open CertiFFI.Programs.Signer.Function.Card.LessThanBit.CT0CenLocs
-open CertiFFI.Card.Rules.Release.TwoRun.LdpReadOk (ldpVA)
+open IsaWitness.Release.TwoRun.LdpReadOk (ldpVA)
 open CycleKeepsUserSplitPT CycleKeepsUserSplitPL S3RebuildCfg SvebM1b
 open IsaWitness.Std.Cycle.InstrFrame
 open IsaWitness.Forms.Impl.Forms.LoadStore
@@ -68,24 +71,24 @@ theorem hides {mask : Nat → Bool} {rt : BitVec 5} (ne : rt.toNat ≠ 31)
   rfl
 
 theorem normalAuth {c : Context} {E : Env} {s : State} {pc : BitVec 64}
-    {w : BitVec 32} (f : Nat → Bool) (x : LdpExact.Op) (cur : Cursor E.code s pc w)
+    {w : BitVec 32} (f : Nat → Bool) (x : IsaWitness.Release.TwoRun.LdpExact.Op) (cur : Cursor E.code s pc w)
     (phys : Physical c.sec c.r0 (seeReset s)) (sp : stackOK s.regs.SP_EL0 x.rn)
-    (src : ∃ lo hi, LineCert.LdpView (LdpExact.addr x (seeReset s)) lo hi (seeReset s)) :
-    AuthorityFor c.sec c.r0 f w (CT0Caller.LoadAt LdpExact.scopeAddress c x) s := by
+    (src : ∃ lo hi, LineCert.LdpView (IsaWitness.Release.TwoRun.LdpExact.addr x (seeReset s)) lo hi (seeReset s)) :
+    AuthorityFor c.sec c.r0 f w (CT0Caller.LoadAt IsaWitness.Release.TwoRun.LdpExact.scopeAddress c x) s := by
   obtain ⟨⟨wc,wb,ex⟩,fr⟩ := CT0Caller.coreAuth (c := c) f cur phys
   obtain ⟨_,_,_,b⟩ := cur.ready.start
   obtain ⟨lo,hi,sep,bytes,normal,low⟩ := src
-  let va := LdpExact.addr x (seeReset s)
-  have al : (LdpExact.scopeAddress va).toNat % 8 = 0 := by
-    unfold LdpExact.scopeAddress; split
+  let va := IsaWitness.Release.TwoRun.LdpExact.addr x (seeReset s)
+  have al : (IsaWitness.Release.TwoRun.LdpExact.scopeAddress va).toNat % 8 = 0 := by
+    unfold IsaWitness.Release.TwoRun.LdpExact.scopeAddress; split
     · assumption
     rfl
-  have le : (LdpExact.scopeAddress va).toNat + 16 ≤ 2 ^ 55 := by
-    unfold LdpExact.scopeAddress; split
+  have le : (IsaWitness.Release.TwoRun.LdpExact.scopeAddress va).toNat + 16 ≤ 2 ^ 55 := by
+    unfold IsaWitness.Release.TwoRun.LdpExact.scopeAddress; split
     · exact low
     decide
-  have sz : LdpExact.len x ≤ 16 := by unfold LdpExact.len; have := x.size; omega
-  refine ⟨⟨wc,wb,ex,sp,TwoRunLdpScope.ldpScope_of_ready fr b.H phys.enc _ al le,
+  have sz : IsaWitness.Release.TwoRun.LdpExact.len x ≤ 16 := by unfold IsaWitness.Release.TwoRun.LdpExact.len; have := x.size; omega
+  refine ⟨⟨wc,wb,ex,sp,IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H phys.enc _ al le,
     b.H.hdataBacked,sep,low,?_,fun i hi => normal i (by omega)⟩,fr⟩
   intro i hi
   rw [bytes i (by omega)]
@@ -103,27 +106,27 @@ def normalWord [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
   obtain ⟨_,_,sf,ov,rt,rt2,_,rn,_⟩ := safe.read k hl
   let c : Context := ⟨fun _ => 0,0,sec,r0⟩
   let x := p.ld k
-  let op := LdpExact.offset x sf ov
+  let op := IsaWitness.Release.TwoRun.LdpExact.offset x sf ov
   let a : Point := ⟨p.mask,reached P k⟩
   let b : Point := ⟨p.mask,reached P (k+1)⟩
   have vis : x.Rn.toNat < 31 → p.mask x.Rn.toNat = false := by
     intro h
     have visible := (List.mem_filter.mp (check.base k hl h)).2
     simpa only [kernelKeep,Bool.not_eq_true'] using visible
-  have dec := CT0Caller.loadDecAt LdpExact.scopeAddress reads c p.mask x sf ov vis
+  have dec := CT0Caller.loadDecAt IsaWitness.Release.TwoRun.LdpExact.scopeAddress reads c p.mask x sf ov vis
     (hides rt (fun l h => (check.dest k hl l h).1))
     (hides rt2 (fun l h => (check.dest k hl l h).2))
   have enc : LdpOffset.data.encode x = p.txt.words k := (check.mem k hl).1.symm
   rw [enc] at dec
   have init : ∀ s, a.holds s → AuthorityFor c.sec c.r0 a.secret (p.txt.words k)
-      (CT0Caller.LoadAt LdpExact.scopeAddress c op) s := by
+      (CT0Caller.LoadAt IsaWitness.Release.TwoRun.LdpExact.scopeAddress c op) s := by
     intro s hs
     obtain ⟨cur,phys,v⟩ := auth s hs
     refine normalAuth (E := E) (c := c) a.secret op cur phys (fun e => (rn e).elim) ?_
-    have e : LdpExact.addr op (seeReset s) = ldpVA x (seeReset s).regs := by
-      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (LdpExact.seen op (seeReset s)).regs + LdpOffset.offset x = _
-      rw [LdpExact.seen,KitLdpPost.baseVal_see]
-      simp only [IsaWitness.Release.Export.KitLdpPost.baseVal,LdpReadOk.ldpVA,show x.Rn.toNat ≠ 31 from rn,↓reduceIte]
+    have e : IsaWitness.Release.TwoRun.LdpExact.addr op (seeReset s) = ldpVA x (seeReset s).regs := by
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn (IsaWitness.Release.TwoRun.LdpExact.seen op (seeReset s)).regs + LdpOffset.offset x = _
+      rw [IsaWitness.Release.TwoRun.LdpExact.seen,IsaWitness.Release.Export.KitLdpPost.baseVal_see]
+      simp only [IsaWitness.Release.Export.KitLdpPost.baseVal,IsaWitness.Release.TwoRun.LdpReadOk.ldpVA,show x.Rn.toNat ≠ 31 from rn,↓reduceIte]
     rw [e]
     exact (v.read hl).2
   exact (CT0Caller.word (c := c) (p := a) (q := b) dec
@@ -177,7 +180,7 @@ def ofNormal [IsaWitness.ModelIface.ModelFacts.Model.LocFrame.Alg.Facts]
   obtain ⟨wr,al,d,same⟩ := v.write hs
   obtain ⟨_,_,_,b⟩ := cur.ready.start
   rw [CT0Stp.addrReset]
-  exact ⟨⟨TwoRunLdpScope.ldpScope_of_ready fr b.H phys.enc _ (beq_iff_eq.mp al) wr.access.low,
+  exact ⟨⟨IsaWitness.Release.Export.TwoRunLdpScope.ldpScope_of_ready fr b.H phys.enc _ (beq_iff_eq.mp al) wr.access.low,
     b.H.hdataBacked,d,wr.access.low,wr.normal,al⟩,same⟩
 
 
