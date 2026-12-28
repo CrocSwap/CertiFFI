@@ -1,0 +1,1 @@
+memory (a : roArray I32 @ x0 length n) (n : I32 @ x1) returns I64 @ x0

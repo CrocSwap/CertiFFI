@@ -108,8 +108,8 @@ class WayTests(unittest.TestCase):
         self.assertIn("(in2 : 2 * (BitVec.setWidth 32 x1).toNat < m.d.length)", way)
 
     def test_a_number_that_does_not_count_elements_is_refused(self):
-        # ldr x2, [x0, #8]; ldr x3, [x2, x1]; str x3, [x0]; ret
-        self.refused(SHORT, [0xf9400402, 0xf8616843, 0xf9000003, RET], "does not count whole elements of d")
+        # ldr x2, [x0, #8]; ldr x3, [x2, w1, uxtw]; str x3, [x0]; ret (32-bit index stays refused)
+        self.refused(SHORT, [0xf9400402, 0xf8614843, 0xf9000003, RET], "does not count whole elements of d")
 
     def test_the_distance_of_two_pointers(self):
         # ldr x2, [x0, #8]; ldr x3, [x0, #16]; sub x3, x3, x2; asr x3, x3, #3; str x3, [x0]; ret
@@ -134,7 +134,6 @@ class WayTests(unittest.TestCase):
 
     def test_refused(self):
         self.refused(SHORT, [0xf90007e1, RET], "own stack")                               # str x1, [sp, #8]
-        self.refused(SHORT, [0xb9801802, RET], "keeps the sign")                          # ldrsw x2, [x0, #24]
         self.refused(SHORT, [0xf9400022, RET], "The memory line names nothing")           # ldr x2, [x1]
         self.refused(SHORT, [0xf9400c02, RET], "not one field")                           # ldr x2, [x0, #24]: 8 bytes of a field of 4
         self.refused(SHORT, [0xf9000801, RET], "is a position in d, but")                 # str x1, [x0, #16]
@@ -172,7 +171,11 @@ class WayTests(unittest.TestCase):
         text = ways(source, [0xF8408401, 0xAA0103E0, RET])
         self.assertIn("congr_two (fun x y => (t.g.setIfInBounds 1 x).setIfInBounds 0 y) (Transfer.loadX _)", text)
         self.assertIn("((t.g.setIfInBounds 1 (m.a[0])).setIfInBounds 0 (itemAt s aArray 1))", text)
-        self.refused(source, [0xF85F8401, 0xAA0103E0, RET], "moves by -8 bytes")
+        # ldr x1, [x0], #-8: the pointer goes back by one element, and nothing is said of an element there.
+        text = ways(source, [0xF85F8401, 0xAA0103E0, RET])
+        self.assertIn("congr_two (fun x y => (t.g.setIfInBounds 1 x).setIfInBounds 0 y) (Transfer.loadX _)", text)
+        self.assertIn("((t.g.setIfInBounds 1 (m.a[0])).setIfInBounds 0 (itemAt s aArray 0 - BitVec.ofNat 64 (aArray.size * 1)))", text)
+        self.refused(source, [0xF85FC401, 0xAA0103E0, RET], "moves by -4 bytes")
         self.refused(source, [0xF8404401, 0xAA0103E0, RET], "moves by 4 bytes")
 
 
@@ -232,6 +235,271 @@ class WayTests(unittest.TestCase):
         entry = Entry({0: "x0", 1: "x1"}, {0: "h0", 1: "h1"}, "t", "t.g", None, True)
         res = reduce(prog, 0, [1], entry, structs=None, decisions=lambda *a: [])
         self.assertEqual(res.proof, ["have write0 : (path0.after1 img t).g = t.g := rfl"])
+
+
+
+    def test_form1_shifted_items_and_downward_walks(self):
+        arr = "memory (a : roArray U64 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        # Folded negative constant behind index: sxtw x3, w1; lsl x3, x3, #3; sub x3, x3, #8; ldr x0, [x0, x3]; ret
+        t = ways(arr, [0x93407c23, 0xd37df063, 0xd1002063, 0xf8636800, RET])
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryItems", t)
+        self.assertIn("itemAt_add_sub_neg", t)
+        self.assertIn("itemAt_sub", t)
+        w0 = heads(t)["way0"]
+        self.assertIn("1 ≤ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat ∧ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 1 < m.a.length", w0)
+        self.assertIn("result : r = (m.a[(BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 1])", w0)
+        # Folded negative constant in front of index: mov x3, #-8; sxtw x2, w1; lsl x2, x2, #3; add x3, x3, x2; ldr x0, [x0, x3]; ret
+        t = ways(arr, [0x928000e3, 0x93407c22, 0xd37df042, 0x8b020063, 0xf8636800, RET])
+        self.assertIn("itemAt_add_left_neg", t)
+        self.assertIn("1 ≤ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat ∧ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 1 < m.a.length", heads(t)["way0"])
+        # Folded positive constant (a[n+1]): sxtw x3, w1; lsl x3, x3, #3; add x3, x3, #8; ldr x0, [x0, x3]; ret
+        t = ways(arr, [0x93407c23, 0xd37df063, 0x91002063, 0xf8636800, RET])
+        self.assertIn("itemAt_add_right_pos", t)
+        w0 = heads(t)["way0"]
+        self.assertIn("(BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat + 1 < m.a.length", w0)
+        self.assertIn("result : r = (m.a[(BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat + 1])", w0)
+        # Negative unscaled offset: add x2, x0, w1, sxtw #3; ldur x0, [x2, #-8]; ret
+        t = ways(arr, [0x8b21cc02, 0xf85f8040, RET])
+        self.assertIn("itemAt_add_neg_eq", t)
+        self.assertIn("1 ≤ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat ∧ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 1 < m.a.length", heads(t)["way0"])
+        # Base shifted back before indexed load (bn_correct_top_consttime pattern): sub x2, x0, #8; ldr x0, [x2, w1, sxtw #3]; ret
+        t = ways(arr, [0xd1002002, 0xf861d840, RET])
+        self.assertIn("itemAt_back_add_index", t)
+        self.assertIn("1 ≤ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat ∧ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 1 < m.a.length", heads(t)["way0"])
+        # Downward pre-index (bn_correct_top pattern): add x2, x0, w1, sxtw #3; ldr x0, [x2, #-8]!; ret
+        t = ways(arr, [0x8b21cc02, 0xf85f8c40, RET])
+        self.assertIn("itemAt_add_neg_eq", t)
+        self.assertIn("1 ≤ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat ∧ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 1 < m.a.length", heads(t)["way0"])
+        # Downward post-index holding one item in front of the array and comparing with a - 8:
+        # sub x4, x0, #8; ldr x3, [x0], #-8; cmp x0, x4; b.ne +12; mov x0, x3; ret; mov x0, #0; ret
+        t = ways(arr, [0xd1002004, 0xf85f8403, 0xeb04001f, 0x54000061, 0xaa0303e0, RET, 0xd2800000, RET])
+        self.assertIn("itemAt_add_neg", t)
+        self.assertIn("itemAt_back_inj", t)
+        w0 = heads(t)["way0"]
+        self.assertIn("(in1 : 0 < m.a.length)", w0)
+        self.assertNotIn("1 ≤ 0", w0)
+        # Comparing a shifted-back address with an unshifted address:
+        # add x2, x0, #8; sub x2, x2, #8; cmp x2, x0; b.ne +12; mov x0, #1; ret; mov x0, #0; ret
+        t = ways(arr, [0x91002002, 0xd1002042, 0xeb00005f, 0x54000061, 0xd2800020, RET, 0xd2800000, RET])
+        self.assertIn("itemAt_back_eq_inj", t)
+
+    def test_form1_traps_and_refusals(self):
+        arr = "memory (a : roArray U64 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        arr_u = "memory (a : roArray U64 @ x0 length n) (n : U32 @ x1) returns U64 @ x0"
+        # Trap 1: Nat subtraction underflow — reading at a - 1 must require 1 ≤ 0, never silently read a[0].
+        t = ways(arr, [0xd1002002, 0xf9400040, RET])  # sub x2, x0, #8; ldr x0, [x2]; ret
+        self.assertIn("(in1 : 1 ≤ 0 ∧ 0 - 1 < m.a.length)", heads(t)["way0"])
+        t = ways(arr, [0x8b21cc02, 0xf85f0040, RET])  # add x2, x0, w1, sxtw #3; ldur x0, [x2, #-16]; ret
+        self.assertIn("2 ≤ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat ∧ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 2 < m.a.length", heads(t)["way0"])
+        # Trap 2: 32-bit sxtw wrap (INT_MIN - 1 = +2^31-1, not INT_MIN - 1 in Z) and uxtw wrap (0 - 1 = 2^32-1, not 0).
+        t_sx = ways(arr, [0x51000421, 0xf861d800, RET])    # sub w1, w1, #1; ldr x0, [x0, w1, sxtw #3]; ret
+        self.assertIn("(in1 : (BitVec.signExtend 64 (BitVec.setWidth 32 (BitVec.setWidth 64 ((BitVec.setWidth 32 x1) - 1#32)))).toNat < m.a.length)", heads(t_sx)["way0"])
+        self.assertNotIn(" - 1 < m.a.length", t_sx)
+        t_ux = ways(arr_u, [0x51000421, 0xf8615800, RET])  # sub w1, w1, #1; ldr x0, [x0, w1, uxtw #3]; ret
+        self.assertIn("(in1 : (BitVec.setWidth 64 (BitVec.setWidth 32 (BitVec.setWidth 64 ((BitVec.setWidth 32 x1) - 1#32)))).toNat < m.a.length)", heads(t_ux)["way0"])
+        self.assertNotIn(" - 1 < m.a.length", t_ux)
+        # Trap 3: downward walk ending 1 item before array — holding it is allowed, loading there requires 1 ≤ 0.
+        t_hold = ways(arr, [0xf85f8403, 0xaa0303e0, RET])  # ldr x3, [x0], #-8; mov x0, x3; ret
+        self.assertIn("(in0 : 0 < m.a.length)", heads(t_hold)["way0"])
+        self.assertNotIn("1 ≤ 0", t_hold)
+        t_over = ways(arr, [0xf85f8403, 0xf9400000, RET])  # ldr x3, [x0], #-8; ldr x0, [x0]; ret
+        self.assertIn("(in1 : 1 ≤ 0 ∧ 0 - 1 < m.a.length)", heads(t_over)["way0"])
+        # Returning a shifted-back pointer as a number or storing it in a position field is refused.
+        self.refused(arr, [0xd1002000, RET], "the address of an element of a as a number")
+        self.refused(SHORT, [0xf9400402, 0xd1002042, 0xf9000802, RET], "is a position in d, but")
+        # Misaligned negative offset or writeback step is refused.
+        self.refused(arr, [0xf85fc000, RET], "-4 bytes behind an element of a is not the start of an element")
+        self.refused(arr, [0xf85fc403, 0xaa0303e0, RET], "moves by -4 bytes. Only whole elements of an array are supported")
+
+    def test_form2_indexed_stores_and_refusals(self):
+        s64 = "memory (d : rwArray U64 @ x0 length n) (n : U64 @ x1) (v : U64 @ x2) returns void"
+        s64i = "memory (d : rwArray U64 @ x0 length n) (n : I32 @ x1) (v : U64 @ x2) returns void"
+        s32u = "memory (d : rwArray U32 @ x0 length n) (n : U32 @ x1) (v : U32 @ x2) returns void"
+        s16 = "memory (d : rwArray U16 @ x0 length n) (n : U64 @ x1) (v : U16 @ x2) returns void"
+        s8 = "memory (d : rwArray U8 @ x0 length n) (n : U64 @ x1) (v : U8 @ x2) returns void"
+        s8i = "memory (d : rwArray U8 @ x0 length n) (n : I32 @ x1) (v : U8 @ x2) returns void"
+        # strReg 64-bit (lsl #3)
+        t = ways(s64, [0xf8217802, RET])
+        self.assertIn("store_d", t)
+        self.assertIn("index_offset", t)
+        w0 = heads(t)["way0"]
+        self.assertIn("(in0 : x1.toNat < m.d.length)", w0)
+        self.assertIn("d := (m.d.set x1.toNat x2)", w0)
+        # strReg 64-bit (sxtw #3)
+        t = ways(s64i, [0xf821d802, RET])
+        self.assertIn("index_signed", t)
+        self.assertIn("(in0 : (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat < m.d.length)", heads(t)["way0"])
+        # strReg 32-bit (uxtw #2)
+        t = ways(s32u, [0xb8215802, RET])
+        self.assertIn("index_low", t)
+        self.assertIn("(in0 : (BitVec.setWidth 64 (BitVec.setWidth 32 x1)).toNat < m.d.length)", heads(t)["way0"])
+        self.assertIn("d := (m.d.set ((BitVec.setWidth 64 (BitVec.setWidth 32 x1)).toNat) (BitVec.setWidth 32 x2))", heads(t)["way0"])
+        # strhReg (lsl #1)
+        t = ways(s16, [0x78217802, RET])
+        self.assertIn("data_h", t)
+        self.assertIn("(in0 : x1.toNat < m.d.length)", heads(t)["way0"])
+        self.assertIn("d := (m.d.set x1.toNat (BitVec.setWidth 16 x2))", heads(t)["way0"])
+        # strbReg (opt=3, S=0 uses KitL1.rd64G) and strbReg (sxtw uses regOffsetG)
+        t = ways(s8, [0x38216802, RET])
+        self.assertIn("KitL1.rd64G 1", t)
+        self.assertIn("data_b", t)
+        self.assertIn("(in0 : x1.toNat < m.d.length)", heads(t)["way0"])
+        t = ways(s8i, [0x3821c802, RET])
+        self.assertIn("regOffsetG 1 6 0", t)
+        self.assertIn("index_signed", t)
+        # Refusals for indexed stores
+        self.refused(SHORT, [0xf8217801, RET], "an index into the struct l")              # str x1, [x0, x1, lsl #3] on struct
+        self.refused(s64, [0xf8214802, RET], "does not count whole elements of d")          # unscaled uxtw strReg on U64
+        self.refused(s64i, [0xf821c802, RET], "does not count whole elements of d")         # unscaled sxtw strReg on U64
+        self.refused(s64, [0xb8217802, RET], "4 bytes at a time from d, whose elements have 8")  # 32-bit strReg on U64
+        self.refused(s64, [0xf821f802, RET], "this kind of index register")                 # sxtx (opt=7)
+        # strReg / strhReg with zero register succeed; strbReg with wzr is refused by loop_memory.
+        t_z64 = ways(s64, [0xf821781f, RET])                                               # str xzr, [x0, x1, lsl #3]
+        self.assertIn("(Sail.BitVec.castWidth_eq _).trans rfl", t_z64)
+        self.assertIn("d := (m.d.set x1.toNat (0#64))", heads(t_z64)["way0"])
+        t_z16 = ways(s16, [0x7821781f, RET])                                               # strh wzr, [x0, x1, lsl #1]
+        self.assertIn("(Sail.BitVec.castWidth_eq _).trans rfl", t_z16)
+        self.assertIn("d := (m.d.set x1.toNat (0#16))", heads(t_z16)["way0"])
+        self.refused(s8, [0x3821681f, RET], "ordinary base and data register")             # strb wzr, [x0, x1]
+
+    def test_form3_signed_loads_and_refusals(self):
+        # Fixed-offset signed loads from struct fields (including ldrsw x2, [x0, #24], previously refused).
+        Z = "struct Z size 16 align 8 [fb : U8 @ 0, fh : U16 @ 2, fw : U32 @ 4, fx : U64 @ 8]\n"
+        zx = Z + "memory (z : roStruct Z @ x0) returns U64 @ x0"
+        zw = Z + "memory (z : roStruct Z @ x0) returns U32 @ x0"
+        # ldrsw x0, [x0, #24] on Log (cap : U32 @ 24)
+        log_ret = LOG + "memory (l : roStruct Log @ x0) returns U64 @ x0"
+        t = ways(log_ret, [0xb9801800, RET])
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("result : r = (BitVec.signExtend 64 m.l.cap)", heads(t)["way0"])
+        # ldrsh into X (64-bit sign extend) and into W (32-bit sign extend)
+        t = ways(zx, [0x79800400, RET])
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("result : r = (BitVec.signExtend 64 m.z.fh)", heads(t)["way0"])
+        t = ways(zw, [0x79c00400, RET])
+        self.assertIn("Transfer.loadSW _ (by decide)", t)
+        self.assertIn("result : r = (BitVec.signExtend 32 m.z.fh)", heads(t)["way0"])
+        # ldrsb into X and into W
+        t = ways(zx, [0x39800000, RET])
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("result : r = (BitVec.signExtend 64 m.z.fb)", heads(t)["way0"])
+        t = ways(zw, [0x39c00000, RET])
+        self.assertIn("Transfer.loadSW _ (by decide)", t)
+        self.assertIn("result : r = (BitVec.signExtend 32 m.z.fb)", heads(t)["way0"])
+        # Array items: ldrswReg, ldrswPost, ldursw (Form 1 + Form 3), ldrshReg (X and W), ldrsbReg (W opt=3 uses regOffsetG, X sxtw)
+        a32 = "memory (a : roArray U32 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        a32u = "memory (a : roArray U32 @ x0 length n) (n : U64 @ x1) returns U64 @ x0"
+        a16x = "memory (a : roArray U16 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        a16w = "memory (a : roArray U16 @ x0 length n) (n : U64 @ x1) returns U32 @ x0"
+        a8w = "memory (a : roArray U8 @ x0 length n) (n : U64 @ x1) returns U32 @ x0"
+        a8x = "memory (a : roArray U8 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        t = ways(a32u, [0xb8a17800, RET])  # ldrsw x0, [x0, x1, lsl #2]
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("regOffsetG 1 3 2", t)
+        self.assertIn("result : r = (BitVec.signExtend 64 (m.a[x1.toNat]))", heads(t)["way0"])
+        t = ways(a32, [0xb8804402, 0xaa0203e0, RET])  # ldrsw x2, [x0], #4; mov x0, x2; ret
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("result : r = (BitVec.signExtend 64 (m.a[0]))", heads(t)["way0"])
+        t = ways(a32, [0x8b21c802, 0xb89fc040, RET])  # add x2, x0, w1, sxtw #2; ldursw x0, [x2, #-4]; ret
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("itemAt_add_neg_eq", t)
+        self.assertIn("1 ≤ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat ∧ (BitVec.signExtend 64 (BitVec.setWidth 32 x1)).toNat - 1 < m.a.length", heads(t)["way0"])
+        t = ways(a16x, [0x78a1d800, RET])  # ldrsh x0, [x0, w1, sxtw #1]
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("index_signed", t)
+        t = ways(a16w, [0x78e17800, RET])  # ldrsh w0, [x0, x1, lsl #1]
+        self.assertIn("Transfer.loadSW _ (by decide)", t)
+        self.assertIn("result : r = (BitVec.signExtend 32 (m.a[x1.toNat]))", heads(t)["way0"])
+        t = ways(a8w, [0x38e16800, RET])   # ldrsb w0, [x0, x1] (opt=3, S=0 — MUST use regOffsetG, not KitL1.rd64G)
+        self.assertIn("regOffsetG 1 3 0", t)
+        self.assertNotIn("KitL1.rd64G 1", t)
+        self.assertIn("Transfer.loadSW _ (by decide)", t)
+        t = ways(a8x, [0x38a1c800, RET])   # ldrsb x0, [x0, w1, sxtw]
+        self.assertIn("Transfer.loadSX _ (by decide)", t)
+        self.assertIn("index_signed", t)
+        # Refusals for signed loads
+        self.refused(a32u, [0xb8a1f800, RET], "this kind of index register")               # ldrswReg sxtx (opt=7)
+        a64 = "memory (a : roArray U64 @ x0 length n) (n : U64 @ x1) returns U64 @ x0"
+        self.refused(a64, [0xb8a17800, RET], "4 bytes at a time from a, whose elements have 8")
+        self.refused(zx, [0xb9800000, RET], "not one field")                               # ldrsw x0, [x0, #0] across fb/fh
+        self.refused(a32, [0xb89fcc02, 0xaa0203e0, RET], "unsupported or ambiguous walker form")  # ldrswPre does not decode
+
+    def test_byte_counter_index_and_refusals(self):
+        l64 = "memory (d : roArray U64 @ x0 length n) (n : U64 @ x1) (off : U64 @ x2) returns U64 @ x0"
+        s64 = "memory (d : rwArray U64 @ x0 length n) (n : U64 @ x1) (off : U64 @ x2) (v : U64 @ x3) returns void"
+        l32 = "memory (d : roArray U32 @ x0 length n) (n : U64 @ x1) (off : U64 @ x2) returns U32 @ x0"
+        s16 = "memory (d : rwArray U16 @ x0 length n) (n : U64 @ x1) (off : U64 @ x2) (v : U16 @ x3) returns void"
+        # Load at i = 0: ldr x0, [x0, x2]; ret
+        t = ways(l64, [0xf8626800, RET])
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryItems", t)
+        self.assertIn("itemAt_add_bytes", t)
+        w0 = heads(t)["way0"]
+        self.assertIn("(in0 : 8 ∣ x2.toNat ∧ x2.toNat / 8 < m.d.length)", w0)
+        self.assertIn("(result : r = (m.d[x2.toNat / 8]))", w0)
+        # Store at i = 0: str x3, [x0, x2]; ret
+        t = ways(s64, [0xf8226803, RET])
+        self.assertIn("itemAt_add_bytes", t)
+        w0 = heads(t)["way0"]
+        self.assertIn("(in0 : 8 ∣ x2.toNat ∧ x2.toNat / 8 < m.d.length)", w0)
+        self.assertIn("d := (m.d.set (x2.toNat / 8) x3)", w0)
+        # Load with moved start i > 0: add x0, x0, #8; ldr x0, [x0, x2]; ret
+        t = ways(l64, [0x91002000, 0xf8626800, RET])
+        w0 = heads(t)["way0"]
+        self.assertIn("(in1 : 8 ∣ x2.toNat ∧ 1 + x2.toNat / 8 < m.d.length)", w0)
+        self.assertIn("(result : r = (m.d[1 + x2.toNat / 8]))", w0)
+        # Store with moved start (position field m.l.next): ldr x2, [x0, #16]; str x1, [x2, x1]; ret
+        t = ways(SHORT, [0xf9400802, 0xf8216841, RET])
+        w0 = heads(t)["way0"]
+        self.assertIn("(in1 : 8 ∣ x1.toNat ∧ m.l.next + x1.toNat / 8 < m.d.length)", w0)
+        self.assertIn("d := (m.d.set (m.l.next + x1.toNat / 8) x1)", w0)
+        # Other element sizes > 1: U32 load (ldr w0, [x0, x2]) and U16 store (strh w3, [x0, x2])
+        t = ways(l32, [0xb8626800, RET])
+        w0 = heads(t)["way0"]
+        self.assertIn("(in0 : 4 ∣ x2.toNat ∧ x2.toNat / 4 < m.d.length)", w0)
+        self.assertIn("(result : r = (m.d[x2.toNat / 4]))", w0)
+        t = ways(s16, [0x78226803, RET])
+        w0 = heads(t)["way0"]
+        self.assertIn("(in0 : 2 ∣ x2.toNat ∧ x2.toNat / 2 < m.d.length)", w0)
+        self.assertIn("d := (m.d.set (x2.toNat / 2) (BitVec.setWidth 16 x3))", w0)
+        # Refusals that stay:
+        # 1. 32-bit index registers (uxtw and sxtw) for both load and store
+        self.refused(l64, [0xf8624800, RET], "does not count whole elements of d")  # ldr x0, [x0, w2, uxtw]
+        self.refused(l64, [0xf862c800, RET], "does not count whole elements of d")  # ldr x0, [x0, w2, sxtw]
+        self.refused(s64, [0xf8224803, RET], "does not count whole elements of d")  # str x3, [x0, w2, uxtw]
+        self.refused(s64, [0xf822c803, RET], "does not count whole elements of d")  # str x3, [x0, w2, sxtw]
+        # 2. Element of another size (4 bytes from U64 array, 8 bytes from U32 array)
+        self.refused(l64, [0xb8626800, RET], "4 bytes at a time from d, whose elements have 8")
+        self.refused(s64, [0xb8226803, RET], "4 bytes at a time from d, whose elements have 8")
+        self.refused(l32, [0xf8626800, RET], "8 bytes at a time from d, whose elements have 4")
+        # 3. Index into a struct
+        self.refused(SHORT, [0xf8616802, RET], "an index into the struct l")        # ldr x2, [x0, x1] on struct
+        self.refused(SHORT, [0xf8216801, RET], "an index into the struct l")        # str x1, [x0, x1] on struct
+
+    def test_only_an_array_that_may_be_read_has_places_in_front_and_byte_counters(self):
+        out = "memory (a : outArray U64 @ x0 length 4) (n : U64 @ x1) (x : U64 @ x2) returns void"
+        self.refused(out, [0xF81F8402, RET], "moves by -8 bytes", "that may be read")               # str x2, [x0], #-8
+        self.refused(out, [0xF81F8002, RET], "an address in front of the one in the register")      # stur x2, [x0, #-8]
+        self.refused(out, [0xF8216802, RET], "does not count whole elements of a")                  # str x2, [x0, x1]
+        self.refused(out, [0xD1002003, 0xF9000462, RET], "The memory line names nothing at this address")       # sub x3, x0, #8; str x2, [x3, #8]
+        source = "memory (pos : U64 @ x1) returns U32 @ x0 constants one : U32 length 4"
+
+        def text(words):
+            with tempfile.TemporaryDirectory() as d:
+                elf = pathlib.Path(d) / "f.elf"
+                elf.write_bytes(program({"f": words}))
+                w = memory.Writer("f", memory.read(source), source, "R")
+                w.bytes = {"one": (PC // 4096 * 4096 + 0x200, (1, 0, 0, 0) * 4)}
+                return w.text(memory_ways.maker(elf, "f", []))
+
+        # and x1, x1, #3; adrp x2, .; add x2, x2, #0x200; then
+        start = [0x92400421, 0x90000002, 0x91080042]
+        self.assertIn("(one (x1 &&& 3#64).toNat)", text([*start, 0xB8617840, RET]))                 # ldr w0, [x2, x1, lsl #2]
+        with self.assertRaisesRegex(Exception, "a load that keeps the sign, from one, a constant"):
+            text([*start, 0xB8A17840, RET])                                                         # ldrsw x0, [x2, x1, lsl #2]
+        with self.assertRaisesRegex(Exception, "does not count whole elements of one"):
+            text([*start, 0xB8616840, RET])                                                         # ldr w0, [x2, x1]
+        with self.assertRaisesRegex(Exception, "an address in front of the one in the register"):
+            text([*start, 0x8B010842, 0xB85FC040, RET])                                             # add x2, x2, x1, lsl #2; ldur w0, [x2, #-4]
 
 
 COUNT = "struct Count size 12 align 4 [n : U32 @ 0, last : U32 @ 4, id : U32 @ 8]\nmemory (c : rwStruct Count @ x0%s) returns void"
@@ -1432,9 +1700,10 @@ class OutStructAndNarrowStackTests(unittest.TestCase):
         # Load from outStruct before writing.
         self.refused_leaf(OUT_METER, (0xF9400002, 0xF900001F, 0xF9000401, RET),
                           "cannot load c.used: c is an outStruct (write-only, no read permission)")
-        # Load from outStruct even AFTER writing that very field.
-        self.refused_leaf(OUT_METER, (0xF900001F, 0xF9400002, 0xF9000401, RET),
-                          "cannot load c.used: c is an outStruct (write-only, no read permission)")
+        # Load from outStruct AFTER writing that very field now succeeds (and loads only the written field).
+        out_read = ways(OUT_METER, (0xF900001F, 0xF9400002, 0xF9000401, RET))
+        self.assertIn("load_c_used", out_read)
+        self.assertNotIn("load_c_limit", out_read)
 
     def test_caller_local_to_out_struct_and_partial_overwrite(self):
         # Unwritten local passed to outStruct callee (like opened).
@@ -1834,9 +2103,9 @@ class OutArrayTests(unittest.TestCase):
         # Load from outArray before writing.
         self.refused_leaf(OUT_SPLIT, (0xF9400002, 0xF9000001, 0xF9000401, RET),
                           "cannot load from a: a is an outArray (write-only, no read permission)")
-        # Load from outArray even AFTER writing that very element.
-        self.refused_leaf(OUT_SPLIT, (0xF9000001, 0xF9400002, 0xF9000401, RET),
-                          "cannot load from a: a is an outArray (write-only, no read permission)")
+        # Load from outArray AFTER writing that very element now succeeds.
+        out_read = ways(OUT_SPLIT, (0xF9000001, 0xF9400002, 0xF9000401, RET))
+        self.assertIn("load_a", out_read)
         # Fixed length > 16 without a loop is refused.
         self.refused_leaf(OUT_17, (RET,), "at most 16 elements")
 
@@ -2248,6 +2517,538 @@ class ConstantCallTests(unittest.TestCase):
                 memory_ways.maker(elf, "f", [], out, f_m.calls)
             self.assertIn("calls g: it calls h, which is missing behind `calls` here", str(stop2.exception))
 
+
+class BtiNopTests(unittest.TestCase):
+    def test_bti_and_nop_do_nothing_and_scalar_default_refuses_bti(self):
+        from tools.walk_gen.safety import scalar
+        from tools.walk_gen.safety.compose import Gap
+        src = COUNT % ""
+        # bti c; nop; str wzr, [x0]; ret
+        text = ways(src, [0xD503245F, 0xD503201F, 0xB900001F, RET])
+        self.assertIn("n := 0#32", heads(text)["way0"])
+        # Default scalar.reduce (without bti=True) keeps old behavior: refuses bti, identical on plain code.
+        with tempfile.TemporaryDirectory() as d:
+            elf = pathlib.Path(d) / "f.elf"
+            elf.write_bytes(program({"f": (0xD503245F, RET), "g": (0x8B010000, RET)}))
+            from tools.open_door import paths
+            fn_bti = memory_ways._load_fns(elf, ["f"])["f"]
+            prog_bti = paths.program(fn_bti.rows, [0])
+            entry = scalar.Entry({0: "x0", 1: "x1"}, {0: "h0", 1: "h1"})
+            with self.assertRaises(Gap):
+                scalar.reduce(prog_bti, 0, prog_bti.paths[0].words, entry)
+            fn_plain = memory_ways._load_fns(elf, ["g"])["g"]
+            prog_plain = paths.program(fn_plain.rows, [0])
+            w = prog_plain.paths[0].words[:prog_plain.paths[0].before_ret]
+            a = scalar.reduce(prog_plain, 0, w, entry)
+            b = scalar.reduce(prog_plain, 0, w, entry, bti=False)
+            self.assertEqual((a.proof, a.values), (b.proof, b.values))
+
+
+class SignedCallTests(unittest.TestCase):
+    PACIASP, AUTIASP = 0xD503233F, 0xD50323BF
+    ZERO_S = (PACIASP, 0xB900001F, 0xB900041F, AUTIASP, RET)
+    RESET_S = (PACIASP, 0xA9BF7BFD, 0x910003FD, ("bl", "zero_count"), 0xA8C17BFD, AUTIASP, RET)
+
+    def make(self, source, words, callee_src=None, cuts=()):
+        with tempfile.TemporaryDirectory() as d:
+            elf, out = pathlib.Path(d) / "f.elf", pathlib.Path(d)
+            elf.write_bytes(laid(words))
+            if callee_src is not None:
+                for name in words:
+                    if name != "reset_count":
+                        place = out / "OpenDoor" / name
+                        place.mkdir(parents=True)
+                        (place / "Memory.lean").write_text(memory.Writer(name, memory.read(callee_src), callee_src, memory.RULES).text(), encoding="utf-8")
+            m = memory.read(source)
+            fn = "reset_count" if "reset_count" in words else next(iter(words))
+            return memory.Writer(fn, m, source, memory.RULES).text(memory_ways.maker(elf, fn, list(cuts), out, m.calls, signed=m.signed))
+
+    def test_signed_leaf_calls_mistakes_and_scalar_default(self):
+        from tools.walk_gen.safety import scalar
+        from tools.walk_gen.safety.compose import Gap
+        from tools.open_door import paths
+        # Signed leaf
+        leaf = self.make(COUNT % "" + " signed", {"zero_count": self.ZERO_S})
+        self.assertIn("WorksSigned", leaf)
+        self.assertIn("Pac.linkAt", leaf)
+        # Signed -> signed, signed -> unsigned, unsigned -> signed
+        s2s = self.make(COUNT % "" + " stack 16 calls zero_count signed",
+                        {"zero_count": self.ZERO_S, "reset_count": self.RESET_S}, COUNT % "" + " signed")
+        self.assertIn("CertiFFI.Card.Entry.CallSafety.MemorySignedCall.callSigned", s2s)
+        self.assertIn("word_key 3", s2s)
+        s2u = self.make(COUNT % "" + " stack 16 calls zero_count signed",
+                        {"zero_count": CALL["zero_count"], "reset_count": self.RESET_S}, COUNT % "")
+        self.assertIn("CertiFFI.Card.Entry.CallSafety.MemorySignedCall.callKeepKey", s2u)
+        u2s = self.make(COUNT % "" + " stack 16 calls zero_count signed",
+                        {"zero_count": self.ZERO_S, "reset_count": CALL["reset_count"]}, COUNT % "" + " signed")
+        self.assertIn("CertiFFI.Card.Entry.CallSafety.SignedCall.stepOwnKeepKey", u2s)
+        self.assertIn("Pac.keyOk_of_check", u2s)
+        # Ordinary mistake 1: called function signs, description omits `signed`
+        with self.assertRaises(SystemExit) as stop:
+            self.make(COUNT % "" + " stack 16 calls zero_count",
+                      {"zero_count": self.ZERO_S, "reset_count": CALL["reset_count"]}, COUNT % "" + " signed")
+        self.assertIn("reaches zero_count, which signs its return address", str(stop.exception))
+        # Ordinary mistake 2: caller restores x30 from wrong stack slot before autiasp (ldr x30, [sp, #0] instead of #8)
+        wrong_lr = (self.PACIASP, 0xA9BF7BFD, 0x910003FD, ("bl", "zero_count"), 0xF94003FE, 0x910043FF, self.AUTIASP, RET)
+        with self.assertRaises(Exception) as stop:
+            self.make(COUNT % "" + " stack 16 calls zero_count signed",
+                      {"zero_count": self.ZERO_S, "reset_count": wrong_lr}, COUNT % "" + " signed")
+        self.assertIn("autiasp: x30 does not hold the signed return address", str(stop.exception))
+        # Default scalar.reduce (signing=None) still refuses paciasp.
+        with tempfile.TemporaryDirectory() as d:
+            elf = pathlib.Path(d) / "p.elf"
+            elf.write_bytes(program({"f": self.ZERO_S}))
+            fn = memory_ways._load_fns(elf, ["f"])["f"]
+            prog = paths.program(fn.rows, [0])
+            with self.assertRaises(Gap):
+                scalar.reduce(prog, 0, prog.paths[0].words, scalar.Entry({0: "x0"}, {0: "h0"}))
+
+
+    def test_signed_call_with_array(self):
+        arr_callee = "memory (a : rwArray U32 @ x0 length n) (n : U64 @ x1) returns void signed"
+        arr_caller = "memory (a : rwArray U32 @ x0 length n) (n : U64 @ x1) returns void stack 16 calls zero_count signed"
+        words = {"zero_count": (self.PACIASP, 0xB4000041, 0xB900001F, self.AUTIASP, RET), "reset_count": self.RESET_S}
+        out = self.make(arr_caller, words, arr_callee)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedRows", out)
+        self.assertIn("CertiFFI.Card.Entry.CallSafety.MemorySignedCall.callSignedRows", out)
+
+
+    def test_signed_tail_jump(self):
+        jump_ok = (self.PACIASP, self.AUTIASP, 0x14000000 | (-7 & 0x3FFFFFF))
+        out = self.make(COUNT % "" + " stack 0 calls zero_count signed",
+                        {"zero_count": self.ZERO_S, "reset_count": jump_ok}, COUNT % "" + " signed")
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedJump", out)
+        self.assertIn("CertiFFI.Card.Entry.CallSafety.MemorySignedCall.jumpSignedRows", out)
+        # Missing autiasp before tail jump must be refused.
+        jump_bad = (self.PACIASP, 0x14000000 | (-6 & 0x3FFFFFF))
+        with self.assertRaises(Exception) as stop:
+            self.make(COUNT % "" + " stack 0 calls zero_count signed",
+                      {"zero_count": self.ZERO_S, "reset_count": jump_bad}, COUNT % "" + " signed")
+        self.assertIn("x30 (still signed)", str(stop.exception))
+
+
+    def test_signed_call_with_a_local_struct_at_any_address(self):
+        from tools.open_door.test_shifted import bl, multi_program
+        from tools.open_door.test_shifted import TEXT as at
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 32 calls helper signed anywhere"
+        helper = RESTART + " signed anywhere"
+        f = at + 0x20
+        words = (0xD503233F, 0xA9BE7BFD, 0xF9000BFF, 0xF9000FE1, 0x910043E0, bl(f + 20, at), 0xA8C27BFD, 0xD50323BF, RET)
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d)
+            elf = out / "f.so"
+            elf.write_bytes(multi_program([("helper", at, (0xD503233F, 0xF900001F, 0xD50323BF, RET), 0x12, 1), ("caller", f, words, 0x12, 1)]))
+            (out / "OpenDoor" / "helper").mkdir(parents=True)
+            (out / "OpenDoor" / "helper" / "Memory.lean").write_text(memory.Writer("helper", memory.read(helper), helper, memory.RULES).text(), encoding="utf-8")
+            memory.no_vectors(elf, "caller")            # The call must not stop the search for vector registers.
+            m = memory.read(src)
+            text = memory.Writer("caller", m, src, memory.RULES).text(memory_ways.maker(elf, "caller", [], out, m.calls, signed=True, anywhere=True))
+        memory.compared("caller", text)
+        self.assertIn("[OpenDoor.helper.code base]", text)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedLocal", text)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedAnywhere", text)
+
+    def test_signed_movable_anywhere(self):
+        from tools.open_door import memory_example, test_shifted
+        src = COUNT % "" + " signed anywhere"
+        with tempfile.TemporaryDirectory() as d:
+            elf = pathlib.Path(d) / "f.so"
+            elf.write_bytes(test_shifted.program(self.ZERO_S))
+            m = memory.read(src)
+            w = memory.Writer("f", m, src, memory.RULES)
+            out = w.text(memory_ways.maker(elf, "f", [], None, (), signed=m.signed, anywhere=m.anywhere))
+            self.assertIn("Claim.Anywhere", out)
+            self.assertIn("WorksSigned", out)
+            self.assertIn("Pac.linkAt", out)
+            ex = memory_example.write(w, memory_ways._load_fns(elf, ["f"])["f"], [], {})
+            self.assertIn("Pac.On", ex)
+            self.assertIn("code 0x10000000", ex)
+            # Movable ELF without `anywhere` is refused.
+            with self.assertRaises(SystemExit) as stop:
+                memory_ways.maker(elf, "f", [], None, (), signed=True, anywhere=False)
+            self.assertIn("add `anywhere`", str(stop.exception))
+            # Fixed ELF with `anywhere` is refused.
+            fixed = pathlib.Path(d) / "f.elf"
+            fixed.write_bytes(program({"f": self.ZERO_S}))
+            with self.assertRaises(SystemExit) as stop:
+                memory_ways.maker(fixed, "f", [], None, (), signed=True, anywhere=True)
+            self.assertIn("remove `anywhere`", str(stop.exception))
+
+
+
+class SignedCombinationAndSafetyTests(unittest.TestCase):
+    """Step 5 (untested combinations with `signed` refused) and Step 6 (corrupted/misrestored signed x30 refused)."""
+    PACIASP, AUTIASP = 0xD503233F, 0xD50323BF
+    ZERO_S = (PACIASP, 0xB900001F, 0xB900041F, AUTIASP, RET)
+
+    def make_multi(self, source, words, callees, fn="caller", cuts=()):
+        with tempfile.TemporaryDirectory() as d:
+            elf, out = pathlib.Path(d) / "f.elf", pathlib.Path(d)
+            elf.write_bytes(laid(words))
+            for name, csrc in callees.items():
+                place = out / "OpenDoor" / name
+                place.mkdir(parents=True)
+                (place / "Memory.lean").write_text(
+                    memory.Writer(name, memory.read(csrc), csrc, memory.RULES).text(),
+                    encoding="utf-8",
+                )
+            m = memory.read(source)
+            return memory.Writer(fn, m, source, memory.RULES).text(
+                memory_ways.maker(elf, fn, list(cuts), out, m.calls, signed=m.signed, anywhere=m.anywhere)
+            )
+
+    def assert_refused(self, source, words, callees, expected, fn="caller", cuts=()):
+        with self.assertRaises((SystemExit, Exception)) as stop:
+            self.make_multi(source, words, callees, fn=fn, cuts=cuts)
+        self.assertIn(expected, str(stop.exception))
+
+    # --- Step 5: combinations that neither side had ---
+
+    def test_signed_local_struct(self):
+        # Signed caller builds a 16-byte local Meter (two 64-bit fields) at [sp, #16] and calls helper.
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 32 calls helper signed"
+        words = {
+            "helper": (0xF900001F, RET),
+            "caller": (self.PACIASP, 0xA9BE7BFD, 0xF9000BFF, 0xF9000FE1, 0x910043E0, ("bl", "helper"), 0xA8C27BFD, self.AUTIASP, RET),
+        }
+        out = self.make_multi(src, words, {"helper": RESTART})
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedLocal", out)
+        self.assertIn("MemorySignedCall.callKeepKeyLocal (i := 5)", out)
+        memory.compared("caller", out)                  # `check` writes the file again and must find the same.
+        with self.assertRaises(SystemExit):
+            memory.compared("caller", out.replace("fun _ _ _ => 32", "fun _ _ _ => 48"))
+        # The same with a helper that signs, too.
+        words["helper"] = (self.PACIASP, 0xF900001F, self.AUTIASP, RET)
+        self.assertIn("MemorySignedCall.callSignedLocal (i := 5)", self.make_multi(src, words, {"helper": RESTART + " signed"}))
+        # One byte too low, the local would lie on the saved x30.
+        words["caller"] = (*words["caller"][:4], 0x910023E0, *words["caller"][5:])
+        self.assert_refused(src, words, {"helper": RESTART + " signed"}, "overlaps saved register")
+
+    def test_signed_local_array(self):
+        # Signed caller builds a 2-element U64 local array at [sp, #16] and calls sum2.
+        ro_pair = "memory (a : roArray U64 @ x0 length 2) returns U64 @ x0"
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32 calls sum2 signed"
+        words = {
+            "sum2": (0xF9400000, RET),
+            "caller": (self.PACIASP, 0xA9BE7BFD, 0xF9000BE1, 0xF9000FE1, 0x910043E0, ("bl", "sum2"), 0xA8C27BFD, self.AUTIASP, RET),
+        }
+        out = self.make_multi(src, words, {"sum2": ro_pair})
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedLocal", out)
+        self.assertIn("MemorySignedCall.callKeepKeyLocalRows (i := 5)", out)
+        memory.compared("caller", out)
+        words["sum2"] = (self.PACIASP, 0xF9400000, self.AUTIASP, RET)
+        self.assertIn("MemorySignedCall.callSignedLocalRows (i := 5)", self.make_multi(src, words, {"sum2": ro_pair + " signed"}))
+        # The element that nobody wrote may not be handed on.
+        words["caller"] = (*words["caller"][:3], 0xD503201F, *words["caller"][4:])
+        self.assert_refused(src, words, {"sum2": ro_pair + " signed"}, "is not written")
+
+    def test_signed_refuses_out_struct_and_out_array(self):
+        with self.assertRaises(SystemExit) as stop:
+            memory.read(OUT_METER + " signed")
+        self.assertIn("outStruct together with `signed`", str(stop.exception))
+        with self.assertRaises(SystemExit) as stop:
+            memory.read(OUT_SPLIT + " signed")
+        self.assertIn("outArray together with `signed`", str(stop.exception))
+
+    def test_signed_refuses_calling_out_struct_and_out_array(self):
+        src_s = METER + "memory (c : rwStruct Meter @ x0) (limit : U64 @ x1) returns void\n  stack 16 calls start signed"
+        words_s = {
+            "start": (0xF900001F, 0xF9000401, RET),
+            "caller": (self.PACIASP, 0xA9BF7BFD, ("bl", "start"), 0xA8C17BFD, self.AUTIASP, RET),
+        }
+        self.assert_refused(src_s, words_s, {"start": OUT_METER}, "has outStruct or outArray")
+
+        src_a = "memory (a : rwArray U64 @ x0 length 2) (x : U64 @ x1) returns void\n  stack 16 calls split signed"
+        words_a = {
+            "split": (0xF9000001, 0xF9000401, RET),
+            "caller": (self.PACIASP, 0xA9BF7BFD, ("bl", "split"), 0xA8C17BFD, self.AUTIASP, RET),
+        }
+        self.assert_refused(src_a, words_a, {"split": OUT_SPLIT}, "has outStruct or outArray")
+
+    def test_signed_refuses_sub64_own_stack_values(self):
+        # Own stack stores/loads of 32, 16, and 8 bits in a signed function must each be refused.
+        cases = [
+            (32, 0xB90013E1, 0xB94013E1, "a 32-bit value on the own stack in a `signed` function"),
+            (16, 0x790023E1, 0x794023E1, "a 16-bit value on the own stack in a `signed` function"),
+            (8,  0x390043E1, 0x394043E1, "an 8-bit value on the own stack in a `signed` function"),
+        ]
+        src = ("struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]\n"
+               "memory (c : rwStruct Count @ x0) (v : U64 @ x1) returns void stack 32 calls zero_count signed")
+        for bits, st, ld, expected in cases:
+            with self.subTest(bits=bits):
+                words = {
+                    "zero_count": self.ZERO_S,
+                    "caller": (self.PACIASP, 0xA9BE7BFD, st, ("bl", "zero_count"), ld, 0xA8C27BFD, self.AUTIASP, RET),
+                }
+                self.assert_refused(src, words, {"zero_count": COUNT % "" + " signed"}, expected)
+
+    def test_signed_refuses_c_int_length(self):
+        # Direct signed functions with C int / non-64-bit / scaled array lengths.
+        for bad in (
+            "memory (a : roArray U64 @ x0 length n) (n : I32 @ x1) returns U64 @ x0 signed",
+            "memory (a : roArray U64 @ x0 length n) (n : U32 @ x1) returns U64 @ x0 signed",
+            "memory (a : roArray U64 @ x0 length 2 * n) (n : I32 @ x1) returns U64 @ x0 signed",
+            "struct Slice size 16 align 8 [data : U64 @ 0, len : I32 @ 8]\n"
+            "memory (sl : roStruct Slice @ x0) (a : roArray U64 @ sl.data length sl.len) returns U64 @ x0 signed",
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(SystemExit) as stop:
+                    memory.read(bad)
+                self.assertIn("C int or scaled array length together with `signed`", str(stop.exception))
+        # Signed caller calling an unsigned callee with a C int length.
+        callee = "memory (a : roArray U64 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        caller = "memory (a : roArray U64 @ x0 length n) (n : U64 @ x1) returns U64 @ x0 stack 16 calls sum_i32 signed"
+        words = {
+            "sum_i32": (0xF9400000, RET),
+            "caller": (self.PACIASP, 0xA9BF7BFD, ("bl", "sum_i32"), 0xA8C17BFD, self.AUTIASP, RET),
+        }
+        self.assert_refused(caller, words, {"sum_i32": callee}, "C int or scaled array length")
+
+    def test_signed_refuses_a_callee_that_calls_or_reads_a_table(self):
+        """The rules for signed calls know one called function without tables. So the two newer forms of a called function stop here."""
+        C, signed = ConstantCallTests, (self.PACIASP, 0xA9BF7BFD, ("bl", "g"), 0xA8C17BFD, self.AUTIASP, RET)
+        table = C.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 constants price : U16 length 4"
+        plain = C.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0"
+        level = plain + " stack 16 calls h"
+        for functions, specs, calls, said in (
+                ({"g": C.H_ONE}, [("g", table)], ["g"], "calls g: it reads a table (`constants`)"),
+                ({"h": (0xB9400000, RET), "g": C.call_stub("h")}, [("h", plain), ("g", level)], ["g", "h"], "calls g: it calls other functions itself")):
+            with self.subTest(said=said), tempfile.TemporaryDirectory() as d:
+                elf, out = pathlib.Path(d) / "p.elf", pathlib.Path(d)
+                elf.write_bytes(C.build_elf({**functions, "f": signed}, [("price", C.PRICE)])[0])
+                for name, source in specs:
+                    m = memory.read(source)
+                    w = memory.Writer(name, m, source, memory.RULES)
+                    w.bytes = memory.from_file(elf, name, m.constants, m.calls)
+                    (out / "OpenDoor" / name).mkdir(parents=True)
+                    (out / "OpenDoor" / name / "Memory.lean").write_text(w.text(memory_ways.maker(elf, name, [], out, m.calls)), encoding="utf-8")
+                with self.assertRaises(SystemExit) as stop:
+                    memory_ways.maker(elf, "f", [], out, calls, signed=True)
+                self.assertIn(said, str(stop.exception))
+                self.assertIn("not supported yet behind a function with `signed`", str(stop.exception))
+
+    def test_signed_refuses_nullable_struct(self):
+        with self.assertRaises(SystemExit) as stop:
+            memory.read("struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]\n"
+                        "memory (c : rwStruct Count @ x0 or null) returns void signed")
+        self.assertIn("may be NULL (`or null`) together with `signed`", str(stop.exception))
+        callee = ("struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]\n"
+                  "memory (c : rwStruct Count @ x0 or null) returns void")
+        caller = COUNT % "" + " stack 16 calls maybe_zero signed"
+        words = {
+            "maybe_zero": (0xB4000040, 0xB900001F, RET),
+            "caller": (self.PACIASP, 0xA9BF7BFD, ("bl", "maybe_zero"), 0xA8C17BFD, self.AUTIASP, RET),
+        }
+        self.assert_refused(caller, words, {"maybe_zero": callee}, "may be NULL (`or null`)")
+
+    # --- Step 6: store touching signed x30 slot, or x30 restored from another place ---
+
+    def test_signed_refuses_store_touching_signed_lr_slot(self):
+        src = ("struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]\n"
+               "memory (c : rwStruct Count @ x0) (v : U64 @ x1) returns void stack 16 calls zero_count signed")
+        callee = {"zero_count": COUNT % "" + " signed"}
+        # 1. Direct 64-bit overwrite of [sp, #8] where signed x30 was saved.
+        direct_overwrite = (self.PACIASP, 0xA9BF7BFD, 0xF90007E0, ("bl", "zero_count"), 0xA8C17BFD, self.AUTIASP, RET)
+        self.assert_refused(src, {"zero_count": self.ZERO_S, "caller": direct_overwrite}, callee,
+                            "autiasp: x30 does not hold the signed return address")
+        # 2. Pair store stp x0, x1, [sp, #0] overlapping [sp, #8].
+        pair_overwrite = (self.PACIASP, 0xA9BF7BFD, ("bl", "zero_count"), 0xA90007E0, 0xA8C17BFD, self.AUTIASP, RET)
+        self.assert_refused(src, {"zero_count": self.ZERO_S, "caller": pair_overwrite}, callee,
+                            "autiasp: x30 does not hold the signed return address")
+        # 3. Indexed store str x0, [sp, x1] that may touch [sp, #8].
+        indexed_store = (self.PACIASP, 0xA9BF7BFD, 0xF8216BE0, ("bl", "zero_count"), 0xA8C17BFD, self.AUTIASP, RET)
+        self.assert_refused(src, {"zero_count": self.ZERO_S, "caller": indexed_store}, callee,
+                            "an index register on the own stack is not supported yet")
+        # 4. Store through a copy of sp (mov x29, sp; str x0, [x29, #8]).
+        via_fp = (self.PACIASP, 0xA9BF7BFD, 0x910003FD, 0xF90007A0, ("bl", "zero_count"), 0xA8C17BFD, self.AUTIASP, RET)
+        self.assert_refused(src, {"zero_count": self.ZERO_S, "caller": via_fp}, callee,
+                            "a load or store through a copy of the stack pointer (x29) is not supported yet")
+        # 5. Conditional overwrite on one branch only (cbz x1, +8; str x0, [sp, #8]; bl ...).
+        branch_overwrite = (self.PACIASP, 0xA9BF7BFD, 0xB4000041, 0xF90007E0, ("bl", "zero_count"), 0xA8C17BFD, self.AUTIASP, RET)
+        self.assert_refused(src, {"zero_count": self.ZERO_S, "caller": branch_overwrite}, callee,
+                            "a load from the own stack of something that the function did not save there")
+
+    def test_signed_refuses_lr_restored_from_another_place(self):
+        src16 = COUNT % "" + " stack 16 calls zero_count signed"
+        src32 = ("struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]\n"
+                 "memory (c : rwStruct Count @ x0) (v : U64 @ x1) returns void stack 32 calls zero_count signed")
+        callee = {"zero_count": COUNT % "" + " signed"}
+        # 1. Swapped pair restore: ldp x30, x29, [sp], #16 puts saved x29 into x30.
+        swapped = (self.PACIASP, 0xA9BF7BFD, ("bl", "zero_count"), 0xA8C177FE, self.AUTIASP, RET)
+        self.assert_refused(src16, {"zero_count": self.ZERO_S, "caller": swapped}, callee,
+                            "autiasp: x30 does not hold the signed return address")
+        # 2. Restoring x30 from an own-value stack slot [sp, #16] instead of [sp, #8].
+        from_own = (self.PACIASP, 0xA9BE7BFD, 0xF9000BE1, ("bl", "zero_count"), 0xF9400BFE, 0x910083FF, self.AUTIASP, RET)
+        self.assert_refused(src32, {"zero_count": self.ZERO_S, "caller": from_own}, callee,
+                            "autiasp: x30 does not hold the signed return address")
+        # 3. Restoring x30 from [sp, #0] without autiasp before ret.
+        no_autiasp = (self.PACIASP, 0xA9BF7BFD, ("bl", "zero_count"), 0xF94003FE, 0x910043FF, RET)
+        self.assert_refused(src16, {"zero_count": self.ZERO_S, "caller": no_autiasp}, callee,
+                            "at the return x30 is not what it was at the call")
+
+
+class OutFillReadBackTests(unittest.TestCase):
+    """Reading back values written into an outStruct or fixed-length outArray."""
+    TWO = "struct Two size 8 align 4 [a : U32 @ 0, b : U32 @ 4]\n"
+    OUT_TWO = TWO + "memory (q : outStruct Two @ x0) (v : U32 @ x1) returns U32 @ x0"
+    OUT_TWO_TWO = TWO + "memory (q : outStruct Two @ x0) (v : U32 @ x1) (w : U32 @ x2) returns U32 @ x0"
+    OUT_METER_RET = METER + "memory (c : outStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0"
+    THREE = "struct Three size 16 align 8 [a : U32 @ 0, b : U32 @ 4, c : U64 @ 8]\n"
+    OUT_THREE = THREE + "memory (q : outStruct Three @ x0) (v : U64 @ x1) returns U64 @ x0"
+    OUT_ARR_RET = "memory (a : outArray U64 @ x0 length 2) (v : U64 @ x1) returns U64 @ x0"
+    OUT_ARR32 = "memory (a : outArray U32 @ x0 length 2) (v : U32 @ x1) returns U32 @ x0"
+    OUT_ARR32_TWO = "memory (a : outArray U32 @ x0 length 2) (v : U32 @ x1) (w : U32 @ x2) returns U32 @ x0"
+    START_W = (0xF900001F, 0xF9000401, RET)      # str xzr, [x0]; str x1, [x0, #8]; ret
+    SPLIT_W = (0xF9000001, 0xF9000401, RET)      # str x1, [x0]; str x1, [x0, #8]; ret
+
+    def refused_leaf(self, source, words, *parts, cuts=()):
+        with self.assertRaises(memory_ways.Gap) as stop:
+            ways(source, words, cuts=cuts)
+        for p in parts:
+            self.assertIn(p, str(stop.exception))
+
+    def test_written_field_read_64_and_32(self):
+        # 64-bit: str xzr, [x0]; str x1, [x0, #8]; ldr x0, [x0, #8]; ret
+        out64 = ways(self.OUT_METER_RET, (0xF900001F, 0xF9000401, 0xF9400400, RET))
+        self.assertIn("theorem load_c_limit", out64)
+        self.assertIn("now.loadFill", out64)
+        self.assertNotIn("theorem load_c_used", out64)
+        self.assertIn("(x1, { m with c := { used := 0#64, limit := x1 } })", out64)
+        # 32-bit: add w2, w1, #1; stp w1, w2, [x0]; ldr w0, [x0, #4]; ret
+        out32 = ways(self.OUT_TWO, (0x11000422, 0x29000801, 0xB9400400, RET))
+        self.assertIn("theorem load_q_b", out32)
+        self.assertIn("now.loadFill", out32)
+        self.assertNotIn("theorem load_q_a", out32)
+
+    def test_written_field_read_with_its_sign(self):
+        # stp w1, w1, [x0]; ldrsw x0, [x0, #4]; ret
+        src = self.TWO + "memory (q : outStruct Two @ x0) (v : U32 @ x1) returns U64 @ x0"
+        out = ways(src, (0x29000401, 0xB9800400, RET))
+        self.assertIn("now.loadFill", out)
+        self.assertIn("BitVec.signExtend 64", out)
+        # The same from an array: stp w1, w1, [x0]; ldrsw x0, [x0, #4]; ret
+        arr = "memory (a : outArray U32 @ x0 length 2) (v : U32 @ x1) returns U64 @ x0"
+        self.assertIn("BitVec.signExtend 64", ways(arr, (0x29000401, 0xB9800400, RET)))
+        self.refused_leaf(arr, (0xB9000001, 0xB9800402, 0xB9000401, RET), "a[1]", "not written on every way before this load")
+
+    def test_ldp_of_two_written_fields_64_and_32(self):
+        # 64-bit ldp: add x2, x1, #1; stp x1, x2, [x0]; ldp x1, x0, [x0]; add x0, x1, x0; ret
+        out64 = ways(self.OUT_METER_RET, (0x91000422, 0xA9000801, 0xA9400001, 0x8B000020, RET))
+        self.assertIn("theorem load_c_used_limit", out64)
+        self.assertIn("now.loadFillPairX", out64)
+        self.assertNotIn("theorem load_c_used ", out64)
+        # 32-bit ldp: stp w1, w2, [x0]; ldp w1, w0, [x0]; add w0, w1, w0; ret
+        out32 = ways(self.OUT_TWO_TWO, (0x29000801, 0x29400001, 0x0B000020, RET))
+        self.assertIn("theorem load_q_a_b", out32)
+        self.assertIn("now.loadFillPairW", out32)
+
+    def test_written_array_element_and_ldp(self):
+        # Single 64-bit element: str x1, [x0]; ldr x1, [x0]; add x1, x1, #1; str x1, [x0, #8]; ret
+        out64 = ways(OUT_SPLIT, (0xF9000001, 0xF9400001, 0x91000421, 0xF9000401, RET))
+        self.assertIn("theorem load_a ", out64)
+        self.assertIn("now.loadFillArray", out64)
+        self.assertNotIn("theorem load_a_two", out64)
+        # Single 32-bit element: str w1, [x0]; ldr w2, [x0]; str w2, [x0, #4]; mov w0, w2; ret
+        out32 = ways(self.OUT_ARR32, (0xB9000001, 0xB9400002, 0xB9000402, 0x2A0203E0, RET))
+        self.assertIn("theorem load_a ", out32)
+        self.assertIn("now.loadFillArray", out32)
+        # 64-bit ldp of two array elements: stp x1, x1, [x0]; ldp x1, x0, [x0]; add x0, x1, x0; ret
+        out_ldp64 = ways(self.OUT_ARR_RET, (0xA9000401, 0xA9400001, 0x8B000020, RET))
+        self.assertIn("theorem load_a_two", out_ldp64)
+        self.assertIn("now.loadFillArrayPairX", out_ldp64)
+        # 32-bit ldp of two array elements: stp w1, w2, [x0]; ldp w1, w0, [x0]; add w0, w1, w0; ret
+        out_ldp32 = ways(self.OUT_ARR32_TWO, (0x29000801, 0x29400001, 0x0B000020, RET))
+        self.assertIn("theorem load_a_two", out_ldp32)
+        self.assertIn("now.loadFillArrayPairW", out_ldp32)
+
+    def test_read_after_call_struct_and_array(self):
+        # Caller passes outStruct to outStruct callee `start`, then loads c.limit.
+        src_s = METER + "memory (c : outStruct Meter @ x0) (limit : U64 @ x1) returns U64 @ x0\n  stack 32 calls start"
+        words_s = {
+            "start": self.START_W,
+            "caller": (0xA9BE7BFD, 0xF9000BF3, 0xAA0003F3, ("bl", "start"),
+                       0xF9400660, 0xF9400BF3, 0xA8C27BFD, RET),
+        }
+        out_s = multi_caller(src_s, words_s, {"start": OUT_METER})
+        self.assertIn("theorem load_c_limit", out_s)
+        self.assertIn("f_c_limit", out_s)
+        # Caller passes outArray to outArray callee `split`, then ldp loads both elements.
+        src_a = "memory (a : outArray U64 @ x0 length 2) (x : U64 @ x1) returns U64 @ x0\n  stack 32 calls split"
+        words_a = {
+            "split": self.SPLIT_W,
+            "caller": (0xA9BE7BFD, 0xF9000BF3, 0xAA0003F3, ("bl", "split"),
+                       0xA9400261, 0xF9400BF3, 0xA8C27BFD, 0x8B000020, RET),
+        }
+        out_a = multi_caller(src_a, words_a, {"split": OUT_SPLIT})
+        self.assertIn("theorem load_a_two", out_a)
+        self.assertIn("f_a_0 + f_a_1", out_a)
+
+    def test_written_on_both_ways_meeting_at_cut(self):
+        # Both branches write c.used and c.limit, meet at cut 5, then load c.limit.
+        # 0: str xzr, [x0]  1: cbz x1, +3 (->4)  2: str x1, [x0, #8]  3: b +2 (->5)
+        # 4: str xzr, [x0, #8]  5: ldr x0, [x0, #8]  6: ret
+        words = (0xF900001F, 0xB4000061, 0xF9000401, 0x14000002, 0xF900041F, 0xF9400400, RET)
+        out = ways(self.OUT_METER_RET, words, cuts=(5,))
+        self.assertIn("theorem load_c_limit", out)
+        self.assertIn("From5", out)
+
+    def test_refused_before_write_one_way_and_other_element(self):
+        # Before any write (struct and array).
+        self.refused_leaf(self.OUT_METER_RET, (0xAA0003E2, 0xF9400400, 0xA9000441, RET),
+                          "c.limit", "not written on every way before this load")
+        self.refused_leaf(self.OUT_ARR_RET, (0xAA0003E2, 0xF9400000, 0xA9000441, RET),
+                          "a[0]", "not written on every way before this load")
+        # Written on one of two ways only (without cut and with join cut).
+        # 0: mov x2, x0  1: cbz x1, +2 (->3)  2: str x1, [x2, #8]  3: ldr x0, [x2, #8]  4: str xzr, [x2]  5: ret
+        one_way = (0xAA0003E2, 0xB4000041, 0xF9000441, 0xF9400440, 0xF900005F, RET)
+        self.refused_leaf(self.OUT_METER_RET, one_way, "c.limit", "not written on every way before this load")
+        self.refused_leaf(self.OUT_METER_RET, one_way, "c.limit", "not written on every way before this load", cuts=(3,))
+        # Written on one of two ways only for outArray.
+        one_way_a = (0xAA0003E2, 0xF9000041, 0xB4000041, 0xF9000441, 0xF9400440, 0xF900045F, RET)
+        self.refused_leaf(self.OUT_ARR_RET, one_way_a, "a[1]", "not written on every way before this load")
+        self.refused_leaf(self.OUT_ARR_RET, one_way_a, "a[1]", "not written on every way before this load", cuts=(4,))
+        # Another element (wrote a[0], reads a[1]) and another field (wrote c.used, reads c.limit).
+        self.refused_leaf(self.OUT_ARR_RET, (0xAA0003E2, 0xF9000001, 0xF9400400, 0xF900045F, RET),
+                          "a[1]", "not written on every way before this load")
+        self.refused_leaf(self.OUT_METER_RET, (0xF900001F, 0xF9400402, 0xF9000401, RET),
+                          "c.limit", "not written on every way before this load")
+        # ldp where only the first field / element was written.
+        self.refused_leaf(self.OUT_METER_RET, (0xF900001F, 0xA9400001, 0xF9000401, RET),
+                          "c.limit", "not written on every way before this load")
+        self.refused_leaf(self.OUT_ARR_RET, (0xF9000001, 0xA9400001, 0xF9000401, RET),
+                          "a[1]", "not written on every way before this load")
+
+    def test_refused_partial_field_one_and_half_and_padding(self):
+        # Half of a written 64-bit field (low 32 bits: ldr w2, [x0]; high 32 bits: ldr w2, [x0, #4]).
+        self.refused_leaf(self.OUT_METER_RET, (0xF9000001, 0xB9400002, 0xF9000401, RET),
+                          "bytes 0 to 3 of c are not one field of the struct line")
+        self.refused_leaf(self.OUT_METER_RET, (0xF9000001, 0xB9400402, 0xF9000401, RET),
+                          "bytes 4 to 7 of c are not one field of the struct line")
+        # One and a half fields: Three has a:U32@0, b:U32@4, c:U64@8; ldr x2, [x0, #4] covers b + half of c (bytes 4..11).
+        # (Use ldur x2, [x0, #4] = 0xF8404002; and also ldr x2, [x0] covering a + b on Three, and Padded a + padding.)
+        self.refused_leaf(self.OUT_THREE, (0xB9000001, 0xB9000401, 0xF9000401, 0xF8404002, RET),
+                          "bytes 4 to 11 of q are not one field of the struct line")
+        self.refused_leaf(self.OUT_THREE, (0xB9000001, 0xB9000401, 0xF9000401, 0xF9400002, RET),
+                          "bytes 0 to 7 of q are not one field of the struct line")
+        # Padding bytes (Padded has a:U32@0, b:U64@8; bytes 4..7 are padding).
+        self.refused_leaf(OUT_PADDED, (0xB9000001, 0xF9000401, 0xB9400402, RET),
+                          "bytes 4 to 7 of q are not one field of the struct line")
+        # Half of a written 64-bit array element (ldr w2, [x0] on outArray U64).
+        self.refused_leaf(self.OUT_ARR_RET, (0xF9000001, 0xB9400002, 0xF9000401, RET),
+                          "4 bytes at a time from a, whose elements have 8")
+
+    def test_refused_loop_filled_out_array(self):
+        # Dynamic-length outArray filled by a loop: loading inside the loop stays refused with a clear sentence.
+        # 0: mov x3, #0  1: nop  2: ldr x4, [x0, x3, lsl #3]  3: str x2, [x0, x3, lsl #3]
+        # 4: add x3, x3, #1  5: cmp x3, x1  6: b.ne -4  7: ret
+        loop_dyn = (0xD2800003, 0xD503201F, 0xF8637804, 0xF8237802, 0x91000463, 0xEB01007F, 0x54FFFF81, RET)
+        self.refused_leaf(OUT_SPREAD, loop_dyn, "cannot load from a: a is an outArray", "length is not fixed", cuts=(2,))
+        # Dynamic-length outArray even without a loop: writing a[0] then loading a[0] stays refused.
+        self.refused_leaf(OUT_SPREAD, (0xF9000002, 0xF9400003, RET),
+                          "cannot load from a: a is an outArray", "length is not fixed")
+        # Fixed-length outArray filled by a loop: loading stays refused with a clear sentence.
+        loop_fix = (0xD2800002, 0xD503201F, 0xF8627803, 0xF8227801, 0x91000442, 0xF100205F, 0x54FFFF81, RET)
+        self.refused_leaf(OUT_LEVEL8, loop_fix, "cannot load from a: a is an outArray", "filled by a loop", cuts=(2,))
 
 if __name__ == "__main__":
     unittest.main()

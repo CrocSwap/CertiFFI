@@ -1,0 +1,2 @@
+struct Row size 16 align 8 [data : U64 @ 0, len : U64 @ 8]
+memory (v : roStruct Row @ x0 or null) (d : roArray U64 @ v.data length v.len) returns U64 @ x0

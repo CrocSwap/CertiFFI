@@ -22,14 +22,14 @@ It prints one JSON object. A nonzero exit means that nothing was accepted.
 
 Each CALLEE (a function that NAME reaches by BL or by a jump at the end) brings its own modules. They are replayed into the same kernel,
 its `code` is compared in the same way, and its `result` and `Example.runs` must hold as for NAME. With callees each
-statement must apply one of the eight claims of the library that take a list of called codes (`withCallees`) to its
+statement must apply one of the nine claims of the library that take a list of called codes (`withCallees`) to its
 own code, with no premises, and its list of called codes must be written out and hold only compared codes. NAME's
 list must hold every callee. A code of the statement that was not compared, or one written out with
 `Claim.Code.mk`, ends the check. Every proposition of the library's namespace Claim about a code `f` must stand in
 `withCallees` or `notWithCallees`. Without callees the form of the statement is free, but it, too, may name only codes that were compared.
 
 A proved callee has no premises. An assumed callee brings only its listing and Paths. Each premise of NAME's `result`
-must be one of the claims in `withCallees` about the code of an assumed callee, written out in place, and each
+must be one of the claims in `assumable` about the code of an assumed callee, written out in place, and each
 assumed callee must have one. The premises are printed as
 assumptions. A premise that must be false is refused: its list of called codes leaves out one that the function reaches, it
 keeps a register that the function writes, or it is a Scalar, which allows no data, about a function that uses some. check.py
@@ -166,12 +166,21 @@ def sameCode (env : Kernel.Environment) (code : Name) (address : Nat) (words wid
     | .error _ => fail s!"the {what} in {code} and in the program file differ"
   let yes := mkConst ``true
   let value := refl (mkConst ``Bool) yes
-  unless (env.addDeclCore 0 0 (.thmDecl { name := `OpenDoorCode, levelParams := [], type := every (equal (mkConst ``Bool) rows yes), value := any value }) none).toBool do
+  -- For a moved code the kernel gets the same statement, for every base, with a proof that lets it compute at base 0 and then compare the texts and widths.
+  -- With `base` left open in the computation it runs out of memory for longer functions.
+  let rowsProof := if moved then
+      let own0 := .app (mkConst code) (bits 64 0)
+      let rows0 := mkApp2 (mkConst `CertiFFI.Card.Entry.CallSafety.Layout.rowsOK)
+        (mkApp (mkConst (`CertiFFI.Card.Entry.CallSafety.Claim.Code ++ `text)) own0)
+        (mkApp (mkConst (`CertiFFI.Card.Entry.CallSafety.Claim.Code ++ `width)) own0)
+      mkApp (mkLambda `h .default (equal (mkConst ``Bool) rows0 yes) (mkLambda `base .default long (.bvar 1))) value
+    else value
+  unless (env.addDeclCore 0 0 (.thmDecl { name := `OpenDoorCode, levelParams := [], type := every (equal (mkConst ``Bool) rows yes), value := rowsProof }) none).toBool do
     fail s!"an instruction in {code} is not the one that its word stands for"
 
-def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) : IO String := do
+def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) (inside : Name := .anonymous) : IO String := do
   let options := ({} : Options).set `pp.proofs false
-  let ctx : Core.Context := { fileName := "", fileMap := default, maxHeartbeats := 0, options }
+  let ctx : Core.Context := { fileName := "", fileMap := default, maxHeartbeats := 0, options, currNamespace := inside }
   let (text, _) ← ((Meta.ppExpr e).run' { lctx }).toIO ctx { env }
   return text.pretty 110
 
@@ -283,6 +292,13 @@ partial def listItems (e : Expr) : Option (List Expr) :=
   | (``List.nil, #[_]) => some []
   | _ => none
 
+/-- Like `listItems`, also checking that the list's type arguments do not mention any bound variable. -/
+partial def listItemsPlain (e : Expr) : Option (List Expr) :=
+  match e.consumeMData.getAppFnArgs with
+  | (``List.cons, #[ty, x, rest]) => if ty.hasLooseBVars then none else (listItemsPlain rest).map (x :: ·)
+  | (``List.nil, #[ty]) => if ty.hasLooseBVars then none else some []
+  | _ => none
+
 /-- Whether the statement is one of the library's `certifiedNames` about this code. They are structures with the field `satisfiable`: one
 state that meets all conditions. Behind a `∀` or a premise it would not be enough. -/
 def isCertified (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (stmt : Expr) (own : Name) (described : Bool := false) : Bool :=
@@ -292,14 +308,76 @@ def isCertified (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo)
     -- What is assumed about a called function is not among the conditions that `satisfiable` shows. With `described` the answer says so.
     (n != certifiedWith || described || (e.getAppArgs[0]?.bind listItems).any (·.isEmpty)))
 
+/-- The items of a list, for the kernel: it may stand behind definitions. -/
+partial def itemsOf (env : Kernel.Environment) (lctx : LocalContext) (e : Expr) : Option (List Expr) := do
+  let e ← (Kernel.whnf (.ofKernelEnv env) lctx e).toOption
+  match e.getAppFnArgs with
+  | (``List.cons, #[_, x, rest]) => (itemsOf env lctx rest).map (x :: ·)
+  | (``List.nil, #[_]) => some []
+  | _ => none
+
+/-- Those of `items` that permit only some values, each built by its constructor. The last argument is the list of ranges; the empty one permits every value. -/
+def limited (env : Kernel.Environment) (lctx : LocalContext) (items : List Expr) : List Expr := items.filterMap fun x =>
+  let x := ((Kernel.whnf (.ofKernelEnv env) lctx x).toOption).getD x
+  if (x.getAppArgs.back?.bind (itemsOf env lctx)).any (·.isEmpty) then none else some x
+
+/-- The conditions by which a claim of the library, `body`, can leave out inputs: `allowed` with what it stands for, the limits in `inputs`, and those of
+fields in `blocks`. Not in it: that memory can be read, how it lies, and the stack. What the judge can't take apart is given back whole. -/
+def mayLeaveOut (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (lctx : LocalContext) (body : Expr) : IO Json := do
+  let some head := body.getAppFn.constName? | return .mkObj []
+  let arg (n : Name) : Option Expr := ((params env head).idxOf? n).bind (body.getAppArgs[·]?)
+  let text (lctx : LocalContext) (e : Expr) := shown full e lctx `CertiFFI.Card.Entry.CallSafety
+  let mut out : List (String × Json) := []
+  if let some allowed := arg `allowed then
+    let mut e := allowed
+    let mut lctx := lctx
+    for i in [0:1000] do
+      e := e.consumeMData.headBeta
+      match e with
+      | .lam n t b bi =>
+        let x : FVarId := ⟨.num `leaveOut i⟩
+        lctx := lctx.mkLocalDecl x n t bi
+        e := b.instantiate1 (.fvar x)
+      | .letE _ _ v b _ => e := b.instantiate1 v
+      | _ =>
+        unless e.getAppFn.constName?.any new.contains do break
+        let some more := unfoldOnce env e | break
+        e := more
+    unless e.isConstOf ``True do out := out ++ [("allowed", toJson (← text lctx e))]
+  let some' (key : String) (whole : Expr) (items : Option (List Expr)) : IO (List (String × Json)) := do
+    match items with
+    | none => return [(key, toJson (← text lctx whole))]
+    | some items =>
+      let found := limited env lctx items
+      if found.isEmpty then return []
+      return [(key, toJson (", ".intercalate (← found.mapM (text lctx))))]
+  if let some inputs := arg `inputs then out := out ++ (← some' "inputs" inputs (itemsOf env lctx inputs))
+  let mut blocks := (arg `blocks).toList
+  if let some one := arg `b then if head == claimNs ++ `Memory.Chained then blocks := blocks ++ [one]
+  for whole in blocks do
+    let each := if (arg `blocks).any (· == whole) then itemsOf env lctx whole else some [whole]
+    let parts := each.bind fun bs => bs.mapM fun b => do
+      let b ← (Kernel.whnf (.ofKernelEnv env) lctx b).toOption
+      guard (b.isAppOfArity (claimNs ++ `Memory.Block.mk) 7)
+      itemsOf env lctx b.getAppArgs[3]!
+    let more ← some' "fields" whole (parts.map (·.flatten))
+    if let [(_, new')] := more then
+      out := match out.find? (·.1 == "fields") with
+        | some (_, .str old) => out.filter (·.1 != "fields") ++ [("fields", toJson (old ++ ", " ++ (new'.getStr?.toOption.getD "")))]
+        | _ => out ++ more
+  return .mkObj out
+
 /-- Whether two closed terms, mostly types, are the same for the kernel. -/
 def sameType (env : Kernel.Environment) (a b : Expr) : Bool := (Kernel.isDefEq (.ofKernelEnv env) {} a b).toOption == some true
 
 /-- The claims of the library that take a list of called codes. With callees every statement must apply one of
 them (ct2, r1). -/
 def withCallees : List Name :=
-  [`Scalar, `Calls, `ArrayCalls, `Memory.Works, `Memory.Chained, `Memory.Certified,
+  [`Scalar, `Calls, `ArrayCalls, `Memory.Works, `Memory.WorksSigned, `Memory.Chained, `Memory.Certified,
     `Memory.WorksVector, `Memory.CertifiedVector].map (claimNs ++ ·)
+
+/-- Those that may be a premise about an assumed callee. `WorksSigned` is not among them: check.py refuses an assumed callee that signs. -/
+def assumable : List Name := withCallees.filter (· != claimNs ++ `Memory.WorksSigned)
 
 /-- Every other constant of the library's namespace Claim that takes a code `f` and is a proposition: claim texts
 without a list of called codes, statements that follow from `Memory.Works` or `Memory.WorksVector` and are proved beside it
@@ -308,7 +386,7 @@ def notWithCallees : List Name :=
   [`Array, `ArrayLoop, `Exact, `Frame, `FrameSigned, `Guarded, `InPlace, `NumberLoop, `Overlap, `ReadsBlocks, `Records, `Search, `SearchTwo,
     `Tables, `TwoArrays, `Updates, `Writes,
     `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.EveryRun, `Memory.EveryRunVector, `Memory.Satisfiable, `Memory.SatisfiableVector, `Memory.WhenInterrupted,
-    `Memory.WorksSigned, `Memory.WorksWith, `Memory.SatisfiableWith, `Memory.CertifiedWith, `Memory.SmallWith,
+    `Memory.WorksWith, `Memory.SatisfiableWith, `Memory.CertifiedWith, `Memory.SmallWith,
     `ReadsBlocks.Satisfiable, `Scalar.Satisfiable].map (claimNs ++ ·)
 
 /-- The constants of the namespace Claim in `env` that take a code `f` and are propositions, and are in neither list.
@@ -983,9 +1061,10 @@ def checkKernelBoolBase (env : Kernel.Environment) (declName : Name) (test : Exp
     fail why
 
 /-- The claim of the library behind `Claim.Anywhere`, and the statement whose conditions the example must meet: that for one load address, with `Small`
-(or `SmallWith` when constants are given) in the place of `allowed`. -/
+(or `SmallWith` when constants are given) in the place of `allowed`. `others`: the codes that the list of called codes may name, each compared with the
+program file. `need`: those that it must name. -/
 def behindAnywhere (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name)
-    (address count : Nat) (wanted : List Bytes) (stmt : Expr) (what : Name) : IO (Name × Expr) := do
+    (address count : Nat) (wanted : List Bytes) (stmt : Expr) (what : Name) (others need : List Name := []) : IO (Name × Expr) := do
   let anywhere := claimNs ++ `Anywhere
   let library (n : Name) := !new.contains n && (env.find? n).isSome
   if wanted.isEmpty then
@@ -1003,18 +1082,34 @@ def behindAnywhere (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
     let arg (n : Name) : Option Expr := (names.idxOf? n).bind (args[·]?)
     let some at' := names.idxOf? `f | fail form
     unless args[at']!.consumeMData == .app (mkConst code) (.bvar 0) do fail form
+    if !need.isEmpty && !names.contains `reaches then
+      fail s!"{head} has no list of called codes, so the statement of {what} can't name the functions that it calls"
     if names.contains `reaches then
-      unless (arg `reaches).bind listItems == some [] do fail s!"in {what}, the list of called codes must be `[]` for a file that is loaded at any address"
+      let some items := (arg `reaches).bind listItemsPlain | fail s!"in {what}, write the list of called codes out in place: [A.code base, B.code base], or []"
+      let mut named : List Name := []
+      for x in items do
+        let some c := match x.consumeMData with
+            | .app g b => if b.consumeMData == .bvar 0 then g.consumeMData.constName? else none
+            | _ => none
+          | fail s!"in {what}, write each called code as `NAME.code base`, with the bound load address itself. It is {x}"
+        unless others.contains c && c != code do
+          fail s!"in {what}, the list of called codes names {c}. It may name only the code of a function that is given with --callee, and not the function's own"
+        if named.contains c then fail s!"in {what}, the list of called codes names {c} twice"
+        named := c :: named
+      for c in need do
+        unless named.contains c do fail s!"the list of called codes in {what} leaves out {c}, which the function reaches"
     for (n, x) in names.zip args do
       if n == `f || n == `reaches then continue      -- Both are fixed above.
-      if x.hasLooseBVars then fail s!"in {what}, the load address may stand only in `{code} base`. It stands in `{n}`, too"
+      if x.hasLooseBVars then
+        let too := if others.isEmpty then "" else " and in the list of called codes"
+        fail s!"in {what}, the load address may stand only in `{code} base`{too}. It stands in `{n}`, too"
       -- No second code, neither here nor behind a definition of the user.
       let mut used := x.getUsedConstants
       for c in reached new x do
         if let some ci := new[c]? then used := used ++ ci.type.getUsedConstants ++ (ci.value? (allowOpaque := true)).elim #[] (·.getUsedConstants)
       for m in used do
         let some ci := env.find? m | fail s!"unknown constant {m}"
-        if m == code || (claimNs ++ `Code).isPrefixOf m || !new.contains m && (← isCode env ci.type) then
+        if m == code || others.contains m || (claimNs ++ `Code).isPrefixOf m || !new.contains m && (← isCode env ci.type) then
           fail s!"in {what}, `{n}` speaks of a code ({m}). For a file that is loaded at any address only the claim itself may"
     let most := 2^23
     if [claimNs ++ `Frame, claimNs ++ `FrameSigned].contains head then
@@ -1152,8 +1247,9 @@ def behindAnywhere (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
 function to it is compared with the words given, any other is a statement about `code`. `STATEMENT+THEOREM`: the theorem shows a call that meets the
 conditions. `check` never calls this. -/
 unsafe def anywhereForms (dir : System.FilePath) (mods : List Name) (address : Nat) (words widths : List Nat) (code : Name)
-    (names : List String) (constants : List Bytes := []) : IO Json := do
+    (names : List String) (constants : List Bytes := []) (callees : List (Name × Option Name) := []) : IO Json := do
   let (library, env, new, _) ← load dir mods fun m i => s!"{m} imports {i}, which is not of the library and not in the list"
+  let codes := callees.map (·.1)
   let mut out := #[]
   for asked in names do
     let n := (asked.splitOn "+").head!.toName
@@ -1161,8 +1257,12 @@ unsafe def anywhereForms (dir : System.FilePath) (mods : List Name) (address : N
     let isStatement := ci.type == .sort 0
     let said ← try
         if isStatement then
+          for (own, stmt) in callees do
+            if let some c := stmt then
+              let some e := new[c]?.bind (·.value?) | fail s!"{c} is missing, or it has no value"
+              _ ← behindAnywhere env new own 0 0 [] e c codes
           let some e := ci.value? | fail s!"{n} has no value"
-          let (head, one) ← behindAnywhere env new code address words.length constants e n
+          let (head, one) ← behindAnywhere env new code address words.length constants e n codes codes
           if let [_, example'] := asked.splitOn "+" then
             _ ← conditionsHold env new (withNames library new) code n example'.toName one false false {} exampleBase
           pure s!"accepted: {head}"
@@ -1193,7 +1293,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       fail s!"judge.lean does not know {n}, a proposition of the library about a code f: sort it into withCallees or notWithCallees"
   sameCode env code address words widths moved
   for (c, other) in callees.zip others do
-    sameCode env (other ++ `code) c.2.1 c.2.2.1 c.2.2.2.1
+    sameCode env (other ++ `code) c.2.1 c.2.2.1 c.2.2.2.1 moved
   let compared := code :: others.map (· ++ `code)
   let theoremAt (n : Name) : IO TheoremVal := do
     let some (.thmInfo v) := (if new.contains n then env.find? n else none) | fail s!"{n} is missing, or it is not a theorem"
@@ -1251,13 +1351,13 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     -- With an assumed callee the example is the library's `Satisfiable` of the claim in `result`, and only these three have it.
     let few := !need.isEmpty && callees.any (!·.2.2.2.2)
     if few && !([`Scalar, `Calls, `ArrayCalls].map (claimNs ++ ·)).contains head then
-      fail s!"with --assumed, the statement of {what} must be one of Scalar, Calls and ArrayCalls, after its premises. Here it is {head}. This is a limit of the check and says nothing about your proof. If you can prove the called function, use --callee: there eight claims are possible, see chapter 11 of the handbook."
+      fail s!"with --assumed, the statement of {what} must be one of Scalar, Calls and ArrayCalls, after its premises. Here it is {head}. This is a limit of the check and says nothing about your proof. If you can prove the called function, use --callee: there nine claims are possible, see chapter 11 of the handbook."
     unless withCallees.contains head && !new.contains head && (env.find? head).isSome do
       let beside := if head == claimNs ++ `Memory.EveryRun || head == claimNs ++ `Memory.WhenInterrupted then
         " Make Memory.Works the statement of `result`, and prove this one from it as a second theorem."
         else if head == claimNs ++ `Memory.EveryRunVector then
           " Make Memory.WorksVector the statement of `result`, and prove this one from it as a second theorem." else ""
-      fail s!"with --callee, the statement of {what} must be one of Scalar, Calls, ArrayCalls, Memory.Works, Memory.Chained, Memory.Certified, Memory.WorksVector and Memory.CertifiedVector. It is {head}.{beside}"
+      fail s!"with --callee, the statement of {what} must be one of Scalar, Calls, ArrayCalls, Memory.Works, Memory.WorksSigned, Memory.Chained, Memory.Certified, Memory.WorksVector and Memory.CertifiedVector. It is {head}.{beside}"
     let names := params env head
     let args := body.getAppArgs
     let arg (n : Name) : Option Expr := (names.idxOf? n).bind (args[·]?)
@@ -1280,29 +1380,42 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let mut calleeHolds : Array (String × String × Array String) := #[]
   let mut owns : Array (Name × LocalContext × Array (Expr × Bool)) := #[]
   let mut positions : Array TheoremVal := #[]
+  let codes := others.map (· ++ `code)
   for (c, other) in callees.zip others do
     unless c.2.2.2.2 do continue
     let (r, _, _, known) ← checkOne other
+    if moved && stated.contains other then
+      fail s!"{other} stores a position. That is not supported yet for a file that is loaded at any address"
     if !constants.isEmpty then
       let (pre, _) ← premises env new r.type
       unless pre.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
-    if !constants.isEmpty && (behindUser env new r.type).getAppFn.constName? == some certifiedWith then
-      constantsShape env new (other ++ `code) constants r.type r.name (compared := compared) (exact := false)
-    else
-      let (assumed, _, _) ← shape r.type (other ++ `code) r.name
-      unless assumed.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
+    let (head, calleeTarget) ← if moved then
+        behindAnywhere env new (other ++ `code) c.2.1 c.2.2.1.length [] r.type r.name codes
+      else if !constants.isEmpty && (behindUser env new r.type).getAppFn.constName? == some certifiedWith then do
+        constantsShape env new (other ++ `code) constants r.type r.name (compared := compared) (exact := false)
+        pure (certifiedWith, r.type)
+      else do
+        let (assumed, _, head) ← shape r.type (other ++ `code) r.name
+        unless assumed.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
+        pure (head, r.type)
+    if head != certifiedWith then
       codesOK r.type r.name
       noConstants env r.type r.name
     let (lctx, own) ← ownAssumptions env new r.type r.name
+    if moved && !own.isEmpty then
+      fail s!"{r.name} assumes what some code does. That is not supported yet for a file that is loaded at any address"
     owns := owns.push (r.name, lctx, own)
-    calleeHolds := calleeHolds.push (← holds other r.type (!own.isEmpty) false known)
+    calleeHolds := calleeHolds.push (← if moved then
+        conditionsHold env new printing (other ++ `code) r.name (other ++ `Example.can_hold) calleeTarget false false known exampleBase
+      else
+        holds other r.type (!own.isEmpty) false known)
     if let some p ← position other r.type then positions := positions.push p
-    calleeStatements := calleeStatements.push (r.name, r.type)
+    calleeStatements := calleeStatements.push (r.name, r.type, head)
   let result ← theoremAt (ns ++ `result)
   if callees.all (·.2.2.2.2) then
     let _ ← theoremAt (ns ++ `Example.runs)
   if moved && stated.contains ns then fail s!"{ns} stores a position. That is not supported yet for a file that is loaded at any address"
-  let behind ← if moved then some <$> behindAnywhere env new code address words.length constants result.type result.name else pure none
+  let behind ← if moved then some <$> behindAnywhere env new code address words.length constants result.type result.name codes codes else pure none
   if let some p ← position ns result.type then positions := positions.push p
   if constants.isEmpty && described.isEmpty then noConstants env result.type result.name else if !moved then constantsShape env new code constants result.type result.name described compared (others.map (· ++ `code)) true
   -- An assumed library function never goes unnoticed. `CertifiedWith` itself uses `EndedLibrary`; its arguments were read above.
@@ -1313,7 +1426,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   codesOK result.type result.name
   let part ← if library'.isEmpty then pure { lctx := {}, found := #[], machine := #[] } else libraryShape env new code library' result.type result.name
   -- Without callees the form of the statement is free.
-  let (assumed, body) ← if callees.isEmpty || !constants.isEmpty then pure (#[], result.type) else do
+  let (assumed, body) ← if callees.isEmpty || !constants.isEmpty || moved then pure (#[], result.type) else do
     let (a, b, _) ← shape result.type code result.name (others.map (· ++ `code))
     pure (a, b)
   -- A premise is allowed only for an assumed callee: each assumed callee has one that speaks of its code, and each
@@ -1324,8 +1437,8 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   for d in assumed do
     let d := d.consumeMData
     let some head := d.getAppFn.constName? | fail s!"the statement of {result.name} has a premise that is not a claim of the library"
-    unless withCallees.contains head && !new.contains head && (env.find? head).isSome do
-      fail s!"the statement of {result.name} has the premise {head} ... . Only a claim of the library about a callee given with --assumed may be assumed: one of {withCallees}, written out in place"
+    unless assumable.contains head && !new.contains head && (env.find? head).isSome do
+      fail s!"the statement of {result.name} has the premise {head} ... . Only a claim of the library about a callee given with --assumed may be assumed: one of {assumable}, written out in place"
     let about := (((params env head).idxOf? `f).bind (d.getAppArgs[·]?)).map (·.consumeMData)
     let some own := assumedCodes.find? fun c => about == some (mkConst c)
       | fail s!"the statement of {result.name} has a premise that is not about the code of a callee given with --assumed. Only those may be assumed"
@@ -1380,7 +1493,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       pure (sat, axioms, known)
   -- With --library `libraryShape` has refused every other premise about a run. The premises in `assumed` are printed already.
   if library'.isEmpty then
-    let (lctx, own) ← ownAssumptions env new (if callees.isEmpty then result.type else body) result.name
+    let (lctx, own) ← ownAssumptions env new (if callees.isEmpty || moved then result.type else body) result.name
     owns := #[(result.name, lctx, own)] ++ owns
   -- A premise is a closed claim about a compared code, so `can_hold` proves that it is true. With an assumed callee nobody has to:
   -- there `Example.satisfiable` above shows it for the claim, which has no other conditions.
@@ -1391,10 +1504,12 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let (shownBy, wanted, left) ← match behind with
     | some (_, example') => conditionsHold env new printing code result.name (ns ++ `Example.can_hold) example' false false known exampleBase
     | none => holds ns result.type assumes (!assumed.isEmpty) known
-  -- Everything of the user that the statement uses. All that `code` consists of was compared above.
+  -- Everything of the user that the statement uses, or that of a callee: both are printed. All that `code` consists of was compared above.
   let ofCode := reached new (mkConst code)
   let ofCode := others.foldl (fun acc o => acc ++ reached new (mkConst (o ++ `code))) ofCode
-  let defs ← ((reached new result.type).filter (!ofCode.contains ·)).mapM fun n => do
+  let printedCallees := calleeStatements.map fun (n, type, _) => (n, type)
+  let used := printedCallees.foldl (fun acc (_, type) => acc ++ (reached new type).filter (!acc.contains ·)) (reached new result.type)
+  let defs ← (used.filter (!ofCode.contains ·)).mapM fun n => do
     let some ci := new[n]? | fail s!"{n} is missing"
     let type ← shown full ci.type
     match ci with
@@ -1404,7 +1519,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
       | .thmInfo _ => return s!"theorem {n} : {type}"
       | _ => return s!"other constant {n} : {type}"
   -- Everything that is printed, and what it reaches.
-  let printed := #[(result.name, result.type)] ++ calleeStatements ++ positions.map (fun p => (p.name, p.type)) ++
+  let printed := #[(result.name, result.type)] ++ printedCallees ++ positions.map (fun p => (p.name, p.type)) ++
     owns.flatMap fun (n, _, own) => own.map fun (e, _) => (n, e)
   let withReached (printed : Array (Name × Expr)) : Array (Name × Expr) := Id.run do
     let mut parts := printed
@@ -1422,8 +1537,13 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let claim := if let some (head, _) := behind then head.toString else if !constants.isEmpty || !described.isEmpty then certifiedWith.toString else match target.getAppFn with
     | .const n _ => if claimNs.isPrefixOf n && !new.contains n && target.getAppArgs.contains (mkConst code) then n.toString else ""
     | _ => ""
-  let shownCallees ← (calleeStatements.zip calleeHolds).mapM fun ((n, ty), by', _, left) => do
-    return Json.mkObj [("theorem", toJson n.toString), ("statement", toJson (← shown full ty)), ("shown_by", toJson by'), ("left_out", toJson left)]
+  -- Its conditions that can leave out inputs, each opened, for the line behind the verdict. For a form of its own there is another line.
+  let (lctx, applied) := match behind, target.getAppArgs.back? with
+    | some _, some (.lam n t b bi) => (({} : LocalContext).mkLocalDecl ⟨`base⟩ n t bi, (b.instantiate1 (.fvar ⟨`base⟩)).consumeMData)
+    | _, _ => (({} : LocalContext), behindUser env new target)
+  let leaves ← if applied.getAppFn.constName?.any (·.toString == claim) then mayLeaveOut env new full lctx applied else pure (.mkObj [])
+  let shownCallees ← (calleeStatements.zip calleeHolds).mapM fun ((n, ty, head), by', _, left) => do
+    return Json.mkObj [("theorem", toJson n.toString), ("claim", toJson head.toString), ("statement", toJson (← shown full ty)), ("shown_by", toJson by'), ("left_out", toJson left)]
   let shownPositions ← positions.mapM fun p => do
     return Json.mkObj [("theorem", toJson p.name.toString), ("statement", toJson (← shown full p.type))]
   let shownAssumed ← assumed.mapM (shown full)
@@ -1440,7 +1560,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     return Json.mkObj [("function", toJson n), ("address", toJson at'), ("stack", toJson stack), ("sites", toJson sites),
       ("model", toJson s!"def {model} : {← shown full d.type} :=\n  {← shown full d.value}")]
   let functions := (name, address, true) :: callees.map fun c => (c.1, c.2.1, c.2.2.2.2)
-  return .mkObj [("claim", toJson claim), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
+  return .mkObj [("claim", toJson claim), ("may_leave_out", leaves), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
     ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("own", toJson shownOwn), ("can_hold", toJson (shownBy == "can_hold")), ("shown_by", toJson shownBy), ("wanted", toJson wanted), ("left_out", toJson left), ("library", toJson shownLibrary), ("described", toJson shownDescribed),
     ("machine", toJson (← part.machine.mapM (shown full · part.lctx))),
     ("callees", toJson shownCallees), ("positions", toJson shownPositions),
@@ -1474,7 +1594,8 @@ unsafe def constantsOnly (dir : System.FilePath) (mods : List Name) (code stmt :
   return .mkObj [("constants", toJson constants.length)]
 
 unsafe def main (args : List String) : IO UInt32 := do
-  initSearchPath (← findSysroot)
+  -- The folder of the Lean that runs this. Not `findSysroot`: it starts the `lean` of the search path in DIR, where no lean-toolchain says which version.
+  initSearchPath (← getBuildDir)
   try
     match args with
     | ["--can-hold", dir, mods, code, result, canHold] =>
@@ -1488,9 +1609,14 @@ unsafe def main (args : List String) : IO UInt32 := do
       return 0
     | "--anywhere" :: dir :: mods :: address :: words :: widths :: code :: rest =>
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
-      let (constArgs, names) := rest.partition (·.startsWith "constant:")
+      let (constArgs, rest) := rest.partition (·.startsWith "constant:")
+      let (calleeArgs, names) := rest.partition (·.startsWith "callee:")
       let constants ← constArgs.mapM bytesOf
-      IO.println (← anywhereForms dir ((mods.splitOn ",").map (·.toName)) address.toNat! (list words) (list widths) code.toName names constants).compress
+      let callees ← calleeArgs.mapM fun s => match s.splitOn ":" with
+        | [_, c] => pure (c.toName, none)
+        | [_, c, stmt] => pure (c.toName, some stmt.toName)
+        | _ => fail s!"a callee is callee:CODE or callee:CODE:STATEMENT, not {s}"
+      IO.println (← anywhereForms dir ((mods.splitOn ",").map (·.toName)) address.toNat! (list words) (list widths) code.toName names constants callees).compress
       return 0
     | name :: dir :: address :: words :: widths :: more =>
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
@@ -1512,7 +1638,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       unless constants.isEmpty || assumptions.isEmpty && (anywhere.isEmpty || more.isEmpty) do
         fail "constant: together with library:, or with callees and anywhere, is not supported"
       let constants ← constants.mapM bytesOf
-      unless anywhere.isEmpty || more.isEmpty && assumptions.isEmpty do fail "anywhere together with callees or library: is not supported"
+      unless anywhere.isEmpty || assumptions.isEmpty do fail "anywhere together with library: is not supported"
       let assumptions ← assumptions.mapM fun c => match c.splitOn ":" with
         | [_, c, a, s] => pure (c, a.toNat!, list s)
         | _ => fail s!"an assumed library function is library:CONTRACT:ADDRESS:SITE,..., not {c}"
@@ -1523,6 +1649,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         | _ => fail s!"a callee is NAME:ADDRESS:WORD,...:WIDTH,...:proved or :assumed:CALLEE,...:REGISTER,...:data or no-data, not {c}"
       unless constants.isEmpty || callees.all (·.2.2.2.2) do
         fail "constant: together with an assumed callee is not supported"
+      unless anywhere.isEmpty || callees.all (·.2.2.2.2) do fail "anywhere together with assumed callees is not supported"
       let some followed := (more.map (·.splitOn ":")).filterMapM fun
           | [n, _, _, _, "assumed", r, w, d] => do
             guard (d == "data" || d == "no-data")

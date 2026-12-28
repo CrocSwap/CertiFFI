@@ -919,31 +919,29 @@ structure ReturnedLocal (plan : AccessPlan) (E : Env) (s : State) (T : List Area
   same : ∀ m o, os[m]? = some o → ((blocks.zip ps).all fun bp => bp.2 != .obj m || !bp.1.use.writes) = true → o.holds w.V
   whole : ∀ os' : List Obj, os'.map Obj.area = os.map Obj.area → (∀ o ∈ os', o.holds w.V) → Now s T (stackObj s N :: os') w.V
 
-/-- Call rule allowing callee structs to be either caller objects in `os` or local structs on the caller's stack. -/
-theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} {width : Nat → Nat} {i K most kept : Nat}
-    {f : Code} {reaches : List Code} {u : State} {out : StateSnap} {fr : Slots}
+/-- The general form of `Now.callLocal`: how the call runs is the premise `runs`, so that it serves unsigned and signed calls. -/
+theorem Now.callLocalFrom {plan : AccessPlan} {target pc next : BitVec 64} {fs : List Code} {Went : Nat → State → Prop} {K most kept : Nat}
+    {out : StateSnap} {fr : Slots}
     {blocks : List Block} {inputs : List RegBits} {free18 : Bool} {answer : Answer} {results : List RegBits}
     {allowed : State → Ins blocks → Rows [] → Prop} {stack : State → Ins blocks → Rows [] → Nat}
     {value : State → Ins blocks → Rows [] → answer.Value × Outs blocks × Results []}
     (now : Now s T (stackObj s N :: os) out.V) (room : StackGiven N E s) (slots : Saves s N fr out.V)
-    (caller : Layout.Placed plan E base t width) (good : E.Safe) (det : CodeDet E.code)
-    (loaded : Loaded plan E (f :: reaches)) (live : 0 < f.text.count)
-    (ok : Layout.callOK base t i (f.pc + f.text.entry) = true)
-    (back : ∀ c ∈ f :: reaches, c.returnsTo (Layout.pc base t i + 4#64) = true)
-    (cert : Works f reaches blocks [] inputs [] free18 kept answer results allowed stack none value) (saves : kept ≤ 30)
-    (cursor : At E (Layout.pc base t i) u) (path : ∃ k, Run E k s u) (snap : atSnap s out u)
+    (ran : ∀ n d, Went n d → ∃ k, Run E k s d)
     (sp : out.sp = below s N + BitVec.ofNat 64 K) (high : (fr.all fun q => decide (K ≤ q.1)) = true)
     (sizes : most ≤ K ∧ K ≤ N ∧ K % 16 = 0 ∧ N % 16 = 0) (xs : Ins blocks)
-    (numbers : ∀ v, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v → (∀ w ∈ inputs, w.ok v.regs.gpr) ∧
+    (numbers : ∀ v, Entry E target pc s out v → (∀ w ∈ inputs, w.ok v.regs.gpr) ∧
       allowed v xs () ∧ stack v xs () ≤ most ∧ stack v xs () % 16 = 0)
     (ps : List Owner) (sep : OwnersApart K N blocks ps = true)
-    (given : ∀ v, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v →
-      PassedLocal (only E (f :: reaches) (Layout.pc base t i + 4#64)) s v N os blocks xs ps) :
-    ∃ v d w n, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v ∧
-      Run E n u d ∧ Recorded plan E (InAreas T) n u d ∧ At E (Layout.pc base t i + 4#64) d ∧ atSnap s w d ∧
-      Left blocks [] answer results free18 kept (stack v xs ()) (Layout.pc base t i + 4#64) v out w xs () (value v xs ()) ∧
+    (given : ∀ v, Entry E target pc s out v →
+      PassedLocal (only E fs next) s v N os blocks xs ps)
+    (runs : (∀ v, Entry E target pc s out v → Supplied blocks [] inputs [] allowed stack (only E fs next) v xs () ∧
+        ApartAll [] (calleeAreas blocks [] (stack v xs ()) v xs () ++ [])) →
+      (∀ v, Entry E target pc s out v → ∀ q, InAreas (calleeAreas blocks [] (stack v xs ()) v xs () ++ []) q → InAreas T q) →
+      ∃ v d w n, Entry E target pc s out v ∧ Went n d ∧ atSnap s w d ∧
+        Left blocks [] answer results free18 kept (stack v xs ()) next v out w xs () (value v xs ())) :
+    ∃ v d w n, Entry E target pc s out v ∧ Went n d ∧ atSnap s w d ∧
+      Left blocks [] answer results free18 kept (stack v xs ()) next v out w xs () (value v xs ()) ∧
       ReturnedLocal plan E s T N fr os ps blocks xs out d v w := by
-  obtain ⟨k0, path⟩ := path
   have areas_ := now.areas
   subst areas_
   have hroom := room.room
@@ -954,11 +952,11 @@ theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} 
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat]
     omega
-  have spv (v : State) (enter : Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v) :
+  have spv (v : State) (enter : Entry E target pc s out v) :
       v.regs.SP_EL0 = below s N + BitVec.ofNat 64 K := enter.regs.sp.trans sp
-  have spvF (v : State) (enter : Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v) :
+  have spvF (v : State) (enter : Entry E target pc s out v) :
       v.regs.SP_EL0 = s.regs.SP_EL0 - BitVec.ofNat 64 (N - K) := enter.regs.sp.trans spF
-  have below_v (v : State) (enter : Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v)
+  have below_v (v : State) (enter : Entry E target pc s out v)
       {m : Nat} (hm : m ≤ K) : below v m = below s N + BitVec.ofNat 64 (K - m) := by
     rw [below, spv v enter]
     apply BitVec.eq_of_toNat_eq
@@ -969,7 +967,7 @@ theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} 
     simp [calleeAreas, arrayAreas]
   obtain ⟨sepBounds, sepPairs⟩ := Bool.and_eq_true _ _ |>.mp sep
   have mine_eq : (stackObj s N :: os).map Obj.area = ⟨true, below s N, N⟩ :: os.map Obj.area := rfl
-  have all_owned (v : State) (enter : Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v) :
+  have all_owned (v : State) (enter : Entry E target pc s out v) :
       ∀ j (hj : j < (calleeAreas blocks [] (stack v xs ()) v xs ()).length),
         ∃ ho : ownerOf ps j < (⟨true, below s N, N⟩ :: os.map Obj.area).length,
           Within (calleeAreas blocks [] (stack v xs ()) v xs ())[j]
@@ -982,14 +980,14 @@ theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} 
       exact ⟨Nat.succ_pos _, fun _ => rfl, fun q h => Joint.lent_inside room (by omega) (spvF v enter) h⟩
     | succ j =>
       exact (given v enter).owned j (Nat.lt_of_succ_lt_succ hj)
-  have covers (v : State) (enter : Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v) (a : Area)
+  have covers (v : State) (enter : Entry E target pc s out v) (a : Area)
       (mem : a ∈ calleeAreas blocks [] (stack v xs ()) v xs ()) :
       ∃ c ∈ (⟨true, below s N, N⟩ :: os.map Obj.area), Within a c := by
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem mem
     obtain ⟨ho, within⟩ := all_owned v enter j hj
     exact ⟨_, List.getElem_mem ho, within⟩
-  have supplied (v : State) (enter : Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v) :
-      Supplied blocks [] inputs [] allowed stack (only E (f :: reaches) (Layout.pc base t i + 4#64)) v xs () := by
+  have supplied (v : State) (enter : Entry E target pc s out v) :
+      Supplied blocks [] inputs [] allowed stack (only E fs next) v xs () := by
     obtain ⟨regs, may, small, part⟩ := numbers v enter
     have g := given v enter
     refine ⟨regs, g.all, trivial, may, fun _ => Joint.lend enter room (by omega) (by omega) part sizes.2.2.2 spF, ?_⟩
@@ -1056,10 +1054,8 @@ theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} 
             (Memory.areas v blocks xs)[b'].start (Memory.areas v blocks xs)[b'].size
           rw [stA, stkA ka hpa, stB, stkB kb hpb]
           exact apart_shrink (stack_apart hblow (by omega) (by omega) hdisj) szA szB
-  obtain ⟨v, d, w, n, enter, run, log, next, seen, left⟩ :=
-    callWorksAt (more := []) (scope := InAreas (⟨true, below s N, N⟩ :: os.map Obj.area))
-      caller good det loaded live ok back cursor path snap (fun _ _ => worksAt cert) saves (fun _ h => nomatch h) xs ()
-      (fun v enter => ⟨supplied v enter, by simpa using (supplied v enter).apart⟩)
+  obtain ⟨v, d, w, n, enter, went, seen, left⟩ :=
+    runs (fun v enter => ⟨supplied v enter, by simpa using (supplied v enter).apart⟩)
       (fun v enter q ⟨a, mem, h⟩ => by
         rw [List.append_nil] at mem
         obtain ⟨c, hc, within⟩ := covers v enter a mem
@@ -1072,7 +1068,7 @@ theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} 
     Joint.outside now.rest left.others fun a mem written q h => by
       obtain ⟨c, hc, within⟩ := covers v enter a mem
       exact ⟨c, hc, within.1 written, within.2 q h⟩
-  refine ⟨v, d, w, _, enter, run, log, next, seen, left, ⟨_, path.append run⟩, ?_, ?_, ?_⟩
+  refine ⟨v, d, w, n, enter, went, seen, left, ran n d went, ?_, ?_, ?_⟩
   · intro is fr' e disj p hp
     have hp_fr : p ∈ fr := by
       rw [← e] at hp
@@ -1157,6 +1153,41 @@ theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} 
     rcases List.mem_cons.mp ho with rfl | ho
     · trivial
     · exact holds o ho
+
+/-- Call rule allowing callee structs to be either caller objects in `os` or local structs on the caller's stack. -/
+theorem Now.callLocal {plan : AccessPlan} {base : BitVec 64} {t : Listing.Text} {width : Nat → Nat} {i K most kept : Nat}
+    {f : Code} {reaches : List Code} {u : State} {out : StateSnap} {fr : Slots}
+    {blocks : List Block} {inputs : List RegBits} {free18 : Bool} {answer : Answer} {results : List RegBits}
+    {allowed : State → Ins blocks → Rows [] → Prop} {stack : State → Ins blocks → Rows [] → Nat}
+    {value : State → Ins blocks → Rows [] → answer.Value × Outs blocks × Results []}
+    (now : Now s T (stackObj s N :: os) out.V) (room : StackGiven N E s) (slots : Saves s N fr out.V)
+    (caller : Layout.Placed plan E base t width) (good : E.Safe) (det : CodeDet E.code)
+    (loaded : Loaded plan E (f :: reaches)) (live : 0 < f.text.count)
+    (ok : Layout.callOK base t i (f.pc + f.text.entry) = true)
+    (back : ∀ c ∈ f :: reaches, c.returnsTo (Layout.pc base t i + 4#64) = true)
+    (cert : Works f reaches blocks [] inputs [] free18 kept answer results allowed stack none value) (saves : kept ≤ 30)
+    (cursor : At E (Layout.pc base t i) u) (path : ∃ k, Run E k s u) (snap : atSnap s out u)
+    (sp : out.sp = below s N + BitVec.ofNat 64 K) (high : (fr.all fun q => decide (K ≤ q.1)) = true)
+    (sizes : most ≤ K ∧ K ≤ N ∧ K % 16 = 0 ∧ N % 16 = 0) (xs : Ins blocks)
+    (numbers : ∀ v, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v → (∀ w ∈ inputs, w.ok v.regs.gpr) ∧
+      allowed v xs () ∧ stack v xs () ≤ most ∧ stack v xs () % 16 = 0)
+    (ps : List Owner) (sep : OwnersApart K N blocks ps = true)
+    (given : ∀ v, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v →
+      PassedLocal (only E (f :: reaches) (Layout.pc base t i + 4#64)) s v N os blocks xs ps) :
+    ∃ v d w n, Entry E (Layout.pc f.pc f.text 0) (Layout.pc base t i) s out v ∧
+      Run E n u d ∧ Recorded plan E (InAreas T) n u d ∧ At E (Layout.pc base t i + 4#64) d ∧ atSnap s w d ∧
+      Left blocks [] answer results free18 kept (stack v xs ()) (Layout.pc base t i + 4#64) v out w xs () (value v xs ()) ∧
+      ReturnedLocal plan E s T N fr os ps blocks xs out d v w := by
+  obtain ⟨k0, path⟩ := path
+  obtain ⟨v, d, w, n, enter, ⟨run, log, after⟩, seen, left, rest⟩ :=
+    now.callLocalFrom (fs := f :: reaches) (next := Layout.pc base t i + 4#64) (value := value) (results := results) (answer := answer) (free18 := free18) (kept := kept)
+      (Went := fun n d => Run E n u d ∧ Recorded plan E (InAreas T) n u d ∧ At E (Layout.pc base t i + 4#64) d)
+      room slots (fun _ _ went => ⟨_, path.append went.1⟩) sp high sizes xs numbers ps sep given fun supplied inside => by
+        obtain ⟨v, d, w, n, enter, run, log, after, seen, left⟩ :=
+          callWorksAt (more := []) (scope := InAreas T) caller good det loaded live ok back cursor path snap (fun _ _ => worksAt cert) saves
+            (fun _ h => nomatch h) xs () supplied inside
+        exact ⟨v, d, w, _, enter, ⟨run, log, after⟩, seen, left⟩
+  exact ⟨v, d, w, n, enter, run, log, after, seen, left, rest⟩
 
 end LocalCall
 end CertiFFI.Card.Entry.CallSafety.Claim.Memory

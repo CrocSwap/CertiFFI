@@ -77,6 +77,7 @@ class Program:
     open_frame: bool = False  # only tools.open_door: see loop_memory.OPEN_FRAME
     separate: bool = False  # only tools.open_door: state each step for any earlier state, see compose_render.isolate
     keep_flags: frozenset[int] = frozenset()  # only tools.open_door: these branches keep the flags, see BranchFlags.lean
+    keep_key: bool = False  # only tools.open_door: carry Pac.SameKey on every path (caller or callee signs)
 
     def arguments(self, path):
         """Positional names following the initial snapshot in pathN.body."""

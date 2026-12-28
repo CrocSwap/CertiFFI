@@ -26,7 +26,7 @@ checked. None of these codes means a pass of the tool. Codes 0 and 4 mean that j
 A function that calls others: give --callee NAME for each function that it reaches, also through other callees. Each
 needs its own four files in DIR. They are compiled in the same run, before those of the caller; the code of each is
 compared with the same program file, and each must pass this check itself, `can_hold` included. With callees, every statement must be
-one of the eight claims of the library that take a list of called codes (Scalar, Calls, ArrayCalls, Memory.Works,
+one of the nine claims of the library that take a list of called codes (Scalar, Calls, ArrayCalls, Memory.Works, Memory.WorksSigned,
 Memory.Chained, Memory.Certified, Memory.WorksVector, Memory.CertifiedVector) about its own code, with no premises; the caller's list must be written out and
 hold every callee: `Calls 64 code [g.code] ...`, not `∀ plan E s, ...` and not a definition of your own around it.
 A call through a register (BLR, BR) is named in the output: the tool does not know where it leads.
@@ -35,10 +35,10 @@ A statement that names that code is refused. With --callee every
 function must be given, or named with --never as for paths: then it brings no files, and its calls are named in the same way.
 
 Give --assumed NAME instead for a callee without a proof here: it brings only OpenDoor/NAME.lean and its Paths, and its
-claim is a premise of `result`. Each premise must be one of the same claims about the code of an assumed callee,
+claim is a premise of `result`. Each premise must be one of the same claims except Memory.WorksSigned, about the code of an assumed callee,
 written out in place, not behind a definition of your own, and only one for each such callee. They are printed as
 assumptions, with the sentence that nobody has shown that they can be true, unless Example.can_hold proves that they are
-true and that all conditions can hold. For now `result` itself must be Scalar, Calls or ArrayCalls: the other five
+true and that all conditions can hold. For now `result` itself must be Scalar, Calls or ArrayCalls: the other six
 claims are refused with --assumed. The example is then the library's own form of "the claim is not empty", `Example.satisfiable`, and
 the last lines say CHECKED, CONDITIONAL on NAME, NOT A PASS.
 A premise promises more than a result: V0 to V31, FPCR and other registers are as before, and nothing runs but the codes that
@@ -139,7 +139,7 @@ from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
 
-def function(data, name, asked=()):
+def function(data, name, asked=(), callees=()):
     """Address and 32-bit words of one function, read with the standard library only (ELF64, little-endian)."""
     if shifted.movable(data):
         try:
@@ -148,7 +148,7 @@ def function(data, name, asked=()):
                 found = constants_of(data, asked, [(name, at, len(words))])
                 shifted.alone(name, words, at, [(c.at, len(c.raw)) for c in found], file)
                 return at, words
-            return shifted.function(data, name)
+            return shifted.function(data, name, callees=callees)
         except ValueError as why:
             raise SystemExit(f"ERROR: {why}") from None
     if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<HH", data, 16) != (2, 183):
@@ -330,9 +330,9 @@ def only_own(command, folder, files, whole=()):
                 raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name} in a form that this check can't read. Write it as `import {name}`, on a line of its own")
 
 
-def through_registers(data, name, asked=()):
+def through_registers(data, name, asked=(), callees=()):
     """The instructions of a function that call or jump to an address in a register (BLR, BR), by number."""
-    _, words = function(data, name, asked)
+    _, words = function(data, name, asked, callees)
     rows, _ = listing.rows_of(name, words)
     return [i for i, row in enumerate(rows) if row is not None and row.tag in ("br", "blr")]
 
@@ -349,9 +349,9 @@ VECTOR = frozenset(CLAIMS + n for n in ("Memory.WorksVector", "Memory.CertifiedV
 RESULTS = ("none", "integer", "pointer")
 
 
-def uses_vectors(data, name, asked=()):
+def uses_vectors(data, name, asked=(), callees=()):
     """The numbers of the instructions that use vector registers."""
-    return [i for i, row in enumerate(listing.rows_of(name, function(data, name, asked)[1])[0]) if listing.is_vector(row)]
+    return [i for i, row in enumerate(listing.rows_of(name, function(data, name, asked, callees)[1])[0]) if listing.is_vector(row)]
 
 
 def ask_for_result(name, used):
@@ -381,7 +381,7 @@ def vector_lines(claim, used, result):
             "- As a rule, a function that calls this one needs this claim text, too."]
 
 
-def limits(claim, assumed=(), shown=False):
+def limits(claim, assumed=(), shown=False, signed=False):
     """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or "".
     `shown`: the judge has checked that the conditions can hold together; "but_assumed": all but those about assumed functions."""
     lines = ["WHAT THIS DOES NOT COVER. Say it in your answer, too:"]
@@ -416,14 +416,14 @@ def limits(claim, assumed=(), shown=False):
         "- The code is in memory at its address, with exactly the bytes in the file. All pages that the call uses are in memory "
         "when it begins, and those that it writes are writable.",
         "- No other thread, other process, signal handler or device changes the code, or memory that the function reads or writes."] + (
-        ["- The function signs its return address. The chip signs with the method QARMA3, not with QARMA5 or a method of its maker, and neither the "
+        [f"- {'A called function' if claim not in SIGNED else 'The function, or one that it calls,' if signed else 'The function'} signs its return address. The chip signs with the method QARMA3, not with QARMA5 or a method of its maker, and neither the "
          "system nor the firmware stops these instructions. Read \"Branch protection\" in docs/MATRIX.md.",
-         "- The return address is an ordinary one: all bits above the address space of the program are 0."] if claim in SIGNED else [])
+         "- The return address is an ordinary one: all bits above the address space of the program are 0."] if claim in SIGNED or signed else [])
 
 
-def register_lines(data, names, asked=()):
+def register_lines(data, names, asked=(), callees=()):
     return [f"Instruction {i} of {n} calls or jumps to an address in a register. The tool does not know where it leads, "
-            "and no code was compared for it." for n in names for i in through_registers(data, n, asked)]
+            "and no code was compared for it." for n in names for i in through_registers(data, n, asked, callees)]
 
 
 def shown_lines(result):
@@ -1078,8 +1078,10 @@ def main():
     # The order of paths: what each one reaches comes before it.
     from tools.open_door import paths
     moved = shifted.movable(data)
-    if moved and (names or modelled or opts.library or opts.never):
-        raise SystemExit("ERROR: --callee, --assumed, --library and --never are not supported yet for a file that is loaded at any address")
+    if moved and (opts.assumed or modelled or opts.library or opts.never):
+        raise SystemExit("ERROR: --assumed, --library and --never are not supported yet for a file that is loaded at any address")
+    if moved and opts.constant and opts.callee:
+        raise SystemExit("ERROR: --constant together with --callee is not supported yet for a file that is loaded at any address")
     if opts.constant and (opts.assumed or opts.library):
         raise SystemExit("ERROR: --constant doesn't go together with --assumed or --library yet")
     if opts.constant and opts.callee and opts.never:
@@ -1103,7 +1105,7 @@ def main():
         order, _, gone = paths.reached(opts.elf, name, names, opts.never, opts.assumed, opts.constant, book=book)
     if opts.library and names:
         raise SystemExit("ERROR: --library doesn't go together with --callee or --assumed yet")
-    used = [f for f in [name, *names] if uses_vectors(data, f, opts.constant)]
+    used = [f for f in [name, *names] if uses_vectors(data, f, opts.constant, order)]
     if used and not opts.result:
         ask_for_result(name, used)
     library = library_calls(opts.elf, name, opts.library)
@@ -1120,12 +1122,12 @@ def main():
     proved = dict(given)
     memories = {}
     for c in order:
-        at, ws = function(data, c)
+        at, ws = function(data, c, callees=order)
         some = sources(folder, c, PARTS if proved[c] else PARTS[:1])
         own, xs = written(opts.elf, c)
         if some[0].read_text(encoding="utf-8") != own:
-            raise SystemExit(f"NOT CHECKED: {some[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again"
-                             " without --any-address: that option is for the function itself, not for the functions it calls")
+            raise SystemExit(f"NOT CHECKED: {some[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again for this file"
+                             ", without --any-address: that option is for the function itself, not for the functions it calls")
         callees.append((c, at, ws, xs, proved[c]))
         memories[c] = described(some, c)
         files += some
@@ -1133,7 +1135,7 @@ def main():
         some = sources(folder, c, ())
         memories[c] = described(some, c, "assumed")
         files += some
-    address, words = function(data, name, opts.constant)
+    address, words = function(data, name, opts.constant, order)
     all_codes = [(name, address, len(words)), *((c, at, len(ws)) for c, at, ws, _, _ in callees)]
     given_bytes = constants_of(data, opts.constant, all_codes)
     mine = sources(folder, name)
@@ -1161,7 +1163,7 @@ def main():
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --assumed")
     if len(result.get("library", ())) != len(library):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
-    own = own_assumptions(opts.elf, name, result.get("own", []), gone, opts.never, through_registers(data, name, opts.constant))
+    own = own_assumptions(opts.elf, name, result.get("own", []), gone, opts.never, through_registers(data, name, opts.constant, order))
     several = len(result.get("own", [])) > 1
     mine_too = f"{'assumptions' if several else 'an assumption'} in its own statement"
     false = f"Nobody has proved {'these assumptions. If one of them' if several else 'this assumption. If it'} is false, this result says NOTHING."
@@ -1205,6 +1207,7 @@ def main():
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
              "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
+    leaves = leave_out_lines(result.get("may_leave_out") or {})
     if library:
         on = " and ".join(f"{func} at {at:#x}" for func, (_, at, _, _) in library.items())
         print(f"\nCHECKED, CONDITIONAL on {on}, NOT A PASS{nobody_proved(list(library))}\n"
@@ -1228,7 +1231,7 @@ def main():
         for line in register_lines(data, [name]):
             print(line)
     elif modelled:
-        print(f"\nCHECKED, CONDITIONAL on {listed(list(modelled))}, NOT A PASS{nobody_proved(list(modelled))}\n"
+        print(f"\nCHECKED, CONDITIONAL on {listed(list(modelled))}, NOT A PASS{nobody_proved(list(modelled))}{leaves}\n"
               "A new kernel accepts the proof of the statement above, which rests on what is assumed below. If an assumption is false for this program file, "
               "Lean can't notice it. Read it as carefully as the statement.")
         print("\n".join(described_lines(opts.elf, name, [{**x, "start": address} for x in result["described"]])))
@@ -1240,9 +1243,9 @@ def main():
         for line in register_lines(data, [name]):
             print(line)
     elif not callees:
-        print((f"\nCHECKED, CONDITIONAL on {mine_too}, NOT A PASS. {false}\nA new kernel accepts the proof of the statement above, which rests on what "
-               "is assumed below." if own else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
-              + " Nobody has compared the statement with the request.\n" + "".join(x + "\n" for x in own) + f"{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
+        print((f"\nCHECKED, CONDITIONAL on {mine_too}, NOT A PASS. {false}{leaves}\nA new kernel accepts the proof of the statement above, which rests on what "
+               "is assumed below. Nobody has compared the statement with the request.\n" if own else
+               f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement with the request.{leaves}\n") + "".join(x + "\n" for x in own) + f"{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
         for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address), *register_lines(data, [name], opts.constant)]:
             print(line)
@@ -1253,6 +1256,8 @@ def main():
             print(f"\nCHECKED, CONDITIONAL on {on}, NOT A PASS" + (
                 ": a new kernel accepts the proof of the statement above. The statement names the assumptions below." if result.get("can_hold") else
                 nobody_proved(names) + "\nA new kernel accepts the proof of the statement above, which rests on the assumptions below."))
+            if leaves:
+                print(leaves[1:])
             print("Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
                   "conditions hold. So the statement holds without these assumptions. Give the callee with --callee to get it checked "
                   "that way." if result.get("can_hold") else
@@ -1263,17 +1268,18 @@ def main():
             if own:
                 print(f"IT RESTS ALSO on {mine_too}. {false}")
         elif own:
-            print(f"\nCHECKED, CONDITIONAL on {mine_too}, NOT A PASS. {false}\nA new kernel accepts the proof of the statement above, which rests on what is assumed below.")
+            print(f"\nCHECKED, CONDITIONAL on {mine_too}, NOT A PASS. {false}{leaves}\nA new kernel accepts the proof of the statement above, which rests on what is assumed below.")
         else:
-            print("\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
+            print(f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.{leaves}")
         if own:
             print("\n".join(own))
         print(f"Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared the code of these "
               f"functions with the program file, sha256 {hashlib.sha256(data).hexdigest()}:")
         for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
-            print(f"  {c} at {at:#x}, {len(ws)} instructions" + ("" if p else
+            print(f"  {c} at {at:#x}" + (f" in the file, base + {at:#x} in memory" if moved else "") + f", {len(ws)} instructions" + ("" if p else
                   ", ASSUMED, shown in Example.can_hold" if result.get("can_hold") else ", ASSUMED: its proof is not here"))
-        for line in [*constant_lines(given_bytes, opts.constant), *register_lines(data, [name, *(c for c, *_ in callees)])]:
+        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address),
+                     *register_lines(data, [name, *(c for c, *_ in callees)], callees=order)]:
             print(line)
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
     for fn in (name, *(c for c, *_ in callees)):
@@ -1288,9 +1294,24 @@ def main():
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
     print("\n".join(vector_lines(result["claim"], used, opts.result) + limits(
-        result["claim"], result.get("assumed") or library or own or modelled, result.get("shown_by") in ("can_hold", "certified") or result.get("shown_by") == "but_assumed" and "but_assumed")))
+        result["claim"], result.get("assumed") or library or own or modelled, result.get("shown_by") in ("can_hold", "certified") or result.get("shown_by") == "but_assumed" and "but_assumed",
+        any(c.get("claim") in SIGNED for c in result.get("callees", ())))))
 
     return CONDITIONAL if conditional else 0
+
+
+def leave_out_lines(found):
+    """The lines directly below the verdict if the statement can leave out inputs. `found`: what judge.lean says about `allowed`, `inputs` and the fields of `blocks`."""
+    named = {"allowed": "", "inputs": "limits for bits of the argument registers: ", "fields": "limits for fields that the caller gives: "}
+    parts = [(lead + found[key]).replace("\n", "\n  ") for key, lead in named.items() if found.get(key)]
+    if not parts:
+        return ""
+    several = len(parts) > 1
+    lines = [f"MAY LEAVE OUT INPUTS: the statement says nothing about a call that does not meet {'all of these conditions' if several else 'this condition'}, not even that the function returns:",
+             *("  " + part for part in parts)]
+    if any("Claim.arg" in part for part in parts):
+        lines.append("  Here `Claim.arg 64 s 0` is the number in x0 when the function is called, all 64 bits of it; `Claim.arg 32 s 1` is the lower half of x1.")
+    return "\n" + "\n".join([*lines, "Say in your answer, in plain words, which inputs that leaves out."])
 
 
 ENDS = "\n\r\v\f\x1c-\x1e\x85\u2028\u2029"        # what some program may take for the end of a line

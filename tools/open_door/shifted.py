@@ -6,6 +6,7 @@ the file names for this: in its relocation tables, the start of its table of add
 table. This script has read them all, and each lies in a segment that is not code.
 
 `check` quotes these lines. Everything below only reads the file and refuses. It uses the standard library alone."""
+import functools
 import struct
 
 TRUST = " ".join(__doc__.split("\n\n")[1].split())
@@ -104,6 +105,7 @@ class File:
 
     def changed(self, segments):
         """Refuse unless each entry of the relocation tables, found as the loader finds them, lies in a segment without code."""
+        self.jump_slots, self.irelative = set(), {}      # The places with the address of a function of another file, and {place: chooser}.
         found = [s for s in segments if s[0] == DYNAMIC]
         need(len(found) == 1, "the file needs exactly one table for the loader")
         tags, raw = {}, self.bytes(found[0][3], found[0][5] // 16 * 16)
@@ -132,7 +134,7 @@ class File:
             if start == RELR:
                 self.short(raw)
                 continue
-            for at, info, _ in struct.iter_unpack("<QQq", raw):
+            for at, info, addend in struct.iter_unpack("<QQq", raw):
                 kind = info & 0xffffffff
                 need(kind in SIZES or kind == COPY, f"a relocation has the type {kind}, which this script does not know")
                 if kind == COPY:
@@ -140,6 +142,10 @@ class File:
                     self.outside(at, struct.unpack("<Q", self.bytes(tags[SYMTAB] + 24 * (info >> 32) + 16, 8))[0])
                 else:
                     self.outside(at, SIZES[kind])
+                if kind == 1026:
+                    self.jump_slots.add(at)
+                elif kind == 1032:
+                    self.irelative[at] = addend & 0xffffffffffffffff
 
     def short(self, raw):
         """The table RELR: an address, then words whose 63 upper bits stand for the 63 words behind it."""
@@ -243,7 +249,118 @@ class File:
             return "which does not lie in any constant given with --constant"
         return "which does not lie in any load segment of the file"
 
+    def stub_slot(self, address):
+        """The place that a linker stub at `address` (`[bti c;] adrp x16; ldr x17, [x16, #off]`) reads its target from, or None."""
+        try:
+            words = struct.unpack("<3I", self.bytes(address, 12))
+        except ValueError:
+            return None
+        skip = words[0] == 0xD503245F
+        adrp, ldr = words[skip:skip + 2]
+        if adrp & 0x9F00001F != 0x90000010 or ldr & 0xFFC003FF != 0xF9400211:
+            return None
+        page = (adrp >> 5) % 2**19 << 2 | adrp >> 29 & 3
+        page -= (page & 1 << 20) << 1
+        return ((address + 4 * skip) & ~0xFFF) + (page << 12) + ((ldr >> 10) & 0xFFF) * 8
 
+    @functools.cached_property
+    def known(self):
+        """What `called` asks for at every call: names of functions, of choosers, addresses of stubs with a name."""
+        return self.entries(), self.choosers(), {at for name, at, _, _ in self.names() if name.endswith("@plt")}
+
+    def section_at(self, address):
+        for name, head in zip(self.section_names(), self.sections):
+            if head[1] == 1 and head[2] & 4 and head[3] <= address < head[3] + head[5]:
+                return name
+        return ""
+
+    def entries(self):
+        """{address: names} of the functions that this file defines, without linker stubs and choosers."""
+        out, sections = {}, self.section_names()
+        for name, at, _, section in self.names():
+            if section and name and not name.endswith("@plt") and sections[section] not in STUBS:
+                out.setdefault(at, set()).add(name)
+        return out
+
+    def choosers(self):
+        """{address: names} of the choosers (GNU_IFUNC) that this file defines."""
+        out = {}
+        for name, at, _, section in self.names():
+            if section is None and name:
+                out.setdefault(at, set()).add(name)
+        return out
+
+    def chooser_at(self, address):
+        """The names of the chooser behind a stub at `address`, if there is one."""
+        slot = self.stub_slot(address)
+        return tuple(sorted(self.choosers().get(self.irelative[slot], ()))) if slot in self.irelative else ()
+
+    def called(self, name, at, i, count, target, callees, path=()):
+        """The function of this file that instruction `i` of `name` calls with a plain BL, one of `callees`. With `callees` None any function of
+        the file will do. ValueError for every other target. `path`: the calls that lead to `name`, itself last."""
+        begin, end = f"instruction {i} of {name} calls", "For a file that is loaded at any address this is not supported yet"
+        slot, section = self.stub_slot(target), self.section_at(target)
+        entries, choosers, stubs = self.known
+        by_chooser = slot in self.irelative or section == ".iplt" or target in choosers
+        who = self.chooser_at(target) or sorted(choosers.get(target, ()))
+        need(not by_chooser, f"{begin} {' or '.join(who) or f'the stub at {target:#x}'}, a function chosen by the loader (GNU_IFUNC). {end}")
+        need(slot not in self.jump_slots and section not in STUBS and target not in stubs,
+             f"{begin} a stub for another library (@plt) at {target:#x}. For a file that is loaded at any address, only a direct call of a function in the same file is supported")
+        names = sorted(entries.get(target, ()))
+        need(names, f"{begin} {target:#x}, an address without a function name in this file. {end}")
+        again = [n for n in names if n in path]
+        need(target != at and not again, f"{begin} {(again or [name])[0]}, so the function calls itself ({' -> '.join([*path, (again or [name])[0]])}). This is not supported")
+        need(i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
+        if callees is None:
+            return names[0]
+        given = [n for n in names if n in callees]
+        need(given, f"{begin} {' or '.join(names)}, which was not given with --callee. Give --callee {names[0]} to allow this call")
+        need(len(given) == 1, f"{begin} {target:#x}, which has the names {', '.join(given)}: give only one of them with --callee")
+        return given[0]
+
+    def read_one(self, name):
+        """Address and words of one function whose bytes in memory are those in the file, before its instructions are read."""
+        found = {(at, size, section) for n, at, size, section in self.names() if n == name}
+        need(len(found) == 1, f"the file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
+        (at, size, section), = found
+        need(section, f"{name} is not a function but a chooser (GNU_IFUNC): the loader calls it to learn which function runs")
+        need(self.section_names()[section] not in STUBS, f"{name} is a linker stub ({self.section_names()[section]}), not a function")
+        need(size and size % 4 == 0 and at % 4 == 0, f"{name} does not consist of whole instructions")
+        for page in (4096, 65536):
+            touched = [load for load in self.loads if load[0] // page <= (at + size - 1) // page and (load[0] + max(load[2], 1) - 1) // page >= at // page]
+            need(len(touched) == 1 and touched[0][4] & 7 == R | X, f"{name} shares a page of {page} bytes with something that is not code")
+            need(not any(start // page <= (at + size - 1) // page and (start + max(room, 1) - 1) // page >= at // page for start, room in self.closed),
+                 f"the loader makes the pages of {name} read-only (RELRO), so the function could not run")
+        raw = self.bytes(at, size)
+        head = self.sections[section]
+        need(head[1] == 1 and head[2] & 4 and head[3] <= at and at + size <= head[3] + head[5] and
+             self.data[head[4] + at - head[3]:head[4] + at - head[3] + size] == raw, f"{name} does not lie in one code section")
+        return at, list(struct.unpack(f"<{size // 4}I", raw))
+
+    def function(self, name, callees=(), ranges=()):
+        """Address in the file and words of one function. A plain BL may go to a function of the same file that is in `callees`, and each function
+        that is reached so passes every check of this file, too. `callees` None, for `listing`: any function of the file, and none is followed."""
+        done, path = {}, []
+
+        def visit(one):
+            if one not in done:
+                at, words = self.read_one(one)
+                path.append(one)
+                for other in alone(one, words, at, ranges, self, callees, tuple(path)):
+                    if callees is not None:
+                        visit(other)
+                path.pop()
+                done[one] = at, words
+            return done[one]
+
+        result = visit(name)
+        spans = sorted((at, at + 4 * len(words), one) for one, (at, words) in done.items())
+        for (_, end, one), (start, _, other) in zip(spans, spans[1:]):
+            need(end <= start, f"the code of {one} and of {other} overlap in the file")
+        return result
+
+
+STUBS = (".plt", ".plt.sec", ".iplt")
 SIGNING_WORDS = {
     0xD503233F: "paciasp", 0xD503237F: "pacibsp",
     0xD50323BF: "autiasp", 0xD50323FF: "autibsp",
@@ -254,28 +371,12 @@ SIGNING_WORDS = {
 def raw_function(data, name):
     """Parsed File, address in the file, and 32-bit words of one function before checking instructions."""
     file = File(data)
-    found = {(at, size, section) for n, at, size, section in file.names() if n == name}
-    need(len(found) == 1, f"the file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
-    (at, size, section), = found
-    need(section, f"{name} is not a function but a chooser (GNU_IFUNC): the loader calls it to learn which function runs")
-    need(size and size % 4 == 0 and at % 4 == 0, f"{name} does not consist of whole instructions")
-    for page in (4096, 65536):
-        touched = [load for load in file.loads if load[0] // page <= (at + size - 1) // page and (load[0] + max(load[2], 1) - 1) // page >= at // page]
-        need(len(touched) == 1 and touched[0][4] & 7 == R | X, f"{name} shares a page of {page} bytes with something that is not code")
-        need(not any(start // page <= (at + size - 1) // page and (start + max(room, 1) - 1) // page >= at // page for start, room in file.closed),
-             f"the loader makes the pages of {name} read-only (RELRO), so the function could not run")
-    raw = file.bytes(at, size)
-    head = file.sections[section]
-    need(head[1] == 1 and head[2] & 4 and head[3] <= at and at + size <= head[3] + head[5] and
-         data[head[4] + at - head[3]:head[4] + at - head[3] + size] == raw, f"{name} does not lie in one code section")
-    return file, at, list(struct.unpack(f"<{size // 4}I", raw))
+    return file, *file.read_one(name)
 
 
-def function(data, name, ranges=()):
+def function(data, name, ranges=(), callees=()):
     """Address in the file and 32-bit words of one function whose bytes in memory are those in the file."""
-    file, at, words = raw_function(data, name)
-    alone(name, words, at, ranges, file)
-    return at, words
+    return File(data).function(name, callees, ranges)
 
 
 def _adrp_use(word, rd):
@@ -317,15 +418,22 @@ def _join_why(prefix, why):
     return f"{prefix}, {why}" if why.startswith("which ") else f"{prefix} {why}"
 
 
-def alone(name, words, at=0, ranges=(), file=None):
-    """The first step of this: a function that uses only its arguments, its stack, and (when `ranges` is given) the named constants. Refuse the rest by name."""
+def alone(name, words, at=0, ranges=(), file=None, callees=(), path=()):
+    """The first step of this: a function that uses only its arguments, its stack, and (when `ranges` is given) the named constants.
+    Refuse the rest by name. Without `ranges` a plain BL may go to one of `callees`: see File.called. The names of the called functions, each once."""
+    called = []
     for i, word in enumerate(words):
         if ranges and word in SIGNING_WORDS:
             need(False, f"instruction {i} of {name} signs or checks its return address ({SIGNING_WORDS[word]}). "
                         "A function that signs its return address can't have --constant yet (Memory.WorksWith has no CanSign premise, "
                         "and Memory.WorksSigned has no constants). Build without pointer authentication (-mbranch-protection=none) "
                         "if you can change the build; otherwise this function is not supported yet")
-        call = word >> 26 == 0b100101 or word & 0xfe000000 == 0xd6000000 and word >> 21 & 0b11 != 0b10
+        plain = word >> 26 == 0b100101 and file is not None and not ranges
+        if plain:
+            target = at + 4 * i + 4 * (((word & 0x3ffffff) ^ 0x2000000) - 0x2000000)
+            if (other := file.called(name, at, i, len(words), target, callees, path)) not in called:
+                called.append(other)
+        call = not plain and word >> 26 == 0b100101 or word & 0xfe000000 == 0xd6000000 and word >> 21 & 0b11 != 0b10
         jump = word >> 26 == 0b000101 and not 0 <= i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000 < len(words)
         pc_rel = word & 0x1f000000 == 0x10000000
         if pc_rel and ranges:
@@ -360,3 +468,4 @@ def alone(name, words, at=0, ranges=(), file=None):
                             (word & 0x3b000000 == 0x18000000, "loads from a place beside the code"),
                             (call, "calls a function or jumps through a register"), (jump, "leaves the function by a plain branch (a tail call)")):
             need(not found, f"instruction {i} of {name} {what}. For a file that is loaded at any address this is not supported yet")
+    return called

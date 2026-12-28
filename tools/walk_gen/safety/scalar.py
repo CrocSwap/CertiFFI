@@ -177,7 +177,7 @@ class Reduced:
         return _read(n, reg, self.last, rules, rules.get(reg), self.pairs)
 
 
-def reduce(program, index, words, entry, structs=None, decisions=None, plain=None):
+def reduce(program, index, words, entry, structs=None, decisions=None, plain=None, *, bti=False):
     """Name each value that is computed and prove that the registers hold it.
 
     structs supplies the loads of a function that reads structs, and settles what is known of its pointers.
@@ -209,7 +209,7 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
         producer = None if nzcv is None else nzcv.word
         before = None if nzcv is None else nzcv.compared
         kept_g = f"by rw [path{index}.after{word}]" if after_store or rw_same else "rfl"
-        if row.tag in ("nop", "jump"):
+        if row.tag in ("nop", "jump") or (bti and row.tag == "bti"):
             if row.tag == "jump":
                 nzcv = held = None
             # Keep the visit in the path and leave reaching definitions intact.
@@ -232,6 +232,12 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
             after_store = row.tag.startswith("st")
             continue
         after_store = False
+        sign = getattr(structs, "signing", None)
+        if sign and row.tag in ("paciasp", "autiasp"):
+            lines, value = sign(i, word, row, snap, _g)
+            proof += lines
+            values[30], last[30] = value, i
+            continue
         copy = getattr(structs, "copies_sp", None)
         if copy and (copied := copy(i, word, row, values, snap, _g)):
             lines, reg, value = copied

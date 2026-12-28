@@ -262,6 +262,24 @@ class MemoryTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             memory_example.write(writer, fn, {"l.nix": 1})
         self.assertIn("no such number", str(stop.exception))
+        # A field that points to a struct (or null or not) or an array of the memory line may not be set with --value.
+        for field, target in (("l.buf", "d"), ("l.full", "c")):
+            with self.subTest(pointer_field=field):
+                with self.assertRaises(SystemExit) as stop:
+                    memory_example.write(writer, fn, {field: 0})
+                msg = str(stop.exception)
+                self.assertIn(field, msg)
+                self.assertIn(target, msg)
+                self.assertIn("sets this address itself", msg)
+        box = "struct Box size 8 align 8 [child : U64 @ 0]\n" + COUNT + "memory (b : roStruct Box @ x0) (ch : roStruct Count @ b.child) returns U32 @ x0"
+        wbox = memory.Writer("f", memory.read(box), box, "R")
+        wbox.text()
+        for val in (0, 16):
+            with self.subTest(b_child=val):
+                with self.assertRaises(SystemExit) as stop:
+                    memory_example.write(wbox, fn, {"b.child": val})
+                self.assertIn("b.child", str(stop.exception))
+                self.assertIn("sets this address itself", str(stop.exception))
 
     def test_the_library_holds_the_helper_theorems_that_lean_would_write(self):
         """Lean writes a helper theorem of the library into the first file that needs it. In two Memory.lean files it would be declared twice."""
@@ -617,6 +635,40 @@ class MemoryTests(unittest.TestCase):
         self.refused(LOG + "memory (l : roStruct Log @ x0 or null) (d : outArray U64 @ l.buf length l.cap) returns void",
                      "outArray behind l, which may be NULL, is not supported yet")
 
+
+    def test_memory_items_import_and_compared(self):
+        # MemoryItems is imported only when a way marks uses_items, and compared allows it only when arrays are declared.
+        arr_src = "memory (a : roArray U64 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        struct_src = COUNT + "memory (c : roStruct Count @ x0) returns U32 @ x0"
+        def ways_flag(items):
+            def w(writer):
+                writer.uses_items = items
+                return ""
+            w.rows = w.jumps = w.amounts = False
+            return w
+        plain = memory.Writer("f", memory.read(arr_src), arr_src, memory.RULES).text(ways_flag(False))
+        self.assertNotIn("MemoryItems", plain)
+        memory.compared("f", plain)
+        shifted = memory.Writer("f", memory.read(arr_src), arr_src, memory.RULES).text(ways_flag(True))
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryItems", shifted)
+        memory.compared("f", shifted)
+        no_arr = memory.Writer("f", memory.read(struct_src), struct_src, memory.RULES).text(ways_flag(True))
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryItems", no_arr)
+        with self.assertRaises(SystemExit):
+            memory.compared("f", no_arr)
+
+    def test_signed_claim_and_refusals(self):
+        out = text(COUNT + "memory (c : rwStruct Count @ x0) returns void signed")
+        self.assertIn("WorksSigned code [] blocks", out)
+        self.assertIn("Claim.CanSign s", out)
+        self.refused(COUNT + "memory (c : rwStruct Count @ x0) returns void stack 16 assumes g signed", "not supported yet")
+        self.refused("memory (pos : U64 @ x0) returns U32 @ x0 constants t : U32 length 4 signed", "not supported yet")
+        ring = ("struct Ring size 24 align 8 [buf : U64 @ 0, next : U64 @ 8, cap : U64 @ 16]\n"
+                "memory (r : {}Struct Ring @ x0) (d : roArray U64 @ r.buf length r.cap) returns void position r.next in d")
+        for word in (" signed", " anywhere", " signed anywhere"):
+            self.refused(ring.format("rw") + word, "a field that the function may write (r.next)")
+            memory.read(ring.format("ro") + word)
+        memory.read(ring.format("rw"))
 
 if __name__ == "__main__":
     unittest.main()

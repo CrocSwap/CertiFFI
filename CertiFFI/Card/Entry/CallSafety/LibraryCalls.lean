@@ -69,8 +69,8 @@ structure Supplied (E : Env) (target : BitVec 64) (room : Nat) (v : State) : Pro
 
 /-- The return `t`: the general part, by the calling convention, and what this function gives. Not said: X0 to X18, V0 to V7, V16 to V31, the upper halves of
 V8 to V15, FPCR, FPSR, DIT, SSBS, the thread pointers, and which bytes the function reads. `sp`, `saved`, `float`: the calling convention (AAPCS64).
-`same`: the C standard describes no other change than that of the destination; the own stack is allowed besides. `walk`: a user program cannot
-change its page tables without a system call. -/
+`same`: no byte outside the destination and the own stack changes, so errno stays the same, too. That is more than the C standard promises: it lets these
+functions set errno. `walk`: a user program cannot change its page tables without a system call. -/
 structure Back (c : Contract) (E : Env) (room : Nat) (v t : State) : Prop where
   ready : At E v.regs.gpr[30] t
   walk : Walks (seeReset v) (seeReset t)
@@ -105,8 +105,10 @@ def AssumedAt (c : Contract) (E : Env) (room : Nat) (s : State) (target : BitVec
     ∀ pc ∈ sites, ∀ v, Enters E s pc target v → Supplied E target room v → c.Owes room E v → Behaves c E room v
 
 /-! ## The three contracts. x0, x1, x2 are the arguments.
-What they give is the C standard's text (string.h). In ONE point they ask more of the library than the standard: with `n = 0` nothing is asked of the
-pointers, so also a call `memset(NULL, 0, 0)` is assumed to go well. For the older standards that call is not defined. -/
+What they give is the C standard's text (string.h). They ask more of the library than the standard does, for example in these points. With `n = 0`
+nothing is asked of the pointers, so also a call `memset(NULL, 0, 0)` is assumed to go well; for the older standards that call is not defined. No byte outside
+the destination and the own stack may change: not errno, which the standard lets a library function set even without an error (C11 7.5 paragraph 3), and not
+the library's own memory. And there is no system call, see `AssumedAt`. -/
 /-- `xs` stands in memory from `p` on, readable, and outside the callee's stack. -/
 structure Area (room : Nat) (v : State) (p : BitVec 64) (xs : List (BitVec 8)) : Prop where
   low : p.toNat + xs.length ≤ 2^55

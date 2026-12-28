@@ -59,7 +59,7 @@ CASES = {
     "plus_zero": (f"Claim.Scalar 64 (code (base + 0)) [] 1 0 (fun _ => 2) {SUM}", FORM),
     "other_name": (f"Claim.Scalar 64 (other base) [] 1 0 (fun _ => 2) {SUM}", FORM),
     "reaches": (f"Claim.Scalar 64 (code base) [code base] 1 0 (fun _ => 2) {SUM}", "list of called codes"),
-    "reaches_fixed": (f"Claim.Scalar 64 (code base) [code 0] 1 0 (fun _ => 2) {SUM}", "list of called codes"),
+    "reaches_fixed": (f"Claim.Scalar 64 (code base) [code 0] 1 0 (fun _ => 2) {SUM}", "with the bound load address itself"),
     "second_code": (f"Claim.Scalar 64 (code base) [] 1 0 (fun _ => 2) (fun _ => (code 0x10000000).pc)", CODE),
     "second_code_hidden": (f"Claim.Scalar 64 (code base) [] 1 0 (fun _ => 2) (fun _ => place)", CODE),
     "takes_a_code": (works(allowed="fun s _ _ => near s"), CODE),

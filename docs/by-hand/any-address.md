@@ -2,9 +2,9 @@
 
 Linux normally loads most installed programs, and shared libraries, at another address on each start. `readelf -h` shows the type DYN for such a file, and EXEC for a program with fixed addresses. The commands `listing`, `paths` and `check` read files of type DYN, and static programs of type EXEC. For DYN the theorem holds **for every load address**.
 
-`certify` still refuses these files, so there is no pass. The command `memory` does not read them yet: write the statement by hand, as in the example. A function name with `from` (chapter 1) does not work here yet.
+`certify` still refuses these files, so there is no pass. The command `memory` reads them if you put `anywhere` into the description, see [memory.md](memory.md#signed-return-addresses-and-any-load-address). What it refuses, you write by hand, as in the example. A function name with `from` (chapter 1) does not work here yet.
 
-**Only for functions that use nothing but their arguments, the memory that these point to, their own stack, and constant tables or texts of the file.** Not variables in the file, not the stack guard, not the address of another function, and no calls. `listing` refuses such a function and names the instruction. Without a table this leaves few functions: in `/usr/bin/bash` 68 of the 1,671 that the file names. Tables add little for installed packages. In 300 programs and libraries of Ubuntu 24.04 with 120,342 functions, `listing` writes the Lean text of 14,933 without a table and of only 7 more with one. Another 691 read a table but also sign their return address, and that does not work together yet. A Lean text does not mean that the function can be proved. Tables help with files that you build yourself without branch protection. For a table or a text give `--constant NAME` to `listing`, `paths` and `check`, see [A table of the file](#a-table-of-the-file).
+**Only for functions that use nothing but their arguments, the memory that these point to, their own stack, and constant tables or texts of the file.** Not variables in the file, not the stack guard, and not the address of another function: `listing` refuses such a function and names the instruction. Your function may call functions of the same file, see [Called functions](#called-functions). Without calls and without a table this leaves few functions: in `/usr/bin/bash` 68 of the 1,671 that the file names. Tables add little for installed packages. In 300 programs and libraries of Ubuntu 24.04 with 120,342 functions, `listing` writes the Lean text of 14,933 without a call and without a table, and of only 7 more with a table. Another 691 read a table but also sign their return address, and that does not work together yet. A Lean text does not mean that the function can be proved. Tables help with files that you build yourself without branch protection. For a table or a text give `--constant NAME` to `listing`, `paths` and `check`, see [A table of the file](#a-table-of-the-file).
 
 **If the file is built for BTI, only direct calls are covered.** `readelf -n` shows it, and `check` says it in its first lines. Then the theorem covers only a direct call (`bl`) in the same file. It does not cover a call through a function pointer or through the loader's table, and that is how other files usually call a shared library. On one computer with Ubuntu 24.04, 2 of 2,506 installed programs and libraries were built that way, both of them libraries.
 
@@ -37,7 +37,7 @@ theorem result : Claim.Anywhere fun base => Claim.Memory.WorksSigned (code base)
 Almost every function of an Ubuntu package signs its return address. Then the proof gets two more facts, `sign` and `user` above. The steps of `paciasp` and `autiasp` need them. They are conditions of your theorem: read [Branch protection](../MATRIX.md#branch-protection), and name them in your letter.
 
 **2. Your own conditions can't speak of the load address.** Otherwise a theorem could hold for one address only and look as if it held for all. So `check` refuses if:
-- `base` stands anywhere but in `code base` (in `WorksWith` it is also the second argument),
+- `base` stands anywhere but in `code base` and in the list of called codes (in `WorksWith` it is also the second argument),
 - `allowed` uses the state in another way than `Claim.arg bits s r` with a number r from 0 to 7. Definitions of your own are opened and read, too,
 - `blocks`, `arrays` or `inputs` name another register than x0 to x7, or there are more than 64 blocks and arrays,
 - the fields (`parts`) of a block are not in order, overlap, reach beyond its end, or have another size than 1, 2, 4 or 8 bytes. Each must start at a multiple of its size. Write a field of 16 bytes as two of 8, and one at an odd place as single bytes,
@@ -63,6 +63,21 @@ Read part A of [program-data.md](program-data.md) first: how to find the table, 
 `check` compares the bytes with the file, as for a program with fixed addresses. It refuses `--constant` here together with `--any-address`, `--callee`, `--assumed`, `--library` or `--never`, and in a function that signs its return address.
 
 **What the statement leaves out.** It speaks only of load addresses at which the code and the tables don't overlap the caller's memory or the stack. `check` does not count how many addresses that leaves for a call. With the limit in the example only few are left out, but the statement has no such limit: with very large blocks and many tables, few addresses or none can be left.
+
+## Called functions
+
+Give `--callee NAME` to `paths` and `check` for each function that yours reaches, also through other functions. Each needs its own four files, as [chapter 11](README.md) says, and its statement, too, begins with `Claim.Anywhere fun base =>`. The command `memory` can write the statement and the steps over the calls for you, see [memory.md](memory.md#signed-return-addresses-and-any-load-address).
+
+```lean
+theorem result : Claim.Anywhere fun base =>
+    Claim.Memory.WorksSigned (OpenDoor.f.code base) [OpenDoor.g.code base] ... := by
+```
+
+- **The list** names every function that yours reaches, each once, written out in place and with the same `base`. All functions of a file move by the same distance.
+- **The claim.** Only `Scalar`, `Memory.Works` and `Memory.WorksSigned` have such a list and can stand behind `Anywhere`. Take `WorksSigned` if your function signs its return address, or one that it reaches.
+- **The call.** `SignedCall.callWorksSignedKeepKey` is the step over a call of a function with `WorksSigned`, `SignedCall.callWorksKeepKey` over one with `Works`. Both also prove that the signing key is still the same, which the `autiasp` behind the call needs. They are in `CertiFFI/Card/Entry/CallSafety/SignedCall.lean`. `callOK_shift`, `returnsToSigned_shift` and `allFit_moved` in `AnywhereCalls.lean` turn their conditions on the addresses into conditions on the file, and `by decide +kernel` proves those.
+
+**Refused for now,** each with its reason: a call of a function in another library (it goes through a stub, `@plt`), a call or jump through a register, a jump to another function at the end, a function that calls itself, a function that the loader chooses (`GNU_IFUNC`), and `--callee` together with `--constant`, `--never`, `--assumed` or `--library`. If you build the file yourself, `-fno-optimize-sibling-calls` avoids the jump at the end.
 
 ## What you can tell the person
 

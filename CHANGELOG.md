@@ -9,6 +9,21 @@
   `check` refuses a statement that names such code: give the function with `--callee`. If you have a proof by hand
   about a function with a call, run `check` again. `--callee` takes only the eight claims of the library, so a
   statement in a form of your own that names the code of a called function can't be checked any more.
+- **Repaired: `check` stopped with "no default toolchain configured" (proofs by hand).** This happened when the folder with
+  your proof lay outside the CertiFFI checkout and `elan` was installed as [BUILDING.md](docs/BUILDING.md) says. Every
+  file had compiled, and the last line was still `VERDICT: refused`. Now `check` uses the Lean version of the checkout
+  for its last step, too, wherever your folder is.
+- **Proofs by hand: calls in functions that sign their return address, and in files that Linux loads at any address.**
+  `check --callee` now takes `Memory.WorksSigned`, too, for the function and for those that it calls. And `paths` and
+  `check` take `--callee` for a file of type DYN: all functions of the file move by the same distance, and the
+  statement holds for every load address. Calls into another library are still refused.
+  `memory` writes such proofs, too: put `signed` or `anywhere` behind `returns` in the description. The function may
+  save registers on its own stack, call other functions and hand them a struct or an array from there. Not together
+  with a table of the file, an assumed function, or a called function that calls others itself; the handbook names a
+  few more cases.
+- **Proofs by hand: `check` says in plain words when a statement can leave out inputs.** If the statement has a condition of its own on
+  the call, or limits for the values of arguments or fields, `check` now repeats them directly below its result, after
+  `MAY LEAVE OUT INPUTS`. Before, they stood only in the Lean text of the statement. What `check` accepts has not changed.
 - **The processor model is now v11.** It changes ten answers to choices that Arm leaves to the maker of a core. They
   now agree with what we measured on a GB10. They are about `IC IVAU` on memory that a program may execute but not
   read, traps for floating-point errors, and `DC CVAU` on an address without memory. In addition, each read of the
@@ -77,6 +92,15 @@
   32 bits; if an `int` is negative, the array has no elements. An array may stand behind a struct that may be NULL; without
   the struct it has no elements. And a struct or an array that the function only writes can be described as `outStruct`
   or `outArray`. Then the caller need not fill it first.
+- **Proofs by hand: a function may read back what it wrote into an `outStruct` or `outArray`.** Only whole fields and
+  elements, and not yet from an array that a loop fills.
+- **Proofs by hand: `memory` can describe more loops over arrays.** The code may read or write the element in front of
+  an index, such as `a[n-1]`, or read an array from its end to its start. It may also store with an index register,
+  load elements with a sign, or count a loop in bytes instead of elements. In your proof you still see only the numbers
+  of the elements. `requires` may now name an argument that is a number, for example `requires 0 ≤ n.toInt`. Still
+  refused: elements in front of an address and counters in bytes, if the array is an `outArray` or a table of the
+  program file; and a store of 4 or 8 bytes that first moves its pointer (`str x2, [x1, #-8]!`). Compilers write that
+  one for loops that fill an array from its end.
 - **Proofs by hand: a function may end with a jump into another one.** Compilers often turn `return f(x);` into a plain
   jump. Until now the commands refused that. `paths` and `check` now accept it with `--callee f`, if `f` has a proof,
   too, and `memory` writes the step for it. Neither of the two functions may use vector registers. A jump with a

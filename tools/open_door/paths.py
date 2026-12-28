@@ -137,7 +137,7 @@ def program(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
                    tuple(i for i in reached if rows[i].tag == "ret"), None, open_frame=True, keep_flags=keep)
 
 
-def table(rows, ways, calls={}):
+def table(rows, ways, calls={}, signers=(), signed_self=False):
     """One line for each theorem: where it starts and ends, its instructions and the branches it takes. `calls` maps
     the number of each call to the name of the called function."""
     out = []
@@ -151,7 +151,9 @@ def table(rows, ways, calls={}):
         if vectors.is_vector(row):
             out.append(f"vector{i}: from {i} to {i + 1}, instruction {i} ({row.form} {', '.join(vectors.registers(row))})")
     for i, callee in sorted(calls.items()):
-        out.append(f"call at {i}: {rows[i].tag} {callee}. Not in the file: prove this step from the claim of {callee}. "
+        rule = (f" (SignedCall.{'callWorksSignedKeepKey' if callee in signers else 'callWorksKeepKey'}, using " +
+                (f"word_key {i}" if signed_self else "Pac.keyOk_of_check") + " to keep Pac.SameKey)" if signers else "")
+        out.append(f"call at {i}: {rows[i].tag} {callee}. Not in the file: prove this step from the claim of {callee}{rule}. "
                    f"The next way starts at {i + 1}" if rows[i].tag == "bl" and i + 1 < len(rows) else
                    f"jump at {i} into {callee}, which returns to the caller of this function. Not in the file: prove this step from the claim of "
                    f"{callee}. Before it x30 must hold the return address again, and the stack of this function must be given back" if rows[i].tag == "jump" else
@@ -219,7 +221,8 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None):
     extra = [c for c in callees if c not in order]
     unused = [n for n in never if n not in {n for n, _ in left.values()}]
     if missing:
-        raise SystemExit(f"ERROR: {name} reaches {missing[0]}: add --callee {missing[0]}, or --never {missing[0]} to leave out the ways to it")
+        raise SystemExit(f"ERROR: {name} reaches {missing[0]}: add --callee {missing[0]}" + (
+            "" if shifted.movable(pathlib.Path(elf).read_bytes()) else f", or --never {missing[0]} to leave out the ways to it"))
     if extra:
         raise SystemExit(f"ERROR: --callee {extra[0]}: {name} does not reach it")
     if unused:
@@ -233,14 +236,22 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None):
 
 def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}):
     order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book)
-    if shifted.movable(data := pathlib.Path(elf).read_bytes()):       # Such a function has no calls so far.
+    if shifted.movable(data := pathlib.Path(elf).read_bytes()):
+        if never:
+            raise SystemExit("ERROR: --never is not supported yet for a file that is loaded at any address")
+        if asked and callees:
+            raise SystemExit("ERROR: --constant together with --callee is not supported yet for a file that is loaded at any address")
         if asked:
             file, at, words = shifted.raw_function(data, name)
             found = listing.constant_ranges(data, asked, [(name, at, len(words))])
             shifted.alone(name, words, at, [(c.at, len(c.raw)) for c in found], file)
             image = {name: linked._function(name, at, words, {}, True, vectors.decode)}
         else:
-            image = {name: linked._function(name, *shifted.function(data, name), {}, True, vectors.decode)}
+            file = shifted.File(data)
+            found = {fn: file.function(fn, order) for fn in (*order, name)}
+            words = {fn: tuple(ws) for fn, (_, ws) in found.items()}
+            graph = linked._calls(found, words, file.entries(), file.chooser_at, other=vectors.decode)
+            image = {fn: linked._function(fn, found[fn][0], words[fn], graph[fn], True, vectors.decode) for fn in found}
     else:
         image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True, other=vectors.decode)
     for f in (name, *order):
@@ -269,7 +280,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
     # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.
-    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(moves_sp(r) or far_store(r) for r in fn.rows))
+    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(moves_sp(r) or far_store(r) for r in fn.rows), keep_key=bool(name in signers and sites))
     fn = replace(fn, widths=tuple(1 if i in loose or i in apart else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     if shifted.movable(data):
@@ -285,7 +296,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     target.write_text(text, encoding="utf-8")
     used = frozenset(i for way in plan.paths for i in way.words) | apart
     warns = alignment.warnings(fn.rows, loose, listing.ANY_ADDRESS, used)
-    return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites) + vector_calls(name, sites, below) + warns, target
+    return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites, signers, name in signers) + vector_calls(name, sites, below) + warns, target
 
 
 def anywhere(text, name, pc):
@@ -340,15 +351,19 @@ def over_calls(name, sites, signers):
     """The first line of the output if there is a call, and this function or one that it reaches signs its return address."""
     if not sites or not signers:
         return []
-    refused = ("We have no example of a proof for such a function yet, and `check --callee` refuses it: "
-               "no claim text that it accepts has a place for the conditions in docs/MATRIX.md, \"Branch protection\".")
     if name not in signers:
         return [f"SIGNED RETURN ADDRESSES: {name} reaches functions that sign or check their return address: {', '.join(signers)}. "
-                f'So a claim about {name} needs the conditions in docs/MATRIX.md, "Branch protection", too. {refused}']
+                f'Use Memory.WorksSigned for {name} (and read "Branch protection" in docs/MATRIX.md). '
+                "For a call to a signing callee use SignedCall.callWorksSignedKeepKey "
+                "(in CertiFFI/Card/Entry/CallSafety/SignedCall.lean), or SignedCall.callWorksKeepKey if the callee does not sign."]
     calls = ", ".join(f"{other} at instruction {i}" for i, other in sorted(sites.items()))
-    return [f"THE SIGNING KEY: {name} signs or checks its return address and calls {calls}. {refused} The path behind each call has the "
-            "premise that the key is still the same (Pac.SameKey). By reading only, not tried: Pac.SameKey.recorded gives it for a plan that "
-            "has only the rows of the called function, and Recorded.extend brings that record back to the full plan"]
+    both = any(other in signers for other in sites.values())
+    rule = ("SignedCall.callWorksSignedKeepKey (or SignedCall.callWorksKeepKey if the callee does not sign)"
+            if both else "SignedCall.callWorksKeepKey (or SignedCall.callWorksSignedKeepKey if the callee signs)")
+    return [f"THE SIGNING KEY: {name} signs or checks its return address and calls {calls}. "
+            f"Use Memory.WorksSigned for {name}, and {rule} in CertiFFI/Card/Entry/CallSafety/SignedCall.lean: "
+            "it proves that the key is still the same (Pac.SameKey) for the path behind the call. "
+            'Read "Branch protection" in docs/MATRIX.md.']
 
 
 def out_of(rows, name, gone, left):
@@ -425,7 +440,9 @@ def main():
     opts = parser.parse_args()
     data = opts.elf.read_bytes()
     opts.function, opts.callee, _, book = naming.take(data, opts.function, opts.callee)
-    check.function(data, opts.function, opts.constant)  # A wrong file or name ends here, with a clear line.
+    if shifted.movable(data) and opts.never:
+        raise SystemExit("ERROR: --never is not supported yet for a file that is loaded at any address")
+    check.function(data, opts.function, opts.constant, opts.callee)  # A wrong file or name ends here, with a clear line.
     try:
         lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee, opts.never, opts.constant, book=book)
     except Gap as gap:

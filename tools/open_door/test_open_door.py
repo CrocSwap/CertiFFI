@@ -387,7 +387,7 @@ class OpenDoorTests(unittest.TestCase):
         self.assertTrue(said(0x90000000, 0xF9400000, RET)[1].endswith(
             "\nNone of these claim texts fits, but that is not the end. Go on: write a statement of your own, see chapter 4 of "
             "docs/by-hand/README.md; examples/set_b there has one. Then let tools/open_door/paths.py write the step proofs, see chapter 5.\n"))
-        six = " With --callee the check accepts only the eight claims named in chapter 11, not a statement of your own.\n"
+        six = " With --callee the check accepts only the nine claims named in chapter 11, not a statement of your own.\n"
         for words, call in (((0x94000002, RET, RET), True), ((0x94000003, 0x90000000, 0xF9400000, RET), True),   # bl first
                             ((ADD, RET), False), ((0x90000000, 0xF9400000, RET), False)):
             self.assertEqual(call, said(*words)[1].endswith("step proofs, see chapter 5." + six), words)
@@ -449,8 +449,8 @@ class OpenDoorTests(unittest.TestCase):
         rows, _ = listing.rows_of("f", (ADD, RET))
         last = paths.go_on(rows, "p.elf", "f", "out", (), ["g", "h"], ["abort"])
         self.assertTrue(last.endswith(" --function f --dir out --callee g --callee h --never abort"))
-        self.assertIn("examples/sum_ab. With --callee the check accepts only the eight claims named in chapter 11, not a statement of your own. Then run: ", last)
-        self.assertNotIn("the eight claims", paths.go_on(rows, "p.elf", "f", "out", (), (), ["abort"]))
+        self.assertIn("examples/sum_ab. With --callee the check accepts only the nine claims named in chapter 11, not a statement of your own. Then run: ", last)
+        self.assertNotIn("the nine claims", paths.go_on(rows, "p.elf", "f", "out", (), (), ["abort"]))
 
     def test_which_advice_other_calls_get(self):
         call = lambda *names, tail=False: dict(index=3, address=0x40, names=list(names), tail=tail)

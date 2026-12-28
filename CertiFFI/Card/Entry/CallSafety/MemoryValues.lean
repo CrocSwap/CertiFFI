@@ -584,6 +584,52 @@ theorem Now.finishFill {os : List Obj} {b : Block} {inside : Inside b.size b.par
       exact ⟨all fh, fh.1⟩
     · exact now.holds _ (List.getElem_mem hj)
 
+/-- A load of one written field from a `fill` block. Uses the `Normal` grant inside write permission and the value recorded in `ws`. -/
+theorem Now.loadFill {os : List Obj} {b : Block} {x : Contents b.parts} {ws : List WrittenField}
+    (now : Now s T os V) (g : BlockGiven b E s x) (w : b.use.writes = true)
+    (there : fillObj s b ws ∈ os) {p : BitVec 64} {off n al : Nat}
+    (at_ : p = b.base s + BitVec.ofNat 64 off) (fit : off + n ≤ b.size)
+    (unit : b.align % al = 0) (lane : off % al = 0)
+    (idx : Nat) {v : BitVec (n * 8)} (has : ws[idx]? = some ⟨off, n, v⟩) :
+    SpanAt (InAreas T) p n al ∧ ReadOK s V p n v := by
+  subst at_
+  have use : b.use ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have sub := (g.write use).toNormal.sub off n fit
+  have fh : FillHolds s b ws V := now.holds _ there
+  exact ⟨g.span (now.mem there) fit unit lane, ⟨fh.field idx has, sub.normal, sub.low⟩⟩
+
+/-- A load of two neighbouring written 32-bit fields from a `fill` block (`ldp w, w`). -/
+theorem Now.loadFillPairW {os : List Obj} {b : Block} {x : Contents b.parts} {ws : List WrittenField}
+    (now : Now s T os V) (g : BlockGiven b E s x) (w : b.use.writes = true)
+    (there : fillObj s b ws ∈ os) {p : BitVec 64} {off : Nat}
+    (at_ : p = b.base s + BitVec.ofNat 64 off) (fit : off + 8 ≤ b.size)
+    (unit : b.align % 4 = 0) (lane : off % 4 = 0)
+    (i1 : Nat) {v1 : BitVec 32} (h1 : ws[i1]? = some ⟨off, 4, v1⟩)
+    (i2 : Nat) {v2 : BitVec 32} (h2 : ws[i2]? = some ⟨off + 4, 4, v2⟩) :
+    SpanAt (InAreas T) p 8 4 ∧ ReadOK s V p 8 (Pair32.pair8 v1 v2) := by
+  subst at_
+  have use : b.use ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have sub := (g.write use).toNormal.sub off 8 fit
+  have fh : FillHolds s b ws V := now.holds _ there
+  have view := two_words (fh.field i1 h1) (by rw [BitVec.add_assoc, ← BitVec.ofNat_add]; exact fh.field i2 h2)
+  exact ⟨g.span (now.mem there) fit unit lane, ⟨view, sub.normal, sub.low⟩⟩
+
+/-- A load of two neighbouring written 64-bit fields from a `fill` block (`ldp x, x`). -/
+theorem Now.loadFillPairX {os : List Obj} {b : Block} {x : Contents b.parts} {ws : List WrittenField}
+    (now : Now s T os V) (g : BlockGiven b E s x) (w : b.use.writes = true)
+    (there : fillObj s b ws ∈ os) {p : BitVec 64} {off : Nat}
+    (at_ : p = b.base s + BitVec.ofNat 64 off) (fit : off + 16 ≤ b.size)
+    (unit : b.align % 8 = 0) (lane : off % 8 = 0)
+    (i1 : Nat) {v1 : BitVec 64} (h1 : ws[i1]? = some ⟨off, 8, v1⟩)
+    (i2 : Nat) {v2 : BitVec 64} (h2 : ws[i2]? = some ⟨off + 8, 8, v2⟩) :
+    SpanAt (InAreas T) p 16 8 ∧ ReadOK s V p 16 (IsaWitness.Release.Export.SvebM1b.pair16 v1 v2) := by
+  subst at_
+  have use : b.use ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have sub := (g.write use).toNormal.sub off 16 fit
+  have fh : FillHolds s b ws V := now.holds _ there
+  have view := WriteGen.two_longs (fh.field i1 h1) (by rw [BitVec.add_assoc, ← BitVec.ofNat_add]; exact fh.field i2 h2)
+  exact ⟨g.span (now.mem there) fit unit lane, ⟨view, sub.normal, sub.low⟩⟩
+
 /-! ## 11. Write-only (`fill`) arrays, element by element -/
 /-- A `fill` array of `n` elements whose written elements `ws` (pairs `(index, value)`) hold their values. -/
 def FillArrayHolds (s : State) (a : ArrayArg) (n : Nat) (ws : List (Nat × BitVec (a.size * 8))) (V : Bytes) : Prop :=
@@ -750,6 +796,65 @@ theorem Now.finishFillArray {os : List Obj} {a : ArrayArg} {n : Nat}
     · have fh := now.holds _ (List.mem_of_getElem? there)
       exact ⟨len, fun i hi => by simpa [itemAt] using all fh i hi⟩
     · exact now.holds _ (List.getElem_mem hj)
+
+/-- A load of one written element from a `fill` array. Uses the `Normal` grant inside write permission and the value recorded in `ws`. -/
+theorem Now.loadFillArray {os : List Obj} {a : ArrayArg} {xs : List (BitVec (a.size * 8))}
+    {ws : List (Nat × BitVec (a.size * 8))}
+    (now : Now s T os V) (g : ArrayGiven a E s xs) (w : a.use.writes = true)
+    (there : fillArrayObj s a xs.length ws ∈ os) {p : BitVec 64} {i : Nat}
+    (at_ : p = itemAt s a i) (hi : i < xs.length)
+    (idx : Nat) {v : BitVec (a.size * 8)} (has : ws[idx]? = some (i, v)) :
+    SpanAt (InAreas T) p a.size a.size ∧ ReadOK s V p a.size v := by
+  subst at_
+  have use : a.use ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have fit : a.size * i + a.size ≤ a.size * xs.length := by simpa using items_fit (size := a.size) (k := 1) hi
+  have sub := (g.write use).toNormal.sub (a.size * i) a.size fit
+  have fh : FillArrayHolds s a xs.length ws V := now.holds _ there
+  exact ⟨by simpa using item_span g (now.mem there) (k := 1) hi, ⟨fh.item idx has, sub.normal, sub.low⟩⟩
+
+/-- A load of two neighbouring written 32-bit elements from a `fill` array (`ldp w, w`). -/
+theorem Now.loadFillArrayPairW {os : List Obj} {place : Place} {length : Length} {use_ : Use}
+    {xs : List (BitVec (4 * 8))} {ws : List (Nat × BitVec (4 * 8))}
+    (now : Now s T os V) (g : ArrayGiven ⟨4, place, length, use_⟩ E s xs) (w : use_.writes = true)
+    (there : fillArrayObj s ⟨4, place, length, use_⟩ xs.length ws ∈ os) {p : BitVec 64} {i : Nat}
+    (at_ : p = itemAt s ⟨4, place, length, use_⟩ i) (hi : i + 1 < xs.length)
+    (i1 : Nat) {v1 : BitVec 32} (h1 : ws[i1]? = some (i, v1))
+    (i2 : Nat) {v2 : BitVec 32} (h2 : ws[i2]? = some (i + 1, v2)) :
+    SpanAt (InAreas T) p 8 4 ∧ ReadOK s V p 8 (Pair32.pair8 v1 v2) := by
+  subst at_
+  have use : use_ ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have fit : 4 * i + 8 ≤ 4 * xs.length := by
+    have := items_fit (size := 4) (i := i) (k := 2) (n := xs.length) (by omega)
+    omega
+  have sub := (g.write use).toNormal.sub (4 * i) 8 fit
+  have fh : FillArrayHolds s ⟨4, place, length, use_⟩ xs.length ws V := now.holds _ there
+  have view := two_words (fh.item i1 h1) (by
+    have h := fh.item i2 h2
+    rw [← itemAt_add (k := 1)] at h
+    exact h)
+  exact ⟨by simpa using item_span g (now.mem there) (k := 2) (by omega), ⟨view, sub.normal, sub.low⟩⟩
+
+/-- A load of two neighbouring written 64-bit elements from a `fill` array (`ldp x, x`). -/
+theorem Now.loadFillArrayPairX {os : List Obj} {place : Place} {length : Length} {use_ : Use}
+    {xs : List (BitVec (8 * 8))} {ws : List (Nat × BitVec (8 * 8))}
+    (now : Now s T os V) (g : ArrayGiven ⟨8, place, length, use_⟩ E s xs) (w : use_.writes = true)
+    (there : fillArrayObj s ⟨8, place, length, use_⟩ xs.length ws ∈ os) {p : BitVec 64} {i : Nat}
+    (at_ : p = itemAt s ⟨8, place, length, use_⟩ i) (hi : i + 1 < xs.length)
+    (i1 : Nat) {v1 : BitVec 64} (h1 : ws[i1]? = some (i, v1))
+    (i2 : Nat) {v2 : BitVec 64} (h2 : ws[i2]? = some (i + 1, v2)) :
+    SpanAt (InAreas T) p 16 8 ∧ ReadOK s V p 16 (IsaWitness.Release.Export.SvebM1b.pair16 v1 v2) := by
+  subst at_
+  have use : use_ ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have fit : 8 * i + 16 ≤ 8 * xs.length := by
+    have := items_fit (size := 8) (i := i) (k := 2) (n := xs.length) (by omega)
+    omega
+  have sub := (g.write use).toNormal.sub (8 * i) 16 fit
+  have fh : FillArrayHolds s ⟨8, place, length, use_⟩ xs.length ws V := now.holds _ there
+  have view := WriteGen.two_longs (fh.item i1 h1) (by
+    have h := fh.item i2 h2
+    rw [← itemAt_add (k := 1)] at h
+    exact h)
+  exact ⟨by simpa using item_span g (now.mem there) (k := 2) (by omega), ⟨view, sub.normal, sub.low⟩⟩
 
 /-! ## 12. Write-only (`fill`) arrays, filled sequentially from 0 by a loop -/
 /-- A `fill` array of `n` elements whose prefix `0 .. ys.length - 1` has been written with values `ys`. -/

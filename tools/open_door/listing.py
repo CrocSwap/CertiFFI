@@ -59,7 +59,8 @@ def read(path, name, asked=()):
             found = constant_ranges(data, asked, [(name, at, len(words))])
             shifted.alone(name, words, at, [(c.at, len(c.raw)) for c in found], file)
             return sha256(data).hexdigest(), at, words, {}
-        return sha256(data).hexdigest(), *shifted.function(data, name), {}
+        file = shifted.File(data)
+        return sha256(data).hexdigest(), *file.function(name, None), file.entries()
     sections, segments = linked._tables(data)
     names = {}
     try:
@@ -573,7 +574,7 @@ def describe(path, name, loose=(), asked=()):
     return report, lean(name, pc, words, rows, digest, loose, shifted.movable(Path(path).read_bytes()))
 
 
-WITH_CALLEE = " With --callee the check accepts only the eight claims named in chapter 11, not a statement of your own."
+WITH_CALLEE = " With --callee the check accepts only the nine claims named in chapter 11, not a statement of your own."
 
 
 def library(elf, name):

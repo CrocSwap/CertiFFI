@@ -290,5 +290,238 @@ class ConstantAddresses(unittest.TestCase):
         self.refused("takes a page address", (adrp(1, 0), ldr_uoff(2, 0, 0, 4), ldr_uoff(1, 1, 1, 0x800), RET))
 
 
+def bl(src, dst):
+    return 0x94000000 | (((dst - src) // 4) & 0x3FFFFFF)
+
+
+def b_to(src, dst):
+    return 0x14000000 | (((dst - src) // 4) & 0x3FFFFFF)
+
+
+def plt_stub(at, slot, bti=False):
+    pc = at + (4 if bti else 0)
+    delta = (slot >> 12) - (pc >> 12)
+    adrp = 0x90000010 | ((delta & 3) << 29) | (((delta >> 2) & ((1 << 19) - 1)) << 5)
+    ldr = 0xF9400211 | (((slot & 0xFFF) // 8) << 10)
+    return ((0xD503245F,) if bti else ()) + (adrp, ldr, 0xD61F0220)
+
+
+def multi_program(funcs, *, relocations=((FREE, RELATIVE, 0, 0),), jmprel=(), extra_sections=(),
+                  loads=None, closed=None, extra_chunks=()):
+    """Build a moved ELF with multiple named functions: funcs = [(name, at, words, info, sec_idx), ...].
+    extra_sections = [(sec_name, addr, size), ...] placed after section 1 (.text)."""
+    shstr = bytearray(b"\0.text\0.symtab\0.strtab\0.shstrtab\0")
+    extra_sec_offs = []
+    for sname, _, _ in extra_sections:
+        extra_sec_offs.append(len(shstr))
+        shstr += sname.encode() + b"\0"
+    strtab = bytearray(b"\0")
+    syms = bytearray(24)
+    chunks = []
+    for name, at, words, info, sec_idx in funcs:
+        noff = len(strtab)
+        strtab += name.encode() + b"\0"
+        raw = struct.pack(f"<{len(words)}I", *words)
+        syms += struct.pack("<IBBHQQ", noff, info, 0, sec_idx, at, len(raw))
+        chunks.append((at, raw))
+    chunks.extend(extra_chunks)
+    rela = b"".join(struct.pack("<QQq", at, sym << 32 | what, addend) for at, what, sym, addend in relocations)
+    jmp = b"".join(struct.pack("<QQq", at, sym << 32 | what, addend) for at, what, sym, addend in jmprel)
+    known = {7: TABLES, 8: len(rela), 9: 24, 6: 0xa00, 3: GOT}
+    if jmp:
+        known |= {23: TABLES + len(rela), 2: len(jmp), 20: 7}
+    dynamic = b"".join(struct.pack("<QQ", t, v) for t, v in known.items()) + bytes(16)
+    loads = loads or [(5, 0, 0, 0x2000, 0x2000, ALIGN), (6, DATA, ALIGN, SIZE, SIZE, ALIGN)]
+    heads = [struct.pack("<IIQQQQQQ", 1, flags, off, at, at, n, m, align) for flags, at, off, n, m, align in loads]
+    heads += [struct.pack("<IIQQQQQQ", 2, 6, ALIGN, DYNAMIC, DYNAMIC, len(dynamic), len(dynamic), 8)]
+    heads += [struct.pack("<IIQQQQQQ", shifted.RELRO, 4, at, at, at, n, n, 1) for at, n in closed or ()]
+    total = max(ALIGN + SIZE, max((off + n for _, _, off, n, _, _ in loads), default=0))
+    data = bytearray(total)
+    for at, raw in [(64, b"".join(heads)), (TABLES, rela + jmp), (0xa00, syms), (0xb80, strtab), (0xd00, shstr), (ALIGN, dynamic)] + chunks:
+        data[at:at + len(raw)] = raw
+    row = lambda *x: struct.pack("<IIQQQQIIQQ", *x)
+    secs = [
+        row(*[0] * 10),
+        row(1, 1, 6, TEXT, TEXT, 0x800, 0, 0, 4, 0),            # 1: .text (0x1000..0x1800)
+        row(7, 2, 2, 0xa00, 0xa00, len(syms), 3, 1, 8, 24),    # 2: .symtab
+        row(15, 3, 2, 0xb80, 0xb80, len(strtab), 0, 0, 1, 0),  # 3: .strtab
+        row(23, 3, 0, 0xd00, 0xd00, len(shstr), 0, 0, 1, 0),   # 4: .shstrtab
+    ]
+    for noff, (_, addr, size) in zip(extra_sec_offs, extra_sections):
+        secs.append(row(noff, 1, 6, addr, addr, size, 0, 0, 4, 0))
+    data[0:64] = (b"\x7fELF\x02\x01\x01" + bytes(9)
+                  + struct.pack("<HHIQQQIHHHHHH", 3, 183, 1, 0, 64, len(data), 0, 64, 56, len(heads), 64, len(secs), 4))
+    return bytes(data) + b"".join(secs)
+
+
+class Calls(unittest.TestCase):
+    def test_direct_call_with_and_without_callee(self):
+        data = multi_program([
+            ("g", TEXT, (ADD, RET), 0x12, 1),
+            ("f", TEXT + 0x10, (ADD, bl(TEXT + 0x14, TEXT), RET), 0x12, 1),
+        ])
+        self.assertEqual(shifted.function(data, "f", callees=("g",)), (TEXT + 0x10, [ADD, bl(TEXT + 0x14, TEXT), RET]))
+        self.assertEqual(shifted.File(data).entries(), {TEXT: {"g"}, TEXT + 0x10: {"f"}})
+        with self.assertRaisesRegex(ValueError, "calls g, which was not given with --callee. Give --callee g"):
+            shifted.function(data, "f")
+        # listing.read uses callees=None and returns the file's entry names.
+        import tempfile, pathlib
+        with tempfile.TemporaryDirectory() as tmp:
+            elf = pathlib.Path(tmp) / "m.elf"
+            elf.write_bytes(data)
+            _, at, ws, names = listing.read(elf, "f")
+            self.assertEqual((at, ws), (TEXT + 0x10, [ADD, bl(TEXT + 0x14, TEXT), RET]))
+            self.assertEqual(names, {TEXT: {"g"}, TEXT + 0x10: {"f"}})
+
+    def test_transitive_callee_and_aliases(self):
+        data = multi_program([
+            ("h", TEXT, (ADD, RET), 0x12, 1),
+            ("g", TEXT + 0x10, (bl(TEXT + 0x10, TEXT), RET), 0x12, 1),
+            ("f", TEXT + 0x20, (bl(TEXT + 0x20, TEXT + 0x10), RET), 0x12, 1),
+        ])
+        self.assertEqual(shifted.function(data, "f", callees=("g", "h"))[0], TEXT + 0x20)
+        with self.assertRaisesRegex(ValueError, "calls h, which was not given with --callee"):
+            shifted.function(data, "f", callees=("g",))
+        aliased = multi_program([
+            ("g", TEXT, (ADD, RET), 0x12, 1),
+            ("g2", TEXT, (ADD, RET), 0x12, 1),
+            ("f", TEXT + 0x10, (bl(TEXT + 0x10, TEXT), RET), 0x12, 1),
+        ])
+        self.assertEqual(shifted.function(aliased, "f", callees=("g",))[0], TEXT + 0x10)
+        with self.assertRaisesRegex(ValueError, "which has the names g, g2: give only one of them"):
+            shifted.function(aliased, "f", callees=("g", "g2"))
+
+    def test_plt_stubs_refused(self):
+        stub_at, slot = TEXT + 0x800, GOT + 0x18
+        for bti in (False, True):
+            data = multi_program(
+                [("f", TEXT, (bl(TEXT, stub_at), RET), 0x12, 1)],
+                jmprel=((slot, 1026, 0, 0),),
+                extra_chunks=[(stub_at, struct.pack("<" + "I" * len(plt_stub(stub_at, slot, bti)), *plt_stub(stub_at, slot, bti)))],
+            )
+            with self.subTest(bti=bti), self.assertRaisesRegex(ValueError, r"stub for another library \(@plt\)"):
+                shifted.function(data, "f")
+        # .plt section stub without JUMP_SLOT relocation, and direct request for a .plt symbol
+        plt_sec = multi_program(
+            [("f", TEXT, (bl(TEXT, stub_at), RET), 0x12, 1),
+             ("ext", stub_at, (ADD, RET), 0x12, 5)],
+            extra_sections=[(".plt", stub_at, 0x100)],
+        )
+        with self.assertRaisesRegex(ValueError, r"stub for another library \(@plt\)"):
+            shifted.function(plt_sec, "f", callees=("ext",))
+        with self.assertRaisesRegex(ValueError, r"is a linker stub \(.plt\), not a function"):
+            shifted.function(plt_sec, "ext")
+        # Symbol named foo@plt
+        at_plt = multi_program([
+            ("f", TEXT, (bl(TEXT, TEXT + 0x20), RET), 0x12, 1),
+            ("ext@plt", TEXT + 0x20, (ADD, RET), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, r"stub for another library \(@plt\)"):
+            shifted.function(at_plt, "f")
+
+    def test_unnamed_and_mid_function_calls_refused(self):
+        data = multi_program([
+            ("g", TEXT, (ADD, ADD, RET), 0x12, 1),
+            ("f", TEXT + 0x20, (bl(TEXT + 0x20, TEXT + 0x100), RET), 0x12, 1),
+            ("mid", TEXT + 0x30, (bl(TEXT + 0x30, TEXT + 4), RET), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, "an address without a function name in this file"):
+            shifted.function(data, "f", callees=("g",))
+        with self.assertRaisesRegex(ValueError, "an address without a function name in this file"):
+            shifted.function(data, "mid", callees=("g",))
+
+    def test_indirect_tail_recursion_ifunc_and_end_call_refused(self):
+        # blr and br
+        for word in (0xD63F0200, 0xD61F0200):
+            data = multi_program([("f", TEXT, (word, RET), 0x12, 1)])
+            with self.assertRaisesRegex(ValueError, "through a register"):
+                shifted.function(data, "f")
+        # Tail call to named function
+        tail = multi_program([
+            ("g", TEXT, (ADD, RET), 0x12, 1),
+            ("f", TEXT + 0x10, (ADD, b_to(TEXT + 0x14, TEXT)), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, "tail call"):
+            shifted.function(tail, "f", callees=("g",))
+        # Direct recursion
+        rec = multi_program([("f", TEXT, (bl(TEXT, TEXT), RET), 0x12, 1)])
+        with self.assertRaisesRegex(ValueError, r"calls itself \(f -> f\)"):
+            shifted.function(rec, "f", callees=("f",))
+        # Mutual recursion
+        mut = multi_program([
+            ("g", TEXT, (bl(TEXT, TEXT + 0x10), RET), 0x12, 1),
+            ("f", TEXT + 0x10, (bl(TEXT + 0x10, TEXT), RET), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, r"calls itself \(f -> g -> f\)"):
+            shifted.function(mut, "f", callees=("g", "f"))
+        # Direct call to GNU_IFUNC chooser
+        ifunc = multi_program([
+            ("pick", TEXT, (ADD, RET), 0x1a, 1),
+            ("f", TEXT + 0x10, (bl(TEXT + 0x10, TEXT), RET), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, r"chosen by the loader \(GNU_IFUNC\)"):
+            shifted.function(ifunc, "f", callees=("pick",))
+        # Call to .iplt stub with R_AARCH64_IRELATIVE
+        stub_at, slot = TEXT + 0x800, GOT + 0x20
+        irel = multi_program(
+            [("pick", TEXT + 0x40, (ADD, RET), 0x1a, 1),
+             ("f", TEXT, (bl(TEXT, stub_at), RET), 0x12, 1)],
+            relocations=((FREE, RELATIVE, 0, 0), (slot, 1032, 0, TEXT + 0x40)),
+            extra_sections=[(".iplt", stub_at, 0x100)],
+            extra_chunks=[(stub_at, struct.pack("<3I", *plt_stub(stub_at, slot)))],
+        )
+        with self.assertRaisesRegex(ValueError, r"pick, a function chosen by the loader \(GNU_IFUNC\)"):
+            shifted.function(irel, "f")
+        # Call as the very last instruction of a function
+        last = multi_program([
+            ("g", TEXT, (ADD, RET), 0x12, 1),
+            ("f", TEXT + 0x10, (ADD, bl(TEXT + 0x14, TEXT)), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, "call at the end of the function"):
+            shifted.function(last, "f", callees=("g",))
+
+    def test_callee_must_pass_all_shifted_checks_and_not_overlap(self):
+        # Overlapping functions: f=[TEXT, TEXT+12) and g=[TEXT+8, TEXT+16) share TEXT+8
+        ov = multi_program([
+            ("f", TEXT, (bl(TEXT, TEXT + 8), RET, ADD), 0x12, 1),
+            ("g", TEXT + 8, (ADD, RET), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, "overlap in the file"):
+            shifted.function(ov, "f", callees=("g",))
+        # Callee in RELRO range
+        relro = multi_program(
+            [("g", TEXT + 0x800, (ADD, RET), 0x12, 5),
+             ("f", TEXT, (bl(TEXT, TEXT + 0x800), RET), 0x12, 1)],
+            extra_sections=[(".text2", TEXT + 0x800, 0x100)],
+            closed=((TEXT + 0x800, 8),),
+        )
+        with self.assertRaisesRegex(ValueError, "RELRO"):
+            shifted.function(relro, "f", callees=("g",))
+        # Callee not in one code section (outside .text end 0x1800)
+        out_sec = multi_program([
+            ("g", TEXT + 0x800, (ADD, RET), 0x12, 1),
+            ("f", TEXT, (bl(TEXT, TEXT + 0x800), RET), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, "g does not lie in one code section"):
+            shifted.function(out_sec, "f", callees=("g",))
+        # Callee shares a 65536-byte page with a non-code segment
+        page_bad = multi_program(
+            [("g", 2 * ALIGN, (ADD, RET), 0x12, 5),
+             ("f", TEXT, (bl(TEXT, 2 * ALIGN), RET), 0x12, 1)],
+            extra_sections=[(".text2", 2 * ALIGN, 0x100)],
+            loads=[(5, 0, 0, 0x2000, 0x2000, 0x1000), (5, 2 * ALIGN, 2 * ALIGN, 0x1000, 0x1000, 0x1000),
+                   (4, 2 * ALIGN + 0x2000, 2 * ALIGN + 0x2000, 0x100, 0x100, 0x1000), (6, DATA, ALIGN, SIZE, SIZE, ALIGN)],
+        )
+        with self.assertRaisesRegex(ValueError, "g shares a page of 65536 bytes"):
+            shifted.function(page_bad, "f", callees=("g",))
+        # Callee has blr
+        bad_callee = multi_program([
+            ("g", TEXT, (0xD63F0200, RET), 0x12, 1),
+            ("f", TEXT + 0x10, (bl(TEXT + 0x10, TEXT), RET), 0x12, 1),
+        ])
+        with self.assertRaisesRegex(ValueError, "instruction 0 of g .* through a register"):
+            shifted.function(bad_callee, "f", callees=("g",))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,1 @@
+memory (a : roArray U64 @ x0 length n) (b : roArray U64 @ x1 length n) (n : I64 @ x2) returns U64 @ x0

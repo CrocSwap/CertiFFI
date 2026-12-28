@@ -97,7 +97,9 @@ class Coverage(unittest.TestCase):
                     and any(k.arg in (None, "by_hand", "other") for k in node.keywords))
         texts = {str(p.relative_to(tools)): p.read_text() for p in tools.rglob("*.py")}
         asking = {name for name, text in texts.items() if "load_image" in text and any(map(asks, ast.walk(ast.parse(text))))}
-        self.assertEqual(asking, {"open_door/paths.py"})
+        # The files of open_door only: what they write goes through Lean and `check`, and is no certificate. No file of the generator may ask.
+        self.assertEqual(asking, {"open_door/paths.py", "open_door/memory_ways.py", "open_door/test_check.py"})
+        self.assertEqual([a for a in sorted(asking) if not a.startswith("open_door/")], [])
 
     def test_sturb_reached_and_dead(self):
         row = decode("store", 0, 0x381f93ff, ALL_ENCODINGS)

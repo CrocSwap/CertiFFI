@@ -2,7 +2,7 @@
 
 For structs, arrays, pointers that stand in a struct, and pointers into an array. You describe the memory in a few lines. The command `memory` writes the statement for your model and proves every load and store for it. **In your proof you see values and questions such as `i < length`, no addresses.**
 
-It does not fit yet: a value on the function's own stack that is read with another size than it was written, or with an index register, a local variable whose address is stored in memory or returned, values on its own stack together with an assumed function, a load that keeps the sign, a load or store with an index register other than `ldr`, `ldrh`, `ldrb`, `str`, `strh` and `strb`, an array whose length is only the distance of two pointers, a load at a computed place inside a struct, a load of 2, 4 or 8 bytes at once from an array of smaller elements (compilers join comparisons of neighbouring bytes this way), an array whose length stands in memory with the high byte first (big-endian; `Works` has no form for that either), a list of structs, calls of functions outside your program. The command refuses these and names the instruction. Then use [followed-pointer.md](followed-pointer.md).
+It does not fit yet: a value on the function's own stack that is read with another size than it was written, or with an index register, a local variable whose address is stored in memory or returned, values on its own stack together with an assumed function, a load that keeps the sign from the function's own stack or from a table in the program file, a load or store with an index register and `sxtx`, an index register of 32 bits that counts bytes, a store of 4 or 8 bytes that first moves its pointer (`str x2, [x1, #-8]!`; on the stack it is fine), an array whose length is only the distance of two pointers, a load at a computed place inside a struct, a load of 2, 4 or 8 bytes at once from an array of smaller elements (compilers join comparisons of neighbouring bytes this way), an array whose length stands in memory with the high byte first (big-endian; `Works` has no form for that either), a list of structs, calls of functions outside your program. The command refuses these and names the instruction. Then use [followed-pointer.md](followed-pointer.md).
 
 **Vector registers.** With `--elf` the command refuses a function that uses them, and names the instruction. Without `--elf` it still writes the statement and the rules for the memory. Write `WorksVector` in place of `Works` in `Proof.lean` and leave the rest of the printed statement as it is. Then prove the ways and the example by hand, see [vector-registers.md](vector-registers.md). If a field has `position`, `check` refuses this for now.
 
@@ -25,17 +25,19 @@ memory (l : roStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @
 | You write | It means |
 |---|---|
 | `roStruct`, `rwStruct`, `roArray`, `rwArray` | only read, or read and written |
-| `outStruct` | a struct that the function only writes: on every path it must write every field before the return, and it may not read a field, not even one that it has just written. Not together with `or null`, not in `requires`, not with `assumes`, and no pointer, length or position may come from it. A caller may hand over a local struct in which nothing is written yet. What stood there before the call is unknown: a statement that uses it can't be proved. |
-| `outArray` | an array that the function only writes: on every path it must write every element before the return, and it may not read an element, not even one that it has just written. Either a fixed length of at most 16, written element by element, or any length, written by a loop one element after the other from element 0. Not together with `or null`, not in `requires`, and not with `assumes`. A caller may hand over a local array of fixed length in which nothing is written yet. What stood there before the call is unknown: a statement that uses it can't be proved. |
+| `outStruct` | a struct that the function fills, without looking at what stood there before. On every path it must write every field before the return. It may read a field back only as a whole, and only if this field was written before on every path to the read, by the function or by one that it called. Not together with `or null`, not in `requires`, not with `assumes`, and no pointer, length or position may come from it. A caller may hand over a local struct in which nothing is written yet. What stood there before the call is unknown: a statement that uses it can't be proved. |
+| `outArray` | an array that the function fills, without looking at what stood there before. On every path it must write every element before the return. It may read an element back only as a whole, and only if this element was written before on every path to the read, by the function or by one that it called. Either a fixed length of at most 16, written element by element, or any length, written by a loop one element after the other from element 0. An array filled by a loop may not be read back yet. Not together with `or null`, not in `requires`, and not with `assumes`. A caller may hand over a local array of fixed length in which nothing is written yet. What stood there before the call is unknown: a statement that uses it can't be proved. |
 | `@ x0`, `@ l.buf` | the address is in this register, or in this field |
 | `or null` behind the place of a struct | the pointer may be NULL. The model gets `none` or `some …`. An array behind it then has no elements, `[]`; its length must stand in a field of the same struct |
 | `length l.cap`, `length 2 * l.cap`, `length n`, `length 16` | a field, an argument of 32 or 64 bits, a multiple of one of them, a fixed number. With I32 or I64 a negative number means no elements |
 | `position l.next in d` at the end | this field points to an element of `d`, or right behind the last one. In the model it is the number of the element |
 | `returns void`, `returns U32 @ x0` | the function gives nothing back, or a number of this type in x0. The register belongs to it |
+| `signed` behind `returns …`, and behind `stack …` and `calls …` if you have them | the function signs its return address, or it calls one that does, see [Signed return addresses and any load address](#signed-return-addresses-and-any-load-address) |
+| `anywhere` behind that | Linux may load the file at any address |
 | `requires m.l.cap ≠ 0#32` at the very end | one more condition on the call, in the words of the model |
 | `(self : U64 @ x0)` beside `(l : … @ x0)` | the address itself as a number, if the function stores it or gives it back |
 
-In `requires` you may use only `m` with its parts (`m.l.cap`, `m.d.length`), `toNat` and `toInt`, for an argument with
+In `requires` you may use only `m` with its parts (`m.l.cap`, `m.d.length`), a number that is an argument, by its name (`0 ≤ n.toInt` for `(n : I32 @ x2)`), `toNat` and `toInt`, for an argument with
 `or null` also `isSome` and `isNone`, numbers such as `5`, `0x10` and `0#32`, `∀` and `∃` with a type or a bound
 (`∀ i < m.l.cap, …`), the signs `∧ ∨ ¬ → ↔ = ≠ < > ≤ ≥ + - * / %` and round brackets. Conditions on single
 elements of an array are not possible here. Write a power as a number: `4294967296`, not `2 ^ 32`. Anything else is
@@ -45,7 +47,7 @@ refused, and the message says why.
 `m.l.cap < 4294967296` is never true, and Lean does not warn you. For such numbers, and to compare a field with a
 length, write `.toNat`.
 
-**`<`, `≤`, `>` and `≥` compare without a sign, for an I32 field, too.** `m.l.level < 10` leaves out all negative numbers, and `m.l.level > 0` lets them in. For a number with a sign write `m.l.level.toInt < 10`.
+**`<`, `≤`, `>` and `≥` compare without a sign, for an I32 field or argument, too.** `m.l.level < 10` leaves out all negative numbers, and `m.l.level > 0` lets them in. For an argument `(n : I32 @ x2)`, `0 ≤ n` is always true. The command does not warn you. For a number with a sign write `m.l.level.toInt < 10` and `0 ≤ n.toInt`.
 
 | You want to say | Write |
 |---|---|
@@ -79,6 +81,13 @@ theorem way2 (c : Ctx plan E s m0) …
 ```
 
 Read it backwards: to show that a call at instruction 4 ends as `r` says, show that `x0` is an index, that the branch goes this way, and that the call one round later ends so. `x0` and `x3` are addresses in the registers. Here they are the numbers of the elements.
+
+A premise `in…` says which element the code touches there, and that it is one of the array. Two forms look unusual:
+
+- `(in12 : 1 ≤ k ∧ k - 1 < m.d.length)`: the element in front of element `k`, as in `d[k-1]`. The first half counts: in Lean `0 - 1` is 0, but the code would read in front of the array.
+- `(in12 : 8 ∣ x0.toNat ∧ x0.toNat / 8 < m.d.length)`: the counter counts bytes, not elements of 8 bytes. Say in your invariant that it is 8 times the number of the element. The premise `8 ∣ …` is needed because `/` rounds down in Lean.
+
+A pointer that walks down may end one element in front of the array. `memory` allows that as long as nothing is read or written there. In an `outArray` or a table of the program file it refuses places in front of the address in the register, and counters in bytes.
 
 **3. Write `Proof.lean`:** the model, and `prove` with one `wayK` for each way. The command prints the statement. Write it out, `check` wants to see the code in it.
 
@@ -137,6 +146,24 @@ If these numbers do not meet your `requires`, Lean refuses `Example.lean`. Then 
 A caller may hand a struct or an array on its own stack to a called function, also together with arrays that it got itself. Such a local array needs a fixed length. Before the call every field and every element must be written, except if the called function describes the struct as `outStruct` or the array as `outArray`. Two local areas in one call must lie apart, unless the called function only reads both.
 
 If `check` says `is declared twice` and names two `Memory.lean` files, Lean has written the same helper theorem of the library into two of these files. That is a limit of the check, also if all proofs are right. The library holds the helper theorems of all descriptions that we have tried, so you should not meet it. If you do, only one function can keep its description. If one of them stores a position, take that one: a statement by hand counts positions modulo 2^64 only, and `check` doesn't ask for more there. If more than one of them stores a position, say in your answer that for the others the position is only known modulo 2^64. For each other function write the statement and the proof by hand, without `Memory.lean`.
+
+## Signed return addresses and any load address
+
+Most functions of Ubuntu packages sign their return address (`paciasp` at the start, `autiasp` before the return), and Linux loads most programs and libraries at any address. Say both in the last line of the description:
+
+```
+memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0
+  stack 48 calls restart signed anywhere
+```
+
+- **`signed`** if the function has `paciasp`, or calls a function that has it. The statement is then `WorksSigned`.
+- **`anywhere`** if the program file is of type DYN. The statement then begins with `Claim.Anywhere`. All called functions stand in the same file, and their descriptions say `anywhere`, too.
+
+If a word is missing, or stands there without need, the command says so. A `requires` comes behind both. In your proof nothing changes: neither the ways nor the model mention the signing or the load address. Give each called function to `paths` and `check` with `--callee`. Read [any-address.md](any-address.md) too, and name in your letter [the two conditions](../MATRIX.md#branch-protection) that signing adds.
+
+**Refused for now:**
+- with either word: `assumes`, `constants`, a field with `position` that the function may write, and a called function that calls others itself or reads a table,
+- with `signed`: `outStruct`, `outArray` and `or null`, also in a called function; an array whose length is an argument of 32 bits, an argument or a field with a sign, or a multiple of an argument; a value of less than 64 bits on the function's own stack; and a loop in a function that signs but has no stack of its own. Give an argument that is a length as `U64`, if the function reads all 64 bits.
 
 ## A table of the program file
 

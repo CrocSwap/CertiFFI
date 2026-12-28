@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 import re
 from pathlib import Path
 import struct
@@ -435,6 +436,31 @@ class CheckTests(unittest.TestCase):
             self.assertEqual("QARMA3" in " ".join(check.limits(name)), name in check.SIGNED, name)
         self.assertEqual(len(check.SIGNED), 2)
 
+    def test_the_judge_starts_no_other_lean(self):
+        """DIR can lie outside the checkout. There `lean` can be missing (elan without a default version, as docs/BUILDING.md installs it) or be another version."""
+        judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
+        self.assertIn("initSearchPath (← getBuildDir)", judge)
+        self.assertNotRegex(judge, r"\(← findSysroot|IO\.Process")
+
+    @unittest.skipUnless(os.environ.get("RB_LEAN"), "needs Lean")
+    def test_the_judge_starts_outside_the_checkout(self):
+        """With a `lean` on the search path that fails, as the one of elan does there. RB_LEAN: the lean binary of the toolchain."""
+        with tempfile.TemporaryDirectory() as folder:
+            lean = Path(folder) / "lean"
+            lean.write_text("#!/bin/sh\necho 'error: no default toolchain configured' >&2\nexit 1\n")
+            lean.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{folder}:/usr/bin:/bin"}):
+                os.environ.pop("LEAN_SYSROOT", None)
+                status, said = check.run([os.environ["RB_LEAN"], "--run"], folder, check.JUDGE)
+        self.assertEqual(status, 1)
+        self.assertIn('{"failed":"usage: NAME DIR ADDRESS', said)
+
+    def test_who_signs(self):
+        """WorksSigned is also the claim of a function that does not sign, but reaches one that does."""
+        signs, plain = check.CLAIMS + "Memory.WorksSigned", check.CLAIMS + "Memory.Works"
+        for claim, called, who in ((signs, False, "The function"), (signs, True, "The function, or one that it calls,"), (plain, True, "A called function")):
+            self.assertEqual([x.split(" return address.")[0] for x in check.limits(claim, signed=called) if "QARMA3" in x], [f"- {who} signs its"])
+
     def test_without_assumed_functions_nothing_is_said_of_them(self):
         for name in [*check.ONE_RUN, check.CLAIMS + "Satisfiable", check.CLAIMS + "Memory.EveryRun", "", "Mine.f"]:
             self.assertNotIn("assumptions above", "\n".join(check.limits(name)), name)
@@ -755,17 +781,51 @@ class CallTests(unittest.TestCase):
         signed = (0xD503233F, 0xA9BF7BFD, ("bl", "g"), 0xA8C17BFD, 0xD50323BF, RET)     # paciasp; stp; bl g; ldp; autiasp; ret
         lines, target = paths.write(self.elf({"g": (ADD, RET), "f": signed}), "f", [], self.dir / "out", callees=["g"])
         self.assertTrue(lines[0].startswith("THE SIGNING KEY: f signs or checks its return address and calls g at instruction 2."))
-        for part in ("no example of a proof", "`check --callee` refuses it", "not tried", "Pac.SameKey.recorded", "Recorded.extend"):
+        for part in ("Memory.WorksSigned", "SignedCall.callWorksKeepKey", "Pac.SameKey", "Branch protection"):
             self.assertIn(part, lines[0])
+        self.assertNotIn("refuses it", lines[0])
         text = target.read_text()
         self.assertEqual(text.count("theorem body "), 2)                    # The path behind the call asks for the same key, too.
         self.assertEqual(text.count("(fun u => atSnap s t u ∧ Pac.SameKey s u)"), 2)
+        both, _ = paths.write(self.elf({"g": (0xD503233F, 0xD50323BF, RET), "f": signed}), "f", [], self.dir / "out_both", callees=["g"])
+        self.assertIn("SignedCall.callWorksSignedKeepKey", both[0])
         plain, target = paths.write(self.elf({"g": (0xD503233F, 0xD50323BF, RET), "f": (ADD, ("bl", "g"), ADD, RET)}), "f", [], self.dir / "out2", callees=["g"])
-        self.assertTrue(plain[0].startswith("SIGNED RETURN ADDRESSES: f reaches functions that sign or check their return address: g. So a claim about f"))
-        self.assertIn("`check --callee` refuses it", plain[0])
+        self.assertTrue(plain[0].startswith("SIGNED RETURN ADDRESSES: f reaches functions that sign or check their return address: g."))
+        for part in ("Memory.WorksSigned", "SignedCall.callWorksSignedKeepKey", "SignedCall.callWorksKeepKey"):
+            self.assertIn(part, plain[0])
+        self.assertNotIn("refuses it", plain[0])
         self.assertNotIn("SameKey", target.read_text())
         quiet, _ = paths.write(self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)}), "f", [], self.dir / "out3", callees=["g"])
         self.assertNotIn("SIGNING", "\n".join(quiet))
+
+    def test_conditions_that_can_leave_out_inputs_stand_below_the_verdict(self):
+        plain = {"claim": check.CLAIMS + "Memory.Works", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        callee = {**plain, "callees": [{"theorem": "OpenDoor.g.result", "claim": check.CLAIMS + "Memory.Works", "statement": "G", "shown_by": "can_hold", "left_out": []}]}
+        alone, two = ({"f": (ADD, RET)}, []), ({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, ["--callee", "g"])
+        for (functions, args), answer in ((alone, plain), (two, callee)):
+            for nothing in (answer, {**answer, "may_leave_out": {}}):
+                self.assertNotIn("LEAVE OUT INPUTS", self.judged(functions, "f", args, nothing)[0])
+            said = self.judged(functions, "f", args, {**answer, "may_leave_out": {"allowed": "-1 ≤ (Claim.arg 64 s 0).toInt"}})[0].splitlines()
+            at, = [i for i, line in enumerate(said) if line.startswith("CHECKED, NOT A PASS")]
+            self.assertEqual(said[at + 1:at + 5], [
+                "MAY LEAVE OUT INPUTS: the statement says nothing about a call that does not meet this condition, not even that the function returns:",
+                "  -1 ≤ (Claim.arg 64 s 0).toInt",
+                "  Here `Claim.arg 64 s 0` is the number in x0 when the function is called, all 64 bits of it; `Claim.arg 32 s 1` is the lower half of x1.",
+                "Say in your answer, in plain words, which inputs that leaves out."])
+        both = check.leave_out_lines({"inputs": "[I]", "allowed": "a\nb", "fields": "F"}).splitlines()
+        self.assertIn("does not meet all of these conditions, not", both[1])
+        self.assertEqual(both[2:], ["  a", "  b", "  limits for bits of the argument registers: [I]", "  limits for fields that the caller gives: F",
+                                    "Say in your answer, in plain words, which inputs that leaves out."])
+
+    def test_signing_lines_appear_when_function_or_callee_signs(self):
+        functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
+        plain = {"claim": check.CLAIMS + "Memory.Works", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
+                 "callees": [{"theorem": "OpenDoor.g.result", "claim": check.CLAIMS + "Memory.Works", "statement": "G", "shown_by": "can_hold", "left_out": []}]}
+        callee_signed = {**plain, "callees": [{**plain["callees"][0], "claim": check.CLAIMS + "Memory.WorksSigned"}]}
+        caller_signed = {**plain, "claim": check.CLAIMS + "Memory.WorksSigned"}
+        self.assertNotIn("QARMA3", self.judged(functions, "f", ["--callee", "g"], plain)[0])
+        self.assertIn("QARMA3", self.judged(functions, "f", ["--callee", "g"], callee_signed)[0])
+        self.assertIn("QARMA3", self.judged(functions, "f", ["--callee", "g"], caller_signed)[0])
 
     def test_ways_end_before_a_call_and_start_after_it(self):
         elf = self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)})
@@ -1213,6 +1273,14 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertIn(f"(sha256 {hashlib.sha256(raw65).hexdigest()})",
                       check.constant_lines([constants.Constant("c65", 0x2400, raw65)], ["c65"], moved=True)[1])
 
+    def test_a_callee_that_a_moved_function_does_not_reach(self):
+        from . import test_shifted
+        dyn = self.dir / "n.so"
+        dyn.write_bytes(test_shifted.program((ADD, RET)))
+        said, run = self.judged_again(dyn, "f", ["--callee", "g"], self.CONSTANT)
+        self.assertIn("does not reach it", said)
+        run.assert_not_called()
+
     def test_an_assumed_callee_brings_two_files_and_is_printed(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
         answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
@@ -1372,7 +1440,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
     def test_the_judge_reads_what_check_gives(self):
         judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
         self.assertIn('| [n, _, _, _, "assumed", r, w, d] =>', judge)
-        # Each of the eight claims has the parameters by which the judge finds the list of called codes and the registers kept.
+        # Each of the claims has the parameters by which the judge finds the list of called codes and the registers kept.
         texts = "".join(f.read_text(encoding="utf-8") for f in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
         for claim in ("Scalar", "Calls", "ArrayCalls", "Works", "Chained", "Certified", "WorksVector", "CertifiedVector"):
             head, = [h for h in re.findall(rf"^(?:def|structure) {claim} (\([^=]*?) : Prop (?::=|where)$", texts, re.M) if "(f : Code)" in h]
@@ -1515,6 +1583,104 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             paths.write(elf, "f", [], self.dir / "out")
         self.assertIn("tail call", str(stop.exception))
         self.assertIn("add --callee g, or --cut 1", str(stop.exception))
+
+
+    def test_signed_caller_bl_word_key_and_walk_gen_defaults(self):
+        from dataclasses import replace
+        from walk_gen.safety import compose, linked, word_checks
+        signed = (0xD503233F, 0xA9BF7BFD, ("bl", "g"), 0xA8C17BFD, 0xD50323BF, RET)
+        elf = self.elf({"g": (0xD503233F, 0xD50323BF, RET), "f": signed})
+        lines, target = paths.write(elf, "f", [], self.dir / "out_s", callees=["g"])
+        self.assertIn("SignedCall.callWorksSignedKeepKey, using word_key 2 to keep Pac.SameKey", chr(10).join(lines))
+        self.assertIn("abbrev keyWords : List Nat := [0, 1, 2, 3, 4, 5]", target.read_text())
+        # Defaults of compose.Program and word_checks stay identical when keep_key is not asked for.
+        fn = linked.load_image(elf, ["g", "f"], frozenset(), by_hand=True)["f"]
+        default_prog = paths.program(fn.rows, [0, 2, 3], frozenset({2}))
+        self.assertFalse(default_prog.keep_key)
+        self.assertIn("abbrev keyWords : List Nat := [0, 1, 3, 4]", word_checks.theorems(default_prog))
+        kept_prog = replace(default_prog, keep_key=True)
+        self.assertIn("abbrev keyWords : List Nat := [0, 1, 2, 3, 4, 5]", word_checks.theorems(kept_prog))
+        fn_u = linked.load_image(self.elf({"u": (ADD, RET)}), ["u"], frozenset())["u"]
+        self.assertNotIn("keyWords", word_checks.theorems(paths.program(fn_u.rows, [0])))
+
+    def test_called_functions_in_a_moved_file(self):
+        from .test_shifted import TEXT, bl, b_to, multi_program, plt_stub, GOT, FREE, RELATIVE
+        # Valid moved ELF: f calls g
+        data = multi_program([
+            ("g", TEXT, (ADD, RET), 0x12, 1),
+            ("f", TEXT + 0x10, (ADD, bl(TEXT + 0x14, TEXT), RET), 0x12, 1),
+        ])
+        elf = self.dir / "moved_call.elf"
+        elf.write_bytes(data)
+        for fn in ("g", "f"):
+            (self.dir / f"OpenDoor/{fn}").mkdir(parents=True, exist_ok=True)
+            for part in check.PARTS:
+                (self.dir / f"OpenDoor/{fn}/{part}.lean").write_text("-- nothing\n")
+            (self.dir / f"OpenDoor/{fn}.lean").write_text(check.written(elf, fn)[0])
+        answer = {"claim": check.CLAIMS + "Memory.WorksSigned", "statement": "S", "example": "E",
+                  "definitions": [], "axioms": [], "replayed": 1,
+                  "callees": [{"theorem": "OpenDoor.g.result", "claim": check.CLAIMS + "Memory.Works",
+                               "statement": "G", "shown_by": "can_hold", "left_out": []}]}
+        said, run = self.judged_again(elf, "f", ["--callee", "g"], answer)
+        self.assertIn("CHECKED, NOT A PASS", said)
+        self.assertIn("anywhere", run.call_args.args)
+        self.assertIn(f"g:{TEXT}:{ADD},{RET}:1,1:proved", run.call_args.args)
+        self.assertIn(f"  f at {TEXT + 0x10:#x} in the file, base + {TEXT + 0x10:#x} in memory, 3 instructions", said)
+        self.assertIn(f"  g at {TEXT:#x} in the file, base + {TEXT:#x} in memory, 2 instructions", said)
+        self.assertIn("FOR EVERY LOAD ADDRESS.", said)
+        self.assertIn("QARMA3", said)
+        # Signing lines also appear when only the callee signs
+        callee_signs = {**answer, "claim": check.CLAIMS + "Memory.Works",
+                        "callees": [{**answer["callees"][0], "claim": check.CLAIMS + "Memory.WorksSigned"}]}
+        said, _ = self.judged_again(elf, "f", ["--callee", "g"], callee_signs)
+        self.assertIn("QARMA3", said)
+        # Without --callee, check refuses a call in a moved file
+        said, run = self.judged_again(elf, "f", [], answer)
+        self.assertIn("which was not given with --callee", said)
+        run.assert_not_called()
+        # paths.write works on a moved file with --callee, and refuses --never
+        lines, _ = paths.write(elf, "f", [], self.dir / "out", callees=["g"])
+        self.assertIn("call at 1: bl g", "\n".join(lines))
+        with self.assertRaises(SystemExit) as stop:
+            paths.write(elf, "f", [], self.dir / "out", never=["g"])
+        self.assertIn("--never is not supported yet for a file that is loaded at any address", str(stop.exception))
+        # Each unsupported call kind in a moved file is refused by check with its own reason
+        stub_at, slot = TEXT + 0x800, GOT + 0x18
+        bad_elfs = [
+            ("plt", multi_program([("f", TEXT, (bl(TEXT, stub_at), RET), 0x12, 1)],
+                                  jmprel=((slot, 1026, 0, 0),),
+                                  extra_chunks=[(stub_at, struct.pack("<3I", *plt_stub(stub_at, slot)))]),
+             [], "stub for another library"),
+            ("unnamed", multi_program([("f", TEXT, (bl(TEXT, TEXT + 0x100), RET), 0x12, 1)]),
+             [], "without a function name"),
+            ("blr", multi_program([("f", TEXT, (0xD63F0200, RET), 0x12, 1)]),
+             [], r"through a register"),
+            ("tail", multi_program([("g", TEXT, (ADD, RET), 0x12, 1), ("f", TEXT + 0x10, (ADD, b_to(TEXT + 0x14, TEXT)), 0x12, 1)]),
+             ["--callee", "g"], "tail call"),
+            ("rec", multi_program([("f", TEXT, (bl(TEXT, TEXT), RET), 0x12, 1)]),
+             [], "calls itself"),
+            ("ifunc", multi_program([("pick", TEXT, (ADD, RET), 0x1a, 1), ("f", TEXT + 0x10, (bl(TEXT + 0x10, TEXT), RET), 0x12, 1)]),
+             ["--callee", "pick"], "GNU_IFUNC"),
+        ]
+        for label, raw, args, why in bad_elfs:
+            with self.subTest(label=label):
+                bad = self.dir / f"bad_{label}.elf"
+                bad.write_bytes(raw)
+                said, run = self.judged_again(bad, "f", args, answer)
+                self.assertRegex(said, why)
+                run.assert_not_called()
+
+    def test_paths_over_calls_mentions_signed_rules(self):
+        half_lines = paths.over_calls("add_two", {3: "inc"}, ["add_two"])
+        self.assertIn("Memory.WorksSigned", half_lines[0])
+        self.assertIn("SignedCall.callWorksKeepKey", half_lines[0])
+        both_lines = paths.over_calls("add_two", {3: "inc"}, ["add_two", "inc"])
+        self.assertIn("Memory.WorksSigned", both_lines[0])
+        self.assertIn("SignedCall.callWorksSignedKeepKey", both_lines[0])
+        callee_only = paths.over_calls("caller", {1: "inc"}, ["inc"])
+        self.assertIn("Memory.WorksSigned", callee_only[0])
+        self.assertIn("SignedCall.callWorksSignedKeepKey", callee_only[0])
+
 
 
 if __name__ == "__main__":

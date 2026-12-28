@@ -25,8 +25,8 @@ def asked(program):
 
 
 def signs(program):
-    """Does a recorded path sign or check a return address?"""
-    return any(program.rows[i].tag in ("paciasp", "autiasp") for path in program.paths for i in path.words[:path.before_ret])
+    """Does a recorded path sign or check a return address, or carry the signing key for a call?"""
+    return program.keep_key or any(program.rows[i].tag in ("paciasp", "autiasp") for path in program.paths for i in path.words[:path.before_ret])
 
 
 def theorems(program):
@@ -34,8 +34,8 @@ def theorems(program):
 
 
 def key_lemmas(program):
-    """In a function that signs: no word of a recorded path changes the key."""
-    words = sorted({i for path in program.paths for i in path.words[:path.before_ret]})
+    """In a function that signs: no word of a recorded path (or the whole listing when keep_key is set) changes the key."""
+    words = list(range(len(program.rows))) if program.keep_key else sorted({i for path in program.paths for i in path.words[:path.before_ret]})
     return f"""
 abbrev keyWords : List Nat := {words}
 

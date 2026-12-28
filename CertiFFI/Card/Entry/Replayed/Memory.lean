@@ -519,7 +519,7 @@ theorem ldrbReg (x : LdrbReg.Fields) {d : Nat} : Replayable (.ldrbReg x) d := by
   by_cases conds : x.opt = 3#3 ∧ x.S = 0#1 ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
   case neg =>
     rw [ite_eq_right conds] at acc
-    by_cases wide : x.opt.getLsbD 1 = true ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
+    by_cases wide : x.opt.getLsbD 1 = true ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ (x.Rt.toNat ≠ 31 ∨ false = true)
     case neg => rw [ite_eq_right wide] at acc; exact acc.elim
     rw [ite_eq_left wide] at acc
     have ov := wide.1
@@ -564,7 +564,7 @@ theorem strbReg (x : StrbReg.Fields) {d : Nat} (al : dbytes (StrbReg.dsz x) ∣ 
   by_cases conds : x.opt = 3#3 ∧ x.S = 0#1 ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
   case neg =>
     rw [ite_eq_right conds] at acc
-    by_cases wide : x.opt.getLsbD 1 = true ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ x.Rt.toNat ≠ 31
+    by_cases wide : x.opt.getLsbD 1 = true ∧ x.Rn.toNat ≠ 31 ∧ x.Rm.toNat < 31 ∧ (x.Rt.toNat ≠ 31 ∨ true = true)
     case neg => rw [ite_eq_right wide] at acc; exact acc.elim
     rw [ite_eq_left wide] at acc
     have ov := wide.1
