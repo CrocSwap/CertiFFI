@@ -1,0 +1,21 @@
+You asked: "Prove that hexdigit returns the character for the lowest 4 bits of x. It is in a shared library."
+
+**The tool refuses this file, because it has no fixed address.** So this is a proof by hand. The claim text is the library's: `Claim.Memory.WorksWith`, behind `Claim.Anywhere`, with the table as a constant of the file. I wrote the model: entry x & 15 of the table. Nobody else has compared the Lean text with your request. Please do.
+
+**Proved in Lean.** For every load address that is a multiple of 4,096 and below 2^54 (Linux places libraries far below that): if the 16 bytes named below stand at 0x530 plus the load address and can be read when the function starts, there is a run of 5 instructions to the return address, and w0 then holds entry x & 15 of the table, a number from 0 to 255. x is the 32 bits of w0 at the start; only its lowest 4 bits matter, so no input is excluded. The theorem says that there is such a run without interruption. It does not say that every run goes this way. A call that an interrupt, a page fault or a signal stops is not covered.
+
+**The table.** `hextab`, 16 bytes at 0x530 in the file: the characters 0 to 9 and a to f. The number comes from the size in `readelf -sW`. **The check command read these bytes from the file and compared them with the statement (`--constant hextab`).** Linux maps them so that the program can't write to them, and the file names no place among them for the loader to change. Nobody has checked that they still stand there when the function is called: the program itself, its start code or a debugger can change that.
+
+**Trusted for the load address, not proved.** Linux and the loader place the whole file moved by one distance, a multiple of 4,096. They write only to the places that the file names for this. The tool has read these places, and none of them is code or part of the table. If Linux starts another loader, if the loader takes another library of the same name, or if another file takes over the name `hexdigit`, a call can run other code, and this theorem is not about it.
+
+**What the caller must supply.** The table is present, ordinary memory and readable. The code is in memory at its address with exactly the bytes named below. During the call no other thread, process, signal handler or device changes the code or the table. The return address is in x30, is below 2^55 and lies outside the code.
+
+**Afterwards.** In that run x2 to x30, the stack pointer and every byte that the program can read are as before. The function touches no data outside the table. x1 is overwritten, and the theorem says nothing about it, nor about the upper 32 bits of x0. Nothing is said about the condition flags and the upper bits of the SVE registers.
+
+**Which code.** The 5 instructions of `hexdigit` at 0x500 in hexdigit.so, sha256 59a21b12c8eb6ee7bbbf8b77d806adbc6f7e6ec29d1117cd092f92822340a347. In memory they lie at 0x500 plus the load address. I read the file outside Lean, and Lean compared the words with those in the theorem. All places hold for this file only: after a new link they can change. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the table are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
+
+**Example.** With x0 = 10 the function returns 97, the character `a`, with the library loaded at 0x10000000. This is a state of the library's model, not a measurement on a computer. It shows that the conditions can hold together for this load address.
+
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.hexdigit.result`, with the axioms propext, Classical.choice and Quot.sound. The handbook's check command ended with `CHECKED, NOT A PASS`. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here. A pass would also cover every run without interruption. This theorem speaks of one.

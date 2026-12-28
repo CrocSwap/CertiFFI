@@ -117,9 +117,13 @@ theorem Now.assumed {a : Assumed} (now : Now s T (stackObj s N :: os) out.V) (ro
   refine ⟨v, w, enter, left, there, fun p hp => ?_, fun m o found quiet => ?_, fun os' same holds => ?_⟩
   · obtain ⟨fit, slot⟩ := slots p hp
     have far := of_decide_eq_true (List.all_eq_true.mp high p hp)
-    refine ⟨fit, fun j hj => (others _ fun c mem wr near => ?_).trans (slot j hj)⟩
-    have mine : bytes (below s N) N (below s N + BitVec.ofNat 64 p.1 + BitVec.ofNat 64 j) :=
-      ⟨p.1 + j, by omega, by rw [BitVec.add_assoc, ← BitVec.ofNat_add]⟩
+    refine ⟨fit, slot.carry fun j hj => others _ fun c mem wr near => ?_⟩
+    have inside : p.1 + j < N := Nat.lt_of_lt_of_le (Nat.add_lt_add_left hj _) fit
+    have above : K ≤ p.1 + j := Nat.le_trans far (Nat.le_add_right _ _)
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add] at near
+    clear hj fit slot far
+    generalize p.1 + j = q at near inside above      -- one number between K and N: with two, `omega` does not end
+    have mine : bytes (below s N) N (below s N + BitVec.ofNat 64 q) := ⟨q, inside, rfl⟩
     rcases List.mem_cons.mp mem with rfl | mem
     · obtain ⟨k, hk, e⟩ := near
       have hk : k < a.room := hk

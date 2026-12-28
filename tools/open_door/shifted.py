@@ -175,9 +175,84 @@ class File:
                         yield texts[label:texts.find(b"\0", label)].decode("utf-8", "replace"), at, size, section if info & 15 == 2 else None
                 return
 
+    def section_names(self):
+        """Section name for each entry of self.sections, or empty strings if unavailable."""
+        shstrndx, = struct.unpack_from("<H", self.data, 62)
+        if not 0 < shstrndx < len(self.sections):
+            return [""] * len(self.sections)
+        _, _, _, _, start, size, *_ = self.sections[shstrndx]
+        if start + size > len(self.data):
+            return [""] * len(self.sections)
+        raw = self.data[start:start + size]
+        out = []
+        for head in self.sections:
+            off = head[0]
+            end = raw.find(b"\0", off) if off < len(raw) else -1
+            out.append(raw[off:end].decode("utf-8", "replace") if end >= 0 else "")
+        return out
 
-def function(data, name):
-    """Address in the file and 32-bit words of one function whose bytes in memory are those in the file."""
+    def objects(self):
+        """(name, address, size, section) of each STT_OBJECT symbol with positive size in .symtab or .dynsym."""
+        seen = set()
+        for _, kind, _, _, start, size, link, _, _, stride in self.sections:
+            if kind not in (2, 11):
+                continue
+            need(stride == 24 and size % 24 == 0 and link < len(self.sections), "a table of symbols has a wrong form")
+            _, _, _, _, texts, length, *_ = self.sections[link]
+            texts = self.data[texts:texts + length]
+            for label, info, _, section, at, ssize in table(self.data, start, 24, size // 24, "<IBBHQQ"):
+                if info & 15 == 1 and ssize > 0 and 0 < section < len(self.sections):
+                    end = texts.find(b"\0", label)
+                    if end >= 0:
+                        item = (texts[label:end].decode("utf-8", "replace"), at, ssize, section)
+                        if item not in seen:
+                            seen.add(item)
+                            yield item
+
+    def describe_target(self, target, width, ranges, fn_name):
+        """Classify a PC-relative target outside `ranges` for a helpful refusal message."""
+        if any(s <= target < s + n for s, n in ranges):
+            return "which reaches past the end of the given constant"
+        snames = self.section_names()
+        for sname, head in zip(snames, self.sections):
+            if sname in (".got", ".got.plt") and head[5] and head[3] <= target < head[3] + head[5]:
+                return "in the loader's table (GOT), which cannot be a constant"
+        if any(start <= target < start + room for start, room in self.closed):
+            return "in memory that the loader writes first and closes later (RELRO), which cannot be a constant"
+        if any(start <= target < start + room and flags & W for start, _, room, _, flags in self.loads):
+            return "in writable memory, which cannot be a constant"
+        for other, fn_at, fn_size, _ in self.names():
+            if fn_size and fn_at <= target < fn_at + fn_size:
+                who = f"the function {other}" if other == fn_name else f"another function ({other})"
+                return f"of {who}, which cannot be a constant"
+        objs = sorted({(sym, sat, ssz) for sym, sat, ssz, _ in self.objects() if sat <= target < sat + ssz},
+                      key=lambda x: (x[1], x[0]))
+        if objs:
+            if len(objs) == 1:
+                sym, sat, ssz = objs[0]
+                return (f"which lies in `{sym}` ({sat:#x}, {ssz} bytes) in the file's symbol table, "
+                        f"not in any constant given with --constant. Give `--constant {sym}`, too")
+            desc = ", ".join(f"`{sym}` ({sat:#x}, {ssz} bytes)" for sym, sat, ssz in objs)
+            give = " or ".join(f"`--constant {sym}`" for sym, _, _ in objs)
+            return (f"which lies in {desc} in the file's symbol table, "
+                    f"not in any constant given with --constant. Give {give}, too")
+        for head in self.sections:
+            if head[1] == 1 and head[2] & 4 and head[5] and head[3] <= target < head[3] + head[5]:
+                return "of code, which cannot be a constant"
+        if any(start <= target < start + room for start, _, room, _, _ in self.loads):
+            return "which does not lie in any constant given with --constant"
+        return "which does not lie in any load segment of the file"
+
+
+SIGNING_WORDS = {
+    0xD503233F: "paciasp", 0xD503237F: "pacibsp",
+    0xD50323BF: "autiasp", 0xD50323FF: "autibsp",
+    0xD65F0BFF: "retaa", 0xD65F0FFF: "retab",
+}
+
+
+def raw_function(data, name):
+    """Parsed File, address in the file, and 32-bit words of one function before checking instructions."""
     file = File(data)
     found = {(at, size, section) for n, at, size, section in file.names() if n == name}
     need(len(found) == 1, f"the file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
@@ -193,17 +268,95 @@ def function(data, name):
     head = file.sections[section]
     need(head[1] == 1 and head[2] & 4 and head[3] <= at and at + size <= head[3] + head[5] and
          data[head[4] + at - head[3]:head[4] + at - head[3] + size] == raw, f"{name} does not lie in one code section")
-    words = list(struct.unpack(f"<{size // 4}I", raw))
-    alone(name, words)
+    return file, at, list(struct.unpack(f"<{size // 4}I", raw))
+
+
+def function(data, name, ranges=()):
+    """Address in the file and 32-bit words of one function whose bytes in memory are those in the file."""
+    file, at, words = raw_function(data, name)
+    alone(name, words, at, ranges, file)
     return at, words
 
 
-def alone(name, words):
-    """The first step of this: a function that uses only its arguments and the stack. Refuse the rest by name."""
+def _adrp_use(word, rd):
+    """If `word` is 64-bit `ADD Xm, Xrd, #imm` or an unsigned-offset integer load from `[Xrd, #off]`, return (kind, off, width)."""
+    if (word & 0xff800000) == 0x91000000 and ((word >> 5) & 31) == rd and (word & 31) < 31:
+        off = ((word >> 10) & 0xfff) << (12 if (word >> 22) & 1 else 0)
+        return "add", off, 1
+    if (word & 0x3f000000) == 0x39000000 and ((word >> 5) & 31) == rd:
+        size, opc = (word >> 30) & 3, (word >> 22) & 3
+        if opc == 1 or (opc == 2 and size < 3) or (opc == 3 and size < 2):
+            return "load", ((word >> 10) & 0xfff) << size, 1 << size
+    return None
+
+
+def _has_reg(word, rd):
+    """Whether any of the four 5-bit register fields (bits 0-4, 5-9, 10-14, 16-20) equals `rd`."""
+    return rd in (word & 31, (word >> 5) & 31, (word >> 10) & 31, (word >> 16) & 31)
+
+
+def _control(word):
+    """Whether `word` is a branch, call, return or exception instruction (top-level A64 group 101x, excluding 0xd5 system)."""
+    return (word & 0x1c000000) == 0x14000000 and (word & 0xff000000) != 0xd5000000
+
+
+def _find_adrp_use(words, i, rd):
+    """From `ADRP x{rd}` at `i`, scan up to 8 instructions for the first instruction with `rd` in a register field.
+    Stop at a branch, call, return, end of function, or after 8 instructions. That instruction must be an accepted ADD or load."""
+    if rd >= 31:
+        return None
+    for other in words[i + 1:i + 9]:
+        if _control(other):
+            return None
+        if _has_reg(other, rd):
+            return _adrp_use(other, rd)
+    return None
+
+
+def _join_why(prefix, why):
+    return f"{prefix}, {why}" if why.startswith("which ") else f"{prefix} {why}"
+
+
+def alone(name, words, at=0, ranges=(), file=None):
+    """The first step of this: a function that uses only its arguments, its stack, and (when `ranges` is given) the named constants. Refuse the rest by name."""
     for i, word in enumerate(words):
+        if ranges and word in SIGNING_WORDS:
+            need(False, f"instruction {i} of {name} signs or checks its return address ({SIGNING_WORDS[word]}). "
+                        "A function that signs its return address can't have --constant yet (Memory.WorksWith has no CanSign premise, "
+                        "and Memory.WorksSigned has no constants). Build without pointer authentication (-mbranch-protection=none) "
+                        "if you can change the build; otherwise this function is not supported yet")
         call = word >> 26 == 0b100101 or word & 0xfe000000 == 0xd6000000 and word >> 21 & 0b11 != 0b10
         jump = word >> 26 == 0b000101 and not 0 <= i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000 < len(words)
-        for found, what in ((word & 0x1f000000 == 0x10000000, "takes an address in the program file (ADR or ADRP)"),
+        pc_rel = word & 0x1f000000 == 0x10000000
+        if pc_rel and ranges:
+            rd = word & 31
+            imm = (((word >> 5) & (1 << 19) - 1) << 2) | ((word >> 29) & 3)
+            disp = (imm ^ 1 << 20) - (1 << 20)
+            if (word >> 31) == 0:
+                target = at + 4 * i + disp
+                need(rd < 31, f"instruction {i} of {name} (ADR) writes xzr, which is not supported")
+                if not any(s <= target < s + n for s, n in ranges):
+                    why = file.describe_target(target, 1, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
+                    need(False, _join_why(f"instruction {i} of {name} (ADR) takes the address {target:#x}", why))
+            else:
+                page = ((at + 4 * i) & ~0xfff) + (disp << 12)
+                use = _find_adrp_use(words, i, rd)
+                need(use is not None,
+                     f"instruction {i} of {name} takes a page address (ADRP) without a matching ADD or unsigned-offset load from x{rd} within 8 instructions "
+                     f"(before any other mention of x{rd}, branch, call or return). "
+                     "For a file that is loaded at any address this is not supported yet")
+                kind, off, width = use
+                target = page + off
+                if kind == "add":
+                    if not any(s <= target < s + n for s, n in ranges):
+                        why = file.describe_target(target, 1, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
+                        need(False, _join_why(f"instruction {i} of {name} (ADRP + ADD) takes the address {target:#x}", why))
+                else:
+                    if not any(s <= target and target + width <= s + n for s, n in ranges):
+                        why = file.describe_target(target, width, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
+                        need(False, _join_why(f"instruction {i} of {name} (ADRP + load) reads {width} bytes at {target:#x}", why))
+            pc_rel = False
+        for found, what in ((pc_rel, "takes an address in the program file (ADR or ADRP)"),
                             (word & 0x3b000000 == 0x18000000, "loads from a place beside the code"),
                             (call, "calls a function or jumps through a register"), (jump, "leaves the function by a plain branch (a tail call)")):
             need(not found, f"instruction {i} of {name} {what}. For a file that is loaded at any address this is not supported yet")

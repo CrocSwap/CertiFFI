@@ -22,6 +22,13 @@ If the base register is the stack pointer, the stack pointer itself must be a mu
 
 A function of 3 instructions took Lean about 10 s on a GB10. Fewer cuts give fewer, longer steps, and that is faster. Take single steps where you want to look closely.
 
+**If you write a step yourself,** because `paths` does not write it: a theorem `step…Timed` of the library says where the processor goes, but nothing about the list of accesses, which is called `Recorded`. Two theorems add it:
+
+- `ByteAccess.recordAt` for a load or store whose address is a base register plus a constant, or plus another 64-bit register without a shift. It takes the step, `span` and `perm`, and gives a `RecordedContractN` of one step, as `body` does.
+- `Recorded.noData` for an instruction that touches no data and is no branch. It gives `Recorded` for this step.
+
+`.seq` joins two steps of the first kind, `.append` two of the second. `CertiFFI/Card/Entry/CallSafety/LibraryOwn.lean` uses both. The listing exists twice, as `OpenDoor.NAME.listing` and, in `Paths.lean`, as `OpenDoor.NAME.Steps.NAME.listing`. Both hold the same instructions, but for Lean they are two definitions. If a fact about one doesn't fit the other, prove first that the two agree in what you need, with `decide +kernel`.
+
 ## 2. Say in plain words what a step does
 
 `pathK.out` is exact, but hard to read. One lemma each makes it plain. `t.g[1]` is x1 before the step.

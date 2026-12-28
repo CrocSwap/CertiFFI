@@ -1,0 +1,1 @@
+memory (t : outArray U8 @ x0 length 2) (a : U32 @ x1) (b : U32 @ x2) returns void

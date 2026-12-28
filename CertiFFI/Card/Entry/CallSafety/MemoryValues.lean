@@ -452,5 +452,383 @@ theorem apart_sorted {meet : List (Nat × Nat × Meet)} {w : Bool} {p : BitVec 6
     rw [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
 
+/-! ## 10. Write-only (`fill`) structs: written fields collected one by one -/
+/-- One written field of a `fill` block: offset, byte size, and value. -/
+structure WrittenField where
+  off : Nat
+  size : Nat
+  val : BitVec (size * 8)
+
+/-- A `fill` block whose padding is untouched and whose written fields `ws` hold their values. -/
+def FillHolds (s : State) (b : Block) (ws : List WrittenField) (V : Bytes) : Prop :=
+  PaddingKept s b V ∧
+    ∀ w ∈ ws, w.off + w.size ≤ b.size ∧ Versions.wordView V (b.base s + BitVec.ofNat 64 w.off) w.size w.val
+
+/-- The new write misses every written field still remembered in `ws`. -/
+abbrev FillFree (ws : List WrittenField) (off n : Nat) : Prop :=
+  (ws.all fun w => decide (w.off + w.size ≤ off ∨ off + n ≤ w.off)) = true
+
+theorem FillFree.sub {ws : List WrittenField} {a m a' m' : Nat}
+    (h : FillFree ws a m) (lo : a ≤ a') (hi : a' + m' ≤ a + m) : FillFree ws a' m' := by
+  simp only [FillFree, List.all_eq_true] at h ⊢
+  intro w hw
+  have h1 := of_decide_eq_true (h w hw)
+  exact decide_eq_true (by omega)
+
+theorem FillFree.cons {ws : List WrittenField} {w : WrittenField} {off n : Nat}
+    (head : w.off + w.size ≤ off ∨ off + n ≤ w.off) (tail : FillFree ws off n) :
+    FillFree (w :: ws) off n := by
+  simp only [FillFree, List.all_cons, decide_eq_true head, tail, Bool.and_self]
+
+theorem FillHolds.empty (s : State) (b : Block) : FillHolds s b [] (memory s) :=
+  ⟨PaddingKept.start s b, fun _ h => nomatch h⟩
+
+theorem FillHolds.field {b : Block} {ws : List WrittenField} (h : FillHolds s b ws V)
+    (idx : Nat) {off sz : Nat} {val : BitVec (sz * 8)}
+    (there : ws[idx]? = some ⟨off, sz, val⟩) :
+    Versions.wordView V (b.base s + BitVec.ofNat 64 off) sz val :=
+  (h.2 _ (List.mem_of_getElem? there)).2
+
+theorem FillHolds.pick {b : Block} {ws : List WrittenField} (h : FillHolds s b ws V)
+    (is : List Nat) {ws' : List WrittenField} (e : is.filterMap (fun i => ws[i]?) = ws') :
+    FillHolds s b ws' V := by
+  subst e
+  refine ⟨h.1, fun w hw => ?_⟩
+  obtain ⟨i, _, there⟩ := List.mem_filterMap.mp hw
+  exact h.2 w (List.mem_of_getElem? there)
+
+theorem FillHolds.cons {b : Block} {ws : List WrittenField} (h : FillHolds s b ws V)
+    {off sz : Nat} {val : BitVec (sz * 8)} (fit : off + sz ≤ b.size)
+    (view : Versions.wordView V (b.base s + BitVec.ofNat 64 off) sz val) :
+    FillHolds s b (⟨off, sz, val⟩ :: ws) V :=
+  ⟨h.1, fun w hw => by rcases List.mem_cons.mp hw with rfl | hw; exact ⟨fit, view⟩; exact h.2 w hw⟩
+
+/-- Object for an `outStruct` while its fields are being filled. Same area as `blockObj`. -/
+def fillObj (s : State) (b : Block) (ws : List WrittenField) : Obj :=
+  ⟨⟨b.use.writes, b.base s, b.size⟩, FillHolds s b ws, fun same old =>
+    ⟨fun tight j hj pad => (same j hj).trans (old.1 tight j hj pad),
+     fun w hw => let h := old.2 w hw; ⟨h.1, Versions.wordView.carry h.2 (same.slice w.off w.size h.1)⟩⟩⟩
+
+theorem fillObj_same (s : State) (b : Block) {ws ws' : List WrittenField} (h : ws = ws') :
+    fillObj s b ws = fillObj s b ws' := fillObj.congr_simp s s rfl b b rfl ws ws' h
+
+theorem fillObj_area (s : State) (b : Block) (ws : List WrittenField) :
+    (fillObj s b ws).area = ⟨b.use.writes, b.base s, b.size⟩ := by rw [fillObj.eq_1]
+
+/-- Drop or reorder written fields of `fillObj` at index `i` (for overwriting a field or matching a cut). -/
+theorem Now.pickFill {os : List Obj} {b : Block} {ws ws' : List WrittenField}
+    (now : Now s T os V) {i : Nat} (there : os[i]? = some (fillObj s b ws))
+    (is : List Nat) (e : is.filterMap (fun k => ws[k]?) = ws') :
+    Now s T (os.set i (fillObj s b ws')) V := by
+  obtain ⟨hi, eq⟩ := List.getElem?_eq_some_iff.mp there
+  refine ⟨?_, now.apart, now.low, ?_, now.rest⟩
+  · rw [List.map_set, ← now.areas]
+    apply List.ext_getElem (by simp)
+    intro k h1 h2
+    rw [List.getElem_set]
+    split
+    · next h => subst h; rw [List.getElem_map, eq]; rfl
+    · rfl
+  · intro q hq
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hq
+    rw [List.length_set] at hj
+    rw [List.getElem_set]
+    split
+    · exact (now.holds _ (List.mem_of_getElem? there)).pick is e
+    · exact now.holds _ (List.getElem_mem hj)
+
+/-- A store of one field into a `fill` block. Uses write permission only. -/
+theorem Now.storeFill {os : List Obj} {b : Block} {x : Contents b.parts} {ws : List WrittenField}
+    (now : Now s T os V) (g : BlockGiven b E s x) (w : b.use.writes = true) {i : Nat}
+    (there : os[i]? = some (fillObj s b ws)) {p : BitVec 64} {off n al : Nat}
+    (at_ : p = b.base s + BitVec.ofNat 64 off) {d v : BitVec (n * 8)} (data : d = v)
+    (fit : off + n ≤ b.size) (unit : b.align % al = 0) (lane : off % al = 0) (size : n ≤ 2^64)
+    (small : b.size ≤ 2^55) (covered : b.loose = false → coveredBy b.parts off n = true)
+    (free : FillFree ws off n) :
+    SpanAt (InAreas T) p n al ∧ WriteNormalOK E s p n ∧
+      Now s T (os.set i (fillObj s b (⟨off, n, v⟩ :: ws)))
+        (patch V p n (fun j => d.extractLsb' (8 * j) 8)) := by
+  subst at_
+  have mem := List.mem_of_getElem? there
+  have eff := Versions.Effect.ofWord V (b.base s + BitVec.ofNat 64 off) n d
+  have use : b.use ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have old : FillHolds s b ws V := now.holds _ mem
+  refine ⟨g.span (now.mem mem) fit unit lane, g.store use fit, now.store there rfl w fit eff ?_⟩
+  refine ⟨old.1.store eff fit small covered, fun q hq => ?_⟩
+  rcases List.mem_cons.mp hq with rfl | hq
+  · exact ⟨fit, stored_view V _ n data size⟩
+  · have away := of_decide_eq_true (List.all_eq_true.mp free q hq)
+    have hq' := old.2 q hq
+    exact ⟨hq'.1, Versions.wordView.carry hq'.2 (eff.keep (apart_within (b.base s) fit hq'.1 small away))⟩
+
+/-- Turn a `fillObj` into a `blockObj` once every field of `b` has been written. -/
+theorem Now.finishFill {os : List Obj} {b : Block} {inside : Inside b.size b.parts} {ws : List WrittenField}
+    {y : Contents b.parts} (now : Now s T os V) {i : Nat} (there : os[i]? = some (fillObj s b ws))
+    (all : FillHolds s b ws V → Holds V (b.base s) b.parts y) :
+    Now s T (os.set i (blockObj s b inside y)) V := by
+  obtain ⟨hi, eq⟩ := List.getElem?_eq_some_iff.mp there
+  refine ⟨?_, now.apart, now.low, ?_, now.rest⟩
+  · rw [List.map_set, ← now.areas]
+    apply List.ext_getElem (by simp)
+    intro k h1 h2
+    rw [List.getElem_set]
+    split
+    · next h => subst h; rw [List.getElem_map, eq]; rfl
+    · rfl
+  · intro q hq
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hq
+    rw [List.length_set] at hj
+    rw [List.getElem_set]
+    split
+    · have fh := now.holds _ (List.mem_of_getElem? there)
+      exact ⟨all fh, fh.1⟩
+    · exact now.holds _ (List.getElem_mem hj)
+
+/-! ## 11. Write-only (`fill`) arrays, element by element -/
+/-- A `fill` array of `n` elements whose written elements `ws` (pairs `(index, value)`) hold their values. -/
+def FillArrayHolds (s : State) (a : ArrayArg) (n : Nat) (ws : List (Nat × BitVec (a.size * 8))) (V : Bytes) : Prop :=
+  ∀ w ∈ ws, w.1 < n ∧ Versions.wordView V (itemAt s a w.1) a.size w.2
+
+/-- The new write at elements `[idx, idx + k)` misses every written element still remembered in `ws`. -/
+abbrev FillArrayFree {sz : Nat} (ws : List (Nat × BitVec sz)) (idx k : Nat) : Prop :=
+  (ws.all fun w => decide (w.1 + 1 ≤ idx ∨ idx + k ≤ w.1)) = true
+
+theorem FillArrayFree.sub {sz : Nat} {ws : List (Nat × BitVec sz)} {a m a' m' : Nat}
+    (h : FillArrayFree ws a m) (lo : a ≤ a') (hi : a' + m' ≤ a + m) : FillArrayFree ws a' m' := by
+  simp only [FillArrayFree, List.all_eq_true] at h ⊢
+  intro w hw
+  have h1 := of_decide_eq_true (h w hw)
+  exact decide_eq_true (by omega)
+
+theorem FillArrayFree.cons {sz : Nat} {ws : List (Nat × BitVec sz)} {w : Nat × BitVec sz} {idx k : Nat}
+    (head : w.1 + 1 ≤ idx ∨ idx + k ≤ w.1) (tail : FillArrayFree ws idx k) :
+    FillArrayFree (w :: ws) idx k := by
+  simp only [FillArrayFree, List.all_cons, decide_eq_true head, tail, Bool.and_self]
+
+theorem FillArrayHolds.empty (s : State) (a : ArrayArg) (n : Nat) : FillArrayHolds s a n [] (memory s) :=
+  fun _ h => nomatch h
+
+theorem FillArrayHolds.nil (s : State) (a : ArrayArg) (n : Nat) (V : Bytes) : FillArrayHolds s a n [] V :=
+  fun _ h => nomatch h
+
+theorem FillArrayHolds.item {a : ArrayArg} {n : Nat} {ws : List (Nat × BitVec (a.size * 8))}
+    (h : FillArrayHolds s a n ws V) (k : Nat) {idx : Nat} {val : BitVec (a.size * 8)}
+    (there : ws[k]? = some (idx, val)) :
+    Versions.wordView V (itemAt s a idx) a.size val :=
+  (h _ (List.mem_of_getElem? there)).2
+
+theorem FillArrayHolds.pick {a : ArrayArg} {n : Nat} {ws : List (Nat × BitVec (a.size * 8))}
+    (h : FillArrayHolds s a n ws V) (is : List Nat) {ws' : List (Nat × BitVec (a.size * 8))}
+    (e : is.filterMap (fun i => ws[i]?) = ws') :
+    FillArrayHolds s a n ws' V := by
+  subst e
+  intro w hw
+  obtain ⟨i, _, there⟩ := List.mem_filterMap.mp hw
+  exact h w (List.mem_of_getElem? there)
+
+theorem FillArrayHolds.cons {a : ArrayArg} {n : Nat} {ws : List (Nat × BitVec (a.size * 8))}
+    (h : FillArrayHolds s a n ws V) {idx : Nat} {val : BitVec (a.size * 8)}
+    (hi : idx < n) (view : Versions.wordView V (itemAt s a idx) a.size val) :
+    FillArrayHolds s a n ((idx, val) :: ws) V := by
+  intro w hw
+  rcases List.mem_cons.mp hw with rfl | hw
+  · exact ⟨hi, view⟩
+  · exact h w hw
+
+theorem FillArrayHolds.ofWords {a : ArrayArg} {n : Nat} {new : List (BitVec (a.size * 8))}
+    (len : new.length = n) (words : StoreLoop.Words V (a.place.address s) a.size new)
+    {idx : Nat} (hi : idx < n) :
+    Versions.wordView V (itemAt s a idx) a.size (new.getD idx 0) := by
+  have w := words idx (len.symm ▸ hi)
+  rw [← List.getD_eq_getElem?_getD] at w
+  exact w
+
+/-- Object for a fixed-length `outArray` while its elements are being filled one by one. Same area as `arrayObj`. -/
+def fillArrayObj (s : State) (a : ArrayArg) (n : Nat) (ws : List (Nat × BitVec (a.size * 8))) : Obj :=
+  ⟨⟨a.use.writes, a.place.address s, a.size * n⟩, FillArrayHolds s a n ws, fun same old w hw => by
+    have h := old w hw
+    exact ⟨h.1, Versions.wordView.carry h.2 (same.slice (a.size * w.1) a.size (by simpa using items_fit (size := a.size) (k := 1) h.1))⟩⟩
+
+theorem fillArrayObj_same (s : State) (a : ArrayArg) (n : Nat) {ws ws' : List (Nat × BitVec (a.size * 8))} (h : ws = ws') :
+    fillArrayObj s a n ws = fillArrayObj s a n ws' := fillArrayObj.congr_simp s s rfl a n n rfl ws ws' h
+
+theorem fillArrayObj_area (s : State) (a : ArrayArg) (n : Nat) (ws : List (Nat × BitVec (a.size * 8))) :
+    (fillArrayObj s a n ws).area = ⟨a.use.writes, a.place.address s, a.size * n⟩ := by rw [fillArrayObj.eq_1]
+
+/-- Drop or reorder written elements of `fillArrayObj` at index `k` (for overwriting an element or matching a cut). -/
+theorem Now.pickFillArray {os : List Obj} {a : ArrayArg} {n : Nat} {ws ws' : List (Nat × BitVec (a.size * 8))}
+    (now : Now s T os V) {k : Nat} (there : os[k]? = some (fillArrayObj s a n ws))
+    (is : List Nat) (e : is.filterMap (fun j => ws[j]?) = ws') :
+    Now s T (os.set k (fillArrayObj s a n ws')) V := by
+  obtain ⟨hk, eq⟩ := List.getElem?_eq_some_iff.mp there
+  refine ⟨?_, now.apart, now.low, ?_, now.rest⟩
+  · rw [List.map_set, ← now.areas]
+    apply List.ext_getElem (by simp)
+    intro j h1 h2
+    rw [List.getElem_set]
+    split
+    · next h => subst h; rw [List.getElem_map, eq]; rfl
+    · rfl
+  · intro q hq
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hq
+    rw [List.length_set] at hj
+    rw [List.getElem_set]
+    split
+    · exact (now.holds _ (List.mem_of_getElem? there)).pick is e
+    · exact now.holds _ (List.getElem_mem hj)
+
+/-- A store of one element into a `fill` array. Uses write permission only. -/
+theorem Now.storeFillArray {os : List Obj} {a : ArrayArg} {xs : List (BitVec (a.size * 8))}
+    {ws : List (Nat × BitVec (a.size * 8))}
+    (now : Now s T os V) (g : ArrayGiven a E s xs) (w : a.use.writes = true) {k : Nat}
+    (there : os[k]? = some (fillArrayObj s a xs.length ws)) {p : BitVec 64} {i : Nat}
+    (at_ : p = itemAt s a i) (hi : i < xs.length) {d v : BitVec (a.size * 8)} (data : d = v)
+    (size : a.size ≤ 2^64) (free : FillArrayFree ws i 1) :
+    SpanAt (InAreas T) p a.size a.size ∧ WriteNormalOK E s p a.size ∧
+      Now s T (os.set k (fillArrayObj s a xs.length ((i, v) :: ws)))
+        (patch V p a.size (fun j => d.extractLsb' (8 * j) 8)) := by
+  subst at_
+  have mem := List.mem_of_getElem? there
+  have eff := Versions.Effect.ofWord V (itemAt s a i) a.size d
+  have use : a.use ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have old : FillArrayHolds s a xs.length ws V := now.holds _ mem
+  have fit_i : a.size * i + a.size ≤ a.size * xs.length := by simpa using items_fit (size := a.size) (k := 1) hi
+  refine ⟨by simpa using item_span g (now.mem mem) (k := 1) hi, g.store use hi, now.store there rfl w fit_i eff ?_⟩
+  intro q hq
+  rcases List.mem_cons.mp hq with rfl | hq
+  · exact ⟨hi, stored_view V _ _ data size⟩
+  · have away := of_decide_eq_true (List.all_eq_true.mp free q hq)
+    have hq' := old q hq
+    have fit_q : a.size * q.1 + a.size ≤ a.size * xs.length := by simpa using items_fit (size := a.size) (k := 1) hq'.1
+    have disj : a.size * q.1 + a.size ≤ a.size * i ∨ a.size * i + a.size ≤ a.size * q.1 := by
+      rcases away with h1 | h2
+      · left; simpa [Nat.mul_add, Nat.mul_one] using Nat.mul_le_mul_left a.size h1
+      · right; simpa [Nat.mul_add, Nat.mul_one] using Nat.mul_le_mul_left a.size h2
+    have small : a.size * xs.length ≤ 2^55 := by have := g.low; omega
+    exact ⟨hq'.1, Versions.wordView.carry hq'.2 (eff.keep (apart_within (a.place.address s) fit_i fit_q small disj))⟩
+
+theorem words_suffix_nil {a : ArrayArg} {j : Nat} :
+    ∀ (i : Nat), i < ([] : List (BitVec (a.size * 8))).length →
+      Versions.wordView V (itemAt s a (j + i)) a.size (([] : List (BitVec (a.size * 8)))[i]?.getD 0) :=
+  fun _ h => nomatch h
+
+theorem words_suffix_cons {a : ArrayArg} {j : Nat} {v : BitVec (a.size * 8)} {vs : List (BitVec (a.size * 8))}
+    (head : Versions.wordView V (itemAt s a j) a.size v)
+    (tail : ∀ (i : Nat), i < vs.length →
+      Versions.wordView V (itemAt s a (j + 1 + i)) a.size (vs[i]?.getD 0)) :
+    ∀ (i : Nat), i < (v :: vs).length →
+      Versions.wordView V (itemAt s a (j + i)) a.size ((v :: vs)[i]?.getD 0) := by
+  intro i hi
+  cases i with
+  | zero => simpa using head
+  | succ i =>
+    have := tail i (Nat.lt_of_succ_lt_succ hi)
+    simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
+
+/-- Turn a `fillArrayObj` into an `arrayObj` once every element `0 .. n - 1` has been written. -/
+theorem Now.finishFillArray {os : List Obj} {a : ArrayArg} {n : Nat}
+    {ws : List (Nat × BitVec (a.size * 8))} {ys : List (BitVec (a.size * 8))}
+    (now : Now s T os V) {k : Nat} (there : os[k]? = some (fillArrayObj s a n ws))
+    (len : ys.length = n)
+    (all : FillArrayHolds s a n ws V →
+      ∀ (i : Nat), i < ys.length → Versions.wordView V (itemAt s a (0 + i)) a.size (ys[i]?.getD 0)) :
+    Now s T (os.set k (arrayObj s a n ys)) V := by
+  obtain ⟨hk, eq⟩ := List.getElem?_eq_some_iff.mp there
+  refine ⟨?_, now.apart, now.low, ?_, now.rest⟩
+  · rw [List.map_set, ← now.areas]
+    apply List.ext_getElem (by simp)
+    intro j h1 h2
+    rw [List.getElem_set]
+    split
+    · next h => subst h; rw [List.getElem_map, eq]; rfl
+    · rfl
+  · intro q hq
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hq
+    rw [List.length_set] at hj
+    rw [List.getElem_set]
+    split
+    · have fh := now.holds _ (List.mem_of_getElem? there)
+      exact ⟨len, fun i hi => by simpa [itemAt] using all fh i hi⟩
+    · exact now.holds _ (List.getElem_mem hj)
+
+/-! ## 12. Write-only (`fill`) arrays, filled sequentially from 0 by a loop -/
+/-- A `fill` array of `n` elements whose prefix `0 .. ys.length - 1` has been written with values `ys`. -/
+structure PrefixHolds (s : State) (a : ArrayArg) (n : Nat) (ys : List (BitVec (a.size * 8))) (V : Bytes) : Prop where
+  le : ys.length ≤ n
+  words : StoreLoop.Words V (a.place.address s) a.size ys
+
+theorem PrefixHolds.empty (s : State) (a : ArrayArg) (n : Nat) : PrefixHolds s a n [] (memory s) :=
+  ⟨Nat.zero_le n, fun _ h => nomatch h⟩
+
+/-- Object for an `outArray` filled sequentially from element 0 by a loop. Same area as `arrayObj`. -/
+def prefixObj (s : State) (a : ArrayArg) (n : Nat) (ys : List (BitVec (a.size * 8))) : Obj :=
+  ⟨⟨a.use.writes, a.place.address s, a.size * n⟩, fun V => PrefixHolds s a n ys V, fun same old =>
+    ⟨old.le, fun i hi => (old.words i hi).carry (same.slice (a.size * i) a.size (by
+      have hi' : i < n := Nat.lt_of_lt_of_le hi old.le
+      simpa using items_fit (size := a.size) (k := 1) hi'))⟩⟩
+
+theorem prefixObj_same (s : State) (a : ArrayArg) (n : Nat) {ys ys' : List (BitVec (a.size * 8))} (h : ys = ys') :
+    prefixObj s a n ys = prefixObj s a n ys' := prefixObj.congr_simp s s rfl a n n rfl ys ys' h
+
+theorem prefixObj_area (s : State) (a : ArrayArg) (n : Nat) (ys : List (BitVec (a.size * 8))) :
+    (prefixObj s a n ys).area = ⟨a.use.writes, a.place.address s, a.size * n⟩ := by rw [prefixObj.eq_1]
+
+/-- A sequential store of the next element `i = ys.length` into a `prefixObj`. Uses write permission only. -/
+theorem Now.storePrefix {os : List Obj} {a : ArrayArg} {xs ys : List (BitVec (a.size * 8))}
+    (now : Now s T os V) (g : ArrayGiven a E s xs) (w : a.use.writes = true) {k : Nat}
+    (there : os[k]? = some (prefixObj s a xs.length ys)) {p : BitVec 64} {i : Nat}
+    (at_ : p = itemAt s a i) (atEnd : i = ys.length) (hi : i < xs.length)
+    {d v : BitVec (a.size * 8)} (data : d = v) (size : a.size ≤ 2^64) :
+    SpanAt (InAreas T) p a.size a.size ∧ WriteNormalOK E s p a.size ∧
+      Now s T (os.set k (prefixObj s a xs.length (ys ++ [v])))
+        (patch V p a.size (fun j => d.extractLsb' (8 * j) 8)) := by
+  subst at_
+  have mem := List.mem_of_getElem? there
+  have eff := Versions.Effect.ofWord V (itemAt s a i) a.size d
+  have use : a.use ≠ .read := fun h => by rw [h] at w; exact absurd w (by decide)
+  have old : PrefixHolds s a xs.length ys V := now.holds _ mem
+  have fit_i : a.size * i + a.size ≤ a.size * xs.length := by simpa using items_fit (size := a.size) (k := 1) hi
+  refine ⟨by simpa using item_span g (now.mem mem) (k := 1) hi, g.store use hi, now.store there rfl w fit_i eff ?_⟩
+  refine ⟨by rw [List.length_append]; simp only [List.length_singleton]; omega, fun j hj => ?_⟩
+  rw [List.length_append, List.length_singleton] at hj
+  by_cases hlt : j < ys.length
+  · have get_eq : ((ys ++ [v])[j]?.getD 0) = (ys[j]?.getD 0) := by
+      rw [List.getElem?_append_left hlt]
+    rw [get_eq]
+    have fit_j : a.size * j + a.size ≤ a.size * xs.length := by
+      simpa using items_fit (size := a.size) (k := 1) (show j < xs.length by omega)
+    have disj : a.size * j + a.size ≤ a.size * i ∨ a.size * i + a.size ≤ a.size * j :=
+      Or.inl (by simpa [Nat.mul_add, Nat.mul_one] using Nat.mul_le_mul_left a.size (show j + 1 ≤ i by omega))
+    have small : a.size * xs.length ≤ 2^55 := by have := g.low; omega
+    exact Versions.wordView.carry (old.words j hlt) (eff.keep (apart_within (a.place.address s) fit_i fit_j small disj))
+  · have jeq : j = ys.length := by omega
+    subst jeq
+    have get_eq : ((ys ++ [v])[ys.length]?.getD 0) = v := by
+      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+    rw [get_eq, ← atEnd]
+    exact stored_view V _ _ data size
+
+/-- Turn a `prefixObj` into an `arrayObj` once every element `0 .. n - 1` has been written (`ys.length = n`). -/
+theorem Now.finishPrefix {os : List Obj} {a : ArrayArg} {n : Nat} {ys : List (BitVec (a.size * 8))}
+    (now : Now s T os V) {k : Nat} (there : os[k]? = some (prefixObj s a n ys))
+    (full : ys.length = n) :
+    Now s T (os.set k (arrayObj s a n ys)) V := by
+  obtain ⟨hk, eq⟩ := List.getElem?_eq_some_iff.mp there
+  refine ⟨?_, now.apart, now.low, ?_, now.rest⟩
+  · rw [List.map_set, ← now.areas]
+    apply List.ext_getElem (by simp)
+    intro j h1 h2
+    rw [List.getElem_set]
+    split
+    · next h => subst h; rw [List.getElem_map, eq]; rfl
+    · rfl
+  · intro q hq
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hq
+    rw [List.length_set] at hj
+    rw [List.getElem_set]
+    split
+    · exact ⟨full, (now.holds _ (List.mem_of_getElem? there)).words⟩
+    · exact now.holds _ (List.getElem_mem hj)
+
 end CertiFFI.Card.Entry.CallSafety.Claim.Memory
 end

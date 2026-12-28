@@ -24,7 +24,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import shifted, vectors
+from . import alignment, constants, naming, shifted, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -35,19 +35,48 @@ KEYWORDS = frozenset("abbrev at axiom by class def deriving do else end example 
                      "termination_by then theorem universe variable where with".split())
 
 
-def read(path, name):
+def constant_ranges(data, asked, codes):
+    """Parse --constant specs and validate them against the program file via constants.read."""
+    if not asked:
+        return []
+    file, wanted = constants.opened(data), []
+    for text in asked:
+        form = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.$]*)(?:=(0x[0-9a-fA-F]+|\d+):(\d+))?", text, re.A)
+        if not form:
+            raise ValueError(f"--constant {text}: write NAME, or NAME=ADDRESS:BYTES, for example price=0x10000780:8")
+        cname, at, size = form.groups()
+        wanted.append((cname, *((int(at, 0), int(size)) if at else constants.symbol(file, cname))))
+    return constants.read(data, wanted, codes)
+
+
+def read(path, name, asked=()):
     """The digest of the file, the address of the function, its words, and the names at other addresses."""
     linked._ident(name)
     data = Path(path).read_bytes()
     if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
+        if asked:
+            file, at, words = shifted.raw_function(data, name)
+            found = constant_ranges(data, asked, [(name, at, len(words))])
+            shifted.alone(name, words, at, [(c.at, len(c.raw)) for c in found], file)
+            return sha256(data).hexdigest(), at, words, {}
         return sha256(data).hexdigest(), *shifted.function(data, name), {}
     sections, segments = linked._tables(data)
     names = {}
-    found = linked._symbols(data, sections, {name}, names)
+    try:
+        found = linked._symbols(data, sections, {name}, names)
+    except ValueError:
+        if not isinstance(name, naming.Named):
+            raise
+        naming.choose(data, name)                       # It says why, if our own reader finds no such function either.
+        raise naming.Differ(name) from None
+    if isinstance(name, naming.Named):
+        naming.agree(data, name, *((found[name][0], found[name][1] // 4) if name in found else (None, 0)))
     if name not in found:
         raise ValueError(f"the program file has no function {name}")
     words = linked._words(data, name, found[name], segments)
     loader.check(data, name, found[name][0], words)
+    if asked:
+        constant_ranges(data, asked, [(name, found[name][0], len(words))])
     return sha256(data).hexdigest(), found[name][0], words, names
 
 
@@ -516,9 +545,9 @@ def effects(row):
     return found
 
 
-def describe(path, name, loose=()):
+def describe(path, name, loose=(), asked=()):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
-    digest, pc, words, names = read(path, name)
+    digest, pc, words, names = read(path, name, asked)
     rows, gaps = rows_of(name, words)
     loose = any_address(rows, loose)
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
@@ -596,11 +625,19 @@ def main(argv=None):
                         help="the files are DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME.json")
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
                         help="the load at instruction N may start at any address, not only at a multiple of its size; may be repeated")
+    parser.add_argument("--constant", action="append", default=[], metavar="NAME",
+                        help="a constant table or text of the program file (NAME, or NAME=ADDRESS:BYTES); needed for ADR/ADRP in files loaded at any address")
     args = parser.parse_args(argv)
     try:
-        report, text = describe(args.elf, args.function, args.any_address)
+        data = args.elf.read_bytes()
+        args.function, *_ = naming.take(data, args.function)
+        report, text = describe(args.elf, args.function, args.any_address, args.constant)
+        chosen = naming.lines(data, [args.function])
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    except SystemExit as stop:
+        print(stop.code, file=sys.stderr)
         return 2
     folder = args.out / "OpenDoor"                          # So `import OpenDoor.NAME` finds it from DIR.
     folder.mkdir(parents=True, exist_ok=True)
@@ -611,12 +648,17 @@ def main(argv=None):
     else:
         (folder / f"{args.function}.lean").write_text(text)
     print(LEGEND)
+    if chosen:
+        print("\n".join(chosen) + "\n")
     for gap in report["gaps"]:
         print(f"instruction {gap['index']}: {gap['why']}")
     for form in report["forms"]:
         fits = "possible if" if form["must_check"] else form["fits"]
         print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
+    rows, _ = rows_of(args.function, read(args.elf, args.function, args.constant)[2])
+    for line in alignment.warnings(rows, any_address(rows, args.any_address), ANY_ADDRESS):
+        print(line)
     if text is None:
         print(f"No Lean text, for the reasons above. Written: {here}.json")
         return 1

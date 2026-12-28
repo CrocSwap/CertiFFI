@@ -180,5 +180,17 @@ class Names(unittest.TestCase):
                 constants.symbol(file, name)
 
 
+    def test_dyn_named_table_and_relocation_checks(self):
+        sym_g = struct.pack("<IBBHQQ", 3, 0x11, 0, 1, AT, 8)
+        data = filled(program(symbols=(sym_g,)), (AT, PRICE))
+        at, size = constants.symbol(constants.opened(data), "g")
+        self.assertEqual((at, size), (AT, 8))
+        self.assertEqual([constants.Constant("g", AT, PRICE)], constants.read(data, [("g", at, size)], CODES))
+        # A relocation targeting a constant in the RX segment is refused by shifted.File.changed.
+        bad = filled(program(relocations=((AT, RELATIVE, 0),)), (AT, PRICE))
+        with self.assertRaisesRegex(ValueError, "code or not in a segment"):
+            constants.read(bad, [("g", AT, 8)], CODES)
+
+
 if __name__ == "__main__":
     unittest.main()

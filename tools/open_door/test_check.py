@@ -422,7 +422,7 @@ class CheckTests(unittest.TestCase):
         # `CertifiedWith` holds such a call itself.
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
                  or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 22)
+        self.assertEqual(len(found), 23)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
@@ -1160,12 +1160,58 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
                 self.assertIn(why, said)
                 self.assertFalse([c for c in run.call_args_list if "--run" in c.args[0]])      # The judge was not asked.
 
-    def test_a_constant_not_yet_with_called_functions(self):
+    def test_a_constant_with_a_called_function_that_has_a_proof(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET), "table": (1, 2)}
-        for more in (["--callee", "g"], ["--assumed", "g"], ["--library", "memcpy"]):
+        said, run = self.judged(functions, "f", ["--callee", "g", "--constant", f"price={PC + 20:#x}:8"], self.CONSTANT)
+        self.assertEqual(self.code, 0)
+        self.assertEqual({f"g:{PC}:{ADD},{RET}:1,1:proved", f"constant:{PC + 20}:1,0,0,0,2,0,0,0"}, set(run.call_args.args[-2:]))
+        self.assertIn(f"  price at {PC + 20:#x}, 8 bytes (you gave the name, the address and the length)", said)
+        said, run = self.judged(functions, "f", ["--callee", "g", "--constant", f"price={PC + 4:#x}:4"], self.CONSTANT)
+        self.assertIn("price shares bytes with the code of g", said)
+        run.assert_not_called()
+
+    def test_a_constant_not_yet_with_assumed_functions(self):
+        functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET), "table": (1, 2)}
+        for more in (["--assumed", "g"], ["--library", "memcpy"], ["--callee", "g", "--never", "h"]):
             said, run = self.judged(functions, "f", ["--constant", f"price={PC + 20:#x}:8", *more], self.CONSTANT)
             self.assertIn("--constant doesn't go together with", said)
             run.assert_not_called()
+
+
+    def test_g_constant_option_combinations_movable_and_fixed(self):
+        from . import test_shifted
+        # Movable (DYN) file: --constant with each of --callee, --library, --never is refused before Lean runs.
+        dyn = self.dir / "m.so"
+        dyn.write_bytes(test_shifted.program((test_shifted.adr(1, 0x800), RET)))
+        for more in (["--callee", "g"], ["--library", "memcpy"], ["--never", "stop"]):
+            with self.subTest(movable=more):
+                said, run = self.judged_again(dyn, "f", ["--constant", "tab=0x1800:8", *more], self.CONSTANT)
+                self.assertIn("not supported yet for a file that is loaded at any address", said)
+                run.assert_not_called()
+        # Fixed (EXEC) file: --constant with --never and without --callee must NOT be refused by the option check.
+        functions = {"stop": (ADD,), "f": (0xB4000040, RET, ("bl", "stop")), "table": (1, 2)}
+        said, run = self.judged(functions, "f", ["--constant", f"price={PC + 16:#x}:8", "--never", "stop"], self.CONSTANT)
+        self.assertNotIn("ERROR:", said)
+        self.assertEqual(self.code, 0, said)
+        self.assertIn("CONSTANTS OF THE PROGRAM FILE", said)
+        self.assertIn(f"constant:{PC + 16}:1,0,0,0,2,0,0,0", run.call_args.args)
+
+    def test_h_constant_lines_moved_short_form_with_sha256(self):
+        import hashlib
+        from . import constants
+        raw100 = bytes((i * 37 + 13) & 0xff for i in range(100))
+        lines = check.constant_lines([constants.Constant("big", 0x2400, raw100)], ["big"], moved=True)
+        head = " ".join(f"{b:02x}" for b in raw100[:16])
+        tail = " ".join(f"{b:02x}" for b in raw100[-4:])
+        digest = hashlib.sha256(raw100).hexdigest()
+        self.assertEqual(lines[1], f"  big at distance 0x2400 (in memory: base + 0x2400), 100 bytes: {head} ... {tail} (sha256 {digest})")
+        self.assertIn("constants.py has checked", lines[2])
+        # Exact 64-byte boundary: full bytes without sha256; 65 bytes uses short form with sha256.
+        raw64 = bytes(range(64))
+        self.assertNotIn("sha256", check.constant_lines([constants.Constant("c64", 0x2400, raw64)], ["c64"], moved=True)[1])
+        raw65 = bytes(range(65))
+        self.assertIn(f"(sha256 {hashlib.sha256(raw65).hexdigest()})",
+                      check.constant_lines([constants.Constant("c65", 0x2400, raw65)], ["c65"], moved=True)[1])
 
     def test_an_assumed_callee_brings_two_files_and_is_printed(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}

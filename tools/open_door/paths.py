@@ -42,7 +42,7 @@ from walk_gen.safety.transfer import memory  # noqa: E402
 from walk_gen.encodings import decode  # noqa: E402
 from walk_gen.render import operand  # noqa: E402
 from walk_gen.safety.compose import ENCODINGS  # noqa: E402
-from tools.open_door import check, listing, shifted, vectors  # noqa: E402
+from tools.open_door import alignment, check, listing, naming, shifted, vectors  # noqa: E402
 
 LIMIT = 64
 
@@ -159,18 +159,19 @@ def table(rows, ways, calls={}):
     return out
 
 
-def reached(elf, name, callees, never=(), assumed=()):
+def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None):
     """The functions that `name` reaches, the deepest first, and its calls {number: name}, by BL or by a jump at the end. With callees every one of them
     must be named, and nothing else. Without callees every call of `name` is left out. A call of a function in `never` is left out, too. Third result: the calls left out,
     {(function, number): (name, address)}. An address without a name is given as the number that the messages print.
-    `assumed`: those of `callees` without a proof. If there is one, no jump at the end may be reached at all, except into one of `never`."""
+    `assumed`: those of `callees` without a proof. If there is one, no jump at the end may be reached at all, except into one of `never`.
+    `book`: {address: name} for the names with `from`, see naming.take. None: the command has no --callee, so no message offers one with `from`."""
     order, sites, left, jumps = [], {}, {}, []
     if both := set(callees) & set(never):
         raise SystemExit(f"ERROR: {min(both)} is given with --callee and with --never")
 
     def visit(fn, path):
         try:
-            report, text = listing.describe(elf, fn)
+            report, text = listing.describe(elf, fn, asked=asked)
         except ValueError as exc:
             if not callees:
                 return      # The loader says more about it.
@@ -194,7 +195,10 @@ def reached(elf, name, callees, never=(), assumed=()):
                 left[fn, call["index"]] = " or ".join(names) or f"{call['address']:#x}", call["address"]
                 continue
             # One address may have several names (memcpy and an alias): the one given with --callee counts.
-            given = [n for n in names if n in callees] if len(names) > 1 else names
+            goes = naming.called(call, (name, *callees), book or {})
+            given = goes if len(names) > 1 or call["address"] in (book or {}) else names
+            if not goes and names and book is not None:
+                naming.ask(pathlib.Path(elf).read_bytes(), name, call, (name, *callees))
             if len(given) != 1:
                 raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: " + (
                     f"the call goes to {call['address']:#x}, which has no name" if not names else
@@ -227,12 +231,20 @@ def reached(elf, name, callees, never=(), assumed=()):
     return order, sites, left
 
 
-def write(elf, name, cuts, out, loose=(), callees=(), never=()):
-    order, sites, gone = reached(elf, name, callees, never)
+def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}):
+    order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book)
     if shifted.movable(data := pathlib.Path(elf).read_bytes()):       # Such a function has no calls so far.
-        image = {name: linked._function(name, *shifted.function(data, name), {}, True, vectors.decode)}
+        if asked:
+            file, at, words = shifted.raw_function(data, name)
+            found = listing.constant_ranges(data, asked, [(name, at, len(words))])
+            shifted.alone(name, words, at, [(c.at, len(c.raw)) for c in found], file)
+            image = {name: linked._function(name, at, words, {}, True, vectors.decode)}
+        else:
+            image = {name: linked._function(name, *shifted.function(data, name), {}, True, vectors.decode)}
     else:
         image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True, other=vectors.decode)
+    for f in (name, *order):
+        naming.agree(data, f, image[f].pc, len(image[f].words))
     fn = image[name]
     apart = frozenset(i for i, row in enumerate(fn.rows) if vectors.is_vector(row))
     signers = [f for f in (name, *order) if any(row.tag in SIGNING for row in image[f].rows)]
@@ -271,7 +283,9 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=()):
     target = pathlib.Path(out) / "OpenDoor" / name / "Paths.lean"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites) + vector_calls(name, sites, below), target
+    used = frozenset(i for way in plan.paths for i in way.words) | apart
+    warns = alignment.warnings(fn.rows, loose, listing.ANY_ADDRESS, used)
+    return over_calls(name, sites, signers) + out_of(fn.rows, name, gone, left) + table(fn.rows, plan.paths, sites) + vector_calls(name, sites, below) + warns, target
 
 
 def anywhere(text, name, pc):
@@ -385,10 +399,10 @@ def closest(rows, loose=(), never=(), library=()):
     return "total" if len(other) > 1 else "sum_ab"
 
 
-def go_on(rows, elf, name, out, loose=(), callees=(), never=(), library=(), tails=()):
+def go_on(rows, elf, name, out, loose=(), callees=(), never=(), library=(), tails=(), asked=()):
     """The last line: the files that are still to be written, an example, and the command that checks them, with the same options."""
-    same = [str(x) for option, values in (("--any-address", loose), ("--callee", callees), ("--never", never), ("--library", library)) for v in values for x in (option, v)]
-    command = shlex.join(["python3", "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", name, "--dir", str(out), *same])
+    same = [str(x) for option, values in (("--any-address", loose), ("--callee", map(naming.spelled, callees)), ("--never", never), ("--library", library), ("--constant", asked)) for v in values for x in (option, v)]
+    command = shlex.join(["python3", "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", naming.spelled(name), "--dir", str(out), *same])
     return (f"Go on: write {pathlib.Path(out) / 'OpenDoor' / name / 'Proof.lean'} and Example.lean, see chapters 4{', 6 to 10 and 13' if library else ' and 6 to 10'} of "
             f"docs/by-hand/README.md. The closest finished example is in docs/by-hand/examples/{closest(rows, loose, never, library)}."
             f"{listing.WITH_CALLEE if callees else ''}{''.join(tails)} Then run: {command}")
@@ -405,25 +419,30 @@ def main():
                         help="a function that this one reaches by BL, also through others; give each one once")
     parser.add_argument("--never", action="append", default=[], metavar="NAME",
                         help="a called function that does not come back (__stack_chk_fail, abort); the ways to its call are left out; the tool does not check that it never comes back")
+    parser.add_argument("--constant", action="append", default=[], metavar="NAME",
+                        help="a constant table or text of the program file (NAME, or NAME=ADDRESS:BYTES); needed for ADR/ADRP in files loaded at any address")
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args()
-    check.function(opts.elf.read_bytes(), opts.function)  # A wrong file or name ends here, with a clear line.
+    data = opts.elf.read_bytes()
+    opts.function, opts.callee, _, book = naming.take(data, opts.function, opts.callee)
+    check.function(data, opts.function, opts.constant)  # A wrong file or name ends here, with a clear line.
     try:
-        lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee, opts.never)
+        lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee, opts.never, opts.constant, book=book)
     except Gap as gap:
         raise SystemExit(f"ERROR: refused: {gap}") from None
     except ValueError as exc:
         raise SystemExit(f"ERROR: {exc}") from None
-    print("\n".join(lines))
+    print("\n".join([*naming.lines(data, [opts.function, *opts.callee]), *lines]))
     print(f"wrote {target}\nprogram file sha256 {hashlib.sha256(opts.elf.read_bytes()).hexdigest()}\n"
           "These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.")
     if shifted.movable(opts.elf.read_bytes()):
         print(shifted.HOW)
-    rows, _ = listing.rows_of(opts.function, listing.read(opts.elf, opts.function)[2])
+    rows, _ = listing.rows_of(opts.function, listing.read(opts.elf, opts.function, opts.constant)[2])
     print(go_on(rows, opts.elf, opts.function, opts.out, opts.any_address, opts.callee, opts.never,
                 assumed_calls(opts.elf, opts.function, opts.cut, opts.callee, opts.never),
-                [listing.tail_call(c["index"], c["names"], c["address"]) for c in listing.describe(opts.elf, opts.function)[0]["calls"]
-                 if c["tail"] and c["index"] in opts.cut]))
+                [listing.tail_call(c["index"], c["names"], c["address"]) for c in listing.describe(opts.elf, opts.function, asked=opts.constant)[0]["calls"]
+                 if c["tail"] and c["index"] in opts.cut],
+                opts.constant))
 
 
 if __name__ == "__main__":

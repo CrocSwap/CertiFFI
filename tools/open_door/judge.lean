@@ -6,7 +6,7 @@ import Lean
 KIND is `proved` (the callee brings its four modules) or `assumed` (only its listing and Paths: its claim must be a
 premise of NAME's `result`). In place of the callees: `library:CONTRACT:ADDRESS:SITE,...` for each function whose
 contract `Claim.Library.CONTRACT` the statement assumes; SITE is the address of each BL of NAME to it.
-Or in their place: `constant:ADDRESS:BYTE,...` for each constant of the program file that the statement names, in its order.
+Beside proved callees or alone: `constant:ADDRESS:BYTE,...` for each constant of the program file that the statement names, in its order.
 Or: `described:NAME:ADDRESS:STACK:RESULT:SITE,...` for each called function that the statement assumes by its description and model. RESULT is
 `void` or REGISTER.BITS, SITE as above. It brings only OpenDoor.NAME.Memory and OpenDoor.NAME.Model.
 
@@ -216,6 +216,7 @@ def isCode (env : Kernel.Environment) (type : Expr) : IO Bool := do
   return head.consumeMData == mkConst (claimNs ++ `Code)
 
 def calledName : Name := claimNs ++ `Called
+def worksWith : Name := claimNs ++ `Memory.WorksWith
 def certifiedWith : Name := claimNs ++ `Memory.CertifiedWith
 def certifiedNames : List Name := [claimNs ++ `Memory.Certified, claimNs ++ `Memory.CertifiedVector, certifiedWith]
 def vectorNames : List Name := [claimNs ++ `Memory.WorksVector, claimNs ++ `Memory.CertifiedVector]
@@ -307,7 +308,7 @@ def notWithCallees : List Name :=
   [`Array, `ArrayLoop, `Exact, `Frame, `FrameSigned, `Guarded, `InPlace, `NumberLoop, `Overlap, `ReadsBlocks, `Records, `Search, `SearchTwo,
     `Tables, `TwoArrays, `Updates, `Writes,
     `Called, `ArrayCalls.Satisfiable, `Calls.Satisfiable, `Memory.EveryRun, `Memory.EveryRunVector, `Memory.Satisfiable, `Memory.SatisfiableVector, `Memory.WhenInterrupted,
-    `Memory.WorksSigned, `Memory.WorksWith, `Memory.SatisfiableWith, `Memory.CertifiedWith,
+    `Memory.WorksSigned, `Memory.WorksWith, `Memory.SatisfiableWith, `Memory.CertifiedWith, `Memory.SmallWith,
     `ReadsBlocks.Satisfiable, `Scalar.Satisfiable].map (claimNs ++ ·)
 
 /-- The constants of the namespace Claim in `env` that take a code `f` and are propositions, and are in neither list.
@@ -408,12 +409,15 @@ def aboutConstants : List Name := [`FileData, `WorksWith, `SatisfiableWith, `Cer
 /-- Without --constant: bytes of the program file never stand in a statement of the library's words without being compared. -/
 def noConstants (env : Kernel.Environment) (stmt : Expr) (what : Name) : IO Unit := do
   if let (some n, _) := reaches env aboutConstants.contains stmt then
-    fail s!"the statement of {what} uses {n}, so it depends on bytes of the program file, or on an assumption about a called function. Give each constant with --constant, and each assumed function with --assumed. That is possible for the function itself, without --callee and --library"
+    fail s!"the statement of {what} uses {n}, so it depends on bytes of the program file, or on an assumption about a called function. Give each constant with --constant, and each assumed function with --assumed. Neither goes together with --library, and they don't go together with each other"
 
-/-- Refuse the statement `stmt` of `what` unless it is `Memory.CertifiedWith` with exactly these assumed functions, load address 0, exactly these constants and
-this code. Those four arguments are built here, and the kernel compares. The list of called codes must be empty: nobody has compared another code. The other arguments may not speak of constants in the memory again: `allowed`
+/-- Refuse the statement `stmt` of `what` unless it is `Memory.CertifiedWith` with exactly these assumed functions, load address 0, these constants (all of
+`wanted` in order when `exact`, or a duplicate-free subset for a proved callee), this code, and a written-out list of called codes drawn from `compared`
+(holding every code in `need`). Those arguments are built here, and the kernel compares. With assumed functions the list of called codes must be empty: nobody has
+compared another code. The remaining arguments may not speak of constants in the memory again: `allowed`
 could assume bytes that nobody has compared. A proof about a table needs no such words, and the words for its entries are not among them. -/
-def constantsShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name) (wanted : List Bytes) (stmt : Expr) (what : Name) (described : List Described := []) : IO Unit := do
+def constantsShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name) (wanted : List Bytes) (stmt : Expr) (what : Name)
+    (described : List Described := []) (compared : List Name := [code]) (need : List Name := []) (exact : Bool := true) : IO Unit := do
   let option := if described.isEmpty then "--constant" else "--assumed"
   let e := behindUser env new stmt
   unless e.getAppFn.constName? == some certifiedWith && !new.contains certifiedWith && (env.find? certifiedWith).isSome do
@@ -428,9 +432,19 @@ def constantsShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
   unless assumed.length == described.length do
     fail s!"{what} assumes something about {assumed.length} called functions, and {described.length} are given with --assumed. Give each one that the statement names, once and in its order"
   unless args[3]!.consumeMData == mkConst code do fail s!"the claim in {what} must be about {code} itself, written as that name"
-  unless (listItems args[4]!).any (·.isEmpty) do
+  let some reachedCodes := listItems args[4]!
+    | fail s!"the statement of {what} names called codes, but not as a list that is written out in place: [A.code, B.code]"
+  if !described.isEmpty && !reachedCodes.isEmpty then
     fail s!"the statement of {what} names called codes. With {option} that is not supported yet: write the empty list, []"
-  codesOK env new [code] stmt what
+  if compared == [code] && !reachedCodes.isEmpty then
+    fail s!"the statement of {what} names called codes, but no --callee was given. Give each called function with --callee"
+  for x in reachedCodes do
+    unless compared.any (mkConst · == x.consumeMData) && x.consumeMData != mkConst code do
+      fail s!"in {what}, the called code {x} is not one compared with the program file"
+  for c in need do
+    unless reachedCodes.any (·.consumeMData == mkConst c) do
+      fail s!"the list of called codes in {what} leaves out {c}, which the function reaches"
+  codesOK env new compared stmt what
   let bits (w n : Nat) := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit w) (mkRawNatLit n)
   let list (type : Expr) (es : List Expr) := es.foldr (fun e l => mkApp3 (mkConst ``List.cons [0]) type e l) (mkApp (mkConst ``List.nil [0]) type)
   let memory (n : Name) := mkConst (claimNs ++ `Memory ++ n)
@@ -452,16 +466,27 @@ def constantsShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantIn
   unless sameType env args[1]! (bits 64 0) do
     fail s!"the load address in {what} must be 0: this program file has fixed addresses"
   let some items := listItems args[2]! | fail s!"in {what}, write the list of constants out in place: [A, B]"
-  unless items.length == wanted.length do
-    fail s!"{what} names {items.length} constants, and {wanted.length} are given with --constant. Give each one that the statement names, once and in its order"
   let built := wanted.map fun (at', raw) =>
     mkApp2 (memory `Constant.mk) (mkRawNatLit at') (list (mkApp (mkConst ``BitVec) (mkRawNatLit 8)) (raw.map (bits 8)))
-  for ((item, own), (at', raw)) in (items.zip built).zip wanted do
-    unless sameType env (mkApp (memory `Constant.at_) item) (mkRawNatLit at') do
-      fail s!"a constant in {what} has another address than the one given with --constant, {hexadecimal at'}. Give them in the order of the statement"
-    unless sameType env item own do
-      fail s!"the {raw.length} bytes at {hexadecimal at'} in {what} and in the program file differ"
-  let whole := mkAppN (mkConst certifiedWith) (#[list (memory `Assumed) builtAssumed, bits 64 0, list (memory `Constant) built, mkConst code] ++ args.extract 4 args.size)
+  let expected ← if exact then do
+    unless items.length == wanted.length do
+      fail s!"{what} names {items.length} constants, and {wanted.length} are given with --constant. Give each one that the statement names, once and in its order"
+    for ((item, own), (at', raw)) in (items.zip built).zip wanted do
+      unless sameType env (mkApp (memory `Constant.at_) item) (mkRawNatLit at') do
+        fail s!"a constant in {what} has another address than the one given with --constant, {hexadecimal at'}. Give them in the order of the statement"
+      unless sameType env item own do
+        fail s!"the {raw.length} bytes at {hexadecimal at'} in {what} and in the program file differ"
+    pure built
+  else do
+    let mut matched : List Expr := []
+    for item in items do
+      let some own := built.find? (sameType env item ·)
+        | fail s!"a constant in {what} does not match any constant given with --constant. Give every constant that a called function reads with --constant, and list it in the caller's statement too"
+      if matched.any (sameType env · own) then
+        fail s!"{what} lists the same constant twice"
+      matched := matched ++ [own]
+    pure matched
+  let whole := mkAppN (mkConst certifiedWith) (#[list (memory `Assumed) builtAssumed, bits 64 0, list (memory `Constant) expected, mkConst code] ++ args.extract 4 args.size)
   unless sameType env stmt whole do fail s!"the statement of {what} is not the claim that judge.lean builds from the program file"
   for a in args.extract 4 args.size do
     if let (some n, _) := reaches env (fun n => aboutConstants.contains n || n == libraryEnd || libraryNs.isPrefixOf n) a then
@@ -934,70 +959,200 @@ partial def argumentsOnly (env : Kernel.Environment) (new : Std.HashMap Name Con
     if let some h := e.getAppFn.constName? then
       if new.contains h then
         if left == 0 then fail s!"{what} has too many definitions behind each other"
-        let some more := unfoldOnce env e | no
-        return ← argumentsOnly env new what s more.headBeta (left - 1)
+        -- A theorem or a constructor can't be opened. Then its arguments are looked at below, as for a word of the library: `s` itself is still refused.
+        if let some more := unfoldOnce env e then return ← argumentsOnly env new what s more.headBeta (left - 1)
     go e.getAppFn
     for a in args do go a
   | _ => no
 
-/-- The claim of the library behind `Claim.Anywhere`, and the statement whose conditions the example must meet: that for one load address, with `Small` in the
-place of `allowed`. -/
-def behindAnywhere (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name) (stmt : Expr) (what : Name) : IO (Name × Expr) := do
+def checkKernelBool (env : Kernel.Environment) (declName : Name) (test : Expr) (why : String) : IO Unit := do
+  let bool := mkConst ``Bool
+  let yes := mkConst ``true
+  let type := mkApp3 (mkConst ``Eq [1]) bool test yes
+  let value := mkApp2 (mkConst ``Eq.refl [1]) bool yes
+  unless (env.addDeclCore 0 0 (.thmDecl { name := declName, levelParams := [], type, value }) none).toBool do
+    fail why
+
+def checkKernelBoolBase (env : Kernel.Environment) (declName : Name) (test : Expr) (why : String) : IO Unit := do
+  let bool := mkConst ``Bool
+  let yes := mkConst ``true
+  let long := mkApp (mkConst ``BitVec) (mkRawNatLit 64)
+  let type := mkForall `base .default long (mkApp3 (mkConst ``Eq [1]) bool test yes)
+  let value := mkLambda `base .default long (mkApp2 (mkConst ``Eq.refl [1]) bool yes)
+  unless (env.addDeclCore 0 0 (.thmDecl { name := declName, levelParams := [], type, value }) none).toBool do
+    fail why
+
+/-- The claim of the library behind `Claim.Anywhere`, and the statement whose conditions the example must meet: that for one load address, with `Small`
+(or `SmallWith` when constants are given) in the place of `allowed`. -/
+def behindAnywhere (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name)
+    (address count : Nat) (wanted : List Bytes) (stmt : Expr) (what : Name) : IO (Name × Expr) := do
   let anywhere := claimNs ++ `Anywhere
   let library (n : Name) := !new.contains n && (env.find? n).isSome
-  unless library anywhere && library (claimNs ++ `Memory.byArguments) && library (claimNs ++ `Memory.Small) do fail s!"the library has no {anywhere}"
-  let form := s!"Linux may load this file at any address. So {what} must be written as `Claim.Anywhere fun base => ...`, and directly behind it one of the claims {movableClaims} about `{code} base`"
-  let .app (.const outer _) inner := stmt.consumeMData | fail form
-  let .lam _ _ body _ := inner.consumeMData | fail form
-  unless outer == anywhere do fail form
-  let body := body.consumeMData
-  let some head := body.getAppFn.constName? | fail form
-  unless movableClaims.contains head && library head do fail form
-  let names := params env head
-  let args := body.getAppArgs
-  unless names.size == args.size do fail form
-  let arg (n : Name) : Option Expr := (names.idxOf? n).bind (args[·]?)
-  let some at' := names.idxOf? `f | fail form
-  unless args[at']!.consumeMData == .app (mkConst code) (.bvar 0) do fail form
-  if names.contains `reaches then
-    unless (arg `reaches).bind listItems == some [] do fail s!"in {what}, the list of called codes must be `[]` for a file that is loaded at any address"
-  for (n, x) in names.zip args do
-    if n == `f || n == `reaches then continue      -- Both are fixed above.
-    if x.hasLooseBVars then fail s!"in {what}, the load address may stand only in `{code} base`. It stands in `{n}`, too"
-    -- No second code, neither here nor behind a definition of the user.
-    let mut used := x.getUsedConstants
-    for c in reached new x do
-      if let some ci := new[c]? then used := used ++ ci.type.getUsedConstants ++ (ci.value? (allowOpaque := true)).elim #[] (·.getUsedConstants)
-    for m in used do
-      let some ci := env.find? m | fail s!"unknown constant {m}"
-      if m == code || (claimNs ++ `Code).isPrefixOf m || !new.contains m && (← isCode env ci.type) then
-        fail s!"in {what}, `{n}` speaks of a code ({m}). For a file that is loaded at any address only the claim itself may"
-  let most := 2^23
-  if [claimNs ++ `Frame, claimNs ++ `FrameSigned].contains head then
-    unless ((arg `frame).bind (number env)).any (· ≤ most) do fail s!"in {what}, `frame` must be a number of at most {most}"
-  if [claimNs ++ `Memory.Works, claimNs ++ `Memory.WorksSigned].contains head then
-    let some [allowed, stack, blocks, arrays, inputs] := [`allowed, `stack, `blocks, `arrays, `inputs].mapM arg | fail form
+  if wanted.isEmpty then
+    unless library anywhere && library (claimNs ++ `Memory.byArguments) && library (claimNs ++ `Memory.Small) do fail s!"the library has no {anywhere}"
+    let form := s!"Linux may load this file at any address. So {what} must be written as `Claim.Anywhere fun base => ...`, and directly behind it one of the claims {movableClaims} about `{code} base`"
+    let .app (.const outer _) inner := stmt.consumeMData | fail form
+    let .lam _ _ body _ := inner.consumeMData | fail form
+    unless outer == anywhere do fail form
+    let body := body.consumeMData
+    let some head := body.getAppFn.constName? | fail form
+    unless movableClaims.contains head && library head do fail form
+    let names := params env head
+    let args := body.getAppArgs
+    unless names.size == args.size do fail form
+    let arg (n : Name) : Option Expr := (names.idxOf? n).bind (args[·]?)
+    let some at' := names.idxOf? `f | fail form
+    unless args[at']!.consumeMData == .app (mkConst code) (.bvar 0) do fail form
+    if names.contains `reaches then
+      unless (arg `reaches).bind listItems == some [] do fail s!"in {what}, the list of called codes must be `[]` for a file that is loaded at any address"
+    for (n, x) in names.zip args do
+      if n == `f || n == `reaches then continue      -- Both are fixed above.
+      if x.hasLooseBVars then fail s!"in {what}, the load address may stand only in `{code} base`. It stands in `{n}`, too"
+      -- No second code, neither here nor behind a definition of the user.
+      let mut used := x.getUsedConstants
+      for c in reached new x do
+        if let some ci := new[c]? then used := used ++ ci.type.getUsedConstants ++ (ci.value? (allowOpaque := true)).elim #[] (·.getUsedConstants)
+      for m in used do
+        let some ci := env.find? m | fail s!"unknown constant {m}"
+        if m == code || (claimNs ++ `Code).isPrefixOf m || !new.contains m && (← isCode env ci.type) then
+          fail s!"in {what}, `{n}` speaks of a code ({m}). For a file that is loaded at any address only the claim itself may"
+    let most := 2^23
+    if [claimNs ++ `Frame, claimNs ++ `FrameSigned].contains head then
+      unless ((arg `frame).bind (number env)).any (· ≤ most) do fail s!"in {what}, `frame` must be a number of at most {most}"
+    if [claimNs ++ `Memory.Works, claimNs ++ `Memory.WorksSigned].contains head then
+      let some [allowed, stack, blocks, arrays, inputs] := [`allowed, `stack, `blocks, `arrays, `inputs].mapM arg | fail form
+      let .lam _ _ b _ ← lambdas env new s!"`allowed` in {what}" 1 allowed | fail form
+      let s : FVarId := ⟨`state⟩
+      argumentsOnly env new s!"`allowed` in {what}" s (b.instantiate1 (.fvar s))
+      let .lam _ _ (.lam _ _ (.lam _ _ room _) _) _ ← lambdas env new s!"`stack` in {what}" 3 stack | fail form
+      unless (number env room).isSome do fail s!"`stack` in {what} must be a number for a file that is loaded at any address"
+      let test := mkApp3 (mkConst (claimNs ++ `Memory.byArguments)) blocks arrays inputs
+      let bool := mkConst ``Bool
+      let yes := mkConst ``true
+      let type := mkApp3 (mkConst ``Eq [1]) bool test yes
+      let value := mkApp2 (mkConst ``Eq.refl [1]) bool yes
+      unless (env.addDeclCore 0 0 (.thmDecl { name := `OpenDoorArguments, levelParams := [], type, value }) none).toBool do
+        fail s!"{what}: for a file that is loaded at any address, `inputs`, `blocks` and `arrays` may name only the registers x0 to x7, at most 64 blocks and arrays are allowed, the `parts` of a block must lie inside it, in order and without overlap, each at a multiple of its size (1, 2, 4 or 8 bytes), and every pointer or length in memory must be one of the `parts` of a declared block that is read, or the length may be the first element of its own array (Claim.Memory.byArguments)"
+      let small := mkApp4 (mkConst (claimNs ++ `Memory.Small)) blocks arrays allowed stack
+      let some place := names.idxOf? `allowed | fail form
+      return (head, mkAppN body.getAppFn (args.set! place small) |>.instantiate1 exampleBase)
+    return (head, body.instantiate1 exampleBase)
+  else
+    -- File at any address WITH constants: directly behind `Claim.Anywhere` only `Memory.WorksWith`.
+    let memory (n : Name) := mkConst (claimNs ++ `Memory ++ n)
+    for req in [anywhere, worksWith, claimNs ++ `Memory.Constant, claimNs ++ `Memory.Constant.mk, claimNs ++ `Memory.Constant.at_,
+        claimNs ++ `Memory.Assumed, claimNs ++ `Memory.constantsSound, claimNs ++ `Memory.outsideInFile,
+        claimNs ++ `Memory.Works.headerSound, claimNs ++ `Memory.alignedFor, claimNs ++ `Memory.ArrayArg.anyAddress,
+        claimNs ++ `Memory.byArguments, claimNs ++ `Memory.SmallWith] do
+      unless library req do fail s!"the library has no {req}. Import CertiFFI.Card.Entry.CallSafety.AnywhereConstants"
+    let form := s!"Linux may load this file at any address, and --constant was given. So {what} must be written as `Claim.Anywhere fun base => {worksWith} [] base [...] ({code} base) [] ...`, with `Memory.WorksWith` directly behind `Claim.Anywhere`"
+    let .app (.const outer _) inner := stmt.consumeMData | fail form
+    let .lam _ _ body _ := inner.consumeMData | fail form
+    unless outer == anywhere do fail form
+    let body := body.consumeMData
+    let some head := body.getAppFn.constName? | fail form
+    unless head == worksWith && library head do fail form
+    let names := params env worksWith
+    let args := body.getAppArgs
+    unless names.extract 0 5 == #[`assumed, `base, `data, `f, `reaches] && names.size == args.size do
+      fail s!"judge.lean does not know this form of {worksWith}"
+    let arg (n : Name) : Option Expr := (names.idxOf? n).bind (args[·]?)
+    unless (listItems args[0]!).any (·.isEmpty) do
+      fail s!"the statement of {what} assumes something about called functions. Its first argument must be the empty list, written []"
+    unless args[1]!.consumeMData == .bvar 0 do
+      fail s!"in {what}, the second argument of WorksWith must be the bound load address `base` itself"
+    unless args[3]!.consumeMData == .app (mkConst code) (.bvar 0) do
+      fail s!"in {what}, the code argument of WorksWith must be `{code} base`"
+    unless (listItems args[4]!).any (·.isEmpty) do
+      fail s!"in {what}, the list of called codes must be `[]` for a file that is loaded at any address"
+    unless wanted.length ≤ 16 do
+      fail s!"{what}: {wanted.length} constants were given with --constant. For a file that is loaded at any address at most 16 constants are allowed (Claim.Memory.SmallWith)"
+    if args[2]!.hasLooseBVars then
+      fail s!"in {what}, the load address `base` may not stand in the list of constants `data`"
+    let some items := listItems args[2]! | fail s!"in {what}, write the list of constants out in place: [A, B]"
+    unless items.length == wanted.length do
+      fail s!"{what} names {items.length} constants, and {wanted.length} are given with --constant. Give each one that the statement names, once and in its order"
+    let bits (w n : Nat) := mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit w) (mkRawNatLit n)
+    let list (type : Expr) (es : List Expr) := es.foldr (fun e l => mkApp3 (mkConst ``List.cons [0]) type e l) (mkApp (mkConst ``List.nil [0]) type)
+    let built := wanted.map fun (at', raw) =>
+      mkApp2 (memory `Constant.mk) (mkRawNatLit at') (list (mkApp (mkConst ``BitVec) (mkRawNatLit 8)) (raw.map (bits 8)))
+    for ((item, own), (at', raw)) in (items.zip built).zip wanted do
+      unless sameType env (mkApp (memory `Constant.at_) item) (mkRawNatLit at') do
+        fail s!"a constant in {what} has another distance than the one given with --constant, {hexadecimal at'} (the address that `readelf -sW` prints, without the load address). Give them in the order of the statement"
+      unless sameType env item own do
+        fail s!"the {raw.length} bytes at {hexadecimal at'} in {what} and in the program file differ"
+    let dataBuilt := list (memory `Constant) built
+    -- Check no `base`, no code, and none of `aboutConstants` or `Claim.Library` in any other argument (nor in `data`).
+    for (n, x) in names.zip args do
+      if [`assumed, `base, `f, `reaches].contains n then continue
+      if x.hasLooseBVars then
+        fail s!"in {what}, the load address may stand only as the second argument of WorksWith and in `{code} base`. It stands in `{n}`, too"
+      let mut used := x.getUsedConstants
+      for c in reached new x do
+        if let some ci := new[c]? then used := used ++ ci.type.getUsedConstants ++ (ci.value? (allowOpaque := true)).elim #[] (·.getUsedConstants)
+      for m in used do
+        let some ci := env.find? m | fail s!"unknown constant {m}"
+        if m == code || (claimNs ++ `Code).isPrefixOf m || !new.contains m && (← isCode env ci.type) then
+          fail s!"in {what}, `{n}` speaks of a code ({m}). For a file that is loaded at any address only the claim itself may"
+      if let (some bad, _) := reaches env (fun m => aboutConstants.contains m || m == libraryEnd || libraryNs.isPrefixOf m) x then
+        fail s!"in {what}, `{n}` uses {bad} beside the list of constants. Only the bytes in that list are compared"
+    let some [blocks, arrays, inputs, meet, kept, answer, results, allowed, stack, steps, value] :=
+      [`blocks, `arrays, `inputs, `meet, `kept, `answer, `results, `allowed, `stack, `steps, `value].mapM arg | fail form
+    -- `allowed`, `value`, `steps` may inspect `s` only through `Claim.arg bits s r` with r ≤ 7; `stack` must be a constant number.
     let .lam _ _ b _ ← lambdas env new s!"`allowed` in {what}" 1 allowed | fail form
-    let s : FVarId := ⟨`state⟩
-    argumentsOnly env new s!"`allowed` in {what}" s (b.instantiate1 (.fvar s))
+    let sA : FVarId := ⟨`state⟩
+    argumentsOnly env new s!"`allowed` in {what}" sA (b.instantiate1 (.fvar sA))
     let .lam _ _ (.lam _ _ (.lam _ _ room _) _) _ ← lambdas env new s!"`stack` in {what}" 3 stack | fail form
-    unless (number env room).isSome do fail s!"`stack` in {what} must be a number for a file that is loaded at any address"
-    let test := mkApp3 (mkConst (claimNs ++ `Memory.byArguments)) blocks arrays inputs
-    let bool := mkConst ``Bool
-    let yes := mkConst ``true
-    let type := mkApp3 (mkConst ``Eq [1]) bool test yes
-    let value := mkApp2 (mkConst ``Eq.refl [1]) bool yes
-    unless (env.addDeclCore 0 0 (.thmDecl { name := `OpenDoorArguments, levelParams := [], type, value }) none).toBool do
-      fail s!"{what}: for a file that is loaded at any address, `inputs`, `blocks` and `arrays` may name only the registers x0 to x7, at most 64 blocks and arrays are allowed, the `parts` of a block must lie inside it, in order and without overlap, each at a multiple of its size (1, 2, 4 or 8 bytes), and every pointer or length in memory must be one of the `parts` of a declared block that is read, or the length may be the first element of its own array (Claim.Memory.byArguments)"
-    let small := mkApp4 (mkConst (claimNs ++ `Memory.Small)) blocks arrays allowed stack
+    let some stackNum := number env room | fail s!"`stack` in {what} must be a number for a file that is loaded at any address"
+    let .lam _ _ vb _ ← lambdas env new s!"`value` in {what}" 1 value | fail form
+    let sV : FVarId := ⟨`stateValue⟩
+    argumentsOnly env new s!"`value` in {what}" sV (vb.instantiate1 (.fvar sV))
+    let mut st := bare steps
+    for _ in [0:1000] do
+      let some h := st.getAppFn.constName? | break
+      unless new.contains h do break
+      let some more := unfoldOnce env st | break
+      st := bare more
+    match st.getAppFnArgs with
+    | (``Option.none, #[_]) => pure ()
+    | (``Option.some, #[_, k]) =>
+      let .lam _ _ sb _ ← lambdas env new s!"`steps` in {what}" 1 k | fail form
+      let sK : FVarId := ⟨`stateSteps⟩
+      argumentsOnly env new s!"`steps` in {what}" sK (sb.instantiate1 (.fvar sK))
+    | _ => fail s!"`steps` in {what} must be `none` or `some (fun ...)` for a file that is loaded at any address"
+    -- Kernel checks matching CertifiedWith and Anywhere: constantsSound, outsideInFile, dataAligned, byArguments, headerSound, alignedFor.
+    checkKernelBool env `OpenDoorConstantsSound (mkApp (memory `constantsSound) dataBuilt)
+      s!"{what}: the constants fail Claim.Memory.constantsSound (empty, at distance 0, ending above 2^54, or disagreeing where they overlap)"
+    let nat := mkConst ``Nat
+    let pairTy := mkApp2 (mkConst ``Prod [0, 0]) nat nat
+    let codeList := list pairTy [mkApp4 (mkConst ``Prod.mk [0, 0]) nat nat (mkRawNatLit address) (mkRawNatLit count)]
+    checkKernelBool env `OpenDoorOutsideInFile (mkApp2 (memory `outsideInFile) dataBuilt codeList)
+      s!"{what}: a constant shares bytes with the code of {code} (Claim.Memory.outsideInFile)"
+    let isEmp := mkApp2 (mkConst ``List.isEmpty [0]) (memory `Constant) dataBuilt
+    let anyAddr := mkApp3 (mkConst ``List.any [0]) (memory `ArrayArg) arrays (mkConst (claimNs ++ `Memory.ArrayArg.anyAddress))
+    checkKernelBool env `OpenDoorDataAligned (mkApp2 (mkConst ``or) isEmp (mkApp (mkConst ``not) anyAddr))
+      s!"{what}: an array at any address (ArrayArg.anyAddress) is not allowed beside a constant (dataAligned)"
+    checkKernelBool env `OpenDoorArguments (mkApp3 (memory `byArguments) blocks arrays inputs)
+      s!"{what}: for a file that is loaded at any address, `inputs`, `blocks` and `arrays` may name only the registers x0 to x7, at most 64 blocks and arrays are allowed, the `parts` of a block must lie inside it, in order and without overlap, each at a multiple of its size (1, 2, 4 or 8 bytes), and every pointer or length in memory must be one of the `parts` of a declared block that is read, or the length may be the first element of its own array (Claim.Memory.byArguments)"
+    checkKernelBool env `OpenDoorHeaderSound (mkAppN (memory `Works.headerSound) #[blocks, arrays, inputs, meet, kept, answer, results, mkRawNatLit stackNum])
+      s!"{what}: the header fails Claim.Memory.Works.headerSound (check blocks, arrays, inputs, meet, stack alignment/bound, kept, answer, results)"
+    checkKernelBoolBase env `OpenDoorAligned (mkApp2 (memory `alignedFor) arrays (.app (mkConst code) (.bvar 0)))
+      s!"{what}: the alignments of {code} fail Claim.Memory.alignedFor (with --constant, every access must have its natural alignment; do not use --any-address)"
+    -- Verify whole statement equals the canonical statement built from the program file.
+    let canonArgs := #[mkApp (mkConst ``List.nil [0]) (memory `Assumed), .bvar 0, dataBuilt, .app (mkConst code) (.bvar 0),
+      mkApp (mkConst ``List.nil [0]) (mkConst (claimNs ++ `Code))] ++ args.extract 5 args.size
+    let canonStmt := mkApp (mkConst anywhere) (mkLambda `base .default (mkApp (mkConst ``BitVec) (mkRawNatLit 64)) (mkAppN (mkConst worksWith) canonArgs))
+    unless sameType env stmt canonStmt do
+      fail s!"the statement of {what} is not the claim that judge.lean builds from the program file"
+    let smallWith := mkAppN (memory `SmallWith) #[args[2]!, .app (mkConst code) (.bvar 0), blocks, arrays, allowed, stack]
     let some place := names.idxOf? `allowed | fail form
-    return (head, mkAppN body.getAppFn (args.set! place small) |>.instantiate1 exampleBase)
-  return (head, body.instantiate1 exampleBase)
+    return (worksWith, (mkAppN body.getAppFn (args.set! place smallWith)).instantiate1 exampleBase)
 
 /-- For tests: what `sameCode` and `behindAnywhere` say about the definitions `names`, which need no proof. A name with the type of a code or a
 function to it is compared with the words given, any other is a statement about `code`. `STATEMENT+THEOREM`: the theorem shows a call that meets the
 conditions. `check` never calls this. -/
-unsafe def anywhereForms (dir : System.FilePath) (mods : List Name) (address : Nat) (words widths : List Nat) (code : Name) (names : List String) : IO Json := do
+unsafe def anywhereForms (dir : System.FilePath) (mods : List Name) (address : Nat) (words widths : List Nat) (code : Name)
+    (names : List String) (constants : List Bytes := []) : IO Json := do
   let (library, env, new, _) ← load dir mods fun m i => s!"{m} imports {i}, which is not of the library and not in the list"
   let mut out := #[]
   for asked in names do
@@ -1007,7 +1162,7 @@ unsafe def anywhereForms (dir : System.FilePath) (mods : List Name) (address : N
     let said ← try
         if isStatement then
           let some e := ci.value? | fail s!"{n} has no value"
-          let (head, one) ← behindAnywhere env new code e n
+          let (head, one) ← behindAnywhere env new code address words.length constants e n
           if let [_, example'] := asked.splitOn "+" then
             _ ← conditionsHold env new (withNames library new) code n example'.toName one false false {} exampleBase
           pure s!"accepted: {head}"
@@ -1128,10 +1283,16 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   for (c, other) in callees.zip others do
     unless c.2.2.2.2 do continue
     let (r, _, _, known) ← checkOne other
-    let (assumed, _, _) ← shape r.type (other ++ `code) r.name
-    unless assumed.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
-    codesOK r.type r.name
-    noConstants env r.type r.name
+    if !constants.isEmpty then
+      let (pre, _) ← premises env new r.type
+      unless pre.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
+    if !constants.isEmpty && (behindUser env new r.type).getAppFn.constName? == some certifiedWith then
+      constantsShape env new (other ++ `code) constants r.type r.name (compared := compared) (exact := false)
+    else
+      let (assumed, _, _) ← shape r.type (other ++ `code) r.name
+      unless assumed.isEmpty do fail s!"the statement of {r.name} has premises. A callee given with --callee must be proved without them; give it with --assumed"
+      codesOK r.type r.name
+      noConstants env r.type r.name
     let (lctx, own) ← ownAssumptions env new r.type r.name
     owns := owns.push (r.name, lctx, own)
     calleeHolds := calleeHolds.push (← holds other r.type (!own.isEmpty) false known)
@@ -1141,9 +1302,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   if callees.all (·.2.2.2.2) then
     let _ ← theoremAt (ns ++ `Example.runs)
   if moved && stated.contains ns then fail s!"{ns} stores a position. That is not supported yet for a file that is loaded at any address"
-  let behind ← if moved then some <$> behindAnywhere env new code result.type result.name else pure none
+  let behind ← if moved then some <$> behindAnywhere env new code address words.length constants result.type result.name else pure none
   if let some p ← position ns result.type then positions := positions.push p
-  if constants.isEmpty && described.isEmpty then noConstants env result.type result.name else constantsShape env new code constants result.type result.name described
+  if constants.isEmpty && described.isEmpty then noConstants env result.type result.name else if !moved then constantsShape env new code constants result.type result.name described compared (others.map (· ++ `code)) true
   -- An assumed library function never goes unnoticed. `CertifiedWith` itself uses `EndedLibrary`; its arguments were read above.
   if library'.isEmpty && constants.isEmpty && described.isEmpty then
     if let (some n, _) := reaches env (fun n => n == libraryEnd || libraryNs.isPrefixOf n) result.type then
@@ -1152,7 +1313,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   codesOK result.type result.name
   let part ← if library'.isEmpty then pure { lctx := {}, found := #[], machine := #[] } else libraryShape env new code library' result.type result.name
   -- Without callees the form of the statement is free.
-  let (assumed, body) ← if callees.isEmpty then pure (#[], result.type) else do
+  let (assumed, body) ← if callees.isEmpty || !constants.isEmpty then pure (#[], result.type) else do
     let (a, b, _) ← shape result.type code result.name (others.map (· ++ `code))
     pure (a, b)
   -- A premise is allowed only for an assumed callee: each assumed callee has one that speaks of its code, and each
@@ -1224,7 +1385,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   -- A premise is a closed claim about a compared code, so `can_hold` proves that it is true. With an assumed callee nobody has to:
   -- there `Example.satisfiable` above shows it for the claim, which has no other conditions.
   let assumes := owns.any fun (n, _, own) => n == result.name && !own.isEmpty
-  if !constants.isEmpty && assumes then fail s!"{result.name} assumes what some code does. That is not supported together with --constant"
+  if !constants.isEmpty && owns.any (!·.2.2.isEmpty) then fail s!"a statement assumes what some code does. That is not supported together with --constant"
   if !described.isEmpty && assumes then fail s!"{result.name} assumes what some code does beside its list of assumed functions. Only what stands in that list can be assumed"
   if moved && assumes then fail s!"{result.name} assumes what some code does. That is not supported yet for a file that is loaded at any address"
   let (shownBy, wanted, left) ← match behind with
@@ -1258,7 +1419,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let meanings := meanings ++ inExample.filter (!meanings.contains ·)
   -- The claim text of the library that the statement applies to `code` itself, if it is one.
   let target := if callees.isEmpty then result.type.consumeMData else body
-  let claim := if !constants.isEmpty || !described.isEmpty then certifiedWith.toString else if let some (head, _) := behind then head.toString else match target.getAppFn with
+  let claim := if let some (head, _) := behind then head.toString else if !constants.isEmpty || !described.isEmpty then certifiedWith.toString else match target.getAppFn with
     | .const n _ => if claimNs.isPrefixOf n && !new.contains n && target.getAppArgs.contains (mkConst code) then n.toString else ""
     | _ => ""
   let shownCallees ← (calleeStatements.zip calleeHolds).mapM fun ((n, ty), by', _, left) => do
@@ -1325,9 +1486,11 @@ unsafe def main (args : List String) : IO UInt32 := do
     | "--constants" :: dir :: mods :: code :: stmt :: constants =>
       IO.println (← constantsOnly dir ((mods.splitOn ",").map (·.toName)) code.toName stmt.toName (← constants.mapM bytesOf)).compress
       return 0
-    | "--anywhere" :: dir :: mods :: address :: words :: widths :: code :: names =>
+    | "--anywhere" :: dir :: mods :: address :: words :: widths :: code :: rest =>
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
-      IO.println (← anywhereForms dir ((mods.splitOn ",").map (·.toName)) address.toNat! (list words) (list widths) code.toName names).compress
+      let (constArgs, names) := rest.partition (·.startsWith "constant:")
+      let constants ← constArgs.mapM bytesOf
+      IO.println (← anywhereForms dir ((mods.splitOn ",").map (·.toName)) address.toNat! (list words) (list widths) code.toName names constants).compress
       return 0
     | name :: dir :: address :: words :: widths :: more =>
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
@@ -1346,8 +1509,8 @@ unsafe def main (args : List String) : IO UInt32 := do
       let described ← described.mapM describedOf
       for (n, _) in described do
         if (described.filter (·.1 == n)).length > 1 then fail s!"{n} is given twice as an assumed function"
-      unless constants.isEmpty || more.isEmpty && assumptions.isEmpty && anywhere.isEmpty do
-        fail "constant: together with callees, library: or anywhere is not supported"
+      unless constants.isEmpty || assumptions.isEmpty && (anywhere.isEmpty || more.isEmpty) do
+        fail "constant: together with library:, or with callees and anywhere, is not supported"
       let constants ← constants.mapM bytesOf
       unless anywhere.isEmpty || more.isEmpty && assumptions.isEmpty do fail "anywhere together with callees or library: is not supported"
       let assumptions ← assumptions.mapM fun c => match c.splitOn ":" with
@@ -1358,6 +1521,8 @@ unsafe def main (args : List String) : IO UInt32 := do
         | [n, a, w, x, "proved"] => pure (n, a.toNat!, list w, list x, true)
         | [n, a, w, x, "assumed", _, _, _] => pure (n, a.toNat!, list w, list x, false)
         | _ => fail s!"a callee is NAME:ADDRESS:WORD,...:WIDTH,...:proved or :assumed:CALLEE,...:REGISTER,...:data or no-data, not {c}"
+      unless constants.isEmpty || callees.all (·.2.2.2.2) do
+        fail "constant: together with an assumed callee is not supported"
       let some followed := (more.map (·.splitOn ":")).filterMapM fun
           | [n, _, _, _, "assumed", r, w, d] => do
             guard (d == "data" || d == "no-data")

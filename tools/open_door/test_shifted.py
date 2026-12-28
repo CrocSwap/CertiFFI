@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the reader for files that are loaded at any address. Each wrong file differs in one point from one that is accepted."""
+import contextlib
+import io
+from pathlib import Path
 import struct
+import sys
+import tempfile
 import unittest
+from unittest import mock
 
-from . import listing, shifted
+from . import listing, paths, shifted
 
 ADD, RET = 0x8B010000, 0xD65F03C0
 TEXT, DATA, SIZE = 0x1000, 0x10000000, 0x1000       # The code, the segment that can be written, and its bytes
@@ -17,12 +23,11 @@ def note(bits, kind=0xc0000000):
 
 
 def program(words=(ADD, RET), *, relocations=((FREE, RELATIVE, 0),), relr=(), tags=(), without=(), change=None, loads=None, kind=3, place=TEXT, info=0x12,
-            loader=None, notes=None, table=11, symbols=(), size=None, closed=None):
+            loader=None, notes=None, table=11, symbols=(), size=None, closed=None, names=b"\0f\0g\0", extra_sections=()):
     """A file with a segment for code at 0 and one for data at DATA. `change` maps a tag of the table for the loader to another value."""
     code = struct.pack(f"<{len(words)}I", *words)
     rela = b"".join(struct.pack("<QQq", at, sym << 32 | what, 0) for at, what, sym in relocations)
     short = struct.pack(f"<{len(relr)}Q", *relr)
-    names = b"\0f\0g\0"
     syms = bytes(24) + struct.pack("<IBBHQQ", 1, info, 0, 1, place, len(code) if size is None else size) + b"".join(symbols)
     assert len(rela) + len(short) < 0x400
     known = {7: TABLES, 8: len(rela), 9: 24, 6: 0xa00, 3: GOT} | ({36: TABLES + len(rela), 35: len(short), 37: 8} if relr else {}) | (change or {})
@@ -39,8 +44,8 @@ def program(words=(ADD, RET), *, relocations=((FREE, RELATIVE, 0),), relr=(), ta
         data[at:at + len(raw)] = raw
     row = lambda *x: struct.pack("<IIQQQQIIQQ", *x)
     sections = (row(*[0] * 10) + row(0, 1, 6, TEXT, TEXT, 0x1000, 0, 0, 4, 0) + row(0, table, 2, 0xa00, 0xa00, len(syms), 3, 1, 8, 24) +
-                row(0, 3, 2, 0xb00, 0xb00, len(names), 0, 0, 1, 0))
-    data[0:64] = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", kind, 183, 1, 0, 64, len(data), 0, 64, 56, len(heads), 64, 4, 3)
+                row(0, 3, 2, 0xb00, 0xb00, len(names), 0, 0, 1, 0) + b"".join(row(*s) for s in extra_sections))
+    data[0:64] = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", kind, 183, 1, 0, 64, len(data), 0, 64, 56, len(heads), 64, 4 + len(extra_sections), 3)
     return bytes(data) + sections
 
 
@@ -149,6 +154,140 @@ class Reader(unittest.TestCase):
         fixed = listing.lean("f", TEXT, (ADD, RET), listing.rows_of("f", (ADD, RET))[0], "0" * 64)
         self.assertNotIn("base :", fixed.replace("(base := ", ""))
         self.assertNotIn("Anywhere", fixed)
+
+
+def adr(rd, disp):
+    """64-bit ADR Xrd, #disp."""
+    return 0x10000000 | ((disp & 3) << 29) | (((disp >> 2) & (1 << 19) - 1) << 5) | rd
+
+
+def adrp(rd, page_delta):
+    """64-bit ADRP Xrd, #(page_delta << 12)."""
+    return 0x90000000 | ((page_delta & 3) << 29) | (((page_delta >> 2) & (1 << 19) - 1) << 5) | rd
+
+
+def add_imm(rd, rn, imm12):
+    """64-bit ADD Xrd, Xrn, #imm12."""
+    return 0x91000000 | ((imm12 & 0xfff) << 10) | (rn << 5) | rd
+
+
+def ldr_uoff(size, rt, rn, off):
+    """Unsigned-offset integer load (LDRB/LDRH/LDR w/LDR x) from [Xrn, #off]."""
+    assert off % (1 << size) == 0
+    return (size << 30) | 0x39400000 | (((off >> size) & 0xfff) << 10) | (rn << 5) | rt
+
+
+PACIASP = 0xD503233F
+OLD_ADR_MSG = "instruction 0 of f takes an address in the program file (ADR or ADRP). For a file that is loaded at any address this is not supported yet"
+
+
+class ConstantAddresses(unittest.TestCase):
+    """Step 1 tests for PC-relative constant addresses in movable (DYN) files."""
+    TAB = 0x1800
+    RANGES = ((TAB, 8),)
+
+    def accepted(self, words, ranges=RANGES, **how):
+        self.assertEqual(shifted.function(program(words, **how), "f", ranges), (TEXT, list(words)))
+
+    def refused(self, why, words, ranges=RANGES, **how):
+        with self.assertRaisesRegex(ValueError, why) as stop:
+            shifted.function(program(words, **how), "f", ranges)
+        return str(stop.exception)
+
+    def test_a_adr_adrp_add_and_loads_accepted(self):
+        self.accepted((adr(1, 0x800), RET))
+        self.accepted((adrp(1, 0), add_imm(1, 1, 0x800), RET))
+        for size in (0, 1, 2, 3):                           # LDRB, LDRH, LDR w, LDR x
+            with self.subTest(size=size):
+                self.accepted((adrp(1, 0), ldr_uoff(size, 0, 1, 0x800), RET))
+
+    def test_b_same_without_ranges_refused_with_old_message(self):
+        cases = [(adr(1, 0x800), RET), (adrp(1, 0), add_imm(1, 1, 0x800), RET),
+                 *((adrp(1, 0), ldr_uoff(size, 0, 1, 0x800), RET) for size in (0, 1, 2, 3))]
+        for words in cases:
+            with self.subTest(words=[hex(w) for w in words]):
+                with self.assertRaises(ValueError) as stop:
+                    shifted.function(program(words), "f")
+                self.assertEqual(str(stop.exception), OLD_ADR_MSG)
+
+    def test_c_one_byte_behind_and_load_past_end_refused(self):
+        # Address 1 byte behind the 8-byte constant [0x1800, 0x1808)
+        self.refused("0x1808", (adr(1, 0x808), RET))
+        self.refused("0x1808", (adrp(1, 0), add_imm(1, 1, 0x808), RET))
+        self.refused("0x1808", (adrp(1, 0), ldr_uoff(0, 0, 1, 0x808), RET))
+        # Loads starting inside [0x1800, 0x1807) whose last byte lies 1 byte behind (0x1807)
+        seven = ((self.TAB, 7),)
+        for size, off in ((1, 0x806), (2, 0x804), (3, 0x800)):
+            with self.subTest(size=size, off=hex(off)):
+                self.refused("reaches past the end of the given constant", (adrp(1, 0), ldr_uoff(size, 0, 1, off), RET), ranges=seven)
+
+    def test_d_got_relro_writable_and_other_function_refused(self):
+        page_data = (DATA - TEXT) >> 12
+        # GOT
+        got_names = b"\0f\0g\0.got\0"
+        got_sec = ((5, 1, 3, GOT, ALIGN + 0x800, 0x100, 0, 0, 8, 0),)
+        self.refused(r"loader's table \(GOT\)", (adrp(1, page_data), add_imm(1, 1, 0x800), RET),
+                     names=got_names, extra_sections=got_sec)
+        # RELRO
+        self.refused(r"RELRO", (adrp(1, page_data), add_imm(1, 1, 0x100), RET), closed=((DATA, 0x400),))
+        # Writable segment (neither GOT nor RELRO)
+        self.refused("in writable memory", (adrp(1, page_data), add_imm(1, 1, 0x500), RET))
+        # Another function g at TEXT + 0x100
+        sym_g = struct.pack("<IBBHQQ", 3, 0x12, 0, 1, TEXT + 0x100, 8)
+        self.refused(r"another function \(g\)", (adr(1, 0x100), RET), symbols=(sym_g,))
+
+    def test_e_second_named_table_refused_names_constant(self):
+        sym_g = struct.pack("<IBBHQQ", 3, 0x11, 0, 1, 0x1900, 16)
+        msg = self.refused("Give `--constant g`, too", (adrp(1, 0), add_imm(1, 1, 0x900), RET), symbols=(sym_g,))
+        self.assertIn("`g` (0x1900, 16 bytes)", msg)
+
+    def test_e_the_commands_with_a_table_run_to_their_end(self):
+        """`listing` and `paths` read the function once more, for the warning about alignments: with the constants, too."""
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "f.so"
+            elf.write_bytes(program((adrp(1, 0), ldr_uoff(0, 0, 1, 0x800), RET)))
+            for module in (listing, paths):
+                argv = ["x", "--elf", str(elf), "--function", "f", "--constant", "tab=0x1800:8", "--out", folder]
+                with self.subTest(module=module.__name__), mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertFalse(module.main())
+                    self.assertNotIn("ERROR", out.getvalue())
+            self.assertTrue((Path(folder) / "OpenDoor/f.lean").is_file())
+            self.assertTrue((Path(folder) / "OpenDoor/f/Paths.lean").is_file())
+
+    def test_f_paciasp_refused_with_ranges_and_accepted_without(self):
+        words = (PACIASP, ADD, RET)
+        msg = self.refused(r"signs or checks its return address \(paciasp\)", words)
+        self.assertIn("-mbranch-protection=none", msg)
+        self.assertEqual(shifted.function(program(words), "f"), (TEXT, list(words)))
+
+
+    def test_step2_instructions_between_adrp_and_use(self):
+        # Unrelated instruction touching x2 and imm 0 (register fields are 2, 2, 0, 0 -- none equals 8).
+        other = add_imm(2, 2, 0)
+        # One and three instructions between ADRP x8 and its ADD / load use: accepted.
+        self.accepted((adrp(8, 0), other, add_imm(8, 8, 0x800), RET))
+        self.accepted((adrp(8, 0), other, other, other, ldr_uoff(1, 0, 8, 0x800), RET))
+        # Boundary of 8 instructions scanned: 7 between (8th after ADRP) accepted; 8 between (9th after ADRP) refused.
+        self.accepted((adrp(8, 0), *(other,) * 7, add_imm(8, 8, 0x800), RET))
+        self.refused("takes a page address", (adrp(8, 0), *(other,) * 8, add_imm(8, 8, 0x800), RET))
+        # x8 overwritten between ADRP and use: refused.
+        self.refused("takes a page address", (adrp(8, 0), add_imm(8, 2, 0), add_imm(8, 8, 0x800), RET))
+        self.refused("takes a page address", (adrp(8, 0), ldr_uoff(3, 8, 2, 0), add_imm(8, 8, 0x800), RET))
+        # A branch between ADRP and use (B, B.eq, CBZ, TBZ): refused.
+        for br in (0x14000001, 0x54000020, 0xB4000020, 0x36000020):
+            with self.subTest(branch=hex(br)):
+                self.refused("takes a page address", (adrp(8, 0), br, add_imm(8, 8, 0x800), RET))
+        # A store of x8 (or through x8) between ADRP and use: refused.
+        str_val = 0xF9000000 | (2 << 5) | 8          # str x8, [x2]
+        str_base = 0xF9000000 | (8 << 5) | 2         # str x2, [x8]
+        self.refused("takes a page address", (adrp(8, 0), str_val, add_imm(8, 8, 0x800), RET))
+        self.refused("takes a page address", (adrp(8, 0), str_base, add_imm(8, 8, 0x800), RET))
+        # No use at all (hits RET or end of function): refused.
+        self.refused("takes a page address", (adrp(8, 0), RET))
+        self.refused("takes a page address", (adrp(8, 0), other, RET))
+        self.refused("takes a page address", (adrp(8, 0), other))
+        # Safe-side behavior: an immediate whose bits 10-14 equal N (here ldr w0, [x0, #4] has imm12=1) leads to refusal for ADRP x1.
+        self.refused("takes a page address", (adrp(1, 0), ldr_uoff(2, 0, 0, 4), ldr_uoff(1, 1, 1, 0x800), RET))
 
 
 if __name__ == "__main__":

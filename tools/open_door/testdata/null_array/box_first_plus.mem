@@ -1,0 +1,4 @@
+struct Box size 8 align 8 [v : U64 @ 0]
+struct Row size 16 align 8 [data : U64 @ 0, len : U64 @ 8]
+memory (b : roStruct Box @ x0 or null) (v : roStruct Row @ b.v or null) (d : roArray U64 @ v.data length v.len) returns U64 @ x0
+  stack 16 calls get_first

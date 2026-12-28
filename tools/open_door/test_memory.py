@@ -138,8 +138,99 @@ class MemoryTests(unittest.TestCase):
             with self.subTest(mem=mem.name):
                 text(mem.read_text(encoding="utf-8"))           # must not raise
 
-    def test_a_pointer_behind_one_that_may_be_null_is_refused(self):
-        self.refused(LOG + "memory (l : rwStruct Log @ x0 or null) (d : rwArray U64 @ l.buf length l.cap) returns void", "may be NULL", "not supported")
+    def test_an_array_behind_a_struct_that_may_be_null(self):
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        box = "struct Box size 8 align 8 [p : U64 @ 0]\n"
+        # Read-only array behind an or-null struct (factor 1).
+        ro = LOG + "memory (l : roStruct Log @ x0 or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0"
+        out = text(ro)
+        self.assertIn("theorem Call.d_at (call : Call E s m0) {y : Log} (there : m0.l = some y) : y.buf = itemAt s dArray 0 :=", out)
+        self.assertIn("theorem Call.d_count (call : Call E s m0) {y : Log} (there : m0.l = some y) : m0.d.length = y.cap.toNat :=", out)
+        self.assertIn("theorem Call.d_none (call : Call E s m0) (none : m0.l = none) : m0.d = [] := by", out)
+        self.assertIn("l_null : m0.l = none → lBlock.base s = 0", out)
+        self.assertNotIn("sorry", out)
+        # Writable struct and array behind an or-null struct.
+        rw = LOG + "memory (l : rwStruct Log @ x0 or null) (d : rwArray U64 @ l.buf length l.cap) returns void"
+        out_rw = text(rw)
+        self.assertIn("Call.d_at (call : Call E s m0) {y : Log} (there : m0.l = some y)", out_rw)
+        self.assertIn("Call.d_none (call : Call E s m0) (none : m0.l = none) : m0.d = []", out_rw)
+        self.assertIn("theorem store_d ", out_rw)
+        self.assertIn("def Claim (model : Mem → Mem)", out_rw)
+        # Read-only or-null struct with writable array.
+        rorw = LOG + "memory (l : roStruct Log @ x0 or null) (d : rwArray U64 @ l.buf length l.cap) returns void"
+        out_rorw = text(rorw)
+        after = out_rorw[out_rorw.index("structure After where"):out_rorw.index("def After.on")]
+        self.assertIn("  d : List (BitVec 64)", after)
+        self.assertNotIn("  l : ", after)
+        self.assertIn("theorem Call.d_none ", out_rorw)
+        # Length with a factor (> 1) behind an or-null struct.
+        fac = ro.replace("length l.cap", "length 2 * l.cap")
+        out_fac = text(fac)
+        self.assertIn("m0.d.length = 2 * y.cap.toNat", out_fac)
+        self.assertIn("computed_count call.d_given (call.l_given y there)", out_fac)
+        self.assertIn("Amount.stored lBlock.place 24 4 false", out_fac)
+        self.assertIn("theorem Call.d_none ", out_fac)
+        # Nested or-null structs emit Call.d_none_<ancestor> for each or-null ancestor, and not for non-null ones.
+        nest2 = box + LOG + "memory (b : roStruct Box @ x0 or null) (l : roStruct Log @ b.p or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0"
+        out_n2 = text(nest2)
+        self.assertIn("theorem Call.d_none (call : Call E s m0) (none : m0.l = none) : m0.d = []", out_n2)
+        self.assertIn("theorem Call.d_none_b (call : Call E s m0) (absent : m0.b = none) : m0.d = []", out_n2)
+        nest3 = box + LOG + ("memory (a : roStruct Box @ x0 or null) (b : roStruct Box @ a.p or null) "
+                             "(l : roStruct Log @ b.p or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0")
+        out_n3 = text(nest3)
+        self.assertIn("theorem Call.d_none ", out_n3)
+        self.assertIn("theorem Call.d_none_b ", out_n3)
+        self.assertIn("theorem Call.d_none_a ", out_n3)
+        mixed = box + LOG + "memory (b : roStruct Box @ x0) (l : roStruct Log @ b.p or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0"
+        out_mix = text(mixed)
+        self.assertIn("theorem Call.d_none ", out_mix)
+        self.assertNotIn("Call.d_none_b", out_mix)
+        # --example builds a call where the struct is there and the array is non-empty (direct, factor, and nested).
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        for src_ex, expect in ((ro, "def structs_ : Ins blocks := ((some l_is), ())"),
+                               (fac, "(amount_length l_given l_cap).trans (by decide)"),
+                               (nest2, "def structs_ : Ins blocks := ((some b_is), (some l_is), ())")):
+            w = memory.Writer("f", memory.read(src_ex), src_ex, "R")
+            w.text()
+            ex = memory_example.write(w, fn, {})
+            self.assertIn(expect, ex)
+            self.assertIn("theorem d_given : ArrayGiven dArray machine start d_is", ex)
+
+    def test_the_reader_is_told_what_null_means_for_an_array(self):
+        box = "struct Box size 8 align 8 [p : U64 @ 0]\n"
+        said = lambda line: memory.behind_null(memory.read(box + LOG + line))
+        one, = said("memory (l : roStruct Log @ x0 or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0")
+        self.assertIn("If l is NULL, d has no elements.", one)
+        self.assertIn("the address in l.buf is 0", one)
+        two, = said("memory (b : roStruct Box @ x0 or null) (l : roStruct Log @ b.p or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0")
+        self.assertIn("If one of b, l is NULL, d has no elements.", two)
+        mixed, = said("memory (b : roStruct Box @ x0) (l : roStruct Log @ b.p or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0")
+        self.assertIn("If l is NULL, d has no elements.", mixed)
+        self.assertEqual(said("memory (l : roStruct Log @ x0) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0"), [])
+
+    def test_refusals_for_an_array_behind_a_struct_that_may_be_null(self):
+        box = "struct Box size 8 align 8 [p : U64 @ 0]\n"
+        # Fixed length, register length, length in another non-null or or-null struct behind an or-null struct are all refused.
+        self.refused(LOG + "memory (l : roStruct Log @ x0 or null) (d : roArray U64 @ l.buf length 4) returns U64 @ x0",
+                     "may be NULL", "must take its length from a field of l")
+        self.refused(LOG + "memory (l : roStruct Log @ x0 or null) (d : roArray U64 @ l.buf length n) (n : U64 @ x1) returns U64 @ x0",
+                     "may be NULL", "must take its length from a field of l")
+        self.refused(LOG + COUNT + "memory (l : roStruct Log @ x0 or null) (c : roStruct Count @ x1) (d : roArray U64 @ l.buf length c.n) returns U64 @ x0",
+                     "may be NULL", "must take its length from a field of l")
+        self.refused(LOG + COUNT + "memory (l : roStruct Log @ x0 or null) (c : roStruct Count @ x1 or null) (d : roArray U64 @ l.buf length c.n) returns U64 @ x0",
+                     "may be NULL", "must take its length from a field of l")
+        # Length in an or-null struct for an array in a register or behind another non-null struct is refused.
+        self.refused(LOG + "memory (l : roStruct Log @ x0 or null) (d : roArray U64 @ x1 length l.cap) returns U64 @ x0",
+                     "a length in l, which may be NULL, is allowed only for an array behind l")
+        self.refused(LOG + "memory (a : roStruct Log @ x0) (l : roStruct Log @ x1 or null) (d : roArray U64 @ a.buf length l.cap) returns U64 @ x0",
+                     "a length in l, which may be NULL, is allowed only for an array behind l")
+        # Position into an array behind an or-null struct is refused.
+        self.refused(LOG + "memory (a : roStruct Log @ x0) (l : roStruct Log @ x1 or null) (d : roArray U64 @ l.buf length l.cap) returns U64 @ x0 position a.next in d",
+                     "stands behind l, which may be NULL", "not supported")
+        # Struct behind an or-null struct without `or null` is refused.
+        self.refused(box + LOG + "memory (b : roStruct Box @ x0 or null) (l : roStruct Log @ b.p) returns U64 @ x0",
+                     "write `or null` for it, too")
 
     def test_a_written_position_gets_the_second_statement(self):
         out = text(LOG + COUNT + PUT)
@@ -175,7 +266,7 @@ class MemoryTests(unittest.TestCase):
     def test_the_library_holds_the_helper_theorems_that_lean_would_write(self):
         """Lean writes a helper theorem of the library into the first file that needs it. In two Memory.lean files it would be declared twice."""
         rules = (check.ROOT / "CertiFFI/Card/Entry/CallSafety/MemoryValues.lean").read_text(encoding="utf-8")
-        for name in ("blockObj.congr_simp", "blockObj.eq_1", "maybeObj.congr_simp", "maybeObj.eq_1", "maybeObj.eq_2"):
+        for name in ("blockObj.congr_simp", "blockObj.eq_1", "maybeObj.congr_simp", "maybeObj.eq_1", "maybeObj.eq_2", "fillObj.congr_simp", "fillObj.eq_1"):
             self.assertRegex(rules, rf"(?m)^(?!.*`{re.escape(name)}`).*\b{re.escape(name)}\b", name)
 
     def test_names_that_lean_reads_itself(self):
@@ -186,11 +277,107 @@ class MemoryTests(unittest.TestCase):
         self.assertIsNone(re.search(r"\.(end|at)\b", out[out.index("-/"):]))      # behind the head, which repeats the description
         self.refused(LOG.replace("struct Log", "struct State") + COUNT + PUT.replace("rwStruct Log", "rwStruct State"), "struct State", "another name")
 
-    def test_a_length_with_a_sign_is_refused(self):
-        self.refused(LOG.replace("cap : U32", "cap : I32") + COUNT + PUT, "number with a sign", "-1 would be read as the largest number of its size")
-        one = "memory (d : rwArray U64 @ x0 length n) (n : I64 @ x1) returns void"
-        self.refused(one, "number with a sign")
-        text(one.replace("I64", "U64"))
+    def test_signed_32bit_and_factored_lengths(self):
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        box = "struct Box size 8 align 8 [p : U64 @ 0]\n"
+
+        # Existing forms stay without MemoryAmounts.
+        u64 = text("memory (d : rwArray U64 @ x0 length n) (n : U64 @ x1) returns void")
+        self.assertIn("abbrev dArray : ArrayArg := ⟨8, .reg 0, .reg 1, .update⟩", u64)
+        self.assertNotIn("MemoryAmounts", u64)
+        self.assertIn("theorem Call.d_count (call : Call E s m0) : m0.d.length = (arg 64 s 1).toNat :=", u64)
+        ufac = text(LOG + "memory (l : roStruct Log @ x0) (d : roArray U64 @ l.buf length 2 * l.cap) returns U64 @ x0")
+        self.assertIn(".computed (.stored (.reg 0) 24 4 false) 0 1 2", ufac)
+        self.assertNotIn("MemoryAmounts", ufac)
+
+        # Register lengths: U32, I32, I64 without factor, and U64/U32/I32/I64 with factor 2.
+        reg_cases = [
+            ("U32", 1, 32, "false", "(arg 32 s 1).toNat", "computed_reg_count_one", "amount_reg_unsigned", "arg_of_64 (w := 32)"),
+            ("I32", 1, 32, "true", "(arg 32 s 1).toInt.toNat", "computed_reg_signed_count_one", "amount_reg_signed", "arg_of_64 (w := 32)"),
+            ("I64", 1, 64, "true", "(arg 64 s 1).toInt.toNat", "computed_reg_signed_count_one", "amount_reg_signed", "number1"),
+            ("U64", 2, 64, "false", "2 * (arg 64 s 1).toNat", "computed_reg_count", "amount_reg_unsigned", "number1"),
+            ("U32", 2, 32, "false", "2 * (arg 32 s 1).toNat", "computed_reg_count", "amount_reg_unsigned", "arg_of_64 (w := 32)"),
+            ("I32", 2, 32, "true", "2 * (arg 32 s 1).toInt.toNat", "computed_reg_signed_count", "amount_reg_signed", "arg_of_64 (w := 32)"),
+            ("I64", 2, 64, "true", "2 * (arg 64 s 1).toInt.toNat", "computed_reg_signed_count", "amount_reg_signed", "number1"),
+        ]
+        for ty, fac, bits, signed, rhs, lemma, ex_lemma, ex_arg in reg_cases:
+            with self.subTest(reg=ty, fac=fac):
+                len_s = f"{fac} * n" if fac > 1 else "n"
+                src = f"memory (d : roArray U64 @ x0 length {len_s}) (n : {ty} @ x1) returns U64 @ x0"
+                w = memory.Writer("f", memory.read(src), src, memory.RULES)
+                out = w.text()
+                self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryAmounts", out)
+                self.assertIn(f"abbrev dArray : ArrayArg := ⟨8, .reg 0, .computed (.reg 1 {bits} {signed}) 0 1 {fac}, .read⟩", out)
+                self.assertIn(f"theorem Call.d_count (call : Call E s m0) : m0.d.length = {rhs} := {lemma} call.d_given", out)
+                self.assertNotIn("sorry", out)
+                memory.compared("f", out)
+                ex = memory_example.write(w, fn, {})
+                self.assertIn(ex_lemma, ex)
+                self.assertIn(ex_arg, ex)
+                self.assertEqual(ex.count("theorem d_"), 3 * fac + 3)  # d_there, d_0..d_{3*fac-1}, d_whole, d_given
+
+        # Signed struct fields (I32, I64), non-null and or-null (including nested or-null), with and without factor.
+        for ty, sz in (("I32", 4), ("I64", 8)):
+            st = f"struct S size 16 align 8 [buf : U64 @ 0, cap : {ty} @ 8]\n"
+            for fac in (1, 2):
+                len_s = f"{fac} * l.cap" if fac > 1 else "l.cap"
+                pref = f"{fac} * " if fac > 1 else ""
+                lemma = "computed_stored_signed_count_one" if fac == 1 else "computed_stored_signed_count"
+                with self.subTest(field=ty, fac=fac, null=False):
+                    src = st + f"memory (l : roStruct S @ x0) (d : roArray U64 @ l.buf length {len_s}) returns U64 @ x0"
+                    w = memory.Writer("f", memory.read(src), src, memory.RULES)
+                    out = w.text()
+                    self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryAmounts", out)
+                    self.assertIn(f".computed (.stored (.reg 0) 8 {sz} true) 0 1 {fac}", out)
+                    self.assertIn(f"m0.d.length = {pref}m0.l.cap.toInt.toNat", out)
+                    self.assertIn(lemma, out)
+                    memory.compared("f", out)
+                    ex = memory_example.write(w, fn, {})
+                    self.assertIn("amount_stored_signed l_given l_cap", ex)
+                with self.subTest(field=ty, fac=fac, null=True):
+                    src = box + st + (f"memory (b : roStruct Box @ x0 or null) (l : roStruct S @ b.p or null) "
+                                      f"(d : roArray U64 @ l.buf length {len_s}) returns U64 @ x0")
+                    w = memory.Writer("f", memory.read(src), src, memory.RULES)
+                    out = w.text()
+                    self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryAmounts", out)
+                    self.assertIn(f"theorem Call.d_count (call : Call E s m0) {{y : S}} (there : m0.l = some y) : m0.d.length = {pref}y.cap.toInt.toNat :=", out)
+                    self.assertIn(lemma, out)
+                    self.assertIn("theorem Call.d_none (call : Call E s m0) (none : m0.l = none) : m0.d = [] :=", out)
+                    self.assertIn("computed_stored_none call.d_given (call.l_null none)", out)
+                    self.assertIn("theorem Call.d_none_b (call : Call E s m0) (absent : m0.b = none) : m0.d = [] := by", out)
+                    memory.compared("f", out)
+                    ex = memory_example.write(w, fn, {})
+                    self.assertIn("amount_stored_signed l_given l_cap", ex)
+
+    def test_what_check_says_about_a_length_with_a_sign(self):
+        said = lambda text: memory.signed_lengths(memory.read(text))
+        self.assertEqual(said("memory (d : roArray U64 @ x0 length n) (n : I32 @ x1) returns void"), ["n is a number with a sign here. If it is negative, d has no elements."])
+        self.assertEqual(said("memory (d : roArray U64 @ x0 length 2 * n) (n : I64 @ x1) returns void"), ["n is a number with a sign here. If it is negative, d has no elements."])
+        self.assertEqual(said("struct S size 16 align 8 [p : U64 @ 0, n : I32 @ 8]\nmemory (q : roStruct S @ x0) (d : roArray U64 @ q.p length q.n) returns void"),
+                         ["q.n is a number with a sign here. If it is negative, d has no elements."])
+        for line in ("memory (d : roArray U64 @ x0 length n) (n : U32 @ x1) (c : I32 @ x2) returns void", "memory (d : roArray U64 @ x0 length n) (n : U64 @ x1) returns void",
+                     "memory (d : roArray U64 @ x0 length 16) returns void"):
+            self.assertEqual(said(line), [])
+
+    def test_refusals_for_signed_and_register_lengths(self):
+        # 8-bit and 16-bit register lengths are refused (signed or unsigned, with or without factor).
+        for ty, bits in (("U8", 8), ("I8", 8), ("U16", 16), ("I16", 16)):
+            for len_s in ("n", "2 * n"):
+                self.refused(f"memory (d : roArray U64 @ x0 length {len_s}) (n : {ty} @ x1) returns U64 @ x0",
+                             "a length in a register must be 32 or 64 bits", f"not {bits} bits")
+        # Factor 0 and factor > 65536 are refused for register and signed field lengths.
+        self.refused("memory (d : roArray U64 @ x0 length 0 * n) (n : I32 @ x1) returns U64 @ x0", "a length of 0 elements")
+        self.refused("memory (d : roArray U64 @ x0 length 65537 * n) (n : I32 @ x1) returns U64 @ x0", "a factor above 65536 is not allowed")
+        ilog = LOG.replace("cap : U32", "cap : I32")
+        self.refused(ilog + "memory (l : roStruct Log @ x0) (d : roArray U64 @ l.buf length 65537 * l.cap) returns U64 @ x0",
+                     "a factor above 65536 is not allowed")
+        # Register length behind an or-null struct and signed field in an or-null struct for a register array are refused.
+        self.refused(ilog + "memory (l : roStruct Log @ x0 or null) (d : roArray U64 @ l.buf length n) (n : I32 @ x1) returns U64 @ x0",
+                     "must take its length from a field of l")
+        self.refused(ilog + "memory (l : roStruct Log @ x0 or null) (d : roArray U64 @ x1 length l.cap) returns U64 @ x0",
+                     "allowed only for an array behind l")
 
     def test_the_command_writes_one_file(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -235,7 +422,7 @@ class MemoryTests(unittest.TestCase):
                 memory.read(source)
             for w in words:
                 self.assertIn(w, str(stop.exception))
-        for more in ("stack 16 calls g", "stack 16 assumes g"):
+        for more in ("stack 16 assumes g",):
             self.refused(self.PRICE.replace("@ x0 constants", f"@ x0 {more} constants"), "is not supported yet")
         self.refused(self.PRICE, "needs the program file")
 
@@ -270,6 +457,165 @@ class MemoryTests(unittest.TestCase):
                 self.assertEqual((folder / "out/OpenDoor" / function / "Memory.lean").exists(), not status)
                 if not status:                                       # `check` refuses `theorem result : Claim model`
                     self.assertIn("theorem result : Works code [] blocks", done.stdout)
+
+    def test_forms2_limits_and_refusals(self):
+        S = "struct S size 4 align 4 [a : U32 @ 0]\n"
+        # 04: assumed function with pointer and number in the same register
+        with self.assertRaises(SystemExit) as stop:
+            memory.assumable("f", memory.read(COUNT + "memory (c : rwStruct Count @ x0) (self : U64 @ x0) returns U64 @ x0"))
+        self.assertIn("holds both an address and the number self", str(stop.exception))
+        # 06: at most 8 structs (Works.headerSound)
+        eight = " ".join(f"(s{i} : roStruct S @ x{i})" for i in range(8))
+        memory.read(S + f"memory {eight} returns U32 @ x0")
+        nine = eight + " (s8 : roStruct S @ s0.a)"
+        self.refused("struct S size 8 align 8 [a : U64 @ 0]\nmemory " + nine + " returns U32 @ x0", "9 structs: the library supports at most 8")
+        # 07: struct size limit 65536 (Block.sound)
+        memory.read("struct Ok size 65536 align 4 [a : U32 @ 0]\nmemory (st : roStruct Ok @ x0) returns U32 @ x0")
+        self.refused("struct Big size 65544 align 8 [a : U64 @ 0]\nmemory (st : roStruct Big @ x0) returns U64 @ x0", "larger than 65536")
+        # 08: array length in a register that already holds an address (oneRole)
+        self.refused("memory (a : roArray U32 @ x0 length n) (n : U64 @ x0) returns U32 @ x0", "its length n is in x0, which holds an address")
+        # 09: calls and assumes together refused in read() (so --example also gives the right message)
+        self.refused(COUNT + "memory (c : rwStruct Count @ x0) returns void stack 16 calls g assumes h", "`calls` and `assumes` in one function are not supported together yet")
+
+
+    def test_out_struct_generation_and_example(self):
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        meter = "struct Meter size 16 align 8 [used : U64 @ 0, limit : U64 @ 8]\n"
+        src = meter + "memory (c : outStruct Meter @ x0) (limit : U64 @ x1) returns void"
+        out = text(src)
+        self.assertIn("abbrev cBlock : Block := ⟨.reg 0, 16, 8, [⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩], .fill, false, false⟩", out)
+        self.assertIn("def fillObjects", out)
+        self.assertIn("abbrev FillHere", out)
+        self.assertIn("FillHolds.empty s cBlock", out)
+        self.assertIn("theorem store_c_used", out)
+        self.assertIn("now.storeFill", out)
+        self.assertIn("theorem store_c_used_limit", out)
+        self.assertIn("theorem finish_fill", out)
+        self.assertNotIn("theorem load_c_", out)
+        self.assertNotIn("sorry", out)
+        # Mixed roStruct + outStruct: After contains only the outStruct.
+        src_mix = meter + "memory (r : roStruct Meter @ x0) (o : outStruct Meter @ x1) returns void"
+        out_mix = text(src_mix)
+        after = out_mix[out_mix.index("structure After where"):out_mix.index("def After.on")]
+        self.assertIn("  o : Meter", after)
+        self.assertNotIn("  r : ", after)
+        self.assertIn("theorem load_r_used", out_mix)
+        self.assertNotIn("theorem load_o_", out_mix)
+        # Example call for outStruct needs no field read proofs for it.
+        writer = memory.Writer("f", memory.read(src), src, "R")
+        writer.text()
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        ex = memory_example.write(writer, fn, {})
+        self.assertIn("rcases h with h | h <;> cases h", ex)
+        self.assertNotIn("theorem c_used", ex)
+
+    def test_out_struct_not_beside_assumed(self):
+        # outStruct with assumes is still refused; outStruct with constants is now supported.
+        head = "struct Meter size 16 align 8 [used : U64 @ 0, limit : U64 @ 8]\nmemory (c : outStruct Meter @ x0) returns void "
+        for tail in ("stack 32 assumes third", "stack 32 calls other assumes third"):
+            self.refused(head + tail, "an outStruct together with `assumes` is not supported yet")
+        out = self.with_bytes(head + "constants price : U16 length 4", price=(0x10000200, (3, 0, 5, 0, 8, 0, 13, 0)))
+        self.assertIn("constantObj 0 price_", out)
+        self.assertIn("theorem load_price (call : Call E s m0) {ws_c : List WrittenField} (now : FillHere s m0 m ws_c V)", out)
+
+    def test_out_struct_refusals(self):
+        meter = "struct Meter size 16 align 8 [used : U64 @ 0, limit : U64 @ 8]\n"
+        # outStruct ... or null refused.
+        self.refused(meter + "memory (c : outStruct Meter @ x0 or null) returns void", "outStruct ... or null", "not supported")
+        # Pointer, array length, and position from an outStruct field refused.
+        self.refused(LOG + COUNT + "memory (l : outStruct Log @ x0) (c : roStruct Count @ l.full) returns void",
+                     "outStruct", "no initial value")
+        self.refused(LOG + "memory (l : outStruct Log @ x0) (d : rwArray U64 @ x1 length l.cap) returns void",
+                     "outStruct", "no initial value")
+        self.refused(LOG + "memory (l : outStruct Log @ x0) (d : rwArray U64 @ x1 length 4) returns void position l.next in d",
+                     "outStruct", "no initial value")
+        # requires referencing an outStruct refused, while a field of a non-outStruct sharing the name still passes.
+        self.refused(meter + "memory (c : outStruct Meter @ x0) returns void requires m.c.used = 0",
+                     "outStruct", "no initial value")
+        self.refused(meter + "memory (a : roStruct Meter @ x0) (c : outStruct Meter @ x1) returns void requires m.a.used = m.c.used",
+                     "outStruct", "no initial value")
+        same_field = "struct Box size 8 align 8 [c : U64 @ 0]\n" + meter
+        self.assertIn("def allowed", text(same_field + "memory (b : roStruct Box @ x0) (c : outStruct Meter @ x1) returns void requires m.b.c = 0"))
+
+
+    def test_out_array_generation_and_example(self):
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        src = "memory (a : outArray U64 @ x0 length 2) (x : U64 @ x1) returns void"
+        out = text(src)
+        self.assertIn("abbrev aArray : ArrayArg := ⟨8, .reg 0, .fixed 2, .fill⟩", out)
+        self.assertIn("def fillObjects", out)
+        self.assertIn("abbrev FillHere", out)
+        self.assertIn("FillArrayHolds.empty s aArray m0.a.length", out)
+        self.assertIn("theorem store_a ", out)
+        self.assertIn("now.storeFillArray", out)
+        self.assertIn("theorem store_a_two ", out)
+        self.assertIn("theorem finish_fill", out)
+        self.assertIn("now.finishFillArray", out)
+        self.assertNotIn("theorem load_a", out)
+        self.assertNotIn("sorry", out)
+        # Mixed roStruct + outArray: After contains only the outArray.
+        meter = "struct Meter size 16 align 8 [used : U64 @ 0, limit : U64 @ 8]\n"
+        src_mix = meter + "memory (c : roStruct Meter @ x0) (o : outArray U32 @ x1 length 4) returns void"
+        out_mix = text(src_mix)
+        after = out_mix[out_mix.index("structure After where"):out_mix.index("def After.on")]
+        self.assertIn("  o : List (BitVec 32)", after)
+        self.assertNotIn("  c : ", after)
+        self.assertIn("theorem load_c_used", out_mix)
+        self.assertNotIn("theorem load_o", out_mix)
+        # Dynamic-length outArray uses prefixObj / storePrefix / finishPrefix.
+        src_dyn = "memory (a : outArray U64 @ x0 length n) (n : U64 @ x1) (x : U64 @ x2) returns void"
+        out_dyn = text(src_dyn)
+        self.assertIn("prefixObj s aArray m0.a.length ys_a", out_dyn)
+        self.assertIn("PrefixHolds.empty s aArray m0.a.length", out_dyn)
+        self.assertIn("now.storePrefix", out_dyn)
+        self.assertIn("now.finishPrefix", out_dyn)
+        self.assertNotIn("theorem load_a", out_dyn)
+        # Example call for outArray needs no element read proofs.
+        writer = memory.Writer("f", memory.read(src), src, "R")
+        writer.text()
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        ex = memory_example.write(writer, fn, {})
+        self.assertIn("rcases h with h | h <;> cases h", ex)
+        self.assertNotIn("readable a_whole", ex)
+        self.assertNotIn("theorem a_0", ex)
+
+    def test_out_array_refusals(self):
+        # outArray ... or null refused.
+        self.refused("memory (a : outArray U64 @ x0 length 2 or null) returns void", "outArray ... or null", "not supported")
+        # outArray with length 0 refused.
+        self.refused("memory (a : outArray U64 @ x0 length 0) returns void", "a length of 0 elements")
+        # outArray in requires refused, while a struct field sharing the name still passes.
+        self.refused("memory (a : outArray U64 @ x0 length 2) returns void requires m.a.length = 2",
+                     "outArray", "no initial value")
+        box = "struct Box size 8 align 8 [a : U64 @ 0]\n"
+        self.assertIn("def allowed", text(box + "memory (b : roStruct Box @ x0) (a : outArray U64 @ x1 length 2) returns void requires m.b.a = 0"))
+        # outArray with assumes refused.
+        self.refused("memory (a : outArray U64 @ x0 length 2) returns void stack 32 assumes third",
+                     "an outArray together with `assumes` is not supported yet")
+        # outArray in an assumed function refused.
+        with self.assertRaises(SystemExit) as stop:
+            memory.assumable("f", memory.read("memory (a : outArray U64 @ x0 length 2) returns void"))
+        self.assertIn("assumed function that gets an array is not supported yet", str(stop.exception))
+
+    def test_out_array_computed_and_null_refusals(self):
+        # C int (32-bit or signed) or scaled register length for an outArray is refused.
+        for ty in ("I32", "U32", "I64"):
+            with self.subTest(ty=ty):
+                self.refused(f"memory (a : outArray U64 @ x0 length n) (n : {ty} @ x1) returns void",
+                             "outArray", "C int or scaled register length", "not supported yet")
+        self.refused("memory (a : outArray U64 @ x0 length 2 * n) (n : U64 @ x1) returns void",
+                     "outArray", "C int or scaled register length", "not supported yet")
+        # Signed or scaled struct-field length for an outArray is refused.
+        sbox = "struct SBox size 8 align 4 [n : I32 @ 0, u : U32 @ 4]\n"
+        self.refused(sbox + "memory (b : roStruct SBox @ x0) (a : outArray U64 @ x1 length b.n) returns void",
+                     "outArray", "signed or scaled length", "not supported yet")
+        self.refused(sbox + "memory (b : roStruct SBox @ x0) (a : outArray U64 @ x1 length 2 * b.u) returns void",
+                     "outArray", "signed or scaled length", "not supported yet")
+        # outArray behind a struct that may be NULL is refused.
+        self.refused(LOG + "memory (l : roStruct Log @ x0 or null) (d : outArray U64 @ l.buf length l.cap) returns void",
+                     "outArray behind l, which may be NULL, is not supported yet")
 
 
 if __name__ == "__main__":

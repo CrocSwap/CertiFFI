@@ -108,7 +108,7 @@ class FlagTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertRegex(self.refusal(program(**more)), "target 0x[0-9a-f]+ is not the entry of a function in the ELF$")
         self.assertIn("memset is chosen when the program starts (IFUNC, as in glibc). So this file does not say which code runs, "
-                      "and no certify line can name it", self.refusal(program(), "memset"))
+                      "and neither a certify line nor a proof by hand can name it", self.refusal(program(), "memset"))
 
     def test_vector_instructions(self):
         for word in (0x4F000400, 0x1E602820, 0x3DC00000):

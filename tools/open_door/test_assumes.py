@@ -249,6 +249,24 @@ class Assumes(unittest.TestCase):
         for word in (0x54000020, 0xB4000020, 0x37000020, 0xD65F0BFF, 0xD503233F):                         # inside the function; retaa; paciasp
             self.assertIn("It shows none of these", check.look(self.lay({"f": (word, RET)}, ()), "f", 0)[0], hex(word))
 
+    def test_forms2_assumed_or_null_fair_and_unused_message(self):
+        from tools.open_door import memory_example
+        null_src = COUNT % " or null"
+        caller_src = null_src + "\n  stack 16 assumes zero_count"
+        elf = self.lay(CALL, (("zero_count", null_src),))
+        m = memory.read(caller_src)
+        w = memory.Writer("reset_count", m, caller_src, memory.RULES)
+        _, _, w.assumes = memory_ways.assumed_calls(elf, "reset_count", self.dir, m.assumes)
+        # 02: Example.<c>_fair handles rwStruct or null in both nulls and valid
+        fair_text = memory_example.fair(w, "zero_count")
+        self.assertIn("nulls _ x _", fair_text)
+        self.assertIn("split <;> first | exact valid_free", fair_text)
+        # 10b: unused assumes reports `assumes`, not internal `--never`
+        self.refused("assumes zero_count: no call of it", caller_src, {"zero_count": CALL["zero_count"], "reset_count": (RET,)}, (("zero_count", null_src),))
+        with self.assertRaises(SystemExit) as stop:
+            self.caller(caller_src, {"zero_count": CALL["zero_count"], "reset_count": (RET,)}, (("zero_count", null_src),))
+        self.assertNotIn("--never", str(stop.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

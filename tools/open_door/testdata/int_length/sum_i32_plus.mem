@@ -1,0 +1,2 @@
+memory (a : roArray U64 @ x0 length n) (n : I32 @ x1) returns U64 @ x0
+  stack 16 calls sum_i32

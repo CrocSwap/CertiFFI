@@ -23,15 +23,18 @@ def numbers(w, given):
         if len(t.length) == 1:
             count[t.name] = t.length[0]
         elif t.length[0] == "x":
-            regs[t.length[1]] = count[t.name] = 3
-            for n, b, r in m.numbers:
-                if r == t.length[1] and n in w.asked:
-                    regs[r] = count[t.name] = w.asked[n]
+            _, r, nm, k, b, signed = t.length
+            val = w.asked.get(nm, 3)
+            regs[r] = val
+            raw = val % (1 << b)
+            count[t.name] = k * (0 if signed and raw >= (1 << (b - 1)) else raw)
         else:
-            k, s, f = t.length
+            k, s, f, signed = t.length
             if f"{s}.{f}" not in w.asked:
                 values[s, f] = 3
-            count[t.name] = k * values[s, f]
+            b = next(sz for y, sz, _ in w.thing(s).struct.fields if y == f)
+            raw = values[s, f] % (1 << (8 * b))
+            count[t.name] = k * (0 if signed and raw >= (1 << (8 * b - 1)) else raw)
     if given:
         stop(f"--value {sorted(given)[0]}: the memory line has no such number")
     for t in w.all:
@@ -52,13 +55,13 @@ def fair(w, c):
     """What the author of an assumption owes beside the model. For the descriptions that `assumable` lets through it follows from their form."""
     other = w.assumes[c][2].m
     O = f"OpenDoor.{c}"
-    nulls = "⟨" + ", ".join(["(by intro h; first | rfl | exact nomatch h)"] * len(other.structs) + ["trivial"]) + "⟩" if other.structs else "trivial"
-    valid = "⟨" + ", ".join(["(by first | exact valid_free _ (by decide) _ | trivial)"] * len(other.structs) + ["trivial"]) + "⟩" if other.structs else "trivial"
+    nulls = "⟨" + ", ".join([(f"(by intro _; cases h : x{'.2' * i}.1 <;> simp [{c}_, OrNull.option, Back.option, {O}.value, {O}.back, {O}.view, {O}.model, h]; all_goals try (split <;> simp))" if t.writes and t.null else "(by intro h; first | rfl | exact nomatch h)") for i, t in enumerate(other.structs)] + ["trivial"]) + "⟩" if other.structs else "trivial"
+    valid = "⟨" + ", ".join(["(by first | exact valid_free _ (by decide) _ | trivial | (split <;> first | exact valid_free _ (by decide) _ | trivial))"] * len(other.structs) + ["trivial"]) + "⟩" if other.structs else "trivial"
     used = sorted({(r, b) for _, b, r in other.numbers})
     same = "".join(f"\n    have a{r}_{b} : arg {b} s {r} = arg {b} t {r} := h.arg {r} {b} (by decide) (by decide) (by show _ ∈ {O}.inputs; simp [{O}.inputs])" for r, b in used)
     return f"""/-- The model of `{c}` keeps NULL and the permitted values, and looks only at the arguments that its description names. -/
 theorem Example.{c}_fair : {c}_.Fair where
-  nulls _ _ _ := {nulls}
+  nulls _ x _ := {nulls}
   valid _ _ _ := {valid}
   lengths _ _ _ := trivial
   named s t h := by{same}
@@ -104,12 +107,12 @@ theorem Example.runs : {claim} := result""")
     return "\n".join(lines)
 
 
-def constants_end(w, model="model"):
+def constants_end(w, model="model", reach=""):
     """`result` for a function that reads constants of the program file: the certificate, with what the author has proved, `works`."""
     m, N = w.m, w.m.stack
     ret = f".bits {m.returns[1]} 0 {m.returns[0]}" if m.returns else ".void"
     named = "[" + ", ".join(f"{t.name}_" for t in m.constants) + "]"
-    claim = f"CertifiedWith [] 0#64 {named} code [] blocks arrays [] [] false 18 ({ret}) [] [] [] allowed (fun _ _ _ => {N}) {N} none (value {model})"
+    claim = f"CertifiedWith [] 0#64 {named} code [{reach}] blocks arrays [] [] false 18 ({ret}) [] [] [] allowed (fun _ _ _ => {N}) {N} none (value {model})"
     return f"""/-- **The certificate.** It holds what `works` says, the check of the header and of the constants, and one ordinary call.
 `check --constant` compares the bytes of the constants with the program file. -/
 theorem result : {claim} where
@@ -375,7 +378,8 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
             for f, b, o in t.struct.fields:
                 v = f"{values[x, f] % (1 << 8 * b):#x}#{8 * b}"
                 cells.append(f"#v[{v}]")
-                out.append(f"""theorem {x}_{f} : Versions.wordView (memory start) ({x}Block.base start + BitVec.ofNat 64 {o}) {b} {v} := by
+                if not t.fill:
+                    out.append(f"""theorem {x}_{f} : Versions.wordView (memory start) ({x}Block.base start + BitVec.ofNat 64 {o}) {b} {v} := by
   rw [{x}_there, ← BitVec.ofNat_add]
   exact (bytes_ (a := {a + o}) (n := {b}) (x := {v}) (inside (by decide) (by decide)) (by decide +kernel)).bytes""")
             for f, *_ in reversed(t.struct.fields):
@@ -383,7 +387,14 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
             shown[x] = f"(some {x}_is)" if t.null else f"{x}_is"
             whole = f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} {whole_word(a, size)} := bytes_ (inside (by decide) (by decide)) {whole_eq(a)}"
             write_ = f"fun _ => by rw [{x}_there]; exact writable {x}_whole (by decide) (by decide) (by decide)" if t.writes else "fun h => absurd rfl h"
-            out += [whole, f"def {x}_is : Contents {x}Block.parts := ({', '.join(cells)}, ())", f"""theorem {x}_given : BlockGiven {x}Block machine start {x}_is := by
+            if t.fill:
+                out += [whole, f"def {x}_is : Contents {x}Block.parts := ({', '.join(cells)}, ())", f"""theorem {x}_given : BlockGiven {x}Block machine start {x}_is := by
+  refine ⟨?_, ?_, ?_, (fun h => by rcases h with h | h <;> cases h), {write_}⟩
+  · rw [{x}_there]; decide
+  · rw [{x}_there]; decide
+  · rw [{x}_there]; decide"""]
+            else:
+                out += [whole, f"def {x}_is : Contents {x}Block.parts := ({', '.join(cells)}, ())", f"""theorem {x}_given : BlockGiven {x}Block machine start {x}_is := by
   refine ⟨?_, ?_, ?_, fun _ => ⟨?_, {held}, valid_free _ (by decide) _⟩, {write_}⟩
   · rw [{x}_there]; decide
   · rw [{x}_there]; decide
@@ -394,25 +405,43 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
         out.append(f"theorem {x}_there : {x}Array.place.address start = BitVec.ofNat 64 {a} := " +
                    (f"number{t.reg}.trans (by decide)" if t.reg is not None else f"({t.of[0]}_given.pointer {t.of[0]}_{t.of[1]}).trans (by decide)"))
         out.append(f"def {x}_is : List (BitVec ({t.size} * 8)) := [{', '.join(f'{v:#x}#{8 * t.size}' for v in items[x])}]")
-        for i, v in enumerate(items[x]):
-            out.append(f"""theorem {x}_{i} : Versions.wordView (memory start) ({x}Array.place.address start + BitVec.ofNat 64 ({t.size} * {i})) {t.size} {v:#x}#{8 * t.size} := by
+        if not t.fill:
+            for i, v in enumerate(items[x]):
+                out.append(f"""theorem {x}_{i} : Versions.wordView (memory start) ({x}Array.place.address start + BitVec.ofNat 64 ({t.size} * {i})) {t.size} {v:#x}#{8 * t.size} := by
   rw [{x}_there, ← BitVec.ofNat_add]
   exact (bytes_ (a := {a + t.size * i}) (n := {t.size}) (x := {v:#x}#{8 * t.size}) (inside (by decide) (by decide)) (by decide +kernel)).bytes""")
         out.append(f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} {whole_word(a, size)} := bytes_ (inside (by decide) (by decide)) {whole_eq(a)}")
         if len(t.length) == 1:
             count = "rfl"
         elif t.length[0] == "x":
-            count = f"(congrArg BitVec.toNat number{t.length[1]}).trans (by decide)"
+            _, r, _, f, b, signed = t.length
+            if f == 1 and b == 64 and not signed:
+                count = f"(congrArg BitVec.toNat number{r}).trans (by decide)"
+            else:
+                lemma = "amount_reg_signed" if signed else "amount_reg_unsigned"
+                conv = "toInt.toNat" if signed else "toNat"
+                arg_eq = f"number{r}" if b == 64 else f"(arg_of_64 (w := {b}) (by decide) (by decide) number{r})"
+                count = f"({lemma}.trans (congrArg (fun z : BitVec {b} => {f} * z.{conv}) {arg_eq})).trans (by decide)"
         else:
-            f, s, g = t.length
+            f, s, g, signed = t.length
             own = w.thing(s)
             o, b = next((o, b) for y, b, o in own.struct.fields if y == g)
-            count = (f"by\n    show (if {s}Block.base start = 0 then 0 else (number (memory start) ({s}Block.base start + BitVec.ofNat 64 {o}) {b}).toNat) = {k}\n"
-                     f"    rw [ite_eq_right {s}_given.some, number_of_view {s}_{g}]; decide" if f == 1 else
-f"(amount_length {s}_given {s}_{g}).trans (by decide)")
+            if signed:
+                count = f"(amount_stored_signed {s}_given {s}_{g}).trans (by decide)"
+            elif f == 1:
+                count = (f"by\n    show (if {s}Block.base start = 0 then 0 else (number (memory start) ({s}Block.base start + BitVec.ofNat 64 {o}) {b}).toNat) = {k}\n"
+                         f"    rw [ite_eq_right {s}_given.some, number_of_view {s}_{g}]; decide")
+            else:
+                count = f"(amount_length {s}_given {s}_{g}).trans (by decide)"
         write_ = f"fun _ => by rw [{x}_there]; exact writable {x}_whole (by decide) (by decide) (by decide)" if t.writes else "fun h => absurd rfl h"
         shown[x] = f"{x}_is"
-        out.append(f"""theorem {x}_given : ArrayGiven {x}Array machine start {x}_is := by
+        if t.fill:
+            out.append(f"""theorem {x}_given : ArrayGiven {x}Array machine start {x}_is := by
+  refine ⟨{count}, ?_, ?_, (fun h => by rcases h with h | h <;> cases h), {write_}⟩
+  · rw [{x}_there]; decide
+  · rw [{x}_there]; decide""")
+        else:
+            out.append(f"""theorem {x}_given : ArrayGiven {x}Array machine start {x}_is := by
   refine ⟨{count}, ?_, ?_, fun _ => ⟨?_, ?_⟩, {write_}⟩
   · rw [{x}_there]; decide
   · rw [{x}_there]; decide
@@ -462,7 +491,7 @@ theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} (loaded :
 theorem Example.satisfiable : {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} :=
   satisfiable_of placed safe (Platform.Linked.det checked) entered stopLow link {all_} {supply}
     (allowed_ {' '.join(f'number{r}' for r in known)}) stackPointer {'room_ ' if call else ''}{'rfl ' if assumes else 'file_ ' if consts else ''}(areas_ {' '.join(f'{n}_there' for *_, n in area)})
-{assumed_end(w) if assumes else constants_end(w, model) if consts else f"""/-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
+{assumed_end(w) if assumes else constants_end(w, model, reach) if consts else f"""/-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
 it says about the end, and then `¬`. -/
 theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [{reach}] plan E s <|
     (∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) → ∀ xs, All E s blocks xs → ∀ ys, Supply E s arrays ys → allowed s xs ys →

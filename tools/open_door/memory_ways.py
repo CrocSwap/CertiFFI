@@ -43,11 +43,27 @@ def on_stack(step):
 
 @dataclass(frozen=True)
 class Frame:
-    """The function's own stack at one place of the code. `sp`: the distance from the lowest lent byte. `slots`: (distance, register), newest first:
+    """The function's own stack at one place of the code. `sp`: the distance from the lowest lent byte. `slots`: (distance, register, size in bytes), newest first:
     what this register held at the call stands there. With a number from OWN on it is a value of the function's own. `dirty`: the registers from 18 on that do not hold now what they held at the call."""
     sp: int
     slots: tuple = ()
     dirty: frozenset = frozenset()
+
+    def outside(self, start, length):
+        """Indices of slots disjoint from the whole store, including both lanes of a pair."""
+        return [i for i, (k, _, size) in enumerate(self.slots) if k + size <= start or start + length <= k]
+
+    def saved(self, offset):
+        return next(r for k, r, _ in self.slots if k == offset)
+
+    def show(self, own):
+        def slot(k, r, size):
+            value = own(r) if r >= OWN else f"s.regs.gpr[{r}]"
+            if size in (1, 2, 4):
+                tag = {4: "w", 2: "h", 1: "b"}[size]
+                value = f"SlotVal.{tag} {atom(value)}"
+            return f"({k}, {value})"
+        return "[" + ", ".join(slot(*p) for p in self.slots) + "]"
 
 
 MOVED = "IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen."   # `data_b` and `two_x` stand in IsaWitness, the others of WriteGen in CertiFFI
@@ -92,10 +108,12 @@ def pointer(text):
         return "base", m[1], int(m[2] or 0)
     if m := re.fullmatch(r"\(itemAt s (\w+)Array (.*)\)", text, re.S):
         x = m[2]
-        return "pos", m[1], x[1:-1] if x.startswith("(") else x
+        return "pos", m[1], x[1:-1] if bracketed(x) else x
     if m := re.fullmatch(r"\((\w+)At (.*)\)", text, re.S):
         x = m[2]
-        return "pos", m[1] + "'", x[1:-1] if x.startswith("(") else x
+        return "pos", m[1] + "'", x[1:-1] if bracketed(x) else x
+    if m := re.fullmatch(r"\(below s \d+ \+ BitVec\.ofNat 64 (\d+)\)", text):
+        return "stack", int(m[1])
     return None
 
 
@@ -109,8 +127,45 @@ def sides(prop):
     return None
 
 
+def loop_cuts(program, sites=()):
+    """The cuts that lie on at least one cycle in the control-flow graph."""
+    adj = {}
+    for p in program.paths:
+        if isinstance(p, Segment):
+            adj.setdefault(p.words[0], set()).add(p.stop)
+    for i in sites:
+        adj.setdefault(i, set()).add(i + 1)
+    on_cycle = set()
+    for start in adj:
+        seen, stack = set(), list(adj[start])
+        while stack:
+            u = stack.pop()
+            if u == start:
+                on_cycle.add(start)
+                break
+            if u not in seen:
+                seen.add(u)
+                stack.extend(adj.get(u, ()))
+    return frozenset(on_cycle)
+
+
+def prepare_writer(writer, program, sites=()):
+    """Decide which outArrays use prefixObj (Goal B loop) vs fillArrayObj (Goal A <= 16)."""
+    cycles = loop_cuts(program, sites)
+    writer.prefix_arrays = set()
+    for t in writer.m.arrays:
+        if not t.fill:
+            continue
+        if len(t.length) != 1 or cycles:
+            writer.prefix_arrays.add(t.name)
+        elif t.length[0] > 16:
+            raise Gap(0, program.rows[0].tag, "memory",
+                      f"outArray {t.name} has fixed length {t.length[0]}; element-by-element filling without a loop supports at most 16 elements")
+
+
 class Way:
     """The memory along one way. It takes the place of the struct loads in scalar.reduce."""
+    same_file = True
 
     def __init__(self, ways, index, path):
         self.w, self.m, self.index, self.path = ways, ways.writer.m, index, path
@@ -118,7 +173,7 @@ class Way:
         self.step = 0               # `now` speaks of the memory in front of this step
         self.now, self.widths, self.long, self.data = "now", {}, {}, {}
         self.frame, self.slots, self.sps = ways.frame[path.words[0]], "slots", 0
-        self.spilled = {r: ways.text(path.words[0], r) for _, r in self.frame.slots if r >= OWN}      # the function's own values on its stack
+        self.spilled = {r: ways.text(path.words[0], r) for _, r, _ in self.frame.slots if r >= OWN}      # the function's own values on its stack
         self.said, self.apart = {}, {}      # what a name v5 stands for; the text of a distance in an array -> (array, position)
         # What each field holds now, and the arrays.
         self.cur, self.changed = {}, set()
@@ -128,6 +183,32 @@ class Way:
                     self.cur[t.name, f] = f"{'y_' + t.name if t.null else 'm.' + t.name}.{ways.name(f)}"
             else:
                 self.cur[t.name] = f"m.{t.name}"
+        cut = path.words[0]
+        self.ws = {}
+        self.prefix = {}
+        self.prefix_stores = {}
+        for t in ways.fills:
+            if t.struct:
+                self.ws[t.name] = [(o, sz, fn, ways.fill_var(t.name, fn)) for o, sz, fn in ways.filled[cut][t.name]]
+            elif ways.writer.is_prefix(t):
+                self.prefix[t.name] = "[]" if cut == 0 else f"ys_{t.name}"
+                self.prefix_stores[t.name] = []
+            else:
+                self.ws[t.name] = [(eidx, ways.fill_var(t.name, eidx)) for eidx in ways.filled[cut][t.name]]
+
+    def here_type(self, snap_expr, mem=None):
+        mem = mem or self.memory()
+        if not self.w.fills:
+            return f"Here s m0 {mem} {snap_expr}.V"
+        parts = []
+        for t in self.w.fills:
+            if t.struct:
+                parts.append("[" + ", ".join(f"⟨{o}, {sz}, {val}⟩" for o, sz, _, val in self.ws[t.name]) + "]")
+            elif self.w.writer.is_prefix(t):
+                parts.append(self.prefix[t.name])
+            else:
+                parts.append("[" + ", ".join(f"({eidx}, {val})" for eidx, val in self.ws[t.name]) + "]")
+        return f"FillHere s m0 {mem} {' '.join(parts)} {snap_expr}.V"
 
     def gap(self, word, reason):
         return Gap(word, self.w.rows[word].tag, "memory", reason)
@@ -170,7 +251,7 @@ class Way:
         between = range(self.step, i)
         lines = [f"have same{k} : {snap(k + 1)}.V = {snap(k)}.V := by rw [path{self.index}.after{self.path.words[k]}]" for k in between]
         rules = ", ".join(f"same{k}" for k in reversed(between))
-        lines.append(f"have at{i} : Here s m0 {self.memory()} {snap(i)}.V := by rw [{rules}]; exact {self.now}")
+        lines.append(f"have at{i} : {self.here_type(snap(i))} := by rw [{rules}]; exact {self.now}")
         if self.w.stack:
             lines.append(f"have saved{i} : Saves s {self.w.stack} {self.slot_list(frame or self.frame)} {snap(i)}.V := by rw [{rules}]; exact {self.slots}")
             self.slots = f"saved{i}"
@@ -178,15 +259,22 @@ class Way:
         return lines
 
     # --- the memory as one Lean value
-    def memory(self):
+    def memory(self, include_fills=False):
         parts = []
         for t in self.w.writer.all:
-            if t.struct:
+            if t.struct and t.fill:
+                if include_fills:
+                    vals = ", ".join(f"{self.w.name(f)} := {self.cur[t.name, f]}" for f, *_ in t.struct.fields)
+                    parts.append(f"{t.name} := {{ {vals} }}")
+            elif t.struct:
                 new = [f"{self.w.name(f)} := {self.cur[t.name, f]}" for f, *_ in t.struct.fields if (t.name, f) in self.changed]
                 if new:
                     old = f"y_{t.name}" if t.null else f"m.{t.name}"
                     value = f"{{ {old} with {', '.join(new)} }}"
                     parts.append(f"{t.name} := " + (f"some {value}" if t.null else value))
+            elif not t.struct and t.fill:
+                if include_fills:
+                    parts.append(f"{t.name} := {self.cur[t.name]}")
             elif t.name in self.changed:
                 parts.append(f"{t.name} := {self.cur[t.name]}")
         return f"{{ m with {', '.join(parts)} }}" if parts else "m"
@@ -216,8 +304,8 @@ class Way:
                 return t.name + "'", (number - at) // t.size
         return None
 
-    def inside(self, word, a, x, more=0):
-        """A proof of x + more < length, at the values of now."""
+    def inside(self, word, a, x, more=0, original=False):
+        """A proof of x + more < length, at the values of now (or original m)."""
         if a[-1] == "'":
             count, text = self.w.writer.thing(a).count, plus(x, more)
             if text.isdigit():
@@ -225,14 +313,37 @@ class Way:
                     raise self.gap(word, f"a load of entry {text} of {a[:-1]}, which has {count} entries")
                 return "(by decide)"
             return next((n for n, t in self.known.items() if t == f"{text} < {count}"), None) or self.bind(f"in{word}", f"{text} < {count}")
+        thing = self.w.writer.thing(a)
+        if self.w.writer.is_fill_array(thing):
+            nf, text = thing.length[0], plus(x, more)
+            if not text.isdigit():
+                raise self.gap(word, f"store to fixed-length outArray {a} at non-constant index {x}; element-by-element filling requires constant indices")
+            if int(text) >= nf:
+                raise self.gap(word, f"a store to element {text} of outArray {a}, which has {nf} elements")
+            return "(by decide)"
+        if self.w.writer.is_prefix(thing):
+            text = f"{plus(x, more)} < m0.{a}.length"
+            return next((n for n, t in self.known.items() if t == text), None) or self.bind(f"in{word}", text)
         text = f"{plus(x, more)} < m.{a}.length"
         name = next((n for n, t in self.known.items() if t == text), None) or self.bind(f"in{word}", text)
-        return name if a not in self.changed else f"(by simpa using {name})"
+        return name if (original or a not in self.changed) else f"(by simp only [List.length_set]; exact {name})"
 
     def bound(self, word, a, x, side):
         """A proof of x ≤ m0.length."""
         if x == "0":
             return "(Nat.zero_le _)"
+        thing = self.w.writer.thing(a)
+        if thing.fill:
+            for n, t in self.known.items():
+                if t == f"{x} < m0.{a}.length":
+                    return f"(Nat.le_of_lt {n})"
+                if m := re.fullmatch(rf"(.*) < m0\.{a}\.length", t):
+                    if plus(m[1], 1) == x:
+                        return n
+            if self.w.writer.is_fill_array(thing) and x.isdigit() and int(x) <= thing.length[0]:
+                return f"(c.call.{a}_count.symm ▸ (by decide : {x} ≤ {thing.length[0]}))"
+            text = f"{x} ≤ m0.{a}.length"
+            return next((n for n, t in self.known.items() if t == text), None) or self.bind(f"le{word}{side}", text)
         for n, t in self.known.items():
             if t == f"{x} < m.{a}.length":
                 return f"(le_length (Nat.le_of_lt {n}) {self.length_of(a)})"
@@ -265,7 +376,7 @@ class Way:
         return lines, f"sp{i}" if i else "sp"
 
     def slot_list(self, frame):
-        return "[" + ", ".join(f"({k}, {self.spilled[r] if r >= OWN else f's.regs.gpr[{r}]'})" for k, r in frame.slots) + "]"
+        return frame.show(self.spilled.__getitem__)
 
     def moved(self, i, word, wb, proof, snap):
         """`have` for the stack pointer behind step i, which moves it by wb bytes."""
@@ -273,8 +384,22 @@ class Way:
         how = f"(saved_sp _ _ _).trans {proof}" if self.w.rows[word].tag == "stpPre" else f"by dsimp only [path{self.index}.after{word}]; exact {proof}"
         return f"have sp{i + 1} : {snap(i + 1)}.sp = below s {self.w.stack} + BitVec.ofNat 64 {self.frame.sp} := {how}"
 
+    def is_live_after(self, i, reg):
+        """Whether `reg` is read behind step `i` of this way (before being overwritten) or live at its end."""
+        live = set(self.w.live[self.path.stop]) if isinstance(self.path, Segment) else set(self.w.result)
+        moves = list(self.w.moves(self.path))
+        n = len(moves)
+        for writes, reads in moves[:n - 1 - i]:
+            live = (live - writes) | reads
+        return reg in live
+
+    def no_stack_escape(self, word, text):
+        at = pointer(text)
+        if (at and at[0] == "stack") or "below s " in text:
+            raise self.gap(word, "the address of a local variable on the stack cannot be stored in memory or returned")
+
     def copies_sp(self, i, word, row, values, snap, g):
-        """`mov x29, sp`: nobody needs its value. `sub sp` and `add sp` change no register. None for all else that reads or writes the stack pointer."""
+        """`mov x29, sp` (dead): nobody needs its value. Live `add/sub rd, sp, #imm`: stack place. `sub/add sp`: moves sp. None for all else."""
         if self.w.stack and (by := adjusts_sp(row)) is not None:
             lines, sp = self.pointer_to_stack(i, snap)
             self.frame, self.sps = self.w.over(self.frame, word), i + 1
@@ -296,11 +421,21 @@ class Way:
             return [f"have page{word} : {g(i)}[{rn}] = {values[rn]} := {self.read(i, rn)}",
                     f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {text} := congrArg (fun z => {g(i)}.setIfInBounds {rd} z)",
                     f"  (low_address (site image {word}) _ {rd} {rn} {low} (page := {values[rn]}) (by decide) page{word} (by decide +kernel))"], rd, text
-        if not self.w.stack or row.tag != "addImm" or row.fields[2] != 31 or row.fields[1] == 31:
+        if not self.w.stack or row.tag not in ("addImm", "subImm") or row.fields[0] != 1 or row.fields[2] != 31 or row.fields[1] == 31:
             return None
-        rd = row.fields[1]
-        lines, _ = self.pointer_to_stack(i, snap)
-        return lines + [f"obtain ⟨z{word}, write{i}⟩ : ∃ z, {g(i + 1)} = {g(i)}.setIfInBounds {rd} z := ⟨_, rfl⟩"], rd, f"z{word}"
+        rd, imm, sh = row.fields[1], row.fields[3], row.fields[4]
+        if row.tag == "addImm" and not self.is_live_after(i, rd):
+            lines, _ = self.pointer_to_stack(i, snap)
+            return lines + [f"obtain ⟨z{word}, write{i}⟩ : ∃ z, {g(i + 1)} = {g(i)}.setIfInBounds {rd} z := ⟨_, rfl⟩"], rd, f"z{word}"
+        delta = imm << (12 * sh)
+        k = self.frame.sp + (delta if row.tag == "addImm" else -delta)
+        if k < 0:
+            raise self.gap(word, f"local address reaches below sp (stack offset {k}; sp is at {self.frame.sp})")
+        lines, sp = self.pointer_to_stack(i, snap)
+        target = f"(below s {self.w.stack} + BitVec.ofNat 64 {k})"
+        how = "lower" if row.tag == "subImm" else "move"
+        proof = f"congrArg (fun z => {g(i)}.setIfInBounds {rd} z) ((IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl).trans (FrameSlots.{how} {sp} (by decide +kernel)))"
+        return lines + [f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {target} := {proof}"], rd, target
 
     def own(self, i, word, row, step, values, snap, g):
         """A load or a store on the function's own stack: a register that it saves for its caller, or a value of its own."""
@@ -326,26 +461,45 @@ class Way:
         lines += self.bring(i, snap, old)
         self.texts += [""] * (i + 1 - len(self.texts))
         al = 16 if row.tag == "stpPre" else 8
-        places = [k + 8 * j for j in range(len(lanes))]
+        places = [k + size * j for j in range(len(lanes))]
         if store:
-            stay = [n for n, slot in enumerate(old.slots) if slot[0] not in places]
+            stay = old.outside(k, size * len(lanes))
             if len(stay) < len(old.slots):          # what stood there is gone
                 rest = self.slot_list(changed(old, slots=tuple(old.slots[n] for n in stay)))
                 lines.append(f"have rest{word} : Saves s {N} {rest} {pre}.V := {self.slots}.pick {stay} rfl")
                 self.slots = f"rest{word}"
         given = f"{self.now} c.call.room {self.slots} (p := {address}) addr{word}"
         if store:
-            now = dict(self.frame.slots)
+            parts = []
             for j, rt in enumerate(lanes):
                 text = f"s.regs.gpr[{rt}]"
-                if now[places[j]] >= OWN:
-                    text = "0#64" if rt == 31 else values.get(rt)
+                if self.frame.saved(places[j]) >= OWN:
+                    kept = 18 <= rt <= 30 and rt not in old.dirty
+                    text = "0#64" if rt == 31 else values.get(rt, text if kept else None)
                     if text is None:
                         raise self.gap(word, f"the tool does not know the value of x{rt} that is stored")
-                    self.spilled[now[places[j]]] = text
+                    self.no_stack_escape(word, text)
+                    if size in (1, 2, 4):
+                        low, why = self.low(text, 8 * size)
+                        self.spilled[OWN + places[j]] = low
+                        letter = {4: "w", 2: "h", 1: "b"}[size]
+                        if rt == 31:
+                            parts.append("rfl" if two else "((Sail.BitVec.castWidth_eq _).trans rfl)")
+                        else:
+                            read = "WriteGen.half_w" if two else f"{MOVED if letter == 'b' else ''}data_{letter}"
+                            parts.append(f"(({read} _ {rt} (by decide) src{word}_{j}).trans ({why}))")
+                    else:
+                        self.spilled[OWN + places[j]] = text
                 if rt != 31:
                     lines.append(f"have src{word}_{j} : {pre}.g[{rt}] = {text} := {self.read(i, rt)}")
-            if two:
+            if size == 4 and two:
+                whole = f"(d := IsaWitness.Release.Export.KitStp.stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 {lanes[0]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)) (IsaWitness.Forms.Impl.LdstKit.storeData 32 {lanes[1]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)))"
+                lines.append(f"have acc{word} := Now.pushTwoW {given} rfl (by decide) (by decide) rfl {whole} (WriteGen.two_w {parts[0]} {parts[1]})")
+            elif size in (1, 2, 4):
+                suf = {4: "W", 2: "H", 1: "B"}[size]
+                whole = f"(d := Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData {8 * size} {lanes[0]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)))"
+                lines.append(f"have acc{word} := Now.push{suf} {given} (by decide) (by decide) rfl {whole} {parts[0]}")
+            elif two:
                 whole = f"(d := IsaWitness.Release.Export.KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 {lanes[0]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)) (IsaWitness.Forms.Impl.LdstKit.storeData 64 {lanes[1]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)))"
                 data = " ".join("rfl" if rt == 31 else f"((IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.stored_x _ {rt} (by decide)).trans src{word}_{j})" for j, rt in enumerate(lanes))
                 lines.append(f"have acc{word} := Now.pushTwo (al := {al}) {given} rfl (by decide) (by decide) (by decide) rfl {whole} (IsaWitness.Release.Export.Entry.CallSafety.Claim.Memory.WriteGen.two_x {data})")
@@ -354,30 +508,38 @@ class Way:
                 data = "((Sail.BitVec.castWidth_eq _).trans rfl)" if lanes[0] == 31 else f"(data_x _ {lanes[0]} (by decide) src{word}_0)"
                 lines.append(f"have acc{word} := Now.push {given} (by decide) (by decide) rfl {whole} {data}")
             lines += [f"have span{word} := acc{word}.1", f"have perm{word} := acc{word}.2.1",
-                      f"have now{word} : Here s m0 {self.memory()} {post}.V := acc{word}.2.2.1",
+                      f"have now{word} : {self.here_type(post)} := acc{word}.2.2.1",
                       f"have slots{word} : Saves s {N} {self.slot_list(self.frame)} {post}.V := acc{word}.2.2.2",
                       f"have write{i} : {g(i + 1)} = {g(i)} := " + ("saved_regs _ _ _" if row.tag == "stpPre" else f"by rw [path{self.index}.after{word}]")]
             self.now, self.step, self.slots = f"now{word}", i + 1, f"slots{word}"
             result = []
         else:
-            at = [next(n for n, slot in enumerate(old.slots) if slot[0] == k + 8 * j) for j in range(len(lanes))]
+            at = [next(n for n, slot in enumerate(old.slots) if slot[0] == k + size * j) for j in range(len(lanes))]
             values_ = [self.spilled.get(old.slots[n][1], f"s.regs.gpr[{old.slots[n][1]}]") for n in at]
             # A restored register can itself be an argument inside a snapshot read.
             # Group it here, since grouped() can match the whole outer read.
             held = [atom(x) for x in values_]
             if two:
-                lines.append(f"have acc{word} := Now.popTwo (al := 8) {given} rfl (by decide) (by decide) {at[0]} {at[1]} rfl rfl")
+                if size == 4:
+                    lines.append(f"have acc{word} := Now.popTwoW {given} rfl (by decide) {at[0]} {at[1]} rfl rfl")
+                else:
+                    lines.append(f"have acc{word} := Now.popTwo (al := 8) {given} rfl (by decide) (by decide) {at[0]} {at[1]} rfl rfl")
                 self.data[f"lo{word}"], self.data[f"hi{word}"] = held
             else:
-                lines.append(f"have acc{word} := Now.pop {given} (by decide) {at[0]} rfl")
+                suf = {8: "", 4: "W", 2: "H", 1: "B"}[size]
+                lines.append(f"have acc{word} := Now.pop{suf} {given} (by decide) {at[0]} rfl")
                 self.data[f"d{word}"] = held[0]
             self.texts[i] = "".join(" " + x for x in held)
             pre, post = snap(i), snap(i + 1)
             lines += [f"have span{word} := acc{word}.1", f"have perm{word} := acc{word}.2"]
             target = g(i)
+            if size in (1, 2, 4):
+                self.widths.update((x, 8 * size) for x in held)
+                held = values_ = [f"(BitVec.setWidth 64 {x})" for x in held]
             for rt, x in zip(lanes, held):
                 target = f"({target}.setIfInBounds {rt} {x})"
-            proof = "rfl" if two else f"congrArg (fun z => {g(i)}.setIfInBounds {lanes[0]} z) (Transfer.loadX _)"
+            ready = "IsaWitness.Release.Export.Entry.CallSafety.Transfer.loadW _ (by decide)" if size in (1, 2, 4) else "Transfer.loadX _"
+            proof = "rfl" if two else f"congrArg (fun z => {g(i)}.setIfInBounds {lanes[0]} z) ({ready})"
             lines.append(f"have write{i} : {g(i + 1)} = {target} := {proof}")
             result = list(zip(lanes, values_))
         if wb is not None:
@@ -421,6 +583,8 @@ class Way:
             swapped = where is not None
         if where is None:
             raise self.gap(word, f"the address comes from x{rn} = {values.get(rn, '?')}. The memory line names nothing at this address")
+        if where[0] == "stack":
+            raise self.gap(word, f"a load or store through a copy of the stack pointer (x{rn}) is not supported yet")
         pre, post = snap(i), snap(i + 1)
         whole, moved = size * len(lanes), wb is not None
         if len(lanes) == 2:
@@ -436,9 +600,9 @@ class Way:
             shift = shift and size.bit_length() - 1
             if where[0] != "pos":
                 raise self.gap(word, f"an index into the struct {where[1]}. That is not supported yet")
-            if opt not in (2, 3, 6) or rm == 31 or row.tag not in ("ldrReg", "ldrhReg", "ldrbReg"):
-                raise self.gap(word, "a load or a store with this kind of index register. Only ldr, ldrh and ldrb are supported yet, with an index of 64 bits or of 32 bits (uxtw, sxtw)")
-            plain_byte = row.tag == "ldrbReg" and (opt, row.fields[-3]) == (3, 0)       # its address has the register itself, not an extended one
+            if opt not in (2, 3, 6) or rm == 31 or row.tag not in ("ldrReg", "ldrhReg", "ldrbReg", "strReg", "strhReg", "strbReg"):
+                raise self.gap(word, "a load or a store with this kind of index register. Only ldr, ldrh, ldrb, str, strh and strb are supported yet, with an index of 64 bits or of 32 bits (uxtw, sxtw)")
+            plain_byte = row.tag in ("ldrbReg", "strbReg") and (opt, row.fields[-3]) == (3, 0)       # its address has the register itself, not an extended one
         thing = self.w.writer.thing(where[1])
         if where[1][-1] == "'" and (store or len(lanes) == 2):
             raise self.gap(word, f"a store into {thing.name}, a constant" if store else f"a load of two entries of {thing.name} at once. That is not supported yet")
@@ -481,8 +645,9 @@ class Way:
                     lines += [f"have index{word} : {pre}.g[{rm}] = {number} := {self.read(i, rm)}",
                               f"have off{word} : IsaWitness.Release.Export.KitL1.rd64G {rm} {pre}.g = {number} := (WordResult.read64 (g := {pre}.g) {rm} (by decide)).trans index{word}"]
                 else:
-                    lines.append(f"have off{word} : regOffsetG {rm} {opt} {shift} {pre}.g = {number}{f' <<< ({shift} : Nat)' if shift else ''} := "
-                                 f"({rule} (rm := {rm}) (k := {shift}) (by decide) (by decide) rfl ({self.read(i, rm)})){short}{zero}")
+                    off_p = f"({rule} (rm := {rm}) (k := {shift}) (by decide) (by decide) rfl ({self.read(i, rm)}))"
+                    off_p = f"({off_p}{short})" if short and zero else f"{off_p}{short}"
+                    lines.append(f"have off{word} : regOffsetG {rm} {opt} {shift} {pre}.g = {number}{f' <<< ({shift} : Nat)' if shift else ''} := {off_p}{zero}")
                 turned = f"(BitVec.add_comm _ _).trans ({found[1]})" if swapped else found[1]
                 x, how = pointer(found[0])[2], f"(congr_two (fun x y => x + y) base{word} off{word}).trans ({turned})"
             elif after:
@@ -514,13 +679,22 @@ class Way:
             extra = ""
         lines.append(f"have addr{word} : {address} = {target} := {how}")
         call = f"c.call {self.now}{extra} (p := {address}) addr{word}"
+        if not store and where[0] == "pos" and getattr(thing, "fill", False):
+            raise self.gap(word, f"cannot load from {thing.name}: {thing.name} is an outArray (write-only, no read permission)")
         if where[0] == "pos":
-            call += " " + self.inside(word, a, x, len(lanes) - 1)
+            if store and self.w.writer.is_prefix(thing):
+                if len(lanes) == 2:
+                    raise self.gap(word, f"a pair store (stp) into loop-filled outArray {thing.name} is not supported; only a loop writing one element after the other from 0 is supported")
+                call += " " + self.prefix_at_end(word, thing, x) + " " + self.inside(word, a, x, 0)
+            else:
+                call += " " + self.inside(word, a, x, len(lanes) - 1)
         result = []
         if store:
             lines += self.store(i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x if where[0] == "pos" else None, 0 if after else off)
             target = g(i)
         else:
+            if where[0] == "base" and thing.fill:
+                raise self.gap(word, f"cannot load {thing.name}.{fields[0]}: {thing.name} is an outStruct (write-only, no read permission)")
             lines.append(f"have acc{word} := load_{rule} {call}")
             raws, nice, proofs = [], [], []
             for j, rt in enumerate(lanes):
@@ -555,7 +729,7 @@ class Way:
             steps = [step_]
         if moved:
             steps, target, result = self.move(word, where, thing, rn, wb, steps, target, result, g(i), store, lanes)
-        lines.append(f"have write{i} : {snap(i + 1)}.g = {target} := {steps[0] if steps else 'rfl'}")
+        lines.append(f"have write{i} : {snap(i + 1)}.g = {target} := {steps[0] if steps else f'by rw [path{self.index}.after{word}]'}")
         return lines, result
 
     def move(self, word, where, thing, rn, wb, steps, target, result, g, store, lanes):
@@ -601,7 +775,7 @@ class Way:
                 if thing.null:
                     same = self.bind(f"ptr_{to.name}", f"∀ y0, m0.{thing.name} = some y0 → y_{thing.name}.{self.w.name(f)} = y0.{self.w.name(f)}", " := by simp_all")
                     was = f"({thing.name}_there {self.now}{self.exists(thing)}).choose_spec"
-                    return raw, f"({to.name}Block.base s)", f"({same} _ {was}).trans (c.call.{to.name}_at {was})"
+                    return raw, f"({to.name}Block.base s)" if to.struct else position(to.name, "0"), f"({same} _ {was}).trans (c.call.{to.name}_at {was})"
                 same = self.bind(f"ptr_{to.name}", f"m.{thing.name}.{self.w.name(f)} = m0.{thing.name}.{self.w.name(f)}", " := by rfl")
                 return raw, f"({to.name}Block.base s)" if to.struct else position(to.name, "0"), f"{same}.trans c.call.{to.name}_at"
         if size == 8:
@@ -611,6 +785,7 @@ class Way:
 
     def spoken(self, word, text):
         """An address that the function stores or gives back, as a number that a model can name, and why it is the same (None: as it stands)."""
+        self.no_stack_escape(word, text)
         at = pointer(text)
         if at is None:
             return text, None
@@ -621,6 +796,9 @@ class Way:
             raise self.gap(word, f"the address of an element of {at[1]} as a number. If it goes into a field, write `position THING.FIELD in {at[1]}`; "
                                  "a result of this kind is not supported yet")
         off = at[2] if at[0] == "base" else 0
+        if at[0] == "base" and not off and thing.null:
+            if none := next((n for n, v in self.known.items() if v == f"m.{thing.name} = none"), None):
+                return "0#64", f"({thing.name}_is c.call now).mpr {none}"
         if thing.of and self.w.writer.thing(thing.of[0]).null:
             raise self.gap(word, f"the address of {at[1]}, which stands behind a pointer that may be NULL, as a number. That is not supported yet")
         if thing.of:
@@ -643,6 +821,21 @@ class Way:
             if width == bits and text in (f"(BitVec.setWidth 64 {inner})", f"BitVec.setWidth 64 {inner}"):
                 return inner, f"(CompareValue.lowPart {bits} (by decide) _).trans (narrow_wide (by decide) _)"
         return f"(BitVec.setWidth {bits} {text})", f"CompareValue.lowPart {bits} (by decide) _"
+
+    def prefix_at_end(self, word, thing, x):
+        """Proof of `x = cur_ys.length` for a sequential store into a prefixObj outArray."""
+        cut = self.path.words[0]
+        cur_ys = self.prefix[thing.name]
+        if cut == 0:
+            k = len(self.prefix_stores[thing.name])
+            if x.isdigit():
+                if int(x) != k:
+                    raise self.gap(word, f"outArray {thing.name} must be written sequentially from element 0 (expected element {k}, got {x})")
+                return "rfl"
+            return self.bind(f"atEnd{word}", f"{x} = {k}")
+        if x.isdigit() and self.w.kinds_done and cut in self.w.cycle_cuts:
+            raise self.gap(word, f"loop writes outArray {thing.name} at constant index {x}; only a loop writing one element after the other from 0 is supported")
+        return self.bind(f"atEnd{word}", f"{x} = {cur_ys}.length")
 
     def store(self, i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x, step_off=0):
         lines, given, data = [], [], []
@@ -667,6 +860,7 @@ class Way:
                 value, why = self.spoken(word, text)
                 name = "v" if len(lanes) == 1 else ("v" if j == 0 else "w") if not fields else f"v{j + 1}"
             else:
+                self.no_stack_escape(word, text)
                 value, why = self.low(text, 8 * size)
                 name = "v" if len(lanes) == 1 else ("v" if j == 0 else "w") if not fields else f"v{j + 1}"
             given.append(f"({name} := {value})")
@@ -677,33 +871,72 @@ class Way:
                     ready = "(Sail.BitVec.castWidth_eq _).trans rfl"
                 data.append(f"({ready}).trans ({why})" if why and src else ready)
             else:
-                ready = f"read_{letter} _ {rt} (by decide) {src}" if src else f"read_{letter}_zero _"
+                ready = f"{MOVED if letter == 'x' else 'WriteGen.'}half_{letter} _ {rt} (by decide) {src}" if src else "rfl"
                 data.append(f"({ready}).trans ({why})" if why and src else ready)
             new.append(value)
         if len(lanes) == 1:
             whole = f"(d := Sail.BitVec.castWidth (IsaWitness.Forms.Impl.LdstKit.storeData {8 * size} {lanes[0]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)))"
             proof = data[0]
         else:
-            kit, rd = ("stpLE", "rd64G") if size == 8 else ("stpLEW", "rd32G")
-            whole = f"(d := IsaWitness.Release.Export.KitStp.{kit} (IsaWitness.Release.Export.KitL1.{rd} {lanes[0]} {pre}.g) (IsaWitness.Release.Export.KitL1.{rd} {lanes[1]} {pre}.g))"
+            kit = "stpLE" if size == 8 else "stpLEW"
+            whole = f"(d := IsaWitness.Release.Export.KitStp.{kit} (IsaWitness.Forms.Impl.LdstKit.storeData {8 * size} {lanes[0]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)) (IsaWitness.Forms.Impl.LdstKit.storeData {8 * size} {lanes[1]} (IsaWitness.Release.Export.KitL1.onGpr {pre}.g)))"
             proof = f"{MOVED if letter == 'x' else 'WriteGen.'}two_{letter} ({data[0]}) ({data[1]})"
-        lines.append(f"have acc{word} := store_{rule} {call} {' '.join(given)} {whole} ({proof})")
+        fill_tail = ""
+        if fields and thing.fill:
+            total = where[2] + (step_off or 0)
+            stay = [idx for idx, (o, sz, _, _) in enumerate(self.ws[thing.name]) if o + sz <= total or total + size * len(lanes) <= o]
+            if len(stay) < len(self.ws[thing.name]):
+                self.ws[thing.name] = [self.ws[thing.name][idx] for idx in stay]
+                lines.append(f"have drop{word} : {self.here_type(pre)} := {self.now}.pickFill (i := {self.w.writer.at[thing.name]}) rfl {stay} rfl")
+                call = call.replace(f"c.call {self.now}", f"c.call drop{word}", 1)
+                self.now = f"drop{word}"
+            fill_tail = " rfl"
+        elif not fields and self.w.writer.is_fill_array(thing):
+            ix = int(x)
+            stay = [idx for idx, (eidx, _) in enumerate(self.ws[thing.name]) if eidx < ix or eidx >= ix + len(lanes)]
+            if len(stay) < len(self.ws[thing.name]):
+                self.ws[thing.name] = [self.ws[thing.name][idx] for idx in stay]
+                lines.append(f"have drop{word} : {self.here_type(pre)} := {self.now}.pickFillArray (k := {self.w.writer.at[thing.name]}) rfl {stay} rfl")
+                call = call.replace(f"c.call {self.now}", f"c.call drop{word}", 1)
+                self.now = f"drop{word}"
+            fill_tail = " rfl"
+        lines.append(f"have acc{word} := store_{rule} {call} {' '.join(given)} {whole} ({proof}){fill_tail}")
         lines += [f"have span{word} := acc{word}.1", f"have perm{word} := acc{word}.2.1"]
-        for j, value in enumerate(new):
-            if fields:
-                self.cur[thing.name, fields[j]] = value
-                self.changed.add((thing.name, fields[j]))
-            else:
-                self.cur[thing.name] = f"({self.cur[thing.name]}.set {atom(plus(x, j))} {atom(value)})"
-                self.changed.add(thing.name)
-        lines.append(f"have now{word} : Here s m0 {self.memory()} {post}.V := acc{word}.2.2")
+        before_there = self.exists(thing).strip() if thing.null else None
+        if fields and thing.fill:
+            total = where[2] + (step_off or 0)
+            added = [(total + size * j, size, fields[j], new[j]) for j in reversed(range(len(lanes)))]
+            self.ws[thing.name] = added + self.ws[thing.name]
+        elif not fields and self.w.writer.is_fill_array(thing):
+            ix = int(x)
+            added = [(ix + j, new[j]) for j in reversed(range(len(lanes)))]
+            self.ws[thing.name] = added + self.ws[thing.name]
+        elif not fields and self.w.writer.is_prefix(thing):
+            cur_ys = self.prefix[thing.name]
+            self.prefix[thing.name] = f"[{new[0]}]" if cur_ys == "[]" else f"({cur_ys} ++ [{new[0]}])"
+            self.prefix_stores[thing.name].append((word, x))
+        else:
+            for j, value in enumerate(new):
+                if fields:
+                    self.cur[thing.name, fields[j]] = value
+                    self.changed.add((thing.name, fields[j]))
+                else:
+                    self.cur[thing.name] = f"({self.cur[thing.name]}.set {atom(plus(x, j))} {atom(value)})"
+                    self.changed.add(thing.name)
+        lines.append(f"have now{word} : {self.here_type(post)} := acc{word}.2.2")
         if self.w.stack:
             at = self.w.writer.at[thing.name]
-            there = f"({thing.name}_slot {self.exists(thing).strip()})" if thing.null else "rfl"
+            there = f"({thing.name}_slot (m0 := m0) (s := s) {before_there})" if thing.null else "rfl"
             off = f"{thing.size} * {atom(x)}" if x is not None else where[2] + (step_off or 0)
             n = size * len(lanes)
-            fit = (f"(show {off} + {n} ≤ {thing.struct.size} from by decide)" if x is None else
-                   f"(show {off} + {n} ≤ {size} * m0.{thing.name}.length from items_fit (size := {size}) (k := {len(lanes)}) (le_length {self.inside(word, thing.name, x, len(lanes) - 1)} {self.length_of(thing.name)}))")
+            if x is None:
+                fit = f"(show {off} + {n} ≤ {thing.struct.size} from by decide)"
+            elif self.w.writer.is_fill_array(thing):
+                fit = f"(show {off} + {n} ≤ {size} * m0.{thing.name}.length from items_fit (size := {size}) (k := {len(lanes)}) (c.call.{thing.name}_count.symm ▸ (by decide : {plus(x, len(lanes) - 1)} < {thing.length[0]})))"
+            elif self.w.writer.is_prefix(thing):
+                fit = f"(show {off} + {n} ≤ {size} * m0.{thing.name}.length from items_fit (size := {size}) (k := {len(lanes)}) {self.inside(word, thing.name, x, len(lanes) - 1)})"
+            else:
+                fit = f"(show {off} + {n} ≤ {size} * m0.{thing.name}.length from items_fit (size := {size}) (k := {len(lanes)}) (le_length {self.inside(word, thing.name, x, len(lanes) - 1, original=True)} {self.length_of(thing.name)}))"
             # The written bytes in full: with holes, Lean may unfold `patch` instead of the program's step and then finds no solution.
             address = call.split("(p := ", 1)[1].split(f") addr{word}", 1)[0]
             wrote = f"({whole[6:-1]} : BitVec (8 * {n})).extractLsb' (8 * j) 8"
@@ -716,6 +949,14 @@ class Way:
     # --- numbers: shorter texts, with the proof that they are the same
     def plain(self, row, values):
         tag, f = row.tag, row.fields
+        if tag in ("addImm", "subImm") and f[0] and f[2] < 31 and (at := pointer(values.get(f[2], ""))) and at[0] == "stack":
+            delta = f[3] << (12 * f[4])
+            new_k = at[1] + (delta if tag == "addImm" else -delta)
+            if new_k < 0:
+                word = next(i for i, other in enumerate(self.w.rows) if other is row)
+                raise self.gap(word, f"local address reaches below sp (stack offset {new_k})")
+            how = "lower" if tag == "subImm" else "move"
+            return f"(below s {self.w.stack} + BitVec.ofNat 64 {new_k})", f"FrameSlots.{how} rfl (by decide +kernel)"
         if tag == "addImm" and f[0] and not f[4] and f[2] < 31 and (at := pointer(values.get(f[2], ""))):
             if at[0] == "base":
                 return f"({at[1]}Block.base s + {at[2] + f[3]}#64)", "rfl" if not at[2] else "BitVec.add_assoc _ _ _"
@@ -725,7 +966,7 @@ class Way:
         if tag == "addShift" and f[0] and f[1] == 0 and max(f[2], f[4]) < 31 and (at := pointer(values.get(f[4], ""))) and at[0] == "pos":
             return self.scaled(at, values.get(f[2], ""), f[3])
         if tag == "addExtend" and f[0] and f[2] in (2, 3) and max(f[1], f[4]) < 31 and (at := pointer(values.get(f[4], ""))) and at[0] == "pos":
-            return self.scaled(at, values.get(f[1], ""), f[3], f[2] == 2, True)
+            return self.scaled(at, values.get(f[1], ""), f[3], f[2] == 2)
         if tag == "subShift" and f[0] and f[1] == f[3] == 0 and max(f[2], f[4]) < 31:
             a, b = pointer(values.get(f[4], "")), pointer(values.get(f[2], ""))
             if a and b and a[0] == b[0] == "pos" and a[1] == b[1] and b[2] == "0" and a[1][-1] != "'":
@@ -742,7 +983,11 @@ class Way:
         if tag == "ubfm" and f[0] and f[3] + 1 < f[2] and f[4] < 31:
             k, w = 64 - f[2], f[3] + 1      # the low w bits, times 2^k
             src = values.get(f[4], "")
-            return f"((BitVec.setWidth 64 (BitVec.setWidth {w} {src})) <<< ({k} : Nat))", f"field_index (x := {src}) (k := {k}) (w := {w}) (by decide) (by decide) (by decide) (by decide +kernel)"
+            proof = f"field_index (x := {src}) (k := {k}) (w := {w}) (by decide) (by decide) (by decide) (by decide +kernel)"
+            narrow = next((n for n, bits in self.widths.items() if bits == w and src == f"(BitVec.setWidth 64 {n})"), None)
+            if narrow:
+                return f"((BitVec.setWidth 64 {narrow}) <<< ({k} : Nat))", f"({proof}).trans (congrArg (fun z => (BitVec.setWidth 64 z) <<< ({k} : Nat)) (narrow_wide (by decide) {atom(narrow)}))"
+            return f"((BitVec.setWidth 64 (BitVec.setWidth {w} {src})) <<< ({k} : Nat))", proof
         return None
 
     def seen(self, text):
@@ -760,7 +1005,8 @@ class Way:
             if narrow is None:
                 return None
             value, wide = narrow, False
-            before = f"congrArg (fun z => _ + (BitVec.setWidth 64 z) <<< ({shift} : Nat)) (narrow_wide (by decide) {atom(narrow)})"
+            rhs = f"(BitVec.setWidth 64 z) <<< ({shift} : Nat)" if shift else "BitVec.setWidth 64 z"
+            before = f"congrArg (fun z => _ + {rhs}) (narrow_wide (by decide) {atom(narrow)})"
         elif m := bare and re.fullmatch(r"\(\(BitVec\.setWidth 64 (.*)\) <<< \((\d+) : Nat\)\)", self.seen(number), re.S):
             value, k, wide, bare = m[1], int(m[2]), False, False
         elif m := bare and re.fullmatch(r"\((\S+) <<< \((\d+) : Nat\)\)", self.seen(number)):
@@ -770,7 +1016,8 @@ class Way:
         if (1 << k) % size:
             return None
         if bare:                            # the rules speak of `<<< 0`
-            before = "congrArg (fun z => _ + z) (BitVec.shiftLeft_zero _).symm"
+            zero = "congrArg (fun z => _ + z) (BitVec.shiftLeft_zero _).symm"
+            before = f"({before}).trans ({zero})" if before else zero
         more = (1 << k) // size
         text = (f"{more} * " if more > 1 else "") + f"{atom(value)}.toNat"
         proof = f"{fn}_shift{'64' if wide else ''}{'_more' if more > 1 else ''} {first} {atom(i)} {atom(value)} {k} " + (f"{more} (by decide)" if more > 1 else "rfl")
@@ -840,6 +1087,21 @@ class Ways:
         self.framed = bool(self.stack or self.jumps)
         if not self.stack and sites.keys() - self.jumps:
             raise Gap(min(sites.keys() - self.jumps), "bl", "memory", "stack 0 calls is only for jumps at the end, not BL")
+        self.cycle_cuts = loop_cuts(program, sites)
+        for t in writer.m.arrays:
+            if t.fill and not writer.is_prefix(t) and len(t.length) == 1 and t.length[0] > 16:
+                raise Gap(0, program.rows[0].tag, "memory",
+                          f"outArray {t.name} has fixed length {t.length[0]}; element-by-element filling without a loop supports at most 16 elements")
+        self.fills = writer.fills
+        if self.jumps and self.fills:
+            i = min(self.jumps)
+            raise Gap(i, "jump", "memory",
+                      f"a jump at the end into {sites[i]} in a function with outStruct or outArray ({', '.join(t.name for t in self.fills)}) is not supported yet")
+        for i in sorted(self.jumps):
+            if callees[sites[i]].fills:
+                raise Gap(i, "jump", "memory",
+                          f"a jump at the end into {sites[i]}, which has outStruct or outArray ({', '.join(t.name for t in callees[sites[i]].fills)}), is not supported yet")
+        self.filled = {0: {t.name: () for t in self.fills if not writer.is_prefix(t)}}
         self.cuts = sorted({p.words[0] for p in program.paths} | set(sites))
         self.result = {writer.m.returns[1]} if writer.m.returns else set()
         for p in program.paths:
@@ -847,8 +1109,16 @@ class Ways:
                 raise Gap(p.stop, self.rows[p.stop].tag, "control", "a way ends here, and none begins here. A call? That is not supported yet")
         self.given = {i: self._given(i, callees[c]) for i, c in sites.items()}
         self._frames()
+        self._check_locals()
+        if self.jumps and (self.locals or self.local_arrays):
+            i = min(self.jumps)
+            raise Gap(i, "jump", "memory",
+                      f"a jump at the end into {sites[i]} together with a local struct or local array is not supported yet")
         self._live()
+        self.kinds_done = False
         self._kinds()
+        self.kinds_done = True
+        self._check_prefix_loops()
 
     # --- calls and the own stack
     def _given(self, i, callee):
@@ -877,50 +1147,124 @@ class Ways:
             return changed(frame, dirty=frame.dirty | {r for r in step.writes if r >= 18})
         _, size, lanes, off, wb = step.access
         lanes = lanes if isinstance(lanes, tuple) else (lanes,)
-        k, slots, dirty = frame.sp + off if off is not None else -1, dict(frame.slots), set(frame.dirty)
-        if off is None or size != 8:
-            raise gap("a part of a register on the function's own stack. Only whole registers are supported yet")
-        if k < 0 or k + 8 * len(lanes) > N:
+        if off is None:
+            raise gap("an index register on the own stack is not supported yet")
+        if row.tag.startswith("ldrs") or row.tag.startswith("ldurs"):
+            raise gap("a load that keeps the sign on the own stack is not supported yet")
+        if size not in (1, 2, 4, 8):
+            raise gap("only 8-bit, 16-bit, 32-bit and 64-bit general registers are supported on the own stack")
+        if size in (1, 2) and row.tag not in ("ldrbU", "strbU", "ldrhU", "strhU"):
+            raise gap(f"a{'n' if size == 1 else ''} {size * 8}-bit {row.tag} on the own stack is not supported yet")
+        k, dirty = frame.sp + off, set(frame.dirty)
+        length = size * len(lanes)
+        if k < 0 or k + length > N:
             raise gap(f"the function uses {N - k} bytes of its own stack here, and the description says stack {N}")
-        if k % 8:
-            raise gap("a place of the own stack that is not a multiple of 8. That is not supported yet")
-        places = [k + 8 * j for j in range(len(lanes))]
+        if k % size:
+            raise gap(f"a place of the own stack that is not a multiple of {size}. That is not supported yet")
+        places = [k + size * j for j in range(len(lanes))]
         if row.tag.startswith("st"):
-            new = (*((x, r if 18 <= r <= 30 and r not in dirty else OWN + x) for x, r in zip(places, lanes)), *(p for p in frame.slots if p[0] not in places))
+            fresh = ((x, r if size == 8 and 18 <= r <= 30 and r not in dirty else OWN + x, size) for x, r in zip(places, lanes))
+            new = (*fresh, *(frame.slots[n] for n in frame.outside(k, length)))
         else:
             new = frame.slots
             for x, r in zip(places, lanes):
-                if x not in slots:
+                if clash := next((n for a, _, n in new if a <= x < a + n and n != size), None):
+                    raise gap(f"a {size * 8}-bit load on the own stack from a {clash * 8}-bit place is not supported yet")
+                if not any(a == x for a, _, _ in new):
                     raise gap("a load from the own stack of something that the function did not save there")
-                dirty = dirty - {r} if slots[x] == r else dirty | {r}
+                if r != 31:
+                    dirty = dirty - {r} if frame.saved(x) == r else dirty | {r}
         return Frame(frame.sp + (wb or 0), tuple(new), frozenset(r for r in dirty if r >= 18))
 
+    def _over_sregs(self, frame, sregs, word):
+        """Track registers holding known stack offsets `below s N + k` across one instruction."""
+        step, row = self.steps[word], self.rows[word]
+        out = dict(sregs)
+        tag, f = row.tag, row.fields
+        if tag in ("addImm", "subImm") and f[0] == 1 and f[1] != 31:
+            rd, rn, imm, sh = f[1], f[2], f[3], f[4]
+            delta = (imm << (12 * sh)) * (1 if tag == "addImm" else -1)
+            if rn == 31:
+                out[rd] = frame.sp + delta
+                return out
+            if rn in out:
+                out[rd] = out[rn] + delta
+                return out
+        elif tag == "orr" and f[0] == 1 and f[1] == 0 and f[3] == 0 and f[4] == 31 and f[5] != 31:
+            rm, rd = f[2], f[5]
+            if rm in out:
+                out[rd] = out[rm]
+                return out
+        for r in step.writes:
+            out.pop(r, None)
+        return out
+
+    def _local_slots_after(self, frame, sregs, c):
+        """Slots after call site `c`: written local structs and fixed-length local arrays replace overlapping slots with their fields/elements."""
+        callee = self.callees[self.sites[c]]
+        written_ranges, added = [], []
+        for t in callee.m.structs:
+            if t.writes and t.reg is not None and t.reg in sregs:
+                k = sregs[t.reg]
+                if (0 < k and k >= frame.sp and k + t.struct.size <= self.stack
+                        and k % t.struct.align == 0 and 16 % t.struct.align == 0
+                        and all(sz in (1, 2, 4, 8) for _, sz, _ in t.struct.fields)
+                        and not any(q[1] < OWN and not (q[0] + q[2] <= k or k + t.struct.size <= q[0]) for q in frame.slots)):
+                    written_ranges.append((k, t.struct.size))
+                    added += [(k + foff, OWN + k + foff, fsize) for _, fsize, foff in t.struct.fields]
+        for t in callee.m.arrays:
+            if t.writes and t.reg is not None and t.reg in sregs and len(t.length) == 1:
+                k, n, sz = sregs[t.reg], t.length[0], t.size
+                total_sz = sz * n
+                if (k >= frame.sp and k + total_sz <= self.stack
+                        and sz in (1, 2, 4, 8) and k % sz == 0 and 16 % sz == 0
+                        and not any(q[1] < OWN and not (q[0] + q[2] <= k or k + total_sz <= q[0]) for q in frame.slots)):
+                    written_ranges.append((k, total_sz))
+                    added += [(k + idx * sz, OWN + k + idx * sz, sz) for idx in range(n)]
+        if not written_ranges:
+            return frame.slots
+        surviving = tuple(
+            p for p in frame.slots
+            if all(p[0] + p[2] <= k or k + sz <= p[0] for k, sz in written_ranges)
+        )
+        return (*added, *surviving)
+
     def _frames(self):
-        self.frame, todo = {0: Frame(self.stack)}, [0]
+        self.frame, self.sregs, todo = {0: Frame(self.stack)}, {0: {}}, [0]
         if not self.framed:
             self.frame = {c: Frame(0) for c in self.cuts}
+            self.sregs = {c: {} for c in self.cuts}
             return
         while todo:
             c = todo.pop()
-            ends = [(c + 1, changed(self.frame[c], dirty=self.frame[c].dirty | {30} | ({18} if self.reached else set())))] if c in self.sites and c not in self.jumps else []
+            if c in self.sites and c not in self.jumps:
+                sr = self.sregs[c]
+                post_slots = self._local_slots_after(self.frame[c], sr, c)
+                ends = [(c + 1, Frame(self.frame[c].sp, post_slots, self.frame[c].dirty | {30} | ({18} if self.reached else set())),
+                         {r: k for r, k in sr.items() if 19 <= r < 30})]
+            else:
+                ends = []
             for p in self.program.paths:
                 if p.words[0] != c:
                     continue
-                now = self.frame[c]
+                now, sr = self.frame[c], self.sregs[c]
                 for i in p.words[:p.before_ret]:
+                    sr = self._over_sregs(now, sr, i)
                     now = self.over(now, i)
                 if isinstance(p, Segment):
-                    ends.append((p.stop, now))
+                    ends.append((p.stop, now, sr))
                 elif now.sp != self.stack or now.dirty - ({18} if self.reached else set()):
                     raise Gap(p.words[-1], "ret", "memory", f"at the return {'x' + str(min(now.dirty - ({18} if self.reached else set()))) if now.dirty - ({18} if self.reached else set()) else 'the stack pointer'} is not what it was at the call")
-            for stop, now in ends:
-                old = self.frame.get(stop, now)
+            for stop, now, sr in ends:
+                old, old_sr = self.frame.get(stop, now), self.sregs.get(stop, sr)
                 if old.sp != now.sp:
                     raise Gap(stop, self.rows[stop].tag, "memory", "two ways come here with a different stack pointer. That is not supported yet")
                 # What holds on both ways.
                 both = Frame(old.sp, tuple(p for p in old.slots if p in now.slots), old.dirty | now.dirty)
-                if stop not in self.frame or both != old:
+                both_sr = {r: k for r, k in old_sr.items() if sr.get(r) == k}
+                if stop not in self.frame or both != old or both_sr != old_sr:
                     self.frame[stop] = both
+                    self.sregs[stop] = both_sr
                     todo.append(stop)
         for i, c in self.sites.items():
             if i in self.jumps:
@@ -930,6 +1274,121 @@ class Ways:
                     raise Gap(i, "jump", "memory", f"at the jump into {c}, {what} is not what it was at the call")
             if (need := self.stack - self.frame[i].sp + self.callees[c].m.stack) > self.stack:
                 raise Gap(i, self.rows[i].tag, "memory", f"{c} needs {self.callees[c].m.stack} bytes of stack below the frame here: write stack {need} in the description")
+
+    def _check_locals(self):
+        """Discover and validate local structs and fixed-length local arrays on the stack handed to callees."""
+        self.locals = {}
+        self.local_arrays = {}
+        self.local_ro_overlap = set()
+        for i in sorted(self.sites):
+            callee, frame, sregs = self.callees[self.sites[i]], self.frame[i], self.sregs.get(i, {})
+            cm, N = callee.m, self.stack
+
+            def gap(reason):
+                return Gap(i, self.rows[i].tag, "memory", reason)
+
+            for nname, _, r in cm.numbers:
+                if r in sregs:
+                    raise gap(f"{callee.name} gets a number ({nname}) in x{r}, not the address of a local variable on the stack")
+            by_off = {off: (r, sz) for off, r, sz in frame.slots}
+            site_locals = {}
+            for t in cm.structs:
+                if t.reg is None or t.reg not in sregs:
+                    continue
+                if i in self.jumps:
+                    raise gap(f"a jump at the end into {callee.name} with a local struct ({t.name} in x{t.reg}) is not supported yet")
+                k, st = sregs[t.reg], t.struct
+                if k < frame.sp:
+                    raise gap(f"{callee.name} gets a local struct {t.name} in x{t.reg} at stack offset {k}, which reaches below sp ({frame.sp})")
+                if k == 0:
+                    raise gap(f"{callee.name} gets a local struct {t.name} in x{t.reg} at offset 0 of the declared stack, which could be address 0; increase `stack` by 16")
+                if k + st.size > N:
+                    raise gap(f"{callee.name} gets a local struct {t.name} in x{t.reg} (stack bytes {k}..{k + st.size}), which reaches beyond the declared stack ({N})")
+                if k % st.align != 0 or 16 % st.align != 0:
+                    raise gap(f"{callee.name} gets a local struct {t.name} in x{t.reg} at stack offset {k}, which has wrong alignment for align {st.align}")
+                if t.writes and t.null:
+                    raise gap(f"{callee.name} writes its {t.name}, which may be NULL, and a local struct on the stack cannot be NULL. That is not supported yet")
+                for off, r, sz in frame.slots:
+                    if r < OWN and not (off + sz <= k or k + st.size <= off):
+                        raise gap(f"{callee.name} gets a local struct {t.name} at sp+{k - frame.sp} that overlaps saved register x{r}")
+                for fname, fsize, foff in st.fields:
+                    if fsize not in (1, 2, 4, 8):
+                        raise gap(f"{callee.name} gets a local struct {t.name} with a {fsize * 8}-bit field {fname}. Only 8-bit, 16-bit, 32-bit and 64-bit fields are supported on the own stack")
+                    if not t.fill:
+                        slot = by_off.get(k + foff)
+                        if slot is None:
+                            raise gap(f"{callee.name} gets a local struct {t.name} at sp+{k - frame.sp} whose field {fname} (stack bytes {k + foff}..{k + foff + fsize}) is not written before the call; "
+                                      f"{callee.name}'s claim ({'rwStruct' if t.writes else 'roStruct'}) requires all bytes of {t.name} to be readable on entry, and unwritten stack bytes have no read permission or known value")
+                        if slot[0] < OWN:
+                            raise gap(f"{callee.name} gets a local struct {t.name} at sp+{k - frame.sp} that overlaps saved register x{slot[0]}")
+                        if slot[1] != fsize:
+                            raise gap(f"{callee.name} gets a local struct {t.name} whose {fsize * 8}-bit field {fname} is covered by a {slot[1] * 8}-bit stack slot")
+                if not t.fill:
+                    missing = [j for j in range(st.size) if not any(off <= k + j < off + sz for off, _, sz in frame.slots)]
+                    if missing:
+                        raise gap(f"{callee.name} gets a local struct {t.name} at sp+{k - frame.sp} with unwritten bytes ({k + missing[0]}..{k + missing[-1] + 1}); "
+                                  f"{callee.name}'s claim ({'rwStruct' if t.writes else 'roStruct'}) requires all {st.size} bytes to be readable on entry")
+                site_locals[t.reg] = (k, t)
+            local_struct_names = {t.name for _, t in site_locals.values()}
+            site_local_arrays = {}
+            for t in cm.arrays:
+                if t.of and t.of[0] in local_struct_names:
+                    raise gap(f"{callee.name} gets the array {t.name} behind a field of the local struct {t.of[0]}. That is not supported yet")
+                if len(t.length) == 4 and t.length[0] != "x" and t.length[1] in local_struct_names:
+                    raise gap(f"the length of {t.name}, which {callee.name} gets, stands in the local struct {t.length[1]}. That is not supported yet")
+                if t.reg is None or t.reg not in sregs:
+                    continue
+                if i in self.jumps:
+                    raise gap(f"a jump at the end into {callee.name} with a local array ({t.name} in x{t.reg}) is not supported yet")
+                if len(t.length) != 1:
+                    if t.length[0] == "x":
+                        raise gap(f"{callee.name} gets the local array {t.name} in x{t.reg} whose length is in a register. Only a local array of fixed length is supported yet")
+                    raise gap(f"{callee.name} gets the local array {t.name} in x{t.reg} whose length stands in {t.length[1]}.{t.length[2]}. Only a local array of fixed length is supported yet")
+                k, n, sz = sregs[t.reg], t.length[0], t.size
+                total_sz = sz * n
+                if sz not in (1, 2, 4, 8):
+                    raise gap(f"{callee.name} gets a local array {t.name} with {sz * 8}-bit elements. Only 8-bit, 16-bit, 32-bit and 64-bit elements are supported on the own stack")
+                if k < frame.sp:
+                    raise gap(f"{callee.name} gets a local array {t.name} in x{t.reg} at stack offset {k}, which reaches below sp ({frame.sp})")
+                if k + total_sz > N:
+                    raise gap(f"{callee.name} gets a local array {t.name} in x{t.reg} (stack bytes {k}..{k + total_sz}), which reaches beyond the declared stack ({N})")
+                if k % sz != 0 or 16 % sz != 0:
+                    raise gap(f"{callee.name} gets a local array {t.name} in x{t.reg} at stack offset {k}, which has wrong alignment for {sz}-byte elements")
+                for off, r, ssz in frame.slots:
+                    if r < OWN and not (off + ssz <= k or k + total_sz <= off):
+                        raise gap(f"{callee.name} gets a local array {t.name} at sp+{k - frame.sp} that overlaps saved register x{r}")
+                if not t.fill:
+                    for idx in range(n):
+                        elem_off = k + idx * sz
+                        slot = by_off.get(elem_off)
+                        if slot is None:
+                            raise gap(f"{callee.name} gets a local array {t.name} at sp+{k - frame.sp} whose element {idx} (stack bytes {elem_off}..{elem_off + sz}) is not written before the call; "
+                                      f"every element of a local array must be written before the call")
+                        if slot[0] < OWN:
+                            raise gap(f"{callee.name} gets a local array {t.name} at sp+{k - frame.sp} that overlaps saved register x{slot[0]}")
+                        if slot[1] != sz:
+                            raise gap(f"{callee.name} gets a local array {t.name} whose {sz * 8}-bit element {idx} is covered by a {slot[1] * 8}-bit stack slot")
+                site_local_arrays[t.reg] = (k, t)
+            areas = [(k, t.struct.size, t.writes, "struct", t) for k, t in site_locals.values()] + \
+                    [(k, t.size * t.length[0], t.writes, "array", t) for k, t in site_local_arrays.values()]
+            for a_idx in range(len(areas)):
+                k1, sz1, wr1, kind1, t1 = areas[a_idx]
+                for b_idx in range(a_idx + 1, len(areas)):
+                    k2, sz2, wr2, kind2, t2 = areas[b_idx]
+                    if not (k1 + sz1 <= k2 or k2 + sz2 <= k1):
+                        if wr1 or wr2:
+                            if k1 == k2 and kind1 == kind2 == "struct":
+                                raise gap(f"{callee.name} gets the same local struct (stack offset {k1}) twice as {t1.name} and {t2.name}")
+                            if kind1 == kind2 == "struct":
+                                raise gap(f"{callee.name} gets overlapping local structs {t1.name} (bytes {k1}..{k1 + sz1}) and {t2.name} (bytes {k2}..{k2 + sz2})")
+                            if k1 == k2 and kind1 == kind2 == "array":
+                                raise gap(f"{callee.name} gets the same local array (stack offset {k1}) twice as {t1.name} and {t2.name}, and at least one is written")
+                            raise gap(f"{callee.name} gets overlapping local {kind1} {t1.name} (bytes {k1}..{k1 + sz1}) and local {kind2} {t2.name} (bytes {k2}..{k2 + sz2}), and at least one is written")
+                        self.local_ro_overlap.add(i)
+            if site_locals:
+                self.locals[i] = site_locals
+            if site_local_arrays:
+                self.local_arrays[i] = site_local_arrays
 
     def moves(self, p):
         """What each instruction of a way writes and reads, last one first, with the places of the function's own values.
@@ -943,9 +1402,9 @@ class Ways:
                 places = [(before.sp + off, r) for off, r in on_stack(step)]
                 if places and self.rows[i].tag.startswith("st"):
                     writes |= {OWN + k for k, _ in places}
-                    reads = {r for k, r in places if dict(frame.slots)[k] >= OWN}
+                    reads = {r for _, r in places if not (18 <= r <= 30 and r not in before.dirty)}
                 elif places:
-                    reads |= {x for k, _ in places if (x := dict(before.slots)[k]) >= OWN}
+                    reads |= {x for k, _ in places if (x := before.saved(k)) >= OWN}
             out.append((writes, reads))
         return reversed(out)
 
@@ -971,11 +1430,18 @@ class Ways:
                     new[i] = frozenset(self.given[i])
                     continue
                 m = self.callees[c].m
-                behind = self.live[i + 1] - ({m.returns[1]} if m.returns else set())
+                site_locals = self.locals.get(i, {})
+                site_local_arrays = self.local_arrays.get(i, {})
+                written_own = {OWN + k + foff for k, t in site_locals.values() if t.writes for _, _, foff in t.struct.fields}
+                written_own |= {OWN + k + idx * t.size for k, t in site_local_arrays.values() if t.writes for idx in range(t.length[0])}
+                read_own = {OWN + k + foff for k, t in site_locals.values() if not t.fill for _, _, foff in t.struct.fields}
+                read_own |= {r for off, r, _ in self.frame[i].slots if r >= OWN and any(k <= off < k + t.struct.size for k, t in site_locals.values() if not t.fill)}
+                read_own |= {OWN + k + idx * t.size for k, t in site_local_arrays.values() if not t.fill for idx in range(t.length[0])}
+                behind = self.live[i + 1] - ({m.returns[1]} if m.returns else set()) - written_own
                 if lost := {r for r in behind if r < 19 or r == 30}:
                     raise Gap(i + 1, self.rows[i + 1].tag, "input", f"behind the call the function reads x{min(lost)}, which {c} may change" +
                               ("" if m.returns else ". The description of " + c + " says that it returns nothing"))
-                new[i] = frozenset(behind | self.given[i])
+                new[i] = frozenset(behind | self.given[i] | read_own)
             for p in self.program.paths:
                 live = set(self.live[p.stop]) if isinstance(p, Segment) else set(self.result)
                 for writes, reads in self.moves(p):
@@ -987,9 +1453,9 @@ class Ways:
             self.live = new
         # What nobody reads again is forgotten.
         self.frame = {c: changed(f, slots=tuple(p for p in f.slots if p[1] < OWN or p[1] in self.live[c])) if c in self.live else f for c, f in self.frame.items()}
-        self.owns = sorted({r for f in self.frame.values() for _, r in f.slots if r >= OWN})
+        self.owns = sorted({r for f in self.frame.values() for _, r, _ in f.slots if r >= OWN})
         if self.owns and self.reached:
-            i = next(i for i, f in sorted(self.frame.items()) if any(r >= OWN for _, r in f.slots))
+            i = next(i for i, f in sorted(self.frame.items()) if any(r >= OWN for _, r, _ in f.slots))
             raise Gap(i, self.rows[i].tag, "memory", f"the function keeps a value of its own on the stack here, and {sorted(set(self.sites.values()))[0]} is only assumed. Both together are not supported yet")
 
     def _kinds(self):
@@ -1005,9 +1471,47 @@ class Ways:
         self.kinds = {0: {r: first[r] for r in self.live[0]}}
         while True:
             before = {c: dict(k) for c, k in self.kinds.items()}
+            before_filled = {c: dict(f) for c, f in self.filled.items()}
             for i, c in self.sites.items():
                 if i not in self.jumps and i in self.kinds:
-                    self.kinds[i + 1] = {r: self.kinds[i][r] if r >= 19 else RAW for r in self.live[i + 1]}
+                    written_own = {OWN + k + foff for k, t in self.locals.get(i, {}).values() if t.writes for _, _, foff in t.struct.fields}
+                    written_own |= {OWN + k + idx * t.size for k, t in self.local_arrays.get(i, {}).values() if t.writes for idx in range(t.length[0])}
+                    self.kinds[i + 1] = {r: (RAW if r in written_own else self.kinds[i][r]) if r >= 19 else RAW for r in self.live[i + 1]}
+                    if self.fills and i in self.filled:
+                        post_f = dict(self.filled[i])
+                        callee = self.callees[c]
+                        struct_owner = {}
+                        for t in callee.m.structs:
+                            if t.reg is not None and t.reg in self.kinds[i]:
+                                knd = self.kinds[i][t.reg]
+                                if knd[0] == "base" and not knd[2]:
+                                    mine = self.writer.thing(knd[1])
+                                    struct_owner[t.name] = mine
+                                    if mine.fill:
+                                        if not t.fill:
+                                            raise Gap(i, "bl", "memory", f"{callee.name} reads its {t.name}, which is the outStruct {mine.name} here. An outStruct has no read permission")
+                                        post_f[mine.name] = tuple((foff, fsize, fname) for fname, fsize, foff in mine.struct.fields)
+                        for t in callee.m.arrays:
+                            mine = None
+                            if t.reg is not None and t.reg in self.kinds[i]:
+                                knd = self.kinds[i][t.reg]
+                                if knd[0] == "start":
+                                    mine = self.writer.thing(knd[1])
+                            elif t.of and t.of[0] in struct_owner:
+                                own_s = struct_owner[t.of[0]]
+                                j = callee.index(*t.of)
+                                mf = own_s.struct.fields[j][0]
+                                mine = next((x for x in self.writer.all if x.of == (own_s.name, mf) and not x.struct), None)
+                            if mine is not None and mine.fill:
+                                if not t.fill:
+                                    raise Gap(i, "bl", "memory", f"{callee.name} reads its {t.name}, which is the outArray {mine.name} here. An outArray has no read permission")
+                                if self.writer.is_fill_array(mine):
+                                    post_f[mine.name] = tuple(range(mine.length[0]))
+                        tracked = [ft for ft in self.fills if not self.writer.is_prefix(ft)]
+                        if i + 1 not in self.filled:
+                            self.filled[i + 1] = post_f
+                        else:
+                            self.filled[i + 1] = {ft.name: tuple(x for x in self.filled[i + 1][ft.name] if x in post_f[ft.name]) for ft in tracked}
             for i, p in enumerate(self.program.paths):
                 if p.words[0] in self.kinds and isinstance(p, Segment):
                     done, way, _ = self._reduce(i)
@@ -1015,48 +1519,190 @@ class Ways:
                     here = self.kinds.setdefault(p.stop, {})
                     for r in self.live[p.stop]:
                         at = pointer(values.get(r, ""))
-                        kind = (RAW if at is None else at if at[0] == "base" else ("start", at[1]) if at[2] == "0" else ("pos", at[1]))
+                        kind = (RAW if at is None else at if at[0] in ("base", "stack") else ("start", at[1]) if at[2] == "0" else ("pos", at[1]))
                         old = here.get(r, kind)
                         if old != kind:
                             kind = ("pos", old[1]) if {old[0], kind[0]} <= {"start", "pos"} and old[1] == kind[1] else RAW
                         here[r] = kind
-            if self.kinds == before:
+                    tracked = [t for t in self.fills if not self.writer.is_prefix(t)]
+                    if tracked:
+                        end_f = {t.name: (tuple((o, sz, fn) for o, sz, fn, _ in way.ws[t.name]) if t.struct
+                                          else tuple(eidx for eidx, _ in way.ws[t.name])) for t in tracked}
+                        if p.stop not in self.filled:
+                            self.filled[p.stop] = end_f
+                        else:
+                            self.filled[p.stop] = {t.name: tuple(x for x in self.filled[p.stop][t.name] if x in end_f[t.name]) for t in tracked}
+            if self.kinds == before and self.filled == before_filled:
                 return
+
+    def _check_prefix_loops(self):
+        """Ensure every loop writing a prefixObj outArray writes one element after the other from 0."""
+        prefixes = [t for t in self.fills if self.writer.is_prefix(t)]
+        if not prefixes or not self.cycle_cuts:
+            return
+        reduced = []
+        for idx, p in enumerate(self.program.paths):
+            if p.words[0] in self.kinds:
+                done, way, _ = self._reduce(idx)
+                texts = {}
+                for nm, _, shown in done.model:
+                    texts[nm] = replace(shown, texts)
+                after = {r: replace(x, texts, True) for r, x in (done.values | way.spilled).items()}
+                reduced.append((idx, p, way, after))
+        for t in prefixes:
+            for c in sorted(self.cycle_cuts):
+                from_c = [(idx, p, way, after) for idx, p, way, after in reduced if p.words[0] == c]
+                if not any(way.prefix_stores[t.name] for _, _, way, _ in from_c):
+                    continue
+                loop_ind = None  # ("pos", reg) or ("idx64", reg) or ("idx32", reg)
+                for idx, p, way, after in from_c:
+                    stores = way.prefix_stores[t.name]
+                    is_back = isinstance(p, Segment) and p.stop == c
+                    if not stores:
+                        if is_back and loop_ind is not None:
+                            kind_l, reg = loop_ind
+                            cur_v = self.text(c, reg)
+                            if after.get(reg) != cur_v:
+                                raise Gap(p.words[0], self.rows[p.words[0]].tag, "memory",
+                                          f"loop over outArray {t.name} advances the index without writing an element; only a loop writing one element after the other from 0 is supported")
+                        continue
+                    if len(stores) != 1:
+                        raise Gap(stores[1][0], self.rows[stores[1][0]].tag, "memory",
+                                  f"loop writes multiple elements of outArray {t.name} in one round; only a loop writing one element after the other from 0 is supported")
+                    sword, idx_expr = stores[0]
+                    found = None
+                    if m := re.fullmatch(r"x(\d+)", idx_expr):
+                        r = int(m[1])
+                        if self.kinds[c].get(r) == ("pos", t.name):
+                            found = ("pos", r)
+                    elif m := re.fullmatch(r"x(\d+)\.toNat", idx_expr):
+                        r = int(m[1])
+                        if self.kinds[c].get(r) == RAW:
+                            found = ("idx64", r)
+                    elif m := re.fullmatch(r"\(BitVec\.setWidth 32 x(\d+)\)\.toNat", idx_expr):
+                        r = int(m[1])
+                        if self.kinds[c].get(r) == RAW:
+                            found = ("idx32", r)
+                    if found is None:
+                        raise Gap(sword, self.rows[sword].tag, "memory",
+                                  f"loop writes outArray {t.name} at index {idx_expr}; only a loop writing one element after the other from 0 is supported")
+                    if loop_ind is None:
+                        loop_ind = found
+                    elif loop_ind != found:
+                        raise Gap(sword, self.rows[sword].tag, "memory",
+                                  f"loop writes outArray {t.name} with inconsistent index registers; only a loop writing one element after the other from 0 is supported")
+                    if is_back:
+                        kind_l, reg = found
+                        nxt = after.get(reg, "")
+                        if kind_l == "pos":
+                            expected = position(t.name, plus(f"x{reg}", 1))
+                            ok_step = (nxt == expected)
+                        elif kind_l == "idx64":
+                            ok_step = nxt in (f"x{reg} + 1#64", f"(x{reg} + 1#64)", f"1#64 + x{reg}", f"(1#64 + x{reg})")
+                        else:
+                            ok_step = (nxt == f"BitVec.setWidth 64 ((BitVec.setWidth 32 x{reg}) + 1#32)" or
+                                       nxt == f"(BitVec.setWidth 64 ((BitVec.setWidth 32 x{reg}) + 1#32))")
+                        if not ok_step:
+                            raise Gap(sword, self.rows[sword].tag, "memory",
+                                      f"loop over outArray {t.name} advances index to {nxt} instead of +1; only a loop writing one element after the other from 0 is supported")
+                if loop_ind is None:
+                    continue
+                # Re-check any 0-store back-edges that appeared before loop_ind was found.
+                kind_l, reg = loop_ind
+                for idx, p, way, after in from_c:
+                    if not way.prefix_stores[t.name] and isinstance(p, Segment) and p.stop == c:
+                        if after.get(reg) != self.text(c, reg):
+                            raise Gap(p.words[0], self.rows[p.words[0]].tag, "memory",
+                                      f"loop over outArray {t.name} advances the index without writing an element; only a loop writing one element after the other from 0 is supported")
+                # Check all entry edges into cycle cut c from outside c.
+                entries = [(idx, p, way, after) for idx, p, way, after in reduced
+                           if isinstance(p, Segment) and p.stop == c and p.words[0] != c]
+                for idx, p, way, after in entries:
+                    k_pre = len(way.prefix_stores[t.name]) if p.words[0] == 0 else None
+                    if k_pre is None:
+                        continue
+                    ent = after.get(reg, "")
+                    if kind_l == "pos":
+                        ok_start = (ent == position(t.name, str(k_pre)))
+                    else:
+                        ok_start = (ent == f"{k_pre}#64")
+                    if not ok_start:
+                        raise Gap(c, self.rows[c].tag, "memory",
+                                  f"loop over outArray {t.name} starts at {ent} instead of element {k_pre}; only a loop writing one element after the other from 0 is supported")
 
     def text(self, cut, r):
         kind = self.kinds[cut][r]
         return {"base": lambda: f"({kind[1]}Block.base s{f' + {kind[2]}#64' if kind[2] else ''})", "start": lambda: position(kind[1], "0"),
-                "pos": lambda: position(kind[1], self.var(r)), "raw": lambda: self.var(r)}[kind[0]]()
+                "pos": lambda: position(kind[1], self.var(r)), "stack": lambda: f"(below s {self.stack} + BitVec.ofNat 64 {kind[1]})",
+                "raw": lambda: self.var(r)}[kind[0]]()
 
     def variables(self, cut):
-        return [(r, "Nat" if self.kinds[cut][r][0] == "pos" else "BitVec 64") for r in sorted(self.live[cut]) if self.kinds[cut][r][0] in ("pos", "raw")]
+        slot_bits = {r: 8 * size for _, r, size in self.frame[cut].slots if size in (1, 2, 4)}
+        return [(r, f"BitVec {slot_bits[r]}" if r in slot_bits else "Nat" if self.kinds[cut][r][0] == "pos" else "BitVec 64") for r in sorted(self.live[cut]) if self.kinds[cut][r][0] in ("pos", "raw")]
 
-    def at(self, cut, result, memory, values):
+    def fill_var(self, tname, key):
+        return f"f_{tname}_{key}"
+
+    def fill_vars(self, cut):
+        out = []
+        for t in self.fills:
+            if t.struct:
+                for o, sz, fn in self.filled[cut][t.name]:
+                    out.append((t.name, fn, f"BitVec {8 * sz}", self.fill_var(t.name, fn)))
+            elif self.writer.is_prefix(t):
+                if cut != 0:
+                    out.append((t.name, None, f"List (BitVec {8 * t.size})", f"ys_{t.name}"))
+            else:
+                for eidx in self.filled[cut][t.name]:
+                    out.append((t.name, eidx, f"BitVec {8 * t.size}", self.fill_var(t.name, eidx)))
+        return out
+
+    def at(self, cut, result, memory, values, fill_vals=None):
         parts = []
         for r, kind in self.variables(cut):
             text = values[r]
             parts.append(atom(pointer(text)[2]) if kind == "Nat" else atom(text))
+        for tn, key, _, v in self.fill_vars(cut):
+            if fill_vals is not None:
+                val = fill_vals[tn, key]
+                parts.append(val if val == "[]" or val.startswith("[") else atom(val))
+            else:
+                parts.append(v)
         return " ".join([f"From{cut} plan E s m0 {result} {atom(memory) if memory[0] != '{' else memory}", *parts])
 
     def definition(self, cut):
         names = "".join(f" ({self.var(r)} : {kind})" for r, kind in self.variables(cut))
+        names += "".join(f" ({v} : {ty})" for _, _, ty, v in self.fill_vars(cut))
         known = "".join(f" → t.g[{r}] = {self.text(cut, r)}" for r in self.reg(cut))
         frame = ""
         if self.framed:
             f = self.frame[cut]
             frame = f"(∃ k, Run E k s u) → "
-            place = f"t.sp = below s {self.stack} + BitVec.ofNat 64 {f.sp} → KeptBut {sorted(f.dirty)} s t.g → Saves s {self.stack} [{', '.join(f'({k}, {self.text(cut, r) if r >= OWN else f"s.regs.gpr[{r}]"})' for k, r in f.slots)}] t.V"
+            place = f"t.sp = below s {self.stack} + BitVec.ofNat 64 {f.sp} → KeptBut {sorted(f.dirty)} s t.g → Saves s {self.stack} {f.show(lambda r: self.text(cut, r))} t.V"
         else:
             place = "t.sp = s.regs.SP_EL0 → Kept 18 s t.g"
         if self.reached:
             frame = ""
+        if self.fills:
+            ws_parts = []
+            for t in self.fills:
+                if t.struct:
+                    ws_parts.append("[" + ", ".join(f"⟨{o}, {sz}, {self.fill_var(t.name, fn)}⟩" for o, sz, fn in self.filled[cut][t.name]) + "]")
+                elif self.writer.is_prefix(t):
+                    ws_parts.append("[]" if cut == 0 else f"ys_{t.name}")
+                else:
+                    ws_parts.append("[" + ", ".join(f"({eidx}, {self.fill_var(t.name, eidx)})" for eidx in self.filled[cut][t.name]) + "]")
+            state_pred = f"FillHere s m0 m {' '.join(ws_parts)} t.V"
+        else:
+            state_pred = "Here s m0 m t.V"
         said = [f"x{r} is the address of element x{r} of `{self.kinds[cut][r][1]}`" for r, k in self.variables(cut) if k == "Nat" and r < OWN]
         said += [f"x{r} is the address of `{self.kinds[cut][r][1]}`{f' plus {self.kinds[cut][r][2]} bytes' if self.kinds[cut][r][0] == 'base' and self.kinds[cut][r][2] else ''}" for r in self.reg(cut) if self.kinds[cut][r][0] in ("base", "start")]
+        said += [f"x{r} is the stack address at offset {self.kinds[cut][r][1]}" for r in self.reg(cut) if self.kinds[cut][r][0] == "stack"]
         said = [x.replace("'`", "`") for x in said]
         return f"""/-- A call that stands at instruction {cut} with the memory `m` and these registers ends as `r` says.{' Register ' + '; '.join(said) + '.' if said else ''}{self.kept_values(cut)} -/
 def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.writer.answer_type}) (m : Mem){names} : Prop :=
   ∀ {'(t : StateSnap), Library.Reached plan E (InAreas (touched s m0)) library s (site image ' + str(cut) + ') t' if self.reached else
-     '(u : State) (t : StateSnap), ' + frame + 'At E (site image ' + str(cut) + ') u → atSnap s t u'} → {place} → Here s m0 m t.V{known} →
+     '(u : State) (t : StateSnap), ' + frame + 'At E (site image ' + str(cut) + ') u → atSnap s t u'} → {place} → {state_pred}{known} →
     Ended plan E s m0 r{'' if self.reached else ' u'}
 """
 
@@ -1157,21 +1803,111 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
                  (f"have sp' : {out}.sp = below s {self.stack} + BitVec.ofNat 64 {way.frame.sp} := {sp}" if self.framed else
                   f"have sp' : {out}.sp = s.regs.SP_EL0 := by {open_}; exact sp"),
                  *([f"have slots' : Saves s {self.stack} {way.slot_list(then)} {out}.V := {self.pick(way.slots, way.frame, then) if self.stack else 'Saves.none _ _ _'}",
-                    *([] if self.reached else ["have reach' : ∃ k, Run E k s u' := reach.elim fun _ r => ⟨_, r.append run1⟩"])] if self.framed else []),
-                 f"have now' : Here s m0 {memory} {out}.V := {way.now}"]
+                    *([] if self.reached else ["have reach' : ∃ k, Run E k s u' := reach.elim fun _ r => ⟨_, r.append run1⟩"])] if self.framed else [])]
+        if self.fills and isinstance(path, Segment):
+            for t in self.fills:
+                if w.is_prefix(t):
+                    continue
+                then_f = self.filled[path.stop][t.name]
+                if t.struct:
+                    order = [next(idx for idx, (o, _, _, _) in enumerate(way.ws[t.name]) if o == fo) for fo, _, _ in then_f]
+                    if order != list(range(len(way.ws[t.name]))):
+                        way.ws[t.name] = [way.ws[t.name][idx] for idx in order]
+                        proof.append(f"have pick_f_{t.name} : {way.here_type(out, memory)} := {way.now}.pickFill (i := {w.at[t.name]}) rfl {order} rfl")
+                        way.now = f"pick_f_{t.name}"
+                else:
+                    order = [next(idx for idx, (eidx, _) in enumerate(way.ws[t.name]) if eidx == fi) for fi in then_f]
+                    if order != list(range(len(way.ws[t.name]))):
+                        way.ws[t.name] = [way.ws[t.name][idx] for idx in order]
+                        proof.append(f"have pick_f_{t.name} : {way.here_type(out, memory)} := {way.now}.pickFillArray (k := {w.at[t.name]}) rfl {order} rfl")
+                        way.now = f"pick_f_{t.name}"
+            proof.append(f"have now' : {way.here_type(out, memory)} := {way.now}")
+        elif self.fills:
+            finish_args = []
+            need_call = any(w.is_fill_array(t) for t in self.fills)
+            for t in self.fills:
+                if t.struct:
+                    fparts, fidxs = [], []
+                    for fname, _, foff in t.struct.fields:
+                        found = next(((idx, val) for idx, (o, _, _, val) in enumerate(way.ws[t.name]) if o == foff), None)
+                        if found is None:
+                            raise Gap(path.words[-1], "ret", "memory",
+                                      f"at the return, field `{fname}` of outStruct `{t.name}` has not been written on this path")
+                        idx, val = found
+                        fparts.append(f"{self.name(fname)} := {val}")
+                        fidxs.append(f"{idx} rfl")
+                        way.cur[t.name, fname] = val
+                        way.changed.add((t.name, fname))
+                    rec = "{ " + ", ".join(fparts) + " }"
+                    finish_args += [f"(y_{t.name} := {rec})", *fidxs]
+                elif w.is_prefix(t):
+                    cur_ys = way.prefix[t.name]
+                    if cut == 0 and len(t.length) == 1:
+                        k_written = len(way.prefix_stores[t.name])
+                        if k_written != t.length[0]:
+                            raise Gap(path.words[-1], "ret", "memory",
+                                      f"at the return, element {k_written} of outArray `{t.name}` has not been written on this path")
+                        finish_args.append(f"c.call.{t.name}_count.symm")
+                    else:
+                        lhs = f"([] : List (BitVec {8 * t.size})).length" if cur_ys == "[]" else f"{cur_ys}.length"
+                        full_b = way.bind(f"full_{t.name}", f"{lhs} = m0.{t.name}.length")
+                        finish_args.append(full_b)
+                    way.cur[t.name] = cur_ys
+                    way.changed.add(t.name)
+                else:
+                    nf = t.length[0]
+                    evals, eidxs = [], []
+                    for eidx in range(nf):
+                        found = next(((idx, val) for idx, (fi, val) in enumerate(way.ws[t.name]) if fi == eidx), None)
+                        if found is None:
+                            raise Gap(path.words[-1], "ret", "memory",
+                                      f"at the return, element {eidx} of outArray `{t.name}` has not been written on this path")
+                        idx, val = found
+                        evals.append(val)
+                        eidxs.append(f"{idx} rfl")
+                    finish_args += [*(f"(y_{t.name}_{eidx} := {val})" for eidx, val in enumerate(evals)), *eidxs]
+                    way.cur[t.name] = "[" + ", ".join(evals) + "]"
+                    way.changed.add(t.name)
+            memory = way.memory(include_fills=True)
+            call_arg = "c.call " if need_call else ""
+            proof.append(f"have now' : Here s m0 {memory} {out}.V := finish_fill {call_arg}{way.now} {' '.join(finish_args)}")
+        else:
+            proof.append(f"have now' : Here s m0 {memory} {out}.V := {way.now}")
         hide = f"generalize {out} = last at {'here' if self.reached else 'snap'}' sp' now' kept' {'slots\' ' if self.framed else ''}"
 
         def answer(reg):
             return f"(show {done.g}[{reg}] = {done.values[reg]} from {done.read(reg, entry.rules, n)})"
 
         after = {r: replace(x, texts, True) for r, x in (done.values | way.spilled).items()}
+        way.no_stack_escape(words[-1] if words else cut, full(memory))
+        for r, val in after.items():
+            if r >= OWN:
+                way.no_stack_escape(words[-1] if words else cut, val)
         if isinstance(path, Segment):
             left, values = self.reg(path.stop), {}
             for r in sorted(self.live[path.stop]):
                 if r not in after:
                     raise Gap(words[-1], self.rows[words[-1]].tag, "model", f"the tool does not know the value of x{r} at the end of this way")
+                if self.kinds[path.stop][r] == RAW:
+                    way.no_stack_escape(words[-1], after[r])
                 values[r] = after[r]
-            way.binders.append(f"(next : {self.at(path.stop, 'r', full(memory), values)})")
+            if self.fills:
+                fill_vals = {}
+                for t in self.fills:
+                    if t.struct:
+                        for _, _, fn, val in way.ws[t.name]:
+                            fill_vals[t.name, fn] = full(val)
+                    elif w.is_prefix(t):
+                        fill_vals[t.name, None] = full(way.prefix[t.name])
+                    else:
+                        for eidx, val in way.ws[t.name]:
+                            fill_vals[t.name, eidx] = full(val)
+            else:
+                fill_vals = None
+            if fill_vals:
+                for val in fill_vals.values():
+                    way.no_stack_escape(words[-1] if words else cut, val)
+            way.binders.append(f"(next : {self.at(path.stop, 'r', full(memory), values, fill_vals)})")
             proof += [f"have left{r} : {out}.g[{r}] = {done.values[r]} := {answer(r)}" for r in left]
             proof.append(hide + " ".join(f"left{r}" for r in left))
             if self.reached:
@@ -1187,6 +1923,7 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
                 if r not in done.values:
                     raise Gap(path.words[-1], "ret", "model", f"the tool does not know the value of x{r} at the return")
                 text = done.values[r]
+                way.no_stack_escape(path.words[-1], full(text))
                 shown, why = way.spoken(path.words[-1], text) if bits == 64 else way.low(text, bits)
                 proof.append(f"have value : reg {bits} {out}.g {r} = {shown} := " + ((f"({answer(r)}).trans ({why})" if why else answer(r)) if bits == 64 else
                              f"(reg_low _ {r} (by decide) (by decide)).trans ((congrArg (BitVec.extractLsb' 0 {bits}) {answer(r)}).trans ({why}))"))
@@ -1210,6 +1947,7 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
                 proof.append(f"exact ⟨{end}, snap', log, {"sp'.trans (FrameSlots.top _ _).symm, fun j hj lo => kept' j hj lo (fun h => nomatch h)" if self.framed else "sp', kept'"}, {'value, ' if shown else ''}{fix}⟩")
             tells = "to the return"
         names = "".join(f" {{{self.var(r)} : {kind}}}" for r, kind in self.variables(cut))
+        names += "".join(f" {{{v} : {ty}}}" for _, _, ty, v in self.fill_vars(cut))
         # What Lean finds itself stands last, so that an author gives the others in order.
         body = "".join(f"\n    {full(b)}" for b in sorted(way.binders, key=lambda b: b.endswith(":= by rfl)")))
         head = (f"theorem way{index} (c : Ctx plan E s m0) {{r : {w.answer_type}}} {{m : Mem}}{names}{body} :\n    "
@@ -1255,10 +1993,45 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
 
         def gap(reason):
             return Gap(i, self.rows[i].tag, "memory", reason)
-        binders, owners, cells, hands, inner = [], [], [], [], []
+        for nname, _, r in cm.numbers:
+            if kinds[r][0] == "stack":
+                raise gap(f"{callee.name} gets a number ({nname}) in x{r}, not the address of a local variable on the stack")
+        has_local_structs = bool(self.locals.get(i))
+        has_local_arrays = bool(self.local_arrays.get(i))
+        has_local = has_local_structs or has_local_arrays
+        use_local_rows = (has_local and bool(cm.arrays)) or (i in self.local_ro_overlap)
+        binders, owners, cells, struct_entries, inner, local_structs = [], [], [], [], [], []
         pairs = {}
-        for t in cm.structs:
+        for j_idx, t in enumerate(cm.structs):
             kind = kinds[t.reg]
+            if kind[0] == "stack":
+                k_loc = kind[1]
+                st = t.struct
+                if t.fill:
+                    fvals = [f"{name(fname)} := 0#{8 * fsize}" for fname, fsize, _ in st.fields]
+                    read_pf = "(fun h => by rcases h with h | h <;> cases h)"
+                else:
+                    slot_idx = {off: idx for idx, (off, _, _) in enumerate(frame.slots)}
+                    fvals, fparts = [], []
+                    for fname, fsize, foff in st.fields:
+                        own_r = OWN + k_loc + foff
+                        if kinds[own_r] != RAW:
+                            raise gap(f"{callee.name} gets a local struct {t.name} whose field {fname} holds a pointer; that is not supported yet")
+                        fvals.append(f"{name(fname)} := {self.var(own_r)}")
+                        fsuf = {8: "X", 4: "W", 2: "H", 1: "B"}[fsize]
+                        fparts.append(f"slots.part{fsuf} rfl {slot_idx[k_loc + foff]} rfl")
+                    read_pf = f"(fun _ => ⟨present_of_saves slots rfl, ⟨{', '.join([*fparts, 'trivial'])}⟩⟩)"
+                rec = "{ " + ", ".join(fvals) + " }"
+                inner.append(f"{t.name} := " + (f"some {rec}" if t.null else rec))
+                here = f"{C}.{t.name}Cells {rec}"
+                cells.append(f"some ({here})" if t.null else f"({here})")
+                owners.append(f"Owner.stack {k_loc}")
+                struct_entries.append(("local", t,
+                    f"handed_at enter (by decide) (by decide) h{t.reg}",
+                    f"Hand.onStack{'Some' if t.null else ''} {C}.{t.name}Block enter c.call.room (by decide) (by decide) h{t.reg} "
+                    f"(by decide) (by decide) (by decide) (by decide) (by decide) (by decide) {read_pf}"))
+                local_structs.append((j_idx, k_loc, t))
+                continue
             if kind[0] != "base" or kind[2]:
                 raise gap(f"{callee.name} gets the struct {t.name} in x{t.reg}. The memory line names no struct that begins at the address there")
             mine = w.thing(kind[1])
@@ -1270,7 +2043,18 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
                 raise gap(f"{callee.name} writes its {t.name}, which is {mine.name} here. Then this function writes it, too: rwStruct")
             if t.writes and t.null and not mine.null:
                 raise gap(f"{callee.name} writes its {t.name}, which may be NULL, and {mine.name} here may not. That is not supported yet")
+            if mine.fill and not t.fill:
+                raise gap(f"{callee.name} reads its {t.name}, which is the outStruct {mine.name} here. An outStruct has no read permission")
             pairs[mine.name] = t
+            if mine.fill:
+                rec = "{ " + ", ".join(f"{name(g)} := 0#{8 * fsize}" for g, fsize, _ in t.struct.fields) + " }"
+                inner.append(f"{t.name} := {rec}")
+                cells.append(f"({C}.{t.name}Cells {rec})")
+                k = w.at[mine.name]
+                owners.append(f"Owner.obj {k - 1}" if has_local else k - 1)
+                ws_mine = "[" + ", ".join(f"⟨{foff}, {fsize}, {self.fill_var(mine.name, fname)}⟩" for foff, fsize, fname in self.filled[i][mine.name]) + "]"
+                struct_entries.append(("obj", t, "rfl", f"Hand.fill (y := {C}.{t.name}Cells {rec}) (ws := {ws_mine}) enter c.call.{mine.name}_given rfl (by decide) (by decide) h{t.reg}"))
+                continue
             there = mine.null and not t.null
             old = f"y_{mine.name}" if there else f"m.{mine.name}"
             if there:
@@ -1283,36 +2067,93 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
             here = f"{old}.map {mine.name}Cells" if both else f"{mine.name}Cells {old}"
             cells.append(f"some ({here})" if t.null and not both else f"({here})")
             k = w.at[mine.name]
-            owners.append(k - 1)
+            owners.append(f"Owner.obj {k - 1}" if has_local else k - 1)
             use = ".inr rfl" if mine.writes else ".inl rfl"
             may = "(fun _ => by decide)" if mine.writes else "(fun h => absurd rfl h)"
             tail = f"({use}) rfl {may} (by decide) (by decide) (by decide) h{t.reg}"
             if both:
-                hands.append(f"⟨_, rfl, Hand.maybe enter (fun z e => (Option.map_eq_some_iff.mp e).elim fun _ q => "
-                             f"({mine.name}_there now q.1).elim fun y0 h => ⟨_, c.call.{mine.name}_given y0 h⟩) "
-                             f"(fun e => ({mine.name}_is c.call now).mpr (Option.map_eq_none_iff.mp e)) (now.holds _ (List.mem_of_getElem? (i := {k}) rfl)) {tail}⟩")
+                struct_entries.append(("obj", t, "rfl",
+                    f"Hand.maybe enter (fun z e => (Option.map_eq_some_iff.mp e).elim fun _ q => "
+                    f"({mine.name}_there now q.1).elim fun y0 h => ⟨_, c.call.{mine.name}_given y0 h⟩) "
+                    f"(fun e => ({mine.name}_is c.call now).mpr (Option.map_eq_none_iff.mp e)) (now.holds _ (List.mem_of_getElem? (i := {k}) rfl)) {tail}"))
             else:
                 slot = f"{mine.name}_slot (m0 := m0) (s := s) there_{mine.name}" if there else "rfl"
                 given = f"(c.call.{mine.name}_given _ ({mine.name}_there now there_{mine.name}).choose_spec)" if mine.null else f"c.call.{mine.name}_given"
-                hands.append(f"⟨_, {slot}, Hand.{'some' if t.null else 'block'} enter {given} (now.holds _ (List.mem_of_getElem? (i := {k}) {f'({slot})' if there else 'rfl'})) {tail}⟩")
+                struct_entries.append(("obj", t, slot,
+                    f"Hand.{'some' if t.null else 'block'} enter {given} (now.holds _ (List.mem_of_getElem? (i := {k}) {f'({slot})' if there else 'rfl'})) {tail}"))
         rows = self.rows_given(i, callee, pairs, gap)
-        for a, _, premises, _ in rows:
+        local_arrays = []
+        for a_idx, row_entry in enumerate(rows):
+            rkind, info, ys_expr, _, _, premises, _ = row_entry
             binders += premises
-            inner.append(f"{a[1].name} := m.{a[0].name}")
+            inner.append(f"{info[1].name} := {ys_expr}")
+            if rkind == "local":
+                local_arrays.append((a_idx, info[0], info[1]))
         numbers = [self.text(i, r) if b == 64 else f"(BitVec.setWidth {b} {self.text(i, r)})" for _, b, r in cm.numbers]
         given = f"({{ {', '.join(inner)} }} : {C}.Mem)"
         gives = f"({model} {given}{''.join(' ' + atom(x) for x in numbers)})"
         written = f"{gives}.2" if cm.returns and callee.kind != "none" else gives
         # The memory and the registers behind the call.
-        new, proofs, areas = [], [], []
+        new, proofs, areas, pre_have, fill_vals, shapes = [], [], [], [], {}, {}
         for mine in w.all:
             k, t = w.at[mine.name], pairs.get(mine.name)
-            if row := next((x for x in rows if x[0][0] is mine and x[0][1].writes), None):
-                new.append(f"{mine.name} := {written}.{row[0][1].name}")
+            row = next((x for x in rows if x[0] == "obj" and x[1][0] is mine and x[1][1].writes), None)
+            if mine.fill and not mine.struct:
+                if row is None:
+                    base_p = f"rest.same {k - 1} _ rfl rfl{' rfl' if (rows or jump or use_local_rows) else ''}"
+                    if w.is_prefix(mine):
+                        proofs.append(base_p)
+                        fill_vals[mine.name, None] = "[]" if i == 0 else f"ys_{mine.name}"
+                    else:
+                        if self.filled[i + 1][mine.name] != self.filled[i][mine.name]:
+                            order = [self.filled[i][mine.name].index(x) for x in self.filled[i + 1][mine.name]]
+                            proofs.append(f"({base_p}).pick {order} rfl")
+                        else:
+                            proofs.append(base_p)
+                        for eidx in self.filled[i + 1][mine.name]:
+                            fill_vals[mine.name, eidx] = self.fill_var(mine.name, eidx)
+                else:
+                    ct = row[1][1]
+                    pre_have.append(f"have fill_{mine.name} := written_fill_array c.call.{mine.name}_given start_{mine.name} eq rows{'.2' * rows.index(row)}.1")
+                    if w.is_prefix(mine):
+                        proofs.append(f"⟨Nat.le_of_eq fill_{mine.name}.1, fill_{mine.name}.2⟩")
+                        fill_vals[mine.name, None] = f"{written}.{ct.name}"
+                    else:
+                        nf = mine.length[0]
+                        expr = f"FillArrayHolds.nil s {mine.name}Array m0.{mine.name}.length w.V"
+                        for eidx in reversed(self.filled[i + 1][mine.name]):
+                            hi_pf = f"(c.call.{mine.name}_count.symm ▸ (by decide : {eidx} < {nf}))"
+                            expr = f"({expr}).cons {hi_pf} (FillArrayHolds.ofWords fill_{mine.name}.1 fill_{mine.name}.2 {hi_pf})"
+                            fill_vals[mine.name, eidx] = f"({written}.{ct.name}.getD {eidx} 0#{8 * mine.size})"
+                        proofs.append(expr)
+                continue
+            if row is not None:
+                new.append(f"{mine.name} := {written}.{row[1][1].name}")
                 proofs.append(f"written_rows c.call.{mine.name}_given (now.holds _ (List.mem_of_getElem? (i := {k}) rfl)) start_{mine.name} eq rows{'.2' * rows.index(row)}.1")
                 continue
+            if mine.fill:
+                if t is None or not t.writes:
+                    base_p = f"rest.same {k - 1} _ rfl rfl{' rfl' if (rows or jump or use_local_rows) else ''}"
+                    if self.filled[i + 1][mine.name] != self.filled[i][mine.name]:
+                        order = [self.filled[i][mine.name].index(x) for x in self.filled[i + 1][mine.name]]
+                        proofs.append(f"({base_p}).pick {order} rfl")
+                    else:
+                        proofs.append(base_p)
+                    for _, _, fname in self.filled[i + 1][mine.name]:
+                        fill_vals[mine.name, fname] = self.fill_var(mine.name, fname)
+                else:
+                    j = cm.structs.index(t)
+                    pre_have.append(f"have fill_{mine.name} := written_fill enter (now.holds _ (List.mem_of_getElem? (i := {k}) rfl)) after{'.2' * j}.1 eq c.call.{mine.name}_given.low (by decide) (by decide) (by decide) h{t.reg}")
+                    fmap = {mf: (fidx, cf) for fidx, ((mf, _, _), (cf, _, _)) in enumerate(zip(mine.struct.fields, t.struct.fields))}
+                    expr = f"fill_{mine.name}.2"
+                    for _, _, fname in reversed(self.filled[i + 1][mine.name]):
+                        fidx, cf = fmap[fname]
+                        expr = f"({expr}).cons (by decide) (fill_{mine.name}.1{'.2' * fidx}.1 0 (by decide))"
+                        fill_vals[mine.name, fname] = f"{written}.{t.name}.{name(cf)}"
+                    proofs.append(expr)
+                continue
             if t is None or not t.writes:
-                proofs.append(f"rest.same {k - 1} _ rfl rfl{' rfl' if rows or jump else ''}")
+                proofs.append(f"rest.same {k - 1} _ rfl rfl{' rfl' if (rows or jump or use_local_rows) else ''}")
                 continue
             j = cm.structs.index(t)
 
@@ -1323,6 +2164,10 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
             if mine.null and t.null:
                 new.append(f"{mine.name} := {what}.map fun y => {back('y')}")
                 areas.append((mine, j, t))
+                # `written_maybe` speaks of one `map`, the statement of two: Lean needs `Option.map_map` to see that they agree.
+                after_ = f"(maybeObj s {mine.name}Block (by decide) (({what}.map fun y => {back('y')}).map {mine.name}Cells))"
+                shapes[mine.name] = (f" : {after_}.holds w.V ∧ {after_}.area = (maybeObj s {mine.name}Block (by decide) (m.{mine.name}.map {mine.name}Cells)).area",
+                                     "by rw [Option.map_map]; exact ")
             else:
                 new.append(f"{mine.name} := " + (f"some {back(what)}" if mine.null else back(what)))
                 lowp = f"({low} _ ({mine.name}_there now there_{mine.name}).choose_spec).low" if mine.null else f"{low}.low"
@@ -1333,46 +2178,113 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
                           f"| none => simp [q] at e | some y => exact ({low} _ ({mine.name}_there now q).choose_spec).low) (by decide) (by decide) h{t.reg})")
         memory = f"{{ m with {', '.join(new)} }}" if new else "m"
         nulls = [a[0].name for a in areas]
-        have = [f"have holds_{x.name} := {p}" for x, p in zip(w.all, proofs)]
+        have = pre_have + [f"have holds_{x.name}{shapes.get(x.name, ('', ''))[0]} := {shapes.get(x.name, ('', ''))[1]}{p}" for x, p in zip(w.all, proofs)]
+        have += [f"have holds_{t.name}_ := rest.same {len(w.all) + j} _ rfl rfl{' rfl' if (rows or jump or use_local_rows) else ''}" for j, t in enumerate(w.m.constants)]
         # The result.
         if jump:
             finish = self.jump_result(callee, gives, memory, new, binders, gap)
         else:
-            values, extra, result = {r: self.text(i, r) if self.kinds[i][r] != RAW else self.var(r) for r in self.live[i + 1] if r >= 19}, "", None
+            written_local_vals = {}
+            for _, k_loc, t in local_structs:
+                if t.writes:
+                    for fname, _, foff in t.struct.fields:
+                        written_local_vals[OWN + k_loc + foff] = f"{written}.{t.name}.{name(fname)}"
+            for _, k_loc, t in local_arrays:
+                if t.writes:
+                    for idx in range(t.length[0]):
+                        written_local_vals[OWN + k_loc + idx * t.size] = f"({written}.{t.name}.getD {idx} 0#{8 * t.size})"
+            values, extra, result = {r: written_local_vals[r] if r in written_local_vals else (self.text(i, r) if self.kinds[i][r] != RAW else self.var(r)) for r in self.live[i + 1] if r >= 19}, "", None
             for r in values:
-                if self.kinds[i][r][0] == "pos":
+                if r not in written_local_vals and self.kinds[i][r][0] == "pos":
                     values[r] = position(self.kinds[i][r][1], self.var(r))
             if cm.returns and cm.returns[1] in self.live[i + 1]:
                 bits, result = cm.returns
                 whole = f"{gives}.1" if callee.kind != "none" else gives
                 values[result] = whole if bits == 64 else f"a{result}"
                 extra = "" if bits == 64 else f"∀ a{result} : BitVec 64, BitVec.setWidth {bits} a{result} = {whole} → "
-            binders.append(f"(next : {extra}{self.at(i + 1, 'r', memory, values)})")
+            binders.append(f"(next : {extra}{self.at(i + 1, 'r', memory, values, fill_vals if self.fills else None)})")
         names = "".join(f" {{{self.var(r)} : {kind}}}" for r, kind in self.variables(i))
+        names += "".join(f" {{{v} : {ty}}}" for _, _, ty, v in self.fill_vars(i))
         gave = f"({', '.join([*cells, '()'])})"
-        rule, more, unit, known = "Now.call", "", "()", []
-        hand = f"fun v enter => ⟨{', '.join([*hands, 'rfl'])}⟩"
-        if rows:
-            rule, more, unit = "Now.callRows", " ys", "ys"
+        def with_env(t, proof, env):
+            return re.sub(r"Hand\.fill ", rf"Hand.fill {env} ",
+                          re.sub(r"Hand\.(block|some|maybe) enter", rf"Hand.\1 (inside := by decide) (use := .{'fill' if t.fill else 'update' if t.writes else 'read'}) {env} enter", proof))
+        known = []
+        fs = ", ".join(f"OpenDoor.{c}.code" for c in [callee.name, *cm.calls])
+        const_callee = bool(cm.constants)
+        if const_callee and (has_local or use_local_rows):
+            raise gap(f"{callee.name} reads a table ({cm.constants[0].name}) and gets a struct or an array on the caller's own stack. That is not supported together yet")
+        if use_local_rows:
+            rule = "Now.callLocalRows"
+            more, unit = (" ys", "ys") if rows else (" ()", "()")
+            env = f"(fs := [{fs}]) (next := Layout.pc code.pc listing {i} + 4#64)"
+            struct_parts = []
+            for entry in struct_entries:
+                if entry[0] == "obj":
+                    _, t, slot, proof = entry
+                    known.append(f"have to_{t.name} := {with_env(t, proof, env)}")
+                    struct_parts.append(f"⟨_, {slot}, to_{t.name}⟩")
+                else:
+                    _, _, at_pf, stack_pf = entry
+                    struct_parts += [at_pf, stack_pf]
+            arr_owners, arr_parts, hand_only = [], [], []
+            for rkind, info, _, rknown, rhand_only, _, rhand in rows:
+                known += rknown
+                hand_only += rhand_only
+                if rkind == "obj":
+                    arr_owners.append(f"Owner.obj {w.at[info[0].name] - 1}")
+                    arr_parts.append(rhand)
+                else:
+                    arr_owners.append(f"Owner.stack {info[0]}")
+                    arr_parts += [rhand[0], rhand[1]]
+            in_hand = known + hand_only
+            struct_term = f"⟨{', '.join([*struct_parts, 'rfl'])}⟩" if struct_parts else "rfl"
+            arr_term = f"⟨{', '.join([*arr_parts, 'rfl'])}⟩" if arr_parts else "rfl"
+            hand = ("fun v enter => by\n" + "\n".join(indent(x, "      ") for x in in_hand) +
+                    f"\n      exact ⟨{struct_term}, {arr_term}⟩") if in_hand else f"fun v enter => ⟨{struct_term}, {arr_term}⟩"
+            owners_arg = f"[{', '.join(map(str, owners))}] [{', '.join(map(str, arr_owners))}]"
+        elif rows:
+            rule, more, unit = ("Now.callRowsWith" if const_callee else "Now.callRows"), " ys", "ys"
             target = "E.ret" if jump else f"Layout.pc code.pc listing {i} + 4#64"
-            env = f"(fs := [{C}.code]) (next := {target})"
-            hands = [re.sub(r"Hand\.(block|some|maybe) enter", rf"Hand.\1 (inside := by decide) (use := .{'update' if t.writes else 'read'}) {env} enter", h) for t, h in zip(cm.structs, hands)]
-            for t, h in zip(cm.structs, hands):
-                slot, proof = h[1:-1].split(", ", 2)[1:]
-                known.append(f"have to_{t.name} := {proof}")
-            known += [x for _, lines, _, _ in rows for x in lines]
-            owners_, hand = [w.at[a[0].name] - 1 for a, *_ in rows], [x for *_, x in rows]
-            structs = [f"⟨_, {h[1:-1].split(', ', 2)[1]}, to_{t.name}⟩" for t, h in zip(cm.structs, hands)]
-            hand = "fun v enter => by\n" + "\n".join(f"      {x}" for x in known) + \
-                   f"\n      exact ⟨{'⟨' + ', '.join([*structs, 'rfl']) + '⟩' if structs else 'rfl'}, ⟨{', '.join([*hand, 'rfl'])}⟩⟩"
+            env = f"(fs := [{fs}]) (next := {target})"
+            structs = []
+            for _, t, slot, proof in struct_entries:
+                known.append(f"have to_{t.name} := {with_env(t, proof, env)}")
+                structs.append(f"⟨_, {slot}, to_{t.name}⟩")
+            known += [x for _, _, _, rknown, _, _, _ in rows for x in rknown]
+            in_hand = known + [x for _, _, _, _, rhand_only, _, _ in rows for x in rhand_only]
+            owners_, rhand = [w.at[info[0].name] - 1 for _, info, *_ in rows], [x[-1] for x in rows]
+            hand = "fun v enter => by\n" + "\n".join(indent(x, "      ") for x in in_hand) + \
+                   f"\n      exact ⟨{'⟨' + ', '.join([*structs, 'rfl']) + '⟩' if structs else 'rfl'}, ⟨{', '.join([*rhand, 'rfl'])}⟩⟩"
+            owners_arg = f"[{', '.join(map(str, owners))}] {owners_}"
+        else:
+            rule, more, unit = ("Now.callLocal" if has_local else "Now.callWith" if const_callee else "Now.call"), "", "()"
+            flat_hands = []
+            for entry in struct_entries:
+                if entry[0] == "local":
+                    flat_hands += [entry[2], entry[3]]
+                else:
+                    flat_hands.append(f"⟨_, {entry[2]}, {entry[3]}⟩")
+            hand = f"fun v enter => ⟨{', '.join([*flat_hands, 'rfl'])}⟩" if flat_hands else "fun v enter => rfl"
+            owners_arg = f"[{', '.join(map(str, owners))}]"
+        const_args = ""
+        if const_callee:
+            idxs = [next(j for j, u in enumerate(w.m.constants) if w.bytes[u.name] == callee.bytes[t.name]) for t in cm.constants]
+            def mem_proof(positions):
+                if len(positions) == 1:
+                    return f"(fun c hc => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc; exact List.mem_of_getElem? (i := {positions[0]}) rfl)"
+                cases = " | ".join(["rfl"] * len(positions))
+                dots = "\n      ".join(f"· exact List.mem_of_getElem? (i := {p}) rfl" for p in positions)
+                return f"(fun c hc => by\n      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc\n      rcases hc with {cases}\n      {dots})"
+            const_args = f" {mem_proof(idxs)} {mem_proof([len(w.all) + j for j in idxs])}"
         if jump:
             if not rows:
                 owners_ = []
-                structs = "⟨" + ", ".join([*hands, "rfl"]) + "⟩" if hands else "rfl"
+                structs = "⟨" + ", ".join([*flat_hands, "rfl"]) + "⟩" if flat_hands else "rfl"
                 hand = f"fun v enter => ⟨{structs}, rfl⟩"
             room = "(fun _ => c.call.room)" if N else "(fun h => absurd rfl h)"
             lines = [f"let give : Ins {C}.blocks := {gave}",
-                     *([f"let ys : Rows {C}.arrays := ({', '.join([*('m.' + a[0].name for a, *_ in rows), '()'])})"] if rows else []),
+                     *([f"let ys : Rows {C}.arrays := ({', '.join([*(x[2] for x in rows), '()'])})"] if rows else []),
                      "have top : t.sp = s.regs.SP_EL0 := sp.trans (FrameSlots.top _ _).symm",
                      "have link : t.g[30] = E.ret := (kept 30 (by decide) (by decide) (fun h => nomatch h)).trans c.lr",
                      "obtain ⟨v, d, w, n, enter, run1, log1, stop, snap1, left, rest⟩ :=",
@@ -1392,12 +2304,12 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
                      f"rw [show Layout.pc code.pc listing {i} + 4#64 = site image {i + 1} from by decide +kernel] at there"]
         else:
             lines = [f"let give : Ins {C}.blocks := {gave}",
-                     *([f"let ys : Rows {C}.arrays := ({', '.join([*('m.' + a[0].name for a, *_ in rows), '()'])})"] if rows else []),
+                     *([f"let ys : Rows {C}.arrays := ({', '.join([*(x[2] for x in rows), '()'])})"] if rows else []),
                      "obtain ⟨v, d, w, n, enter, run1, log1, here1, snap1, left, rest⟩ :=",
-                     f"  {rule} (i := {i}) (f := {C}.code) (K := {frame.sp}) (most := {cm.stack}) (base := code.pc) (t := listing) now c.call.room slots c.l c.good c.det {'' if assumed else self.loaded(callee.name)} (by decide)",
-                     "    (by decide +kernel) (by decide +kernel) callee (by decide) here reach snap sp rfl (by decide) give" + more,
+                     f"  {rule} (i := {i}) (f := {C}.code) (K := {frame.sp}) (most := {cm.stack}) (base := code.pc) (t := listing) now c.call.room slots{' c.call.file' if const_callee else ''} c.l c.good c.det {'' if assumed else self.loaded(callee.name)} (by decide)",
+                     f"    (by decide +kernel) (by decide +kernel) callee (by decide){const_args} here reach snap sp rfl (by decide) give" + more,
                      "    (fun v enter => ⟨(fun _ h => nomatch h), trivial, Nat.le_refl _, rfl⟩)",
-                     f"    [{', '.join(map(str, owners))}]{f' {owners_}' if rows else ''} (by decide) ({hand})",
+                     f"    {owners_arg} (by decide) ({hand})",
                      f"rw [show Layout.pc code.pc listing {i} + 4#64 = site image {i + 1} from by decide +kernel] at here1", *known]
         split = "".join(f"cases m.{x} <;> " for x, t in pairs.items() if t.null and w.thing(x).null)
         lines.append(f"have seen : {C}.view v give {unit} = {given} := by {f'show {C}.view v {gave} {unit} = _; {split}' if split else ''}rfl")
@@ -1413,16 +2325,67 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
             lines.append("rw [told] at left")
             lines.append(f"obtain ⟨V', eq, after, {'rows' if rows else '_'}⟩ := left.written")
         lines += have
+        if not jump:
+            if has_local:
+                after_frame = self.frame[i + 1]
+                written_locals = [(j_idx, k_loc, t) for j_idx, k_loc, t in local_structs if t.writes]
+                written_local_arrays = [(a_idx, k_loc, t) for a_idx, k_loc, t in local_arrays if t.writes]
+                written_ranges = [(k_loc, t.struct.size) for _, k_loc, t in written_locals] + \
+                                 [(k_loc, t.size * t.length[0]) for _, k_loc, t in written_local_arrays]
+                keep_idxs = [idx for idx, p in enumerate(frame.slots)
+                             if all(p[0] + p[2] <= k_loc or k_loc + sz <= p[0] for k_loc, sz in written_ranges)
+                             and p in after_frame.slots]
+                lines.append(f"have slots1 := rest.keepSlots {keep_idxs} rfl rfl")
+                cur_slots = [frame.slots[idx] for idx in keep_idxs]
+                for j_idx, k_loc, t in written_locals:
+                    lines.append(f"have local{j_idx} := written_local after{'.2' * j_idx}.1 eq (handed_at enter (by decide) (by decide) h{t.reg}) c.call.room (by decide) (by decide)")
+                    for fidx, (fname, fsize, foff) in reversed(list(enumerate(t.struct.fields))):
+                        slot = (k_loc + foff, OWN + k_loc + foff, fsize)
+                        if slot in after_frame.slots:
+                            fsuf = {8: "X", 4: "W", 2: "H", 1: "B"}[fsize]
+                            lines.append(f"have slots1 := slots1.add{fsuf} (k := {k_loc}) (off := {foff}) (m := {k_loc + foff}) rfl (by decide) (local{j_idx}{'.2' * fidx}.1 0 (by decide))")
+                            cur_slots.insert(0, slot)
+                for a_idx, k_loc, t in written_local_arrays:
+                    n, sz = t.length[0], t.size
+                    asuf = {8: "X", 4: "W", 2: "H", 1: "B"}[sz]
+                    live_elems = [idx for idx in range(n) if (k_loc + idx * sz, OWN + k_loc + idx * sz, sz) in after_frame.slots]
+                    if live_elems:
+                        len_pf = "List.length_replicate" if t.fill else "rfl"
+                        lines.append(f"have localRow{a_idx} := written_local_row rows{'.2' * a_idx}.1 eq (handed_at enter (by decide) (by decide) h{t.reg}) c.call.room (n := {n}) {len_pf} (by decide)")
+                        for idx in reversed(live_elems):
+                            slot = (k_loc + idx * sz, OWN + k_loc + idx * sz, sz)
+                            lines.append(f"have slots1 := slots1.addRow{asuf} (k := {k_loc}) (i := {idx}) (m := {k_loc + idx * sz}) (n := {n}) rfl (by decide) localRow{a_idx}.1 localRow{a_idx}.2 (by decide)")
+                            cur_slots.insert(0, slot)
+                order = [cur_slots.index(p) for p in after_frame.slots]
+                pass_slots = "slots1" if order == list(range(len(cur_slots))) else f"(slots1.pick {order} rfl)"
+            else:
+                pass_slots = self.pick('rest.slots', frame, self.frame[i + 1])
         both = [x for x in w.all if x.name in nulls]
-        total = f"objects s m0 {atom(memory) if memory[0] != '{' else memory}"
-        lines.append(f"have now1 : Here s m0 {memory} w.V := rest.whole ({total}).tail (by " +
-                     (f"simp only [objects, List.tail, List.map, {', '.join(f'holds_{x.name}.2' for x in both)}]" if both else "rfl") + ") fun o ho => by")
-        lines.append(f"  simp only [objects, List.tail, List.mem_cons] at ho")
-        lines.append(f"  rcases ho with {'rfl | ' * len(w.all)}ho")
-        lines += [f"  · exact holds_{x.name}{'.1' if x in both else ''}" for x in w.all] + ["  · exact nomatch ho"]
+        if self.fills:
+            ws_parts = []
+            for ft in self.fills:
+                if ft.struct:
+                    ws_parts.append("[" + ", ".join(f"⟨{foff}, {fsize}, {fill_vals[ft.name, fname]}⟩" for foff, fsize, fname in self.filled[i + 1][ft.name]) + "]")
+                elif w.is_prefix(ft):
+                    ws_parts.append(atom(fill_vals[ft.name, None]) if fill_vals[ft.name, None] != "[]" else "[]")
+                else:
+                    ws_parts.append("[" + ", ".join(f"({eidx}, {fill_vals[ft.name, eidx]})" for eidx in self.filled[i + 1][ft.name]) + "]")
+            ws_after = " ".join(ws_parts)
+            total = f"fillObjects s m0 {atom(memory) if memory[0] != '{' else memory} {ws_after}"
+            objs_name, here_after = "fillObjects", f"FillHere s m0 {memory} {ws_after} w.V"
+        else:
+            total = f"objects s m0 {atom(memory) if memory[0] != '{' else memory}"
+            objs_name, here_after = "objects", f"Here s m0 {memory} w.V"
+        some = [x for x in w.all if x.null and x.name in pairs and pairs[x.name].writes and not pairs[x.name].null]  # their old value is `some y`
+        facts = [f"there_{x.name}" for x in some] + [f"holds_{x.name}.2" for x in both]
+        lines.append(f"have now1 : {here_after} := rest.whole ({total}).tail (by " +
+                     (f"simp only [{objs_name}, List.tail, List.map, {', '.join(facts)}] <;> rfl" if facts else "rfl") + ") fun o ho => by")
+        lines.append(f"  simp only [{objs_name}, List.tail, List.mem_cons] at ho")
+        lines.append(f"  rcases ho with {'rfl | ' * (len(w.all) + len(w.m.constants))}ho")
+        lines += [f"  · exact holds_{x.name}{'.1' if x in both else ''}" for x in w.all] + [f"  · exact holds_{t.name}_" for t in w.m.constants] + ["  · exact nomatch ho"]
         if jump:
             lines += finish
-            binders.sort(key=lambda b: b.endswith(":= by rfl)"))
+            binders.sort(key=lambda b: " := by " in b)
         else:
             left = self.reg(i + 1)
             after = self.frame[i + 1].dirty
@@ -1444,9 +2407,9 @@ def From{cut} (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {self.wr
                                 f"((left.saved {r} (by decide) (by decide) (by decide) (fun h => nomatch h)).trans h{r})")
             first = f"(next _ left{result})" if extra else "next"
             if assumed:
-                lines.append(f"exact {first} w there (left.sp.trans sp) kept1 {self.pick('rest.slots', frame, self.frame[i + 1])} now1 {' '.join(ends)}")
+                lines.append(f"exact {first} w there (left.sp.trans sp) kept1 {pass_slots} now1 {' '.join(ends)}")
             else:
-              lines += self.continue_at(f"{first} d w rest.reach here1 snap1 (left.sp.trans sp) kept1 {self.pick('rest.slots', frame, self.frame[i + 1])} now1 {' '.join(ends)}", "w2", "log1", "tail")
+              lines += self.continue_at(f"{first} d w rest.reach here1 snap1 (left.sp.trans sp) kept1 {pass_slots} now1 {' '.join(ends)}", "w2", "log1", "tail")
         body = "".join(f"\n    {b}" for b in binders)
         by = f"{{f : {self.model_of(callee)}}} (callee : {C}.Claim f)"
         return f"""/-- The {'jump into' if jump else 'call of'} `{callee.name}` at instruction {i}, by {f'WHAT IS ASSUMED of it, `{callee.name}_`' if assumed else 'its theorem `callee`'}. -/
@@ -1498,84 +2461,280 @@ theorem {'jump' if jump else 'call'}{i} (c : Ctx plan E s m0) {{r : {w.answer_ty
         return lines + ["subst result", f"exact ⟨n, d, w, run1, .inr stop, snap1, log1, left.sp.trans top, saved, {'value, ' if w.m.returns else ''}{fix}⟩"]
 
     def rows_given(self, i, callee, pairs, gap):
-        """The arrays that the callee gets, each one a whole array of this function: ((mine, its), what is known at its start, the premises that the
-        author sees, the proof that it is handed on)."""
+        """The arrays that the callee gets, each either a whole array of this function or a fixed-length local array on the own stack:
+        (kind, info, ys_expr, what is known at its start, extra steps only inside the hand proof, premises, hand proof)."""
         w, out = self.writer, []
+        C = f"OpenDoor.{callee.name}"
         owner = {t.name: w.thing(n) for n, t in pairs.items()}
+        site_local_arrays = self.local_arrays.get(i, {})
         for t in callee.m.arrays:
-            premises, known = [], []
+            premises, known, hand_only = [], [], []
+            if t.reg is not None and t.reg in site_local_arrays:
+                k_loc, _ = site_local_arrays[t.reg]
+                n, sz = t.length[0], t.size
+                at_pf = f"handed_at enter (by decide) (by decide) h{t.reg}"
+                if t.fill:
+                    ys_expr = f"List.replicate {n} (0#{8 * sz})"
+                    hand_pf = f"HandRows.onStackFill {C}.{t.name}Array enter c.call.room rfl rfl rfl (by decide) (by decide) h{t.reg} List.length_replicate (by decide) (by decide) (by decide)"
+                    out.append(("local", (k_loc, t), ys_expr, [], [], [], (at_pf, hand_pf)))
+                    continue
+                slot_idx = {off: idx for idx, (off, _, _) in enumerate(self.frame[i].slots)}
+                wsuf = {8: "X", 4: "W", 2: "H", 1: "B"}[sz]
+                elems = []
+                for idx in range(n):
+                    own_r = OWN + k_loc + idx * sz
+                    if self.kinds[i][own_r] != RAW:
+                        raise gap(f"{callee.name} gets a local array {t.name} whose element {idx} holds a pointer; that is not supported yet")
+                    elems.append(self.var(own_r))
+                ys_expr = "[" + ", ".join(elems) + "]"
+                words_pf = f"slots.words_nil {k_loc + sz * n} {sz}"
+                for idx in reversed(range(n)):
+                    elem_off = k_loc + idx * sz
+                    words_pf = f"slots.words_cons{wsuf} rfl {slot_idx[elem_off]} rfl ({words_pf})"
+                hand_pf = f"HandRows.onStack {C}.{t.name}Array enter c.call.room rfl rfl (by decide) (by decide) h{t.reg} rfl (by decide) (by decide) (by decide) ({words_pf})"
+                out.append(("local", (k_loc, t), ys_expr, [], [], [], (at_pf, hand_pf)))
+                continue
 
             def field(place, own=owner):
                 """The field of my struct that is the field `place` of a struct of the callee, and what stands there at its start."""
                 mine, its = own[place[0]], callee.thing(place[0])
-                if its.null:
-                    raise gap(f"{callee.name} gets the array {t.name} by a struct that may be NULL. That is not supported yet")
                 j = callee.index(*place)
+                f, b, o = mine.struct.fields[j]
                 part = f"(to_{its.name}.given.holds (.in{'r' if its.writes else 'l'} rfl)){'.2' * j}.1 0 (by decide)"
-                return mine, mine.struct.fields[j][0], f"to_{its.name}.given", part
+                return mine, its, j, f, b, o, f"to_{its.name}.given", part
+            start_stmt = None
             if t.of:
-                mine, f, start, part = field(t.of)
+                mine, its, j, f, b, o, start, part = field(t.of)
                 a = next((x for x in w.all if x.of == (mine.name, f) and not x.struct), None)
                 if a is None:
                     raise gap(f"{callee.name} gets the array {t.name} by {t.of[0]}.{t.of[1]}. The memory line names no array behind {mine.name}.{f}")
-                if mine.null:
-                    raise gap(f"{callee.name} gets the array {t.name} by {mine.name}, which may be NULL here. That is not supported yet")
-                old = f"{mine.name}.{name(f)}"
-                premises.append(f"(ptr_{a.name} : m.{old} = m0.{old} := by rfl)")
-                start = f"(({start}.pointer ({part})).trans (ptr_{a.name}.trans c.call.{a.name}_at)).trans (itemAt_zero s {a.name}Array).symm"
+                if mine.null and its.null:
+                    premises.append(f"(ptr_{a.name} : ∀ y y0, m.{mine.name} = some y → m0.{mine.name} = some y0 → y.{name(f)} = y0.{name(f)} := by first | (intro _ _ h1 h2; cases h1.symm.trans h2; rfl) | simp_all)")
+                    start_stmt = "\n".join([
+                        f"have start_{a.name} : {C}.{t.name}Array.place.address v = {a.name}Array.place.address s := by",
+                        f"  cases h : m.{mine.name} with",
+                        f"  | none =>",
+                        f"    have zv : {C}.{its.name}Block.place.address v = 0 := by",
+                        f"      have g := to_{its.name}.given",
+                        f"      simp only [OrNull.option, h, Option.map_none] at g",
+                        f"      exact g",
+                        f"    have zs : {mine.name}Block.place.address s = 0 := ({mine.name}_is c.call now).mpr h",
+                        f"    change (if {C}.{its.name}Block.place.address v = 0 then 0 else number (memory v) ({C}.{its.name}Block.place.address v + BitVec.ofNat 64 {o}) 8) = (if {mine.name}Block.place.address s = 0 then 0 else number (memory s) ({mine.name}Block.place.address s + BitVec.ofNat 64 {o}) 8)",
+                        f"    rw [ite_eq_left zv, ite_eq_left zs]",
+                        f"  | some y =>",
+                        f"    have g := to_{its.name}.given",
+                        f"    simp only [OrNull.option, h, Option.map_some] at g",
+                        f"    have part := (g.holds (.in{'r' if its.writes else 'l'} rfl)){'.2' * j}.1 0 (by decide)",
+                        f"    have was := ({mine.name}_there now h).choose_spec",
+                        f"    exact ((g.pointer part).trans ((ptr_{a.name} _ _ h was).trans (c.call.{a.name}_at was))).trans (itemAt_zero s {a.name}Array).symm",
+                    ])
+                elif mine.null:
+                    premises.append(f"(ptr_{a.name} : ∀ y0, m0.{mine.name} = some y0 → y_{mine.name}.{name(f)} = y0.{name(f)} := by simp_all)")
+                    was = f"({mine.name}_there now there_{mine.name}).choose_spec"
+                    start = f"(({start}.pointer ({part})).trans ((ptr_{a.name} _ {was}).trans (c.call.{a.name}_at {was}))).trans (itemAt_zero s {a.name}Array).symm"
+                else:
+                    old = f"{mine.name}.{name(f)}"
+                    premises.append(f"(ptr_{a.name} : m.{old} = m0.{old} := by rfl)")
+                    start = f"(({start}.pointer ({part})).trans (ptr_{a.name}.trans c.call.{a.name}_at)).trans (itemAt_zero s {a.name}Array).symm"
             else:
                 kind = self.kinds[i][t.reg]
+                if kind[0] == "stack":
+                    raise gap(f"{callee.name} gets the array {t.name} in x{t.reg}, which holds a local address on the stack. Only a local array of fixed length is supported yet")
                 if kind[0] != "start":
                     raise gap(f"{callee.name} gets the array {t.name} in x{t.reg}. Only an array that begins at the address there is supported, not a part of one")
                 a = w.thing(kind[1])
                 start = f"(handed_at enter (by decide) (by decide) h{t.reg}).trans (itemAt_zero s {a.name}Array).symm"
-            if any(x[0][0] is a for x in out):
+            if any(x[0] == "obj" and x[1][0] is a for x in out):
                 raise gap(f"{callee.name} gets {a.name} twice. That is not supported yet")
             if a.size != t.size:
                 raise gap(f"{callee.name} takes {t.name} as elements of {t.size} bytes, and {a.name} has elements of {a.size} here. That is not supported yet")
             if t.writes and not a.writes:
                 raise gap(f"{callee.name} writes its {t.name}, which is {a.name} here. Then this function writes it, too: rwArray")
-            count = f"(len_{a.name} : %s = m.{a.name}.length)"
+            if a.fill and not t.fill:
+                raise gap(f"{callee.name} reads its {t.name}, which is the outArray {a.name} here. An outArray has no read permission")
+            len_ref = f"m0.{a.name}.length" if a.fill else f"m.{a.name}.length"
+            count = f"(len_{a.name} : %s = {len_ref})"
+            computed = False
             if len(t.length) == 1:
-                premises.append(f"(len_{a.name} : m.{a.name}.length = {t.length[0]})")
-                count = f"len_{a.name}"
-            elif t.length[0] == "x":
-                bits = next(b for _, b, r in callee.m.numbers if r == t.length[1])
-                if bits != 64:
-                    raise gap(f"the length of {t.name}, which {callee.name} gets, is a number of {bits} bits. Only 64 bits are supported yet")
-                premises.append(count % f"({self.text(i, t.length[1])}).toNat")
-                count = f"(congrArg BitVec.toNat (handed_at enter (by decide) (by decide) h{t.length[1]})).trans len_{a.name}"
-            else:
-                if t.length[0] != 1:
-                    raise gap(f"the length of {t.name}, which {callee.name} gets, is {t.length[0]} times a field. That is not supported yet")
-                mine, f, given, part = field(t.length[1:])
-                if mine.null:
-                    raise gap(f"the length of {t.name}, which {callee.name} gets, stands in {mine.name}, which may be NULL here. That is not supported yet")
-                old = f"{mine.name}.{name(f)}"
-                if a.length == (1, mine.name, f):
-                    premises.append(f"(len_{a.name} : m.{old} = m0.{old} := by rfl)")
-                    count = f"(show m.{old}.toNat = m.{a.name}.length from (congrArg BitVec.toNat len_{a.name}).trans (c.call.{a.name}_count.symm.trans ({a.name}_length now).symm))"
+                if a.fill and len(a.length) == 1:
+                    if a.length[0] != t.length[0]:
+                        raise gap(f"{callee.name} expects {t.length[0]} elements in {t.name}, but {a.name} has {a.length[0]}")
+                    count = f"c.call.{a.name}_count"
                 else:
-                    premises.append(count % f"m.{old}.toNat")
+                    premises.append(f"(len_{a.name} : {len_ref} = {t.length[0]})")
                     count = f"len_{a.name}"
-                count = f"count_stored {given} ({part}) {count}"
-            known += [f"have start_{a.name} := {start}"]
-            use, may = (".inr rfl", "(fun _ => by decide)") if a.writes else (".inl rfl", "(fun h => absurd rfl h)")
+            elif t.length[0] == "x":
+                _, r, _, fac, bits, signed = t.length
+                if bits == 64 and fac == 1 and not signed:
+                    premises.append(count % f"({self.text(i, r)}).toNat")
+                    count = f"(congrArg BitVec.toNat (handed_at enter (by decide) (by decide) h{r})).trans len_{a.name}"
+                else:
+                    if bits not in (32, 64):
+                        raise gap(f"the length of {t.name}, which {callee.name} gets, has {bits} bits in x{r}. Only 32 and 64 bits are supported")
+                    computed = True
+                    val = self.text(i, r) if bits == 64 else f"(BitVec.setWidth {bits} {self.text(i, r)})"
+                    conv = "toInt.toNat" if signed else "toNat"
+                    prefix = "" if fac == 1 else f"{fac} * "
+                    premises.append(count % f"{prefix}({val}).{conv}" if bits == 64 else count % f"{prefix}{val}.{conv}")
+                    len_p = f"((Nat.one_mul _).trans len_{a.name})" if fac == 1 else f"len_{a.name}"
+                    if bits == 64:
+                        lemma = "count_computed_reg64_signed" if signed else "count_computed_reg64_unsigned"
+                        count = f"{lemma} enter (by decide) (by decide) h{r} {len_p}"
+                    else:
+                        lemma = "count_computed_reg_signed" if signed else "count_computed_reg_unsigned"
+                        count = f"{lemma} enter (by decide) (by decide) (bits := {bits}) (by decide) h{r} {len_p}"
+            else:
+                fac, _, _, signed = t.length
+                mine, its, j, f, b, o, given, part = field(t.length[1:3])
+                if fac == 1 and not signed:
+                    if mine.null and its.null:
+                        if not (len(a.length) == 4 and a.length[1] == mine.name):
+                            raise gap(f"the length of {t.name}, which {callee.name} gets, stands in {its.name} (which may be NULL), while {a.name} does not take its length from {mine.name}")
+                        if a.length == (1, mine.name, f, False):
+                            premises.append(f"(len_{a.name} : ∀ y y0, m.{mine.name} = some y → m0.{mine.name} = some y0 → y.{name(f)} = y0.{name(f)} := by first | (intro _ _ h1 h2; cases h1.symm.trans h2; rfl) | simp_all)")
+                            some_body = [
+                                f"    have was := ({mine.name}_there now h).choose_spec",
+                                f"    exact count_stored g part ((congrArg BitVec.toNat (len_{a.name} _ _ h was)).trans ((c.call.{a.name}_count was).symm.trans ({a.name}_length now).symm))",
+                            ]
+                        else:
+                            premises.append(f"(len_{a.name} : ∀ y, m.{mine.name} = some y → y.{name(f)}.toNat = m.{a.name}.length)")
+                            some_body = [f"    exact count_stored g part (len_{a.name} _ h)"]
+                        hand_only.append("\n".join([
+                            f"have count_{a.name} : CountIs (.stored {C}.{its.name}Block.place {o} {b}) v m.{a.name}.length := by",
+                            f"  cases h : m.{mine.name} with",
+                            f"  | none =>",
+                            f"    have zv : {C}.{its.name}Block.place.address v = 0 := by",
+                            f"      have g := to_{its.name}.given",
+                            f"      simp only [OrNull.option, h, Option.map_none] at g",
+                            f"      exact g",
+                            f"    have h0 : m0.{mine.name} = none := ({mine.name}_none now).mp h",
+                            f"    have empty : m.{a.name}.length = 0 := ({a.name}_length now).trans (congrArg List.length (c.call.{a.name}_none h0))",
+                            f"    show (if {C}.{its.name}Block.place.address v = 0 then 0 else (number (memory v) ({C}.{its.name}Block.place.address v + BitVec.ofNat 64 {o}) {b}).toNat) = m.{a.name}.length",
+                            f"    rw [ite_eq_left zv, empty]",
+                            f"  | some y =>",
+                            f"    have g := to_{its.name}.given",
+                            f"    simp only [OrNull.option, h, Option.map_some] at g",
+                            f"    have part := (g.holds (.in{'r' if its.writes else 'l'} rfl)){'.2' * j}.1 0 (by decide)",
+                            *some_body,
+                        ]))
+                        count = f"count_{a.name}"
+                    elif mine.null:
+                        if a.length == (1, mine.name, f, False):
+                            premises.append(f"(len_{a.name} : ∀ y0, m0.{mine.name} = some y0 → y_{mine.name}.{name(f)} = y0.{name(f)} := by simp_all)")
+                            was = f"({mine.name}_there now there_{mine.name}).choose_spec"
+                            count = f"(show y_{mine.name}.{name(f)}.toNat = m.{a.name}.length from (congrArg BitVec.toNat (len_{a.name} _ {was})).trans ((c.call.{a.name}_count {was}).symm.trans ({a.name}_length now).symm))"
+                        else:
+                            premises.append(count % f"y_{mine.name}.{name(f)}.toNat")
+                            count = f"len_{a.name}"
+                        count = f"count_stored {given} ({part}) {count}"
+                    else:
+                        old = f"{mine.name}.{name(f)}"
+                        if a.length == (1, mine.name, f, False):
+                            premises.append(f"(len_{a.name} : m.{old} = m0.{old} := by rfl)")
+                            if a.fill:
+                                count = f"(show m.{old}.toNat = m0.{a.name}.length from (congrArg BitVec.toNat len_{a.name}).trans c.call.{a.name}_count.symm)"
+                            else:
+                                count = f"(show m.{old}.toNat = m.{a.name}.length from (congrArg BitVec.toNat len_{a.name}).trans (c.call.{a.name}_count.symm.trans ({a.name}_length now).symm))"
+                        else:
+                            premises.append(count % f"m.{old}.toNat")
+                            count = f"len_{a.name}"
+                        count = f"count_stored {given} ({part}) {count}"
+                else:
+                    computed = True
+                    amt_lemma = "amount_stored_signed" if signed else "amount_length"
+                    conv = "toInt.toNat" if signed else "toNat"
+                    signed_s = "true" if signed else "false"
+                    prefix = "" if fac == 1 else f"{fac} * "
+                    if mine.null and its.null:
+                        if not (len(a.length) == 4 and a.length[1] == mine.name):
+                            raise gap(f"the length of {t.name}, which {callee.name} gets, stands in {its.name} (which may be NULL), while {a.name} does not take its length from {mine.name}")
+                        if a.length == (fac, mine.name, f, signed):
+                            premises.append(f"(len_{a.name} : ∀ y y0, m.{mine.name} = some y → m0.{mine.name} = some y0 → y.{name(f)} = y0.{name(f)} := by first | (intro _ _ h1 h2; cases h1.symm.trans h2; rfl) | simp_all)")
+                            eq_ = f"(congrArg (fun z : BitVec {8 * b} => {prefix}z.{conv}) (len_{a.name} _ _ h was)).trans ((c.call.{a.name}_count was).symm.trans ({a.name}_length now).symm)"
+                            step_ = f"(Nat.one_mul _).trans ({eq_})" if fac == 1 else eq_
+                            some_body = [
+                                f"    have was := ({mine.name}_there now h).choose_spec",
+                                f"    exact ({amt_lemma} g part).trans ({step_})",
+                            ]
+                        else:
+                            premises.append(f"(len_{a.name} : ∀ y, m.{mine.name} = some y → {prefix}y.{name(f)}.{conv} = m.{a.name}.length)")
+                            step_ = f"(Nat.one_mul _).trans (len_{a.name} _ h)" if fac == 1 else f"len_{a.name} _ h"
+                            some_body = [f"    exact ({amt_lemma} g part).trans ({step_})"]
+                        hand_only.append("\n".join([
+                            f"have count_{a.name} : (Amount.stored {C}.{its.name}Block.place {o} {b} {signed_s}).length v 0 1 {fac} = m.{a.name}.length := by",
+                            f"  cases h : m.{mine.name} with",
+                            f"  | none =>",
+                            f"    have zv : {C}.{its.name}Block.place.address v = 0 := by",
+                            f"      have g := to_{its.name}.given",
+                            f"      simp only [OrNull.option, h, Option.map_none] at g",
+                            f"      exact g",
+                            f"    have h0 : m0.{mine.name} = none := ({mine.name}_none now).mp h",
+                            f"    have empty : m.{a.name}.length = 0 := ({a.name}_length now).trans (congrArg List.length (c.call.{a.name}_none h0))",
+                            f"    exact (amount_stored_none zv).trans empty.symm",
+                            f"  | some y =>",
+                            f"    have g := to_{its.name}.given",
+                            f"    simp only [OrNull.option, h, Option.map_some] at g",
+                            f"    have part := (g.holds (.in{'r' if its.writes else 'l'} rfl)){'.2' * j}.1 0 (by decide)",
+                            *some_body,
+                        ]))
+                        count = f"count_{a.name}"
+                    elif mine.null:
+                        if a.length == (fac, mine.name, f, signed):
+                            premises.append(f"(len_{a.name} : ∀ y0, m0.{mine.name} = some y0 → y_{mine.name}.{name(f)} = y0.{name(f)} := by simp_all)")
+                            was = f"({mine.name}_there now there_{mine.name}).choose_spec"
+                            eq_ = f"(congrArg (fun z : BitVec {8 * b} => {prefix}z.{conv}) (len_{a.name} _ {was})).trans ((c.call.{a.name}_count {was}).symm.trans ({a.name}_length now).symm)"
+                            step_ = f"(Nat.one_mul _).trans ({eq_})" if fac == 1 else eq_
+                            count = f"({amt_lemma} {given} ({part})).trans ({step_})"
+                        else:
+                            premises.append(count % f"{prefix}y_{mine.name}.{name(f)}.{conv}")
+                            step_ = f"(Nat.one_mul _).trans len_{a.name}" if fac == 1 else f"len_{a.name}"
+                            count = f"({amt_lemma} {given} ({part})).trans ({step_})"
+                    else:
+                        old = f"{mine.name}.{name(f)}"
+                        if a.length == (fac, mine.name, f, signed):
+                            premises.append(f"(len_{a.name} : m.{old} = m0.{old} := by rfl)")
+                            eq_ = f"(congrArg (fun z : BitVec {8 * b} => {prefix}z.{conv}) len_{a.name}).trans (c.call.{a.name}_count.symm.trans ({a.name}_length now).symm)"
+                            step_ = f"(Nat.one_mul _).trans ({eq_})" if fac == 1 else eq_
+                            count = f"({amt_lemma} {given} ({part})).trans ({step_})"
+                        else:
+                            premises.append(count % f"{prefix}m.{old}.{conv}")
+                            step_ = f"(Nat.one_mul _).trans len_{a.name}" if fac == 1 else f"len_{a.name}"
+                            count = f"({amt_lemma} {given} ({part})).trans ({step_})"
+            known += [start_stmt if start_stmt is not None else f"have start_{a.name} := {start}"]
             k = w.at[a.name]
-            out.append(((a, t), known, premises, f"⟨_, rfl, HandRows.whole enter c.call.{a.name}_given (now.holds _ (List.mem_of_getElem? (i := {k}) rfl)) ({use}) {may} start_{a.name} ({count})⟩"))
+            if a.fill:
+                if computed:
+                    raise gap(f"the length of outArray {t.name}, which {callee.name} gets, uses a computed length (32-bit, signed, or scaled). That is not supported yet")
+                hand_rule = "HandRows.prefixFill" if w.is_prefix(a) else "HandRows.fill"
+                out.append(("obj", (a, t), f"m0.{a.name}", known, hand_only, premises, f"⟨_, rfl, {hand_rule} enter c.call.{a.name}_given rfl start_{a.name} ({count})⟩"))
+            else:
+                use, may = (".inr rfl", "(fun _ => by decide)") if a.writes else (".inl rfl", "(fun h => absurd rfl h)")
+                whole = "HandRows.whole_computed" if computed else "HandRows.whole"
+                out.append(("obj", (a, t), f"m.{a.name}", known, hand_only, premises, f"⟨_, rfl, {whole} enter c.call.{a.name}_given (now.holds _ (List.mem_of_getElem? (i := {k}) rfl)) ({use}) {may} start_{a.name} ({count})⟩"))
         return out
 
     def loaded(self, callee):
-        k, n = self.writer.m.calls.index(callee), len(self.writer.m.calls)
+        need = [callee, *self.callees[callee].m.calls]
+        n = len(self.writer.m.calls)
+        def one(c):
+            k = self.writer.m.calls.index(c)
+            return "c.callees" if n == 1 else f"c.callees{'.2' * k}{'.1' if k < n - 1 else ''}"
         # `Loaded [f]` is the bare fact about f. Lean doesn't find the rest of the list, [], from that alone, so the type is written out.
-        return "c.callees" if n == 1 else (f"(show CertiFFI.Card.Entry.CallSafety.Claim.Loaded plan E [OpenDoor.{callee}.code] "
-                                           f"from c.callees{'.2' * k}{'.1' if k < n - 1 else ''})")
+        if len(need) == 1 and n == 1:
+            return "c.callees"
+        term = one(need[-1])
+        for c in reversed(need[:-1]):
+            term = f"⟨{one(c)}, {term}⟩"
+        return (f"(show CertiFFI.Card.Entry.CallSafety.Claim.Loaded plan E [{', '.join(f'OpenDoor.{c}.code' for c in need)}] "
+                f"from {term})")
 
     def model_of(self, callee):
         """The type of its model, with full names."""
         return re.sub(r"\b(Mem|After)\b", rf"OpenDoor.{callee.name}.\1", callee.model)
 
     def struct_now(self, way, t):
+        if t.fill:
+            return "{ " + ", ".join(f"{self.name(f)} := {way.cur[t.name, f]}" for f, *_ in t.struct.fields) + " }"
         new = [f"{self.name(f)} := {way.cur[t.name, f]}" for f, *_ in t.struct.fields if (t.name, f) in way.changed]
         if not new:
             return f"m.{t.name}"
@@ -1639,13 +2798,28 @@ theorem prove {{model : {w.model}}} (h : ∀ {{plan : AccessPlan}} {{E : Env}} {
     def prove_at(self, start, args, address):
         """For an array whose length stands in a register: `prove` says nothing about the register, so the author could not use that it is the length."""
         w = self.writer
-        counted = [t for t in w.m.arrays if not self.reached and t.length[0] == "x" and t.length[1] not in address and next((b for _, b, r in w.m.numbers if r == t.length[1]), 0) == 64]
+        counted = [t for t in w.m.arrays if not self.reached and t.length[0] == "x" and t.length[1] not in address]
         if not counted:
             return ""
-        lemmas = "".join(f"""/-- The length of `{t.name}` stands in x{t.length[1]}. -/
-theorem Ctx.{t.name}_count (c : Ctx plan E s m0) : m0.{t.name}.length = s.regs.gpr[{t.length[1]}].toNat :=
-  c.call.{t.name}_count.trans (congrArg BitVec.toNat (arg_64 s {t.length[1]} (by decide)))
-""" for t in counted)
+        pieces = []
+        for t in counted:
+            _, r, _, k, b, signed = t.length
+            if k == 1 and b == 64 and not signed:
+                pieces.append(f"""/-- The length of `{t.name}` stands in x{r}. -/
+theorem Ctx.{t.name}_count (c : Ctx plan E s m0) : m0.{t.name}.length = s.regs.gpr[{r}].toNat :=
+  c.call.{t.name}_count.trans (congrArg BitVec.toNat (arg_64 s {r} (by decide)))
+""")
+            else:
+                conv = "toInt.toNat" if signed else "toNat"
+                reg_expr = f"s.regs.gpr[{r}]" if b == 64 else f"(BitVec.setWidth {b} s.regs.gpr[{r}])"
+                rhs = f"{'' if k == 1 else f'{k} * '}{reg_expr}.{conv}"
+                reg_eq = f"arg_64 s {r} (by decide)" if b == 64 else f"arg_low s {r} (by decide) (w := {b}) (by decide)"
+                proj = f"fun z : BitVec {b} => {'' if k == 1 else f'{k} * '}z.{conv}"
+                pieces.append(f"""/-- The length of `{t.name}` stands in x{r}. -/
+theorem Ctx.{t.name}_count (c : Ctx plan E s m0) : m0.{t.name}.length = {rhs} :=
+  c.call.{t.name}_count.trans (congrArg ({proj}) ({reg_eq}))
+""")
+        lemmas = "".join(pieces)
         here = re.sub(r"\bx(\d+)\b", r"s.regs.gpr[\1]", start)
         return f"""{lemmas}/-- As `prove`, with the registers themselves in place of names for them. Use it with {' and '.join(f'`c.{t.name}_count`' for t in counted)}. -/
 theorem prove_at {{model : {w.model}}} (h : ∀ {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}} (_ : Ctx plan E s m0), {here}) : Claim model := by
@@ -1659,7 +2833,10 @@ def assumed_calls(elf, function, out, assumes):
     """{instruction: name} and {name: (address, addresses of the calls, its Writer)} for the functions that are only assumed."""
     from tools.open_door import memory
     from walk_gen.safety import linked
-    _, _, left = paths.reached(elf, function, [], list(assumes))
+    try:
+        _, _, left = paths.reached(elf, function, [], list(assumes))
+    except SystemExit as e:
+        raise SystemExit(str(e).replace("--never ", "assumes ")) from None
     if other := next(((n, a) for n, a in left.values() if n not in assumes), None):
         raise SystemExit(f"ERROR: {function} calls {other[0]} at {other[1]:#x}: name it in the description, behind `calls` if it has a proof, else behind `assumes`")
     sites = {i: n for (_, i), (n, _) in left.items()}
@@ -1700,24 +2877,52 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=()):
         except Gap as e:
             raise SystemExit(f"ERROR: {e}\nIf {function} calls a function of this program that has a proof of its own: write `stack N calls NAME` behind `returns`")
         program = paths.program(fn.rows, sorted({0, *cuts}))
-        return lambda writer: Ways(writer, program, pc=fn.pc).emit()
+        def leaf(writer):
+            return Ways(writer, program, pc=fn.pc).emit()
+        leaf.prepare = lambda writer: prepare_writer(writer, program)
+        return leaf
     order, sites, _ = paths.reached(elf, function, list(calls))
     callees = {}
     for c in calls:
         file = out / "OpenDoor" / c / "Memory.lean"
         if not file.is_file():
             raise SystemExit(f"ERROR: calls {c}: write its Memory.lean first, with the same command: {file}")
-        source = file.read_text(encoding="utf-8")[len(memory.BEGIN):].split(memory.END)[0]
+        text = file.read_text(encoding="utf-8")
+        source = text[len(memory.BEGIN):].split(memory.END)[0]
         callees[c] = memory.Writer(c, memory.read(source), source, memory.RULES)
+        callees[c].bytes = memory.written_bytes(text)
+        if callees[c].m.assumes:
+            raise SystemExit(f"ERROR: calls {c}: it has `assumes`, which is not supported behind `calls` yet")
+        for d in callees[c].m.calls:
+            if d not in calls:
+                raise SystemExit(f"ERROR: calls {c}: it calls {d}, which is missing behind `calls` here")
         callees[c].text()
-        if callees[c].m.calls:
-            raise SystemExit(f"ERROR: calls {c}: it calls other functions itself. That is not supported yet")
     fn = linked.load_image(elf, [*order, function], frozenset())[function]
     jumps = {i for i in sites if fn.rows[i].tag == "jump"}
     successors = {i + 1 for i in sites if i not in jumps}
     program = paths.program(fn.rows, sorted({0, *cuts, *sites, *successors}), frozenset(sites))
     def ways(writer):
-        return Ways(writer, program, sites, callees).emit()
+        if jumps and any(callee.m.calls for callee in callees.values()):
+            raise SystemExit("ERROR: a function that jumps to another one at its end, and reaches one that calls others itself, is not supported yet")
+        if jumps and (writer.m.constants or any(callee.m.constants for callee in callees.values())):
+            raise SystemExit("ERROR: `constants` in a function that jumps to another one at its end, or in the one it jumps to, is not supported yet")
+        for c, callee in callees.items():
+            for t in callee.m.constants:
+                want = callee.bytes[t.name]
+                if not any(writer.bytes.get(u.name) == want for u in writer.m.constants):
+                    if t.name in writer.bytes:
+                        got = writer.bytes[t.name]
+                        if (got[0], len(got[1])) == (want[0], len(want[1])):
+                            raise SystemExit(f"ERROR: calls {c}: its table {t.name} ({len(want[1])} bytes at {want[0]:#x}) has different bytes in OpenDoor/{c}/Memory.lean than here")
+                        raise SystemExit(f"ERROR: calls {c}: its table {t.name} has {len(want[1])} bytes at {want[0]:#x} in OpenDoor/{c}/Memory.lean, "
+                                         f"and {t.name} here has {len(got[1])} bytes at {got[0]:#x}")
+                    raise SystemExit(f"ERROR: calls {c}: it reads the table {t.name} ({len(want[1])} bytes at {want[0]:#x}), which is missing behind `constants` here")
+        w = Ways(writer, program, sites, callees, pc=fn.pc)
+        if w.local_ro_overlap:
+            ways.rows = True
+        return w.emit()
     ways.jumps = jumps
+    ways.prepare = lambda writer: prepare_writer(writer, program, sites)
     ways.rows = any(callee.m.arrays for callee in callees.values())
+    ways.amounts = any((len(a.length) == 6 and (a.length[3] != 1 or a.length[4] != 64 or a.length[5])) or (len(a.length) == 4 and (a.length[0] != 1 or a.length[3])) for callee in callees.values() for a in callee.m.arrays)
     return ways

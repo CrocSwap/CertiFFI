@@ -60,7 +60,8 @@ names them; --constant NAME=ADDRESS:BYTES if the file has no symbol for it, or m
 Memory.CertifiedWith with the empty list of assumed functions, load address 0 and these constants, written out in place. This
 script reads the bytes from the program file, and the kernel compares. It refuses memory that can be written, a page that
 another segment shares, and bytes of the code (constants.py). Without --constant a statement that depends on such bytes in the
-words of the library is refused. Not yet together with --callee, --assumed or --library, and not for a file that Linux may load at any address.
+words of the library is refused. Together with --callee, each proved callee may read a subset of these constants, and every constant is checked
+against the code of every called function too. Not yet together with --assumed or --library, or with --callee and --never at once. In a file that Linux may load at any address not together with --callee either.
 
 --assumed has a second form. If the description in NAME's Memory.lean says `assumes F`, the statement assumes F by a description of its own:
 DIR/OpenDoor/F/Memory.lean, which `memory --assumed` writes, and DIR/OpenDoor/F/Model.lean, in which the author says what F does. Give
@@ -131,16 +132,22 @@ def refused(text, words=REFUSED):
 
 HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?((?:«[^»]*»|[\w.'!?])+))")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+JUDGE = pathlib.Path(__file__).resolve().with_name("judge.lean")
 sys.path.insert(0, str(ROOT))
-from tools.open_door import constants, listing, shifted, vectors  # noqa: E402
+from tools.open_door import constants, listing, naming, shifted, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
 
-def function(data, name):
+def function(data, name, asked=()):
     """Address and 32-bit words of one function, read with the standard library only (ELF64, little-endian)."""
     if shifted.movable(data):
         try:
+            if asked:
+                file, at, words = shifted.raw_function(data, name)
+                found = constants_of(data, asked, [(name, at, len(words))])
+                shifted.alone(name, words, at, [(c.at, len(c.raw)) for c in found], file)
+                return at, words
             return shifted.function(data, name)
         except ValueError as why:
             raise SystemExit(f"ERROR: {why}") from None
@@ -159,6 +166,8 @@ def function(data, name):
             text = data[names + label:data.index(b"\0", names + label)]
             if text == name.encode() and info & 15 == 2 and 0 < section < count:
                 found.add((section, value, length))
+    if isinstance(name, naming.Named):
+        found = {naming.choose(data, name)[:3]}
     if len(found) != 1:
         raise SystemExit(f"ERROR: the program file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
     section, value, length = found.pop()
@@ -256,13 +265,16 @@ def sources(folder, name, parts=PARTS):
 
 
 def described(files, name, assumes=None):
-    """The description in the head of Memory.lean, and the file that this check compiles alone for it. None without this file.
+    """The description in the head of Memory.lean, the file that this check compiles alone for it, and what a reader must know about its arrays. None without this file.
     `assumes`: what memory_ways.assumed_calls found of the functions that it assumes, or the name of such a function's own file."""
     for file in files:
         if file.name == "Memory.lean" and file.parent.name == name:
             from tools.open_door import memory
+            text = file.read_text(encoding="utf-8")
             try:
-                return memory.compared(name, file.read_text(encoding="utf-8"), assumes)
+                lines, alone = memory.compared(name, text, assumes)
+                m = memory.read(memory.source_in(text))
+                return lines, alone, [*memory.behind_null(m), *memory.signed_lengths(m)]
             except SystemExit as why:
                 raise SystemExit(f"NOT CHECKED: OpenDoor/{name}/Memory.lean: {str(why).removeprefix('ERROR: ')}") from None
     return None
@@ -318,9 +330,9 @@ def only_own(command, folder, files, whole=()):
                 raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name} in a form that this check can't read. Write it as `import {name}`, on a line of its own")
 
 
-def through_registers(data, name):
+def through_registers(data, name, asked=()):
     """The instructions of a function that call or jump to an address in a register (BLR, BR), by number."""
-    _, words = function(data, name)
+    _, words = function(data, name, asked)
     rows, _ = listing.rows_of(name, words)
     return [i for i, row in enumerate(rows) if row is not None and row.tag in ("br", "blr")]
 
@@ -330,16 +342,16 @@ CLAIMS = "CertiFFI.Card.Entry.CallSafety.Claim."
 # says more, `Memory.WhenInterrupted` is about interrupted calls, and a `Satisfiable` says nothing of a run.
 ONE_RUN = frozenset(CLAIMS + n for n in (
     "Scalar", "Exact", "Frame", "Calls", "Array", "ArrayLoop", "NumberLoop", "Tables", "TwoArrays", "Search", "SearchTwo", "Records",
-    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Memory.CertifiedWith", "Guarded",
+    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Memory.WorksWith", "Memory.CertifiedWith", "Guarded",
     "Memory.WorksVector", "Memory.CertifiedVector", "FrameSigned", "Memory.WorksSigned"))
 SIGNED = frozenset(CLAIMS + n for n in ("FrameSigned", "Memory.WorksSigned"))
 VECTOR = frozenset(CLAIMS + n for n in ("Memory.WorksVector", "Memory.CertifiedVector"))
 RESULTS = ("none", "integer", "pointer")
 
 
-def uses_vectors(data, name):
+def uses_vectors(data, name, asked=()):
     """The numbers of the instructions that use vector registers."""
-    return [i for i, row in enumerate(listing.rows_of(name, function(data, name)[1])[0]) if listing.is_vector(row)]
+    return [i for i, row in enumerate(listing.rows_of(name, function(data, name, asked)[1])[0]) if listing.is_vector(row)]
 
 
 def ask_for_result(name, used):
@@ -409,9 +421,9 @@ def limits(claim, assumed=(), shown=False):
          "- The return address is an ordinary one: all bits above the address space of the program are 0."] if claim in SIGNED else [])
 
 
-def register_lines(data, names):
+def register_lines(data, names, asked=()):
     return [f"Instruction {i} of {n} calls or jumps to an address in a register. The tool does not know where it leads, "
-            "and no code was compared for it." for n in names for i in through_registers(data, n)]
+            "and no code was compared for it." for n in names for i in through_registers(data, n, asked)]
 
 
 def shown_lines(result):
@@ -431,11 +443,11 @@ REPEATED = "If the example above rests on the same assumption, it doesn't show t
 NOT_THIS_FILE = "This doesn't show that what is assumed is true for your program file."
 
 
-def call_lines(name, gone):
+def call_lines(name, gone, book={}):
     """What a reader must know of the calls whose code was not compared. `gone` is the third result of paths.reached."""
     out = [f"{'The function' if fn == name else 'The callee ' + fn} calls "
-           + (f"itself at instruction {i}." if fn in other.split(" or ") else f"{other} at instruction {i}. Its code was not compared.")
-           for (fn, i), (other, _) in sorted(gone.items(), key=lambda x: (x[0][0] != name, x[0]))]
+           + (f"itself at instruction {i}." if naming.called(dict(names=other.split(" or "), address=at), [fn], book) else f"{other} at instruction {i}. Its code was not compared.")
+           for (fn, i), (other, at) in sorted(gone.items(), key=lambda x: (x[0][0] != name, x[0]))]
     if out:
         out.append("The statement says something about runs that come to such a call only if it names the code of the called function "
                    "or assumes what that function does. Look for this in the statement. "
@@ -627,7 +639,7 @@ def described_lines(elf, name, found):
     return out
 
 
-def follow(elf, assumed, given, never=()):
+def follow(elf, assumed, given, never=(), book={}):
     """{assumed function: (the functions it reaches, the registers that they write, whether they use data)}. Of x19 to x30
     only those that a function writes and never loads back from the stack: the others are saved and restored. An assumption
     promises more than a result: V0 to V31, FPCR and other registers are as before, and nothing runs but the codes that it names.
@@ -636,7 +648,7 @@ def follow(elf, assumed, given, never=()):
     def stop(c, g, i, why):
         raise SystemExit(f"ERROR: --assumed {c}: instruction {i} of {g}: {why} If an assumption is false, the statement says nothing.")
 
-    found = {}
+    found, raw = {}, elf.read_bytes()
     for c in assumed:
         reached, writes, data, todo = [], set(), False, [c]
         while todo:
@@ -682,8 +694,10 @@ def follow(elf, assumed, given, never=()):
                 if any(n in names or n == f"{call['address']:#x}" for n in never):
                     stop(c, g, call["index"], f"it calls {' or '.join(names) or hex(call['address'])}, which is given with --never. Nobody proves for an "
                                               "assumed function that no run comes there.")
-                # A call without a name, or by a jump at the end, is refused by paths.reached.
-                todo += [n for n in names if n in given][:1] or names[:1]
+                # A call without a name, or by a jump at the end, is refused by paths.reached. Nothing is `given` beside a description.
+                if not (goes := naming.called(call, given, book)[:1]) and names and given:
+                    naming.ask(raw, c, call, given)
+                todo += goes or names[:1]
             # The claims speak of runs that come back to the caller: some way must lead to `ret` through x30. A way that leaves
             # the function at its end or through another register is none.
             rows, seen, ways = report["instructions"], set(), [0]
@@ -708,12 +722,12 @@ def follow(elf, assumed, given, never=()):
 def reports(elf):
     """What `describe` says of a function of this file, or None if it can't read it. Each function is read only once."""
     @functools.cache
-    def report(fn):
+    def read(_, fn):
         try:
             return listing.describe(elf, fn)[0]
         except ValueError:
             return None
-    return report
+    return lambda fn: read(naming.spelled(fn), fn)      # An own name can be the name of another function, too.
 
 
 def no_way_back(report, fn, path=()):
@@ -754,7 +768,7 @@ def no_way_back(report, fn, path=()):
 DEEP, SHOWN = 200, 5           # So many functions below the called ones are read at most, and so many get a line of their own.
 
 
-def end_lines(report, name, order):
+def end_lines(report, name, order, book={}):
     """What a reader must know if the last instruction of a function can go on to the address behind it. `order`: its callees. `report`: see `reports`."""
     out = []
     for fn in (name, *order):
@@ -762,7 +776,7 @@ def end_lines(report, name, order):
             there = " or ".join(end["names"]) or f"{end['address']:#x}"
             out.append(f"Instruction {end['index']} is the last one of {fn}"
                        + (f", a call. If the called function returns, {fn} runs on into {there}." if end["call"] else f" and can run on into {there}.")
-                       + ("" if {name, *order} & set(end["names"]) else " That code was not compared.")
+                       + ("" if naming.called(end, (name, *order), book) else " That code was not compared.")
                        + f" The statement says nothing about a run of {fn} that goes on there, unless it speaks of that code itself.")
     return out
 
@@ -771,7 +785,8 @@ def deeper(report, name, gone, never):
     """Functions that `name` reaches only through a called one, and that can't come back in a recorded run: [(names, function
     that calls it, the way, why)], the nearest first, and whether all were read. It doesn't look behind such a function. The calls of a
     function with an instruction without a name aren't known (`describe`), so this list can be too short."""
-    seen, queue, found = {n for n, _ in gone} | {name}, [], []
+    # The names here are those of the program file, also for a function that has a name with `from`.
+    seen, queue, found = {n.symbol if isinstance(n, naming.Named) else n for n in (name, *(n for n, _ in gone))}, [], []
     first = [(i, fn, other.split(" or ")) for (fn, i), (other, _) in sorted(gone.items())]
     seen |= {n for _, _, names in first for n in names}
     for i, fn, names in first:
@@ -828,10 +843,10 @@ def own_assumptions(elf, name, found, gone, never, registers):
                         deeper_lines(report, name, gone, never) if any(x["recorded"] for x in found) else [])
 
 
-def written(elf, name, loose=()):
+def written(elf, name, loose=(), asked=()):
     """What listing.py writes for this function, and the alignment of each access in it."""
     try:
-        _, text = listing.describe(elf, name, loose)
+        _, text = listing.describe(elf, name, loose, asked)
     except ValueError as exc:
         raise SystemExit(f"ERROR: {exc}") from None
     if text is None:
@@ -862,22 +877,30 @@ def constants_of(data, asked, codes):
         raise SystemExit(f"ERROR: --constant: {why}") from None
 
 
-def same_constants(data, files, name, found):
-    """The constants that the description in Memory.lean names are those given with --constant, in the same order, and each one stands where the
-    description says. The judge compares only the bytes: a wrong name in the description would stay in the answer."""
+def same_constants(data, files, name, found, exact=True):
+    """The constants that the description in Memory.lean names are those given with --constant (in the same order when `exact`, or a subset for a
+    proved callee), and each one stands where the description says. The judge compares only the bytes: a wrong name in the description would stay in the answer."""
     from tools.open_door import memory
     file = next((f for f in files if f.name == "Memory.lean" and f.parent.name == name), None)
     if file is None:
         return
     said, stop = memory.named_constants(file.read_text(encoding="utf-8")), f"NOT CHECKED: OpenDoor/{name}/Memory.lean: "
-    if len(said) != len(found):
-        raise SystemExit(f"{stop}the description names {len(said)} constant{'s' if len(said) != 1 else ''} behind `constants`, and --constant gives {len(found)}. "
-                         "Give --constant once for each of them, in the same order")
-    for (own, _, at, raw), c in zip(said, found):
-        if (at, bytes(raw)) != (c.at, bytes(c.raw)):
-            raise SystemExit(f"{stop}{own} has {len(raw)} bytes at {at:#x} there, and --constant {c.name} gives {len(c.raw)} bytes at {c.at:#x}"
-                             + (" with other contents. If the program file is a new one, run `memory` again" if (at, len(raw)) == (c.at, len(c.raw))
-                                else ". Give the constants in the same order as the description"))
+    if exact:
+        if len(said) != len(found):
+            raise SystemExit(f"{stop}the description names {len(said)} constant{'s' if len(said) != 1 else ''} behind `constants`, and --constant gives {len(found)}. "
+                             "Give --constant once for each of them, in the same order")
+        for (own, _, at, raw), c in zip(said, found):
+            if (at, bytes(raw)) != (c.at, bytes(c.raw)):
+                raise SystemExit(f"{stop}{own} has {len(raw)} bytes at {at:#x} there, and --constant {c.name} gives {len(c.raw)} bytes at {c.at:#x}"
+                                 + (" with other contents. If the program file is a new one, run `memory` again" if (at, len(raw)) == (c.at, len(c.raw))
+                                    else ". Give the constants in the same order as the description"))
+    else:
+        for own, _, at, raw in said:
+            if not any((at, bytes(raw)) == (c.at, bytes(c.raw)) for c in found):
+                other = next((c for c in found if (at, len(raw)) == (c.at, len(c.raw))), None)
+                if other is not None:
+                    raise SystemExit(f"{stop}{own} has {len(raw)} bytes at {at:#x} there, and --constant {other.name} gives other contents. If the program file is a new one, run `memory` again")
+                raise SystemExit(f"{stop}the callee reads {own} ({len(raw)} bytes at {at:#x}), which is not among the constants given with --constant")
     for own, source, at, raw in said:
         if isinstance(source, int):
             if source != at:
@@ -892,21 +915,39 @@ def same_constants(data, files, name, found):
                              f"{at:#x} for {own}")
 
 
-def constant_lines(found, asked):
+def _format_bytes(raw):
+    if len(raw) <= 64:
+        return " ".join(f"{b:02x}" for b in raw)
+    head = " ".join(f"{b:02x}" for b in raw[:16])
+    tail = " ".join(f"{b:02x}" for b in raw[-4:])
+    return f"{head} ... {tail} (sha256 {hashlib.sha256(raw).hexdigest()})"
+
+
+def constant_lines(found, asked, moved=False):
     """What the theorem says about bytes of the program file, and what it leaves to the call."""
     if not found:
         return []
+    if not moved:
+        return ["CONSTANTS OF THE PROGRAM FILE. This script read these bytes from the file, and the kernel has compared them with the statement:",
+                *(f"  {c.name} at {c.at:#x}, {len(c.raw)} byte{'s' if len(c.raw) > 1 else ''}" + (" (you gave the name, the address and the length)" if "=" in text else "")
+                  for c, text in zip(found, asked, strict=True)),
+                "The theorem says something about a call only if these bytes still stand there when the function is called, and can be read. Linux maps them "
+                "so that the program can't write to them. The program itself, its start code or a debugger can change that, and this command does not check it."]
     return ["CONSTANTS OF THE PROGRAM FILE. This script read these bytes from the file, and the kernel has compared them with the statement:",
-            *(f"  {c.name} at {c.at:#x}, {len(c.raw)} byte{'s' if len(c.raw) > 1 else ''}" + (" (you gave the name, the address and the length)" if "=" in text else "")
+            *(f"  {c.name} at distance {c.at:#x} (in memory: base + {c.at:#x}), {len(c.raw)} byte{'s' if len(c.raw) > 1 else ''}"
+              + (" (you gave the name, the address and the length)" if "=" in text else "")
+              + f": {_format_bytes(c.raw)}"
               for c, text in zip(found, asked, strict=True)),
+            "Linux and the loader place the whole file moved by one distance (a multiple of 4,096) and don't write to the page of a constant: "
+            "constants.py has checked that no segment that can be written, no RELRO memory and no relocation touches its 64 KiB page.",
             "The theorem says something about a call only if these bytes still stand there when the function is called, and can be read. Linux maps them "
             "so that the program can't write to them. The program itself, its start code or a debugger can change that, and this command does not check it."]
 
 
-def data_line(elf, name, compared=False):
+def data_line(elf, name, compared=False, asked=()):
     """A line for every function that computes the address of data in the program file, or None. It depends on the
     instructions only, so a proof cannot make it disappear."""
-    report, _ = listing.describe(elf, name)
+    report, _ = listing.describe(elf, name, asked=asked)
     found = [str(row["index"]) for row in report["instructions"] if row["op"] in ("adr", "adrp")]
     if not found:
         return None
@@ -949,7 +990,7 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
         more.append(f"described:{f}:{at}:{writer.m.stack}:{returns}:{','.join(map(str, sites))}")
     more += [f"constant:{c.at}:{','.join(map(str, c.raw))}" for c in given]
     more += [f"--alone:{fn}:{part}:{file}" for (fn, part), file in alone.items()]
-    status, text = run([*command, "--run"], folder, ROOT / "tools/open_door/judge.lean", name, str(folder), str(address),
+    status, text = run([*command, "--run"], folder, JUDGE, name, str(folder), str(address),
                        ",".join(map(str, words)), ",".join(map(str, widths)), *more)
     try:
         result = json.loads(text.strip().splitlines()[-1])
@@ -1021,32 +1062,35 @@ def main():
     parser.add_argument("--result", choices=RESULTS, help="what the function returns by its declaration; needed if it uses vector registers")
     parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
     opts = parser.parse_args()
-    folder, name = opts.dir.resolve(), opts.function
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-        raise SystemExit("ERROR: --function: letters, digits and _ only")
-    data = opts.elf.read_bytes()
+    folder, data = opts.dir.resolve(), opts.elf.read_bytes()
+    name, opts.callee, opts.assumed, book = naming.take(data, opts.function, opts.callee, opts.assumed)
     modelled = assumed_by_description(folder, name, opts.assumed)
     if modelled and (opts.callee or opts.library or opts.constant or opts.never):
         raise SystemExit(f"ERROR: {name} assumes {listed(modelled)} by a description. That doesn't go together with --callee, --library, --constant or --never yet")
+    # `memory` and assumed_calls look for the names behind `assumes` in the program file: that could be another function than the chosen one.
+    if modelled and (chosen := [c for c in opts.assumed if isinstance(c, naming.Named)]):
+        raise SystemExit(f"ERROR: {name} assumes {chosen[0]} by a description. That doesn't go together with a name with `from` for {chosen[0]} yet")
     given = [(c, True) for c in opts.callee] + [(c, False) for c in opts.assumed if not modelled]
     names = [c for c, _ in given]
     for c in names:
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) or c == name or names.count(c) > 1:
+        if c == name or names.count(c) > 1:
             raise SystemExit(f"ERROR: --callee or --assumed {c}: letters, digits and _ only, once, and not the function itself")
     # The order of paths: what each one reaches comes before it.
     from tools.open_door import paths
     moved = shifted.movable(data)
-    if moved and (names or modelled or opts.library or opts.never or opts.constant):
-        raise SystemExit("ERROR: --callee, --assumed, --library, --never and --constant are not supported yet for a file that is loaded at any address")
-    if opts.constant and (names or opts.library):
-        raise SystemExit("ERROR: --constant doesn't go together with --callee, --assumed or --library yet")
+    if moved and (names or modelled or opts.library or opts.never):
+        raise SystemExit("ERROR: --callee, --assumed, --library and --never are not supported yet for a file that is loaded at any address")
+    if opts.constant and (opts.assumed or opts.library):
+        raise SystemExit("ERROR: --constant doesn't go together with --assumed or --library yet")
+    if opts.constant and opts.callee and opts.never:
+        raise SystemExit("ERROR: --constant doesn't go together with --callee and --never at once yet")
     try:
         shifted.File(data) if moved else listing.linked._tables(data)
     except ValueError as why:
         if moved:
             raise SystemExit(f"ERROR: {why}") from None
         raise SystemExit(f"ERROR: {why}. This check reads only a program with fixed addresses and without the loader. Link it with -static -no-pie") from None
-    followed = follow(opts.elf, opts.assumed, names, opts.never)
+    followed = follow(opts.elf, opts.assumed, names, opts.never, book)
     if modelled:
         from tools.open_door import memory_ways
         try:
@@ -1056,19 +1100,22 @@ def main():
         order, gone = [], {}
     else:
         modelled = {}
-        order, _, gone = paths.reached(opts.elf, name, names, opts.never, opts.assumed)
+        order, _, gone = paths.reached(opts.elf, name, names, opts.never, opts.assumed, opts.constant, book=book)
     if opts.library and names:
         raise SystemExit("ERROR: --library doesn't go together with --callee or --assumed yet")
-    used = [f for f in [name, *names] if uses_vectors(data, f)]
+    used = [f for f in [name, *names] if uses_vectors(data, f, opts.constant)]
     if used and not opts.result:
         ask_for_result(name, used)
     library = library_calls(opts.elf, name, opts.library)
     gone = {at: other for at, other in gone.items() if at[1] not in {i for *_, sites in library.values() for i in sites}}
     for func, (_, at, _, sites) in library.items():
         print(f"ASSUMED, NOT PROVED: what {func} at {at:#x} does. {name} calls it at instruction {', '.join(map(str, sites))}.", flush=True)
-    unknown = call_lines(name, gone) + end_lines(reports(opts.elf), name, order)
+    unknown = call_lines(name, gone, book) + end_lines(reports(opts.elf), name, order, book)
     if unknown:
         print("\n".join(unknown) + "\n", flush=True)
+    chosen = naming.lines(data, [name, *order])
+    if chosen:
+        print("\n".join(chosen) + "\n", flush=True)
     callees, files = [], []
     proved = dict(given)
     memories = {}
@@ -1086,16 +1133,21 @@ def main():
         some = sources(folder, c, ())
         memories[c] = described(some, c, "assumed")
         files += some
-    address, words = function(data, name)
-    given_bytes = constants_of(data, opts.constant, [(name, address, len(words))])
+    address, words = function(data, name, opts.constant)
+    all_codes = [(name, address, len(words)), *((c, at, len(ws)) for c, at, ws, _, _ in callees)]
+    given_bytes = constants_of(data, opts.constant, all_codes)
     mine = sources(folder, name)
     files += mine
     memories[name] = described(mine, name, modelled or None)
     if memories[name]:
         same_constants(data, mine, name, given_bytes)
-    text, widths = written(opts.elf, name, opts.any_address)
+    for c, *_, p in callees:
+        if p and memories[c]:
+            same_constants(data, files, c, given_bytes, exact=False)
+    text, widths = written(opts.elf, name, opts.any_address, opts.constant)
     if mine[0].read_text(encoding="utf-8") != text:
-        raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same --any-address")
+        same_opts = "--any-address and --constant" if opts.constant else "--any-address"
+        raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same {same_opts}")
     command = opts.lean.split() if opts.lean else lean_command(folder, files)
     only_own(command, folder, files, tuple(modelled))
     for file in files:
@@ -1109,7 +1161,7 @@ def main():
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --assumed")
     if len(result.get("library", ())) != len(library):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
-    own = own_assumptions(opts.elf, name, result.get("own", []), gone, opts.never, through_registers(data, name))
+    own = own_assumptions(opts.elf, name, result.get("own", []), gone, opts.never, through_registers(data, name, opts.constant))
     several = len(result.get("own", [])) > 1
     mine_too = f"{'assumptions' if several else 'an assumption'} in its own statement"
     false = f"Nobody has proved {'these assumptions. If one of them' if several else 'this assumption. If it'} is false, this result says NOTHING."
@@ -1121,10 +1173,12 @@ def main():
     definitions = result["definitions"]
     for fn, said in memories.items():
         if said:
-            lines, _ = said
+            lines, _, more = said
             print(f"\nTHE MEMORY of {fn}, as described. Memory.lean is what `memory` writes for these lines:\n  " + "\n  ".join(lines))
             print("The definitions that Lean has checked stand below, under WHAT IT USES FROM THE FILES. They count, not these lines. In the model an address "
                   "in a field with `position` is the number of an element, counted from the start of the array at the call.")
+            for sentence in more:
+                print(sentence)
     for second in result.get("positions", []):
         print(f"\nTHE SECOND STATEMENT, {second['theorem']}, checked in the same way. It says that each position that the model gives is one in its array, "
               f"or right behind its end:\n{second['statement']}")
@@ -1190,7 +1244,7 @@ def main():
                "is assumed below." if own else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.")
               + " Nobody has compared the statement with the request.\n" + "".join(x + "\n" for x in own) + f"{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
-        for line in [*constant_lines(given_bytes, opts.constant), *moved_lines(data, name, address), *register_lines(data, [name])]:
+        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address), *register_lines(data, [name], opts.constant)]:
             print(line)
     else:
         if result.get("assumed"):
@@ -1219,14 +1273,16 @@ def main():
         for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
             print(f"  {c} at {at:#x}, {len(ws)} instructions" + ("" if p else
                   ", ASSUMED, shown in Example.can_hold" if result.get("can_hold") else ", ASSUMED: its proof is not here"))
-        for line in register_lines(data, [name, *(c for c, *_ in callees)]):
+        for line in [*constant_lines(given_bytes, opts.constant), *register_lines(data, [name, *(c for c, *_ in callees)])]:
             print(line)
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
     for fn in (name, *(c for c, *_ in callees)):
-        if line := data_line(opts.elf, fn, bool(given_bytes)):
+        if line := data_line(opts.elf, fn, bool(given_bytes), opts.constant if fn == name else ()):
             print(line if fn == name else line.replace("The code takes", f"The code of {fn} takes", 1))
     if unknown:
         print("\n".join(unknown))
+    if chosen:
+        print("\n".join(chosen))
     if opts.any_address:
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
     if opts.lean:
@@ -1272,7 +1328,7 @@ def command():
         if not isinstance(stop.code, str):
             out.finish()
             raise
-        why = stop.code
+        why = stop.checked if isinstance(stop, naming.Differ) else stop.code
     except BaseException:
         why = traceback.format_exc()
     out.finish()

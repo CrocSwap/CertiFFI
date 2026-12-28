@@ -1,0 +1,13 @@
+import OpenDoor.scratch.Memory
+import OpenDoor.restart.Proof
+noncomputable section
+namespace OpenDoor.scratch
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
+/-- The result is the limit: the local's `used` is 0 after the call, its `limit` is the caller's. The caller's struct stays as it is. -/
+def model (m : Mem) (_v : BitVec 64) : BitVec 64 × Mem :=
+  (m.c.limit, m)
+theorem result : Works code [OpenDoor.restart.code] blocks arrays [] [] false 18 (.bits 0 0 64) [] allowed (fun _ _ _ => 32) none (value model) :=
+  prove fun {_ _ _ m0} c v => by
+    exact way0 c (call7 c OpenDoor.restart.result (way1 c (by simp [model, OpenDoor.restart.model])))
+end OpenDoor.scratch
+end

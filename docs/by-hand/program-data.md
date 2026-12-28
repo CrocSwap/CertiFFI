@@ -5,12 +5,12 @@ An `adrp`, mostly with an `add` after it, builds an address in the program file.
 **First look at the load.** Not every load with an index register can be taken: some operands, for example `sp` as base or `xzr` as index, can be refused. `listing` says at once when `paths` does not take an instruction. Do not edit the generated files to get around that. Stop there, or report it.
 
 **A. It loads from it: a table.**
-1. **Is it constant?** `readelf -lW F`: the table must lie in ONE `LOAD` segment without `W` in its flags. The same output shows `GNU_RELRO`: the table must not lie in its range, for the startup code writes there. `readelf -SW F`: not in `.data`, `.data.rel.ro`, `.got`, `.bss`. `readelf -rW F`: no relocation inside. Type `EXEC`, not `DYN`. If one of these fails, stop and report it. That is a protection, see chapter 1. `check --constant` tests this once more.
+1. **Is it constant?** `readelf -lW F`: the table must lie in ONE `LOAD` segment without `W` in its flags. The same output shows `GNU_RELRO`: the table must not lie in its range, for the startup code writes there. `readelf -SW F`: not in `.data`, `.data.rel.ro`, `.got`, `.bss`. `readelf -rW F`: no relocation inside. If one of these fails, stop and report it. That is a protection, see chapter 1. `check --constant` tests this once more. If the type is `DYN`, read [any-address.md](any-address.md#a-table-of-the-file), too: the claim is another one there, and the function may not call others.
 2. **Read it.** `readelf -sW F` gives address and size of a name (a table that gcc made itself has a name such as `CSWTCH.5`). A name can occur several times: go by the address that `adrp` and `add` make. `objdump -s --start-address=A --stop-address=B F` prints the bytes in their order. An entry of 4 bytes `fb ff ff ff` is `0xfffffffb`, lowest byte first.
    **Can `memory` describe the function?** Then name the table in the description, see [memory.md](memory.md#a-table-of-the-program-file). `memory` writes the claim, the rules for the loads and the example. The steps below are for the other functions.
 3. **Write the claim with the table in it**, so that `check` compares the bytes with the program file:
    `CertifiedWith [] 0#64 [table] code [] blocks arrays inputs meet free18 kept answer results anyOf shifts allowed stack maxStack steps value`
-   and before it `def table : Constant := ⟨0x10000270, [3, 0, 0, 0, …]⟩`: the address and ALL bytes, as `objdump` prints them, no entry of 4 bytes. The first `[]` and the one behind `code` stay empty, and `0#64` is the load address. The rest is as in `Certified`. The example [pick](examples/pick) has the whole statement for a function without structs and arrays. Copy it from there, with the proof of each field.
+   and before it `def table : Constant := ⟨0x10000270, [3, 0, 0, 0, …]⟩`: the address and ALL bytes, as `objdump` prints them, no entry of 4 bytes. The first `[]` stays empty, and `0#64` is the load address. The one behind `code` is for called functions: `[OpenDoor.g.code]` if you give `--callee g`, else it stays empty. Then your list of tables also has every table that a called function reads. The rest is as in `Certified`. The example [pick](examples/pick) has the whole statement for a function without structs and arrays. Copy it from there, with the proof of each field.
    Then add `--constant tab` to the check command, with the name from `readelf -sW`. For several tables give the option once for each, in the order of the list. If the file has no name for the table, or two tables have the same name, write `--constant tab=0x10000270:64`: address and number of bytes. Say in the letter how you found them.
    **`check --constant` does not take every case.** Then see "The way without `--constant`" below.
 4. **The data touched** is part of the claim: the function reads only its structs, its arrays, its stack and the constants, and no constant shares a byte with what it writes or with its stack.
@@ -34,7 +34,7 @@ An `adrp`, mostly with an `add` after it, builds an address in the program file.
 
 **What `check --constant` does.** It reads the bytes from the program file itself, and the kernel compares them with those in your statement. One wrong byte, another address or a table too many is refused. It also refuses a table
 - in memory that the program can write, or that shares a page of 65,536 bytes with another segment or with memory that the loader writes first. A program linked for pages of 4,096 bytes (`-z max-page-size=4096`) can fail here;
-- that lies partly behind the bytes that the file has for its segment, or shares a byte with the function.
+- that lies partly behind the bytes that the file has for its segment, or shares a byte with the function or with one that you name with `--callee`.
 
 **What nobody checks:** that these bytes still stand there when the function is called. The program itself, its start code or a debugger can change the rights of a page and then the bytes. The answer of `check` says so. And nobody compares your model with what the person wants.
 
@@ -46,10 +46,10 @@ An `adrp`, mostly with an `add` after it, builds an address in the program file.
 - that all these addresses hold for this program file only. After a new link they can change.
 
 **The way without `--constant`.** `check --constant` refuses
-- a file that Linux loads at any address (type `DYN`);
-- a function whose proof uses `--callee`, `--assumed` or `--library`;
+- in a file that Linux loads at any address (type `DYN`): a function that calls others or signs its return address, more than 16 tables, and `--never`;
+- a function whose proof uses `--assumed` or `--library`, or `--callee` and `--never` at once;
 - more than 16,384 bytes in all;
-- any claim other than `CertifiedWith`. So a function that signs its return address (`paciasp`) can't have a table there yet, and neither can a claim of your own.
+- any claim other than `CertifiedWith`, or for type `DYN` `Claim.Anywhere` with `WorksWith`. So a function that signs its return address (`paciasp`) can't have a table there yet, and neither can a claim of your own.
 
 For a file with fixed addresses you can then make the table a premise of a statement of your own (chapter 4), directly behind `Claim.Called f [] plan E s <|` and the other premises:
 `Table.InputAt s 0x10000270#64 4 16 4 tab` : address, bytes per entry, number of entries, alignment, and `tab : List (BitVec 32)` with the entries. **The number of entries is the size from `readelf -sW` divided by the bytes per entry, never more.** Behind the table other bytes stand in the file. A longer list agrees with the file, too, and would hide that the code reads out of bounds.
@@ -60,4 +60,4 @@ For a file with fixed addresses you can then make the table a premise of a state
 
 **The lemmas above do not fit:** an index with `sxtw`, an `and` of 32-bit registers, `adr`, and a load whose address stands in the instruction itself (literal).
 
-Example: [pick](examples/pick), `return tab[x & 15];`, checked with `--constant tab`.
+Examples: [pick](examples/pick), `return tab[x & 15];`, checked with `--constant tab`, and [hexdigit](examples/hexdigit), the same in a shared library, checked with `--constant hextab`.

@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Twenty complete examples of the long way are in [examples](examples). Each has a proof and an example state, and all but `fill` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
+Twenty-three complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill` and `zero_count` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -41,6 +41,7 @@ Twenty complete examples of the long way are in [examples](examples). Each has a
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 | [room](examples/room) | `return n + (n >> 3) + 13;`, compiled with branch protection ([signed.c](examples/signed.c)) | `paciasp` and `autiasp`, a stack frame, and a statement with two more conditions. Read [Branch protection](../MATRIX.md#branch-protection) first |
 | [unset](examples/unset) | `return t->id == -1;` ([unset.c](examples/unset.c)) | a program that Linux loads at any address, see [any-address.md](any-address.md), and a pointer in a function that signs its return address |
+| [hexdigit](examples/hexdigit) | `return hextab[x & 15];` ([hexdigit.c](examples/hexdigit.c)) | a constant table in a shared library, which Linux loads at any address, see [any-address.md](any-address.md#a-table-of-the-file) |
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
 | [clear8](examples/clear8) | `*p = (struct eight){0};` for a struct of 64 bytes ([clear.c](examples/clear.c)) | a struct that is cleared through a vector register, see [vector-registers.md](vector-registers.md) |
 | [copy4_ok](examples/copy4_ok) | `copy4(to, from); return 0;` | a function that calls another one, here one with vector registers, see [vector-registers.md](vector-registers.md) |
@@ -49,7 +50,7 @@ Twenty complete examples of the long way are in [examples](examples). Each has a
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the twenty-two. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the twenty-three. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
@@ -81,6 +82,8 @@ If it refuses, **read the reason first.** There are two kinds.
 - **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why. The branch protection that compilers add (`paciasp`, `autiasp`, `bti`) is not meant here: that refusal is a gap, see [Branch protection](../MATRIX.md#branch-protection). A program without a fixed address is a gap, too, for functions that use nothing but their arguments, the memory that these point to, and their own stack: see [any-address.md](any-address.md).
 
 Don't change a check in the tool or in the library. If a command below refuses your function, don't stop at once: go through [Before you stop](#before-you-stop).
+
+Some function names can't be used in Lean, such as `quorem.isra.0`, and sometimes a program has two functions of one name. Then choose a name of your own and say which function you mean: `--function 'quorem_isra from "quorem.isra.0"'`. If two functions share the name, add `in "FILE"`, the source file under which the symbol table lists it. If that is not enough, add `at 0x...` instead; the command is then valid for this build only. `--callee` and `--assumed` take the same words. Say in the letter which function of the program file it is. A copy or a piece that the compiler made is not the function in the source. A name of your own does not work yet for a file that Linux loads at any address, nor in `memory` for a called or an assumed function.
 
 **If the function calls others.** Without further options `paths` leaves out every way that comes to a call. Its first lines name each such way, the branches on it and the called function. There is no theorem for a way that is left out. So your statement needs a condition that excludes the inputs that go there, or your proof must show that no input does. Say in your letter which calls are left out, and for which inputs your theorem therefore says nothing.
 
@@ -264,7 +267,7 @@ You don't need to write a step for each instruction yourself. The library has ab
 python3 -B -m tools.open_door.listing --elf F --function NAME --any-address 0 --out work
 ```
 
-It works for `ldr` of 32 or 64 bits with a constant offset or with post-increment, and for `ldp` with a constant offset. The offset must be a multiple of the size. A load at an odd distance, for example `memcpy(&v, p + 1, 4)`, becomes `ldur`, and that is refused, like every other kind of load with this option. Compilers also join two byte reads into one `ldrh` or `ldurh`, sometimes at an odd distance. Then `listing` asks for an alignment that C doesn't promise, and it gives no warning. If two such loads start from one pointer, at an even and at an odd distance, both conditions can't hold together, and the proof can't be finished this way. The listing's theorem about alignment is then called `aligned_except` and names the exceptions.
+It works for `ldr` of 32 or 64 bits with a constant offset or with post-increment, and for `ldp` with a constant offset. The offset must be a multiple of the size. A load at an odd distance, for example `memcpy(&v, p + 1, 4)`, becomes `ldur`, and that is refused, like every other kind of load with this option. Compilers also join two byte reads into one `ldrh` or `ldurh`, sometimes at an odd distance. Then `listing` asks for an alignment that C doesn't promise. If two such loads start from one pointer, at an even and at an odd distance, no call meets both conditions. `listing` and `paths` then print a WARNING with the two instructions. That way can't be proved with these files. The listing's theorem about alignment is then called `aligned_except` and names the exceptions.
 
 Don't leave the alignment condition in when a caller can pass any address: the proof is then right, but it says nothing about those calls.
 
@@ -349,6 +352,26 @@ Look at the statement, not only at the name. Don't invent names. If a search fin
 | `mov x, x` | `Transfer.copyX` | `g[m]` |
 | `ldr x`, `ldr w` | `Transfer.loadX`, `Transfer.loadW` | the value; for `w` extended with zeros |
 | `str x` | `Versions.storeReg` | `g[r]` |
+
+For a lemma that you copy, take the `import` and `open` lines at the head of `Values.lean` too.
+
+| Instruction (32 bits / halfword) | Lemma | Value |
+|---|---|---|
+| `add w, w, w{, lsl #k}` | `Values32.addRegW` / `addLslW` in [Values.lean](Values.lean), copy it | `(g[n].setWidth 32 + g[m].setWidth 32 <<< k).setWidth 64` |
+| `sub w, w, w{, lsl #k}` (also `subs` value) | `Values32.subRegW` / `subLslW` in [Values.lean](Values.lean), copy it | `(g[n].setWidth 32 - g[m].setWidth 32 <<< k).setWidth 64` |
+| `add` / `sub` / `subs` `w, w, #c` (value), without `lsl #12` | `Values32.addImmW` / `subImmW` in [Values.lean](Values.lean), copy it | `(g[n].setWidth 32 ± c).setWidth 64` |
+| `and w, w, w` | `Values32.andRegW` in [Values.lean](Values.lean), copy it | `(g[n].setWidth 32 &&& g[m].setWidth 32).setWidth 64` |
+| `and w, w, #mask` | `Values32.andImmW` in [Values.lean](Values.lean), copy it | `(g[n].setWidth 32 &&& mask).setWidth 64` |
+| `movz w, #0` / `movz w, #c` / `movn w, #c` | `Scalar.zeroW`; `Values32.movzW` / `movnW` in [Values.lean](Values.lean), copy it | `c#64` / `(~~~c#32).setWidth 64` (upper 32 bits 0); `c`: the constant, already shifted if the instruction has `lsl #16` |
+| `cmp w, w` / `subs w, w, w` (flags) | `Values32.cmpRegW` in [Values.lean](Values.lean), copy it | `FlagValue.arithmetic true (g[n].setWidth 32) (g[m].setWidth 32)` |
+| `cmp w, #c` / `subs w, w, #c` (flags), without `lsl #12` | `Values32.cmpImmW` in [Values.lean](Values.lean), copy it | `FlagValue.arithmetic true (g[n].setWidth 32) c` |
+| conditions after 32-bit `cmp` / `subs` | `CompareValue.sub_eq`, `.sub_ne`, `.sub_hs`, `.sub_lo`, `.sub_hi`, `.sub_ls`, `.sub_ge`, `.sub_lt`, `.sub_gt`, `.sub_le` with `(.inl rfl)` | `decide (a = b)`, `a < b` (unsigned), `a.toInt < b.toInt` (signed), … |
+| `ccmp w, w` / `ccmp w, #c` | `CompareValue.compare_eq`, then `CompareValue.both` (`&&`) or `CompareValue.either` (`\|\|`) | `decide (p ∧ q)` or `decide (p ∨ q)` |
+| `csinc w`, `cset w`, `cinc w`, `csel w` | `FlagValue.select_eq`, then `CompareValue.csincW`, `.cset … false`, `.cincW`, `.cselW` | widened `BitVec 32` choice; `cset`: `if p then 1#64 else 0#64` |
+| `csinv w`, `csetm w` | `FlagValue.select_eq`, then `CompareValue.csinvW`, `.csetm … false` | widened `BitVec 32` choice; `csetm`: `if p then 0xffffffff#64 else 0#64` |
+| `ldrh w`, `ldurh w` | `Transfer.loadW _ (by decide)` | `d.setWidth 64` (zero-extended) |
+| `ldrsh w`, `ldrsh x` | `Transfer.loadSW _ rfl`, `Transfer.loadSX _ rfl` | `(d.signExtend 32).setWidth 64`, `d.signExtend 64` |
+| `cmp` write to `wzr` / narrow 32-bit or 16-bit result | `Claim.Memory.set31`, `Claim.Memory.narrow32` (`MemoryValues`); `BitVec.setWidth_setWidth_of_le`; `CompareValue.lowWord`, `WordResult.low_widen` | `g`, `x`, `d.setWidth 32` |
 
 **The method.** State what one register holds afterwards, and prove it from the last write back to the first:
 
@@ -450,7 +473,7 @@ Copy [sum_ab/Example.lean](examples/sum_ab/Example.lean) and change:
 | `start`, `entered` | the address of the first instruction |
 | `value` | the result for these numbers, computed by Lean with `decide +kernel` |
 | `runs` | the number of steps and the result, written out |
-| `can_hold` | the theorem that all conditions can hold together. Its proof is mostly the line of `runs` that applies `result`, with `bad` in place of `result`. If it is missing, `check` prints its type |
+| `can_hold` | the theorem that all conditions can hold together. Its proof is mostly the line of `runs` that applies `result`, with `bad` in place of `result`. If it is missing, `check` prints its type. If your statement uses `Claim.Returns`, two more conditions stand inside that word and belong to the type of `can_hold`: the return address is below 2^55, and x30 holds it |
 
 Readable memory in an example comes from `Platform.Linked.readElement`, writable memory from `Platform.Linked.Mapping.outputWindow`. The two stand in different namespaces.
 
@@ -458,8 +481,19 @@ Readable memory in an example comes from `Platform.Linked.readElement`, writable
 - With a loop take at least 2 rounds. Compute the number of steps yourself: `draw` with 3 rounds takes 15.
 - Struct with 3 or more fields: `contents.2.2.1[0]` and so on.
 - For a store use `mappingFor … [1]` and `outputEnv`, as in [set_b/Example.lean](examples/set_b/Example.lean).
+- For `Works`, start from another file, see below.
 - For `ReadsBlocks`, and with `--assumed` for a statement that you wrote yourself, also prove `satisfiable`. That is the library's own form of this check.
 - `can_hold` shows this for one call only. So take an ordinary one: no null pointer, and at least two elements in each array. With an empty array nobody sees that the conditions on its elements contradict each other.
+
+**For `Works`** copy the `Example.lean` of [ahead](examples/ahead) (structs that are only read), [touch](examples/touch) (structs that are written) or [sum](examples/sum) (an array whose start and length stand in a struct). They were written by hand. Those of `log_add`, `zero_count` and `reset_count` were written by the command `memory` and use names from its `Memory.lean`, for example `blocks`. Without that file they don't compile. Two theorems in them that you may want, `arg_64` and `apart_sorted`, are in the library: `import CertiFFI.Card.Entry.CallSafety.MemoryValues`.
+
+`Certified` asks for `satisfiable`, one call that meets all conditions and is an ordinary one. Choose it like this:
+
+- No pointer to a struct is NULL, and no array is empty. An array that can have two elements has at least two.
+- All data lies at 2^32 or above and has less than 2^32 bytes together.
+- All structs and arrays lie apart from each other and from the stack, also those that are only read.
+- The stack pointer is a multiple of 16, also if the function uses no stack. If it uses some, this call uses the largest number of bytes that the statement names, and they can be written.
+- The return address is below 2^55, and x30 holds it.
 
 This state is built from page tables that we chose. It is a state of the library's model, not a measurement on a computer.
 
@@ -481,7 +515,7 @@ It compiles your files. Then a program of its own reads only the compiled result
 
 **The check protects against mistakes, not against an author who wants to deceive you.** It is made for honest authors, also careless ones. If you don't trust the author, the last line is not enough: read the printed statement and all definitions below it yourself, and compare them with what you asked for.
 
-**Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for? The parts of `Works` have no names there. In this order they are:
+**Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for? If the model calls itself, it is printed in Lean's inner form, with names such as `List.brecOn`, `_f` and `match_1`. Then compare the model in your `Proof.lean` instead: the command has compiled that file itself. The parts of `Works` have no names there. In this order they are:
 
 | Part | For example | It says |
 |---|---|---|
@@ -498,7 +532,7 @@ It compiles your files. Then a program of its own reads only the compiled result
 
 `Certified` has three parts more. Two stand behind part 10: results of which only the range is checked, not the value, and pointers that never have the usual alignment; mostly both are `[]`. The third stands behind `stack`: the largest number of stack bytes.
 
-**Read the example, too.** The command has checked that at least one start state meets all conditions. If the result is CONDITIONAL, read there what is not shown. Then `can_hold` doesn't show that what is assumed is true for your program file: the example can have other code in place of the called function. Only with `--assumed` for a statement that you wrote yourself has that code been compared; with `assumes` it was only looked at. It does not check what `runs` says. If `runs` rests on the same assumption, it doesn't show that such a run exists. Does it show an ordinary call, with the right result?
+**Read the example, too.** The command has checked that at least one start state meets all conditions. If the result is CONDITIONAL, read there what is not shown. Then `can_hold` doesn't show that what is assumed is true for your program file: the example can have other code in place of the called function. Only with `--assumed` for a statement that you wrote yourself has that code been compared; with `assumes` it was only looked at. It does not check what `runs` says. If `runs` rests on the same assumption, it doesn't show that such a run exists. Does it show an ordinary call, with the right result? If the printed type of `Example.runs` begins with `Certified`, it names neither the numbers of the call nor its result. Then open `Example.lean`: `page` is the memory, and `args` holds the start registers. Work out the result from your model.
 
 **Look for conditions at the end of the statement, too:** a `→`, an `if`, a `match`, or an "or". `can_hold` doesn't cover them. If no call meets such a condition, the theorem says nothing behind it, and the command accepts it all the same.
 
@@ -532,12 +566,8 @@ If you did not finish, say in the first sentence what is missing. An honest part
 | `unexpected token`, or a strange error, at a name of yours or of a C function | the name is a reserved word. With the imports of our examples these are reserved in addition to the words of Lean: `allowing`, `as`, `inlining`, `keep`, `reusing`, `run`, `take`. Of Lean's own words these surprise most: `at`, `by`, `end`, `from`, `have`, `in`, `include`, `infix`, `initialize`, `local`, `match`, `meta`, `notation`, `open`, `prefix`, `postfix`, `private`, `public`, `recall`, `repeat`, `scoped`, `seal`, `section`, `show`, `then`, `until`, `using`, `where`, `with`. Take another name |
 | `maximum recursion depth has been reached`, `deep recursion`, `excessive memory consumption` | Lean compares two whole states, or two different SPs. State one register, SP or the memory at a time, each as a theorem of its own, for a variable state (chapter 6). For `adrp`: the page address as a theorem for every start value |
 | `(kernel) deep recursion detected` at the line of a theorem | Lean means the whole theorem, not that line, and larger limits don't help. Often the cause is a `dsimp` or `rfl` on a fact about a state. Prove that fact with `rw` or `simp only`. To find it, make the steps theorems of their own: then the message names the one that fails |
-| `whnf` time-outs far from the cause | the same cause: `rfl`, `exact` or `repeat` compares states. Simplify after each step |
-| `maximum number of heartbeats` in a function with several returns, and no single step is slow | one theorem for each return instead of one for all |
-| a proof takes minutes and no line is wrong | [slow-proofs.md](slow-proofs.md): six causes, each with its cure |
+| `(deterministic) timeout at whnf` or `maximum number of heartbeats`, also at the word `theorem`; or a file takes minutes and no line is wrong | Often Lean compares two whole states, in a `rfl`, `exact` or `repeat` that can be far from the line it names. Try in this order. **1.** Run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths`. It adds one small lemma for each part of a state to `Paths.lean`, which `check` accepts, and the tactic `flat_NAME` that uses them. Then write `by flat_NAME` for a `rfl` about one part, for example `(path3.out image a).sp = a.sp`. It doesn't follow a register or memory that the step changes. **2.** Don't unfold everything: state one register at a time, and simplify after each step. **3.** If the function has several returns and no single step is slow: one theorem for each return instead of one for all. **4.** [slow-proofs.md](slow-proofs.md): six causes, each with its cure |
 | `object file … does not exist` | compile the file before it (chapter 5) |
-| `maximum number of heartbeats` | don't unfold everything. State one register at a time |
-| `(deterministic) timeout at whnf` at a whole theorem, or a file that takes minutes | often a `rfl` about one part of a state, for example `(path3.out image a).sp = a.sp`: Lean may compare the whole states. Run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths`. It adds one small lemma for each part to `Paths.lean`, which `check` accepts, and the tactic `flat_NAME` that uses them. Then write `by flat_NAME` for `rfl`. It doesn't follow a register or memory that the step changes |
 | `sorryAx` in the axioms | an error further up. Repair the first error first |
 
 **Work like this:** compile, read all errors, begin with the first, since later ones can follow from it, and repair all that you understand before you compile again. Put `sorry` for the parts that you do later, and see that the rest holds. The check command refuses a file with `sorry`, so compile single files while you work. If a step doesn't move for an hour, go back to the example that is closest and compare line by line. If it still doesn't move, see whether you can prove a part ([Before you stop](#before-you-stop), point 4). Then report where you are.

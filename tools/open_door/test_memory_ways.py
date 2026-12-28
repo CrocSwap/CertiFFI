@@ -6,7 +6,7 @@ import re
 import tempfile
 import unittest
 
-from tools.open_door import memory, memory_ways
+from tools.open_door import check, memory, memory_ways
 from tools.open_door.test_check import laid
 from tools.open_door.test_memory import LOG
 from tools.open_door.test_open_door import PC, program
@@ -140,6 +140,31 @@ class WayTests(unittest.TestCase):
         self.refused(SHORT, [0xf9000801, RET], "is a position in d, but")                 # str x1, [x0, #16]
         self.refused(SHORT, [0xf9000040, RET], "reads x2")                                # str x0, [x2]
 
+    def test_array_behind_a_struct_that_may_be_null(self):
+        vec = "struct Row size 16 align 8 [data : U64 @ 0, len : U64 @ 8]\n"
+        ro = vec + "memory (v : roStruct Row @ x0 or null) (d : roArray U64 @ v.data length v.len) returns U64 @ x0"
+        rw = vec + "memory (v : rwStruct Row @ x0 or null) (d : rwArray U64 @ v.data length v.len) returns U64 @ x0"
+        # Direct load from an array behind an or-null struct (get_first).
+        get_first = [0xAA0003E1, 0xB40000C0, 0xF9400400, 0xB4000060, 0xF9400020, 0xF9400000, RET, 0xD2800000, RET]
+        out_ro = ways(ro, get_first)
+        ws = heads(out_ro)
+        self.assertIn("(when1 : m.v = none)", ws["way0"])
+        self.assertIn("(there_v : m.v = some y_v)", ws["way2"])
+        self.assertIn("(in5 : 0 < m.d.length)", ws["way2"])
+        self.assertIn("(ptr_d : ∀ y0, m0.v = some y0 → y_v.data = y0.data := by simp_all)", ws["way2"])
+        self.assertIn("result : r = (m.d[0])", ws["way2"])
+        # Direct store to a writable array behind an or-null struct (bump_first).
+        bump_first = [0xAA0003E1, 0xB4000100, 0xF9400400, 0xB40000A0, 0xF9400021, 0xF9400020, 0x91000400, 0xF9000020, RET, 0xD2800000, RET]
+        out_rw = ways(rw, bump_first)
+        ws_rw = heads(out_rw)
+        self.assertIn("(there_v : m.v = some y_v)", ws_rw["way2"])
+        self.assertIn("d := (m.d.set 0 ((m.d[0]) + 1#64))", ws_rw["way2"])
+        self.assertIn("store_d", out_rw)
+        # Refusal: returning the address of an array behind an or-null struct as a number (cbz x0, +8; ldr x0, [x0]; ret).
+        self.refused(ro, [0xB4000040, 0xF9400000, RET], "the address of d, which stands behind a pointer that may be NULL, as a number")
+        # Refusal: writing to the pointer field of an array behind an or-null struct and then loading it (cbz x0, +16; str xzr, [x0]; ldr x1, [x0]; ldr x0, [x1]; ret).
+        self.refused(rw, [0xB4000080, 0xF900001F, 0xF9400001, 0xF9400020, RET], "v.data is the address of d, and the function has written to it")
+
 
     def test_a_load_that_moves_its_pointer_writes_the_value_first(self):
         # ldr x1, [x0], #8; mov x0, x1; ret. Paths.lean writes x1, then x0.
@@ -149,6 +174,64 @@ class WayTests(unittest.TestCase):
         self.assertIn("((t.g.setIfInBounds 1 (m.a[0])).setIfInBounds 0 (itemAt s aArray 1))", text)
         self.refused(source, [0xF85F8401, 0xAA0103E0, RET], "moves by -8 bytes")
         self.refused(source, [0xF8404401, 0xAA0103E0, RET], "moves by 4 bytes")
+
+
+    def test_frame_branch_and_store_use_rw_not_rfl(self):
+        # str x19, [sp, #-16]!; cbz x1, +12; mov w1, #7; str w1, [x0]; ldr x19, [sp], #16; ret
+        src = "memory (a : rwArray U32 @ x0 length n) (n : U64 @ x1) returns void stack 16"
+        t = ways(src, [0xf81f0ff3, 0xb4000061, 0x528000e1, 0xb9000001, 0xf84107f3, RET])
+        self.assertIn("have write1 : (path0.after1 img t).g = (path0.after0 img t).g := by rw [path0.after1]", t)
+        self.assertIn("have write3 : (path1.after3 img t).g = (path1.after2 img t).g := by rw [path1.after3]", t)
+        self.assertNotRegex(t, r"have write\d+ : \(path\d+\.after\d+ [^=]+ = [^=]+ := rfl\b")
+
+    def test_apart_stack_uses_original_bound_not_simpa(self):
+        # str x19, [sp, #-16]!; cmp x1, #1; b.ls +12; mov w1, #7; str w1, [x0, #4]; ldr x19, [sp], #16; ret
+        src = "memory (a : rwArray U32 @ x0 length n) (n : U64 @ x1) returns void stack 16"
+        t = ways(src, [0xf81f0ff3, 0xf100043f, 0x54000069, 0x528000e1, 0xb9000401, 0xf84107f3, RET])
+        self.assertIn("(le_length in4 (a_length now))", t)
+        self.assertNotRegex(t, r"\(by simpa using in\d+\)")
+
+    def test_loaded_32bit_index_into_byte_array_parenthesizes_trans(self):
+        # ldr w1, [x1]; ldrb w0, [x0, w1, uxtw]; ret  and  ldrb w0, [x0, w1, sxtw]; ret
+        src = "memory (a : roArray U8 @ x0 length 8) (b : roArray U32 @ x1 length 4) returns U8 @ x0"
+        for insn, rule in ((0x38614800, "index_low"), (0x3861c800, "index_signed")):
+            with self.subTest(rule=rule):
+                t = ways(src, [0xb9400021, insn, RET])
+                self.assertIn(f"(({rule} (rm := 1) (k := 0)", t)
+                self.assertIn("(narrow32 (m.b[0])))).trans (BitVec.shiftLeft_zero _)", t)
+
+    def test_addextend_shift0_omits_shift_before_shiftLeft_zero(self):
+        # ldr w1, [x1]; add x1, x0, w1, uxtw; ldrb w0, [x1, #1]; ret
+        src = "memory (a : roArray U8 @ x0 length 8) (b : roArray U32 @ x1 length 4) returns U8 @ x0"
+        t = ways(src, [0xb9400021, 0x8b214001, 0x39400420, RET])
+        self.assertNotIn("congrArg (fun z => _ + (BitVec.setWidth 64 z) <<< (0 : Nat)) (narrow_wide", t)
+        self.assertIn("(congrArg (fun z => _ + BitVec.setWidth 64 z) (narrow_wide (by decide) (m.b[0]))).trans (congrArg (fun z => _ + z) (BitVec.shiftLeft_zero _).symm)", t)
+
+    def test_ubfm_narrows_loaded_32bit_index(self):
+        # ldr w1, [x1]; ubfiz x1, x1, #3, #32; add x2, x0, x1; ldr w0, [x0, x1]; ldr w1, [x2, #4]; add w0, w0, w1; ret
+        src = "memory (a : roArray U32 @ x0 length n) (b : roArray U32 @ x1 length 4) (n : U64 @ x2) returns U32 @ x0"
+        t = ways(src, [0xb9400021, 0xd37d7c21, 0x8b010002, 0xb8616800, 0xb9400441, 0x0b010000, RET])
+        self.assertIn("(in3 : 2 * (m.b[0]).toNat < m.a.length)", t)
+        self.assertIn("(result : r = ((m.a[2 * (m.b[0]).toNat]) + (m.a[2 * (m.b[0]).toNat + 1])))", t)
+
+    def test_pointer_keeps_a_place_whose_brackets_do_not_go_around_all_of_it(self):
+        for text, place in (("(itemAt s aArray (BitVec.setWidth 64 x1).toNat)", "(BitVec.setWidth 64 x1).toNat"), ("(itemAt s aArray (2 * i))", "2 * i"),
+                            ("(itemAt s aArray i)", "i")):
+            self.assertEqual(memory_ways.pointer(text), ("pos", "a", place))
+        self.assertEqual(memory_ways.pointer("(tableAt (BitVec.setWidth 64 x1).toNat)"), ("pos", "table'", "(BitVec.setWidth 64 x1).toNat"))
+
+    def test_scalar_reduce_keeps_rfl_without_same_file(self):
+        from tools.open_door import paths
+        from walk_gen.safety import linked
+        from walk_gen.safety.scalar import Entry, reduce
+        with tempfile.TemporaryDirectory() as d:
+            elf = pathlib.Path(d) / "f.elf"
+            elf.write_bytes(program({"f": [0xf81f0ff3, 0xb4000041, 0xf84107f3, RET]}))
+            fn = linked.load_image(str(elf), ["f"], frozenset())["f"]
+        prog = paths.program(fn.rows, [0])
+        entry = Entry({0: "x0", 1: "x1"}, {0: "h0", 1: "h1"}, "t", "t.g", None, True)
+        res = reduce(prog, 0, [1], entry, structs=None, decisions=lambda *a: [])
+        self.assertEqual(res.proof, ["have write0 : (path0.after1 img t).g = t.g := rfl"])
 
 
 COUNT = "struct Count size 12 align 4 [n : U32 @ 0, last : U32 @ 4, id : U32 @ 8]\nmemory (c : rwStruct Count @ x0%s) returns void"
@@ -243,6 +326,15 @@ class CallTests(unittest.TestCase):
         self.assertNotIn("prove_at", text)
         bare = line.replace(" (d : roArray U64 @ v.data length v.len)", "")
         self.refused(bare + "\n  stack 16 calls zero_count", "The memory line names no array behind v.data", words=words, callee=line)
+
+    def test_a_struct_that_may_be_null_goes_to_a_callee_that_writes_it(self):
+        # Both forms were wrong once and red only in Lean: `rfl` alone does not see that the areas are the same as before the call.
+        words = {**CALL, "reset_count": (0xB4000040, 0x17FFFFFC, RET)}            # cbz x0, the ret; b zero_count; ret
+        text = caller(COUNT % " or null" + " stack 0 calls zero_count", words)
+        self.assertIn("(by simp only [objects, List.tail, List.map, there_c] <;> rfl) fun o ho => by", text)
+        text = caller(COUNT % " or null" + " stack 16 calls zero_count", callee=COUNT % " or null")
+        self.assertIn("by rw [Option.map_map]; exact (written_maybe ", text)
+        self.assertIn("(by simp only [objects, List.tail, List.map, holds_c.2] <;> rfl) fun o ho => by", text)
 
     def test_jump_only(self):
         # Cases 1, 3, 4: B at instruction 0 to the three-word zero_count, no ordinary path, no From1.
@@ -478,6 +570,207 @@ class CallTests(unittest.TestCase):
         words = {**CALL, "reset_count": (*CALL["reset_count"][:2], 0xAA0003F3, *CALL["reset_count"][2:])}
         self.refused(self.GOOD, "at the return x19 is not what it was at the call", words=words)
 
+    def test_a_callee_gets_an_array_behind_a_null_struct(self):
+        vec = "struct Row size 16 align 8 [data : U64 @ 0, len : U64 @ 8]\n"
+        box = "struct Box size 8 align 8 [v : U64 @ 0]\n"
+        ro_null = vec + "memory (v : roStruct Row @ x0 or null) (d : roArray U64 @ v.data length v.len) returns U64 @ x0"
+        ro_nn = vec + "memory (v : roStruct Row @ x0) (d : roArray U64 @ v.data length v.len) returns U64 @ x0"
+        rw_null = vec + "memory (v : rwStruct Row @ x0 or null) (d : rwArray U64 @ v.data length v.len) returns U64 @ x0"
+        get_first = (0xAA0003E1, 0xB40000C0, 0xF9400400, 0xB4000060, 0xF9400020, 0xF9400000, RET, 0xD2800000, RET)
+        get_first_nn = (0xAA0003E1, 0xF9400400, 0xB4000060, 0xF9400020, 0xF9400000, RET)
+        bump_first = (0xAA0003E1, 0xB4000100, 0xF9400400, 0xB40000A0, 0xF9400021, 0xF9400020, 0x91000400, 0xF9000020, RET, 0xD2800000, RET)
+        # 1. Both or null, BL, nested or-null struct (box_first_plus).
+        box_ro = box + vec + "memory (b : roStruct Box @ x0 or null) (v : roStruct Row @ b.v or null) (d : roArray U64 @ v.data length v.len) returns U64 @ x0\n  stack 16 calls zero_count"
+        box_bl = (0xB4000100, 0xA9BF7BFD, 0x910003FD, 0xF9400000, ("bl", "zero_count"), 0x91000400, 0xA8C17BFD, RET, 0xD2800000, RET)
+        t_box_bl = caller(box_ro, {"zero_count": get_first, "reset_count": box_bl}, ro_null)
+        self.assertIn("theorem call4 ", t_box_bl)
+        self.assertIn("Now.callRows", t_box_bl)
+        self.assertIn("Hand.maybe", t_box_bl)
+        self.assertIn("have start_d : OpenDoor.zero_count.dArray.place.address v = dArray.place.address s", t_box_bl)
+        self.assertIn("have count_d : CountIs (.stored OpenDoor.zero_count.vBlock.place 8 8) v m.d.length", t_box_bl)
+        self.assertIn("c.call.d_none h0", t_box_bl)
+        self.assertIn("theorem Call.d_none_b ", t_box_bl)
+        # What `check` tells the reader about it. The description has a line about calls, which `read` knows by its indent.
+        with tempfile.TemporaryDirectory() as d:
+            file = pathlib.Path(d) / "OpenDoor" / "reset_count" / "Memory.lean"
+            file.parent.mkdir(parents=True)
+            file.write_text(t_box_bl, encoding="utf-8")
+            lines, _, more = check.described([file], "reset_count")
+        self.assertIn("stack 16 calls zero_count", lines)
+        self.assertEqual(1, len(more))
+        self.assertIn("If one of b, v is NULL, d has no elements.", more[0])
+        # 2. Both or null, tail jump, nested or-null struct (cbz x0, +8; ldr x0, [x0]; b zero_count; mov x0, #0; ret).
+        box_j = (0xB4000060, 0xF9400000, 0x14000000 | (-(len(get_first) + 2) & 0x03FFFFFF), 0xD2800000, RET)
+        t_box_j = caller(box_ro.replace("stack 16", "stack 0"), {"zero_count": get_first, "reset_count": box_j}, ro_null)
+        self.assertIn("theorem jump2 ", t_box_j)
+        self.assertIn("Now.jumpRows", t_box_j)
+        self.assertIn("Hand.maybe", t_box_j)
+        self.assertIn("c.call.d_none h0", t_box_j)
+        # 3. Both or null, BL, writable rwArray (rwbox_bump_plus).
+        box_rw = box + vec + "memory (b : rwStruct Box @ x0 or null) (v : rwStruct Row @ b.v or null) (d : rwArray U64 @ v.data length v.len) returns U64 @ x0\n  stack 16 calls zero_count"
+        t_rw_bl = caller(box_rw, {"zero_count": bump_first, "reset_count": box_bl}, rw_null)
+        self.assertIn("theorem call4 ", t_rw_bl)
+        self.assertIn("written_rows c.call.d_given", t_rw_bl)
+        self.assertIn("Hand.maybe", t_rw_bl)
+        # 4. Caller or null, callee non-null (there_v): BL and tail jump.
+        chk_bl = (0xB40000E0, 0xA9BF7BFD, 0x910003FD, ("bl", "zero_count"), 0x91000400, 0xA8C17BFD, RET, 0xD2800000, RET)
+        t_chk_bl = caller(ro_null + "\n  stack 16 calls zero_count", {"zero_count": get_first_nn, "reset_count": chk_bl}, ro_nn)
+        call_chk = " ".join(re.search(r"theorem call3 .*?:= by$", t_chk_bl, re.S | re.M)[0].split())
+        self.assertIn("(there_v : m.v = some y_v)", call_chk)
+        self.assertIn("(ptr_d : ∀ y0, m0.v = some y0 → y_v.data = y0.data := by simp_all)", call_chk)
+        self.assertIn("(len_d : ∀ y0, m0.v = some y0 → y_v.len = y0.len := by simp_all)", call_chk)
+        self.assertIn("Hand.block", t_chk_bl)
+        chk_j = (0xB4000040, 0x14000000 | (-(len(get_first_nn) + 1) & 0x03FFFFFF), RET)
+        t_chk_j = caller(ro_null + "\n  stack 0 calls zero_count", {"zero_count": get_first_nn, "reset_count": chk_j}, ro_nn)
+        jump_chk = " ".join(re.search(r"theorem jump1 .*?:= by$", t_chk_j, re.S | re.M)[0].split())
+        self.assertIn("(there_v : m.v = some y_v)", jump_chk)
+        self.assertIn("Now.jumpRows", t_chk_j)
+        self.assertIn("Hand.block", t_chk_j)
+        # 5. Caller non-null, callee or null (Hand.some): tail jump and BL.
+        nn_j = (0x14000000 | (-len(get_first) & 0x03FFFFFF),)
+        t_nn_j = caller(ro_nn + "\n  stack 0 calls zero_count", {"zero_count": get_first, "reset_count": nn_j}, ro_null)
+        self.assertIn("theorem jump0 ", t_nn_j)
+        self.assertIn("Hand.some", t_nn_j)
+        self.assertIn("Now.jumpRows", t_nn_j)
+        nn_bl = (0xA9BF7BFD, 0x910003FD, ("bl", "zero_count"), 0xA8C17BFD, RET)
+        t_nn_bl = caller(ro_nn + "\n  stack 16 calls zero_count", {"zero_count": get_first, "reset_count": nn_bl}, ro_null)
+        self.assertIn("theorem call2 ", t_nn_bl)
+        self.assertIn("Hand.some", t_nn_bl)
+        self.assertIn("Now.callRows", t_nn_bl)
+        # 6. Caller or null unpacks v.data and v.len into registers for a callee taking a register array (cbz x0, +12; ldr x1, [x0, #8]; ldr x0, [x0]; b zero_count; ret).
+        reg_callee = "memory (d : roArray U64 @ x0 length n) (n : U64 @ x1) returns U64 @ x0"
+        reg_words = (0xB4000061, 0xF9400000, RET, 0xD2800000, RET)
+        unpack_j = (0xB4000080, 0xF9400401, 0xF9400000, 0x14000000 | (-(len(reg_words) + 3) & 0x03FFFFFF), RET)
+        t_reg = caller(ro_null + "\n  stack 0 calls zero_count", {"zero_count": reg_words, "reset_count": unpack_j}, reg_callee)
+        self.assertIn("theorem jump3 ", t_reg)
+        self.assertIn("(len_d : (x1).toNat = m.d.length)", t_reg)
+        self.assertIn("From3 plan E s m0 r m (y_v.len)", t_reg)
+        # Refusals:
+        # a. Caller omits the array behind v.data.
+        self.refused(vec + "memory (v : roStruct Row @ x0 or null) returns U64 @ x0\n  stack 0 calls zero_count",
+                     "The memory line names no array behind v.data", words={"zero_count": get_first, "reset_count": nn_j}, callee=ro_null)
+        # b. Callee writes rwArray behind or-null struct, caller only reads roArray.
+        self.refused(ro_null + "\n  stack 0 calls zero_count",
+                     "writes its d, which is d here. Then this function writes it, too: rwArray",
+                     words={"zero_count": bump_first, "reset_count": (0x14000000 | (-len(bump_first) & 0x03FFFFFF),)},
+                     callee=vec + "memory (v : roStruct Row @ x0 or null) (d : rwArray U64 @ v.data length v.len) returns U64 @ x0")
+        # c. Callee writes rwStruct ... or null with an array, caller has non-null rwStruct.
+        self.refused(vec + "memory (v : rwStruct Row @ x0) (d : rwArray U64 @ v.data length v.len) returns U64 @ x0\n  stack 0 calls zero_count",
+                     "writes its v, which may be NULL, and v here may not",
+                     words={"zero_count": bump_first, "reset_count": (0x14000000 | (-len(bump_first) & 0x03FFFFFF),)}, callee=rw_null)
+        # d. Callee takes a length with factor > 1 behind an or-null struct: now supported via HandRows.whole_computed with explicit len_d.
+        t_fac = caller(ro_null + "\n  stack 0 calls zero_count",
+                       words={"zero_count": get_first, "reset_count": nn_j}, callee=ro_null.replace("length v.len", "length 2 * v.len"))
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryAmounts", t_fac)
+        self.assertIn("HandRows.whole_computed", t_fac)
+        self.assertIn("amount_length g part", t_fac)
+        self.assertIn("(len_d : ∀ y, m.v = some y → 2 * y.len.toNat = m.d.length)", t_fac)
+        # e. Callee takes an array of different element size behind an or-null struct.
+        self.refused(ro_null + "\n  stack 0 calls zero_count", "has elements of 8 here",
+                     words={"zero_count": get_first, "reset_count": nn_j}, callee=ro_null.replace("roArray U64", "roArray U32"))
+
+    def test_computed_lengths_handed_on_and_refusals(self):
+        # 1. Callee takes register length (I32, U32, I64, and factor 2 * n): BL and tail jump.
+        leaf = (0xD2800000, RET)
+        bl_wrap = (0xA9BF7BFD, 0x910003FD, ("bl", "zero_count"), 0xA8C17BFD, RET)
+        jmp_wrap = (0x14000000 | (-len(leaf) & 0x03FFFFFF),)
+        for ty, fac, lemma, conv, bits in (
+            ("I32", 1, "count_computed_reg_signed", "toInt.toNat", 32),
+            ("U32", 1, "count_computed_reg_unsigned", "toNat", 32),
+            ("I64", 1, "count_computed_reg64_signed", "toInt.toNat", 64),
+            ("I32", 2, "count_computed_reg_signed", "toInt.toNat", 32),
+            ("U64", 2, "count_computed_reg64_unsigned", "toNat", 64),
+        ):
+            len_s = f"{fac} * n" if fac > 1 else "n"
+            pref = f"{fac} * " if fac > 1 else ""
+            cal = f"memory (d : roArray U64 @ x0 length {len_s}) (n : {ty} @ x1) returns U64 @ x0"
+            for kind, stack, words, rule in (("bl", 16, bl_wrap, "Now.callRows"), ("jump", 0, jmp_wrap, "Now.jumpRows")):
+                with self.subTest(reg=ty, fac=fac, kind=kind):
+                    src = cal + f"\n  stack {stack} calls zero_count"
+                    out = caller(src, {"zero_count": leaf, "reset_count": words}, cal)
+                    self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryAmounts", out)
+                    self.assertIn(rule, out)
+                    self.assertIn("HandRows.whole_computed", out)
+                    self.assertIn(lemma, out)
+                    expr = f"(x1).{conv}" if bits == 64 else f"(BitVec.setWidth {bits} x1).{conv}"
+                    self.assertIn(f"(len_d : {pref}{expr} = m.d.length)", out)
+                    memory.compared("reset_count", out)
+
+        # 2. Length loaded from a signed struct field and passed to a callee taking I32 in x1 (tail jump).
+        sl = "struct Slice size 16 align 8 [data : U64 @ 0, len : I32 @ 8]\n"
+        sl_src = sl + "memory (sl : roStruct Slice @ x0) (d : roArray U64 @ sl.data length sl.len) returns U64 @ x0\n  stack 0 calls zero_count"
+        i32_cal = "memory (d : roArray U64 @ x0 length n) (n : I32 @ x1) returns U64 @ x0"
+        # mov x1, x0; ldr x0, [x0]; ldr w1, [x1, #8]; b zero_count
+        sl_jmp = (0xAA0003E1, 0xF9400000, 0xB9400821, 0x14000000 | (-(len(leaf) + 3) & 0x03FFFFFF))
+        t_sl = caller(sl_src, {"zero_count": leaf, "reset_count": sl_jmp}, i32_cal)
+        self.assertIn("Now.jumpRows", t_sl)
+        self.assertIn("HandRows.whole_computed", t_sl)
+        self.assertIn("count_computed_reg_signed", t_sl)
+        self.assertIn("From3 plan E s m0 r m (BitVec.setWidth 64 m.sl.len)", t_sl)
+        self.assertIn("(len_d : (BitVec.setWidth 32 x1).toInt.toNat = m.d.length)", t_sl)
+        memory.compared("reset_count", t_sl)
+
+        # 3. Signed struct field handed on: both or-null, caller or-null -> non-null, non-null -> or-null,
+        #    matching factor 2, mismatched sign (U32 vs I32), and mismatched factor (1 vs 2).
+        ivec = "struct Row size 16 align 8 [data : U64 @ 0, len : I32 @ 8]\n"
+        uvec = "struct Row size 16 align 8 [data : U64 @ 0, len : U32 @ 8]\n"
+        i_null = ivec + "memory (v : roStruct Row @ x0 or null) (d : roArray U64 @ v.data length v.len) returns U64 @ x0"
+        i_nn = ivec + "memory (v : roStruct Row @ x0) (d : roArray U64 @ v.data length v.len) returns U64 @ x0"
+        u_nn = uvec + "memory (v : roStruct Row @ x0) (d : roArray U64 @ v.data length v.len) returns U64 @ x0"
+        # Both or null (BL and tail jump).
+        for stack, words, rule in ((16, bl_wrap, "Now.callRows"), (0, jmp_wrap, "Now.jumpRows")):
+            t_both = caller(i_null + f"\n  stack {stack} calls zero_count", {"zero_count": leaf, "reset_count": words}, i_null)
+            self.assertIn(rule, t_both)
+            self.assertIn("HandRows.whole_computed", t_both)
+            self.assertIn("amount_stored_signed g part", t_both)
+            self.assertIn("amount_stored_none zv", t_both)
+            self.assertIn("y.len = y0.len := by first", t_both)
+            memory.compared("reset_count", t_both)
+        # Caller or null -> callee non-null (cbz x0, +8; b zero_count; ret).
+        chk_j = (0xB4000040, 0x14000000 | (-(len(leaf) + 1) & 0x03FFFFFF), RET)
+        t_cn = caller(i_null + "\n  stack 0 calls zero_count", {"zero_count": leaf, "reset_count": chk_j}, i_nn)
+        self.assertIn("HandRows.whole_computed", t_cn)
+        self.assertIn("amount_stored_signed to_v.given", t_cn)
+        self.assertIn("y_v.len = y0.len := by simp_all", t_cn)
+        # Caller non-null -> callee or null (Hand.some).
+        t_nc = caller(i_nn + "\n  stack 0 calls zero_count", {"zero_count": leaf, "reset_count": jmp_wrap}, i_null)
+        self.assertIn("HandRows.whole_computed", t_nc)
+        self.assertIn("Hand.some", t_nc)
+        self.assertIn("amount_stored_signed to_v.given", t_nc)
+        self.assertIn("(len_d : m.v.len = m0.v.len := by rfl)", t_nc)
+        # Matching factor 2 with signed field.
+        i_nn2 = i_nn.replace("length v.len", "length 2 * v.len")
+        t_f2 = caller(i_nn2 + "\n  stack 0 calls zero_count", {"zero_count": leaf, "reset_count": jmp_wrap}, i_nn2)
+        self.assertIn("HandRows.whole_computed", t_f2)
+        self.assertIn("(len_d : m.v.len = m0.v.len := by rfl)", t_f2)
+        # Mismatched sign (caller U32 -> callee I32): author must prove len_d.
+        t_sign = caller(u_nn + "\n  stack 0 calls zero_count", {"zero_count": leaf, "reset_count": jmp_wrap}, i_nn)
+        self.assertIn("HandRows.whole_computed", t_sign)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryAmounts", t_sign)
+        self.assertIn("(len_d : m.v.len.toInt.toNat = m.d.length)", t_sign)
+        memory.compared("reset_count", t_sign)
+        # Mismatched factor (caller 1 * I32 -> callee 2 * I32): author must prove len_d.
+        t_mf = caller(i_nn + "\n  stack 0 calls zero_count", {"zero_count": leaf, "reset_count": jmp_wrap}, i_nn2)
+        self.assertIn("(len_d : 2 * m.v.len.toInt.toNat = m.d.length)", t_mf)
+
+        # 4. Refusals for .computed hand-on.
+        # Different field width in handed-on struct (I32 vs I64).
+        ivec64 = "struct Row size 16 align 8 [data : U64 @ 0, len : I64 @ 8]\n"
+        self.refused(i_nn + "\n  stack 0 calls zero_count", "Write the same struct line, with the same fields, in both descriptions",
+                     words={"zero_count": leaf, "reset_count": jmp_wrap},
+                     callee=ivec64 + "memory (v : roStruct Row @ x0) (d : roArray U64 @ v.data length v.len) returns U64 @ x0")
+        # Callee writes rwArray with I32 length while caller only reads roArray.
+        self.refused(i32_cal + "\n  stack 0 calls zero_count", "rwArray",
+                     words={"zero_count": leaf, "reset_count": jmp_wrap},
+                     callee=i32_cal.replace("roArray", "rwArray"))
+        # Callee takes array of different element size with I32 length.
+        self.refused(i32_cal + "\n  stack 0 calls zero_count", "has elements of 8 here",
+                     words={"zero_count": leaf, "reset_count": jmp_wrap},
+                     callee=i32_cal.replace("roArray U64", "roArray U32"))
+        # Passing a non-zero offset (part of array) to a callee taking an I32-length array (add x0, x0, #8; b zero_count).
+        part_j = (0x91002000, 0x14000000 | (-(len(leaf) + 1) & 0x03FFFFFF))
+        self.refused(i32_cal + "\n  stack 0 calls zero_count", "not a part of one",
+                     words={"zero_count": leaf, "reset_count": part_j}, callee=i32_cal)
 
 class NamesOfTheLibrary(unittest.TestCase):
     """Lean refuses a file that imports two modules with the same full name. No build shows it as long as nobody imports both."""
@@ -569,10 +862,1391 @@ class OwnValueTests(unittest.TestCase):
     def test_refused(self):
         self.refused([*self.SUB[:3], 0xD503201F, *self.SUB[4:]], "a load from the own stack of something that the function did not save there")   # nop
         self.refused([*self.SUB[:5], 0xF94003E0, *self.SUB[6:]], "a load from the own stack of something that the function did not save there")   # ldr x0, [sp]
-        self.refused([*self.SUB[:3], 0xB9000BE1, *self.SUB[4:]], "a part of a register on the function's own stack")                              # str w1, [sp, #8]
+        self.refused([*self.SUB[:3], 0xB9000BE1, *self.SUB[4:]], "a 64-bit load on the own stack from a 32-bit place is not supported yet")       # str w1, [sp, #8]
         self.refused([*self.SUB[:7], 0x910043FF, RET], "at the return the stack pointer is not what it was at the call")                          # add sp, sp, #16
         # A value of its own in the place of x30: the return address is gone.
         self.refused([*self.SUB[:3], 0xF9000FE1, *self.SUB[4:5], 0xF9400FE0, *self.SUB[6:]], "at the return x30 is not what it was at the call")  # str x1, [sp, #24]
+
+    def test_forms2_or_null_frame_slot_stp_and_callee_limits(self):
+        # 03: store to rwStruct or null with stack frame uses there_<name> before self.cur updates
+        src03 = "struct C size 4 align 4 [n : U32 @ 0]\nmemory (c : rwStruct C @ x0 or null) (v : U32 @ x1) returns void stack 16"
+        # str x19, [sp, #-16]!; cbz x0, +8; str w1, [x0]; ldr x19, [sp], #16; ret
+        t03 = ways(src03, [0xF81F0FF3, 0xB4000040, 0xB9000001, 0xF84107F3, RET])
+        self.assertIn("(c_slot (m0 := m0) (s := s) there_c)", t03)
+        self.assertNotIn("(c_slot rfl)", t03)
+        # 11: stp uses storeData + half_x / half_w (not rd64G/rd32G + read_x/read_w)
+        p64 = "struct P64 size 16 align 8 [a : U64 @ 0, b : U64 @ 8]\nmemory (st : rwStruct P64 @ x0) (a : U64 @ x1) (b : U64 @ x2) returns void"
+        t64 = ways(p64, [0xA9000801, RET])  # stp x1, x2, [x0]; ret
+        self.assertIn("WriteGen.half_x", t64)
+        self.assertIn("LdstKit.storeData 64 1", t64)
+        self.assertNotIn("rd64G", t64)
+        p32 = "struct P32 size 8 align 4 [a : U32 @ 0, b : U32 @ 4]\nmemory (st : rwStruct P32 @ x0) (a : U32 @ x1) (b : U32 @ x2) returns void"
+        t32 = ways(p32, [0x29000801, RET])  # stp w1, w2, [x0]; ret
+        self.assertIn("WriteGen.half_w", t32)
+        self.assertIn("LdstKit.storeData 32 1", t32)
+        self.assertNotIn("rd32G", t32)
+        # 10a: calling a callee that has assumes is refused cleanly before Writer.text(). One with constants is allowed: see ConstantCallTests.
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            elf = d / "f.elf"
+            elf.write_bytes(laid({"g": (RET,), "f": (0xA9BF7BFD, ("bl", "g"), 0xA8C17BFD, RET)}))
+            gdir = d / "OpenDoor" / "g"
+            gdir.mkdir(parents=True)
+            gsrc = "struct C size 4 align 4 [n : U32 @ 0]\nmemory (c : roStruct C @ x0) returns U32 @ x0 stack 16 assumes h"
+            (gdir / "Memory.lean").write_text(memory.BEGIN + gsrc + memory.END, encoding="utf-8")
+            with self.assertRaises(SystemExit) as stop:
+                memory_ways.maker(elf, "f", [], d, ["g"], [])
+            self.assertIn("calls g: it has `assumes`, which is not supported behind `calls` yet", str(stop.exception))
+
+    def test_single_32bit_slot_at_multiple_of_4(self):
+        # str w1, [sp, #12]; bl zero_count; ldr w0, [sp, #12]
+        text = self.text([*self.SUB[:3], 0xB9000FE1, self.SUB[4], 0xB9400FE0, *self.SUB[6:]])
+        way = heads(text)
+        self.assertIn("(own1 : BitVec 32)", text)
+        self.assertIn("(12, SlotVal.w own1)", text)
+        self.assertIn("Now.pushW ", text)
+        self.assertIn("Now.popW ", text)
+        self.assertIn("Transfer.loadW _ (by decide)", text)
+        self.assertIn("(next : From4 plan E s m0 r m (BitVec.setWidth 32 x1))", way["way0"])
+        self.assertIn("(result : r = ((BitVec.setWidth 64 own1), m))", way["way1"])
+
+    def test_pair_32bit_slots_at_multiple_of_4(self):
+        # stp w1, w1, [sp, #4]; bl zero_count; ldp w0, w2, [sp, #4]; add x0, x0, x2
+        text = self.text([*self.SUB[:3], 0x290087E1, self.SUB[4], 0x29408BE0, 0x8B020000, *self.SUB[6:]])
+        way = heads(text)
+        self.assertIn("(own1 : BitVec 32) (own2 : BitVec 32)", text)
+        self.assertIn("(4, SlotVal.w own1), (8, SlotVal.w own2)", text)
+        self.assertIn("Now.pushTwoW ", text)
+        push = next(x for x in text.splitlines() if "Now.pushTwoW " in x)
+        self.assertIn("stpLEW (IsaWitness.Forms.Impl.LdstKit.storeData 32 ", push)       # The words of Paths.lean: with `rd32G` Lean gives up.
+        self.assertIn("WriteGen.half_w", push)
+        self.assertNotIn("rd32G", push)
+        self.assertIn("Now.popTwoW ", text)
+        self.assertIn("(result : r = ((BitVec.setWidth 64 own1) + (BitVec.setWidth 64 own2), m))", way["way1"])
+
+    def test_mixed_64_and_32bit_slots(self):
+        # str x1, [sp, #8]; str w1, [sp, #4]; bl zero_count; ldr x0, [sp, #8]; ldr w2, [sp, #4]; add x0, x0, x2
+        text = self.text([*self.SUB[:3], 0xF90007E1, 0xB90007E1, self.SUB[4], 0xF94007E0, 0xB94007E2, 0x8B020000, *self.SUB[6:]])
+        way = heads(text)
+        self.assertIn("(own1 : BitVec 32) (own2 : BitVec 64)", text)
+        self.assertIn("(4, SlotVal.w own1), (8, own2)", text)
+        self.assertIn("(result : r = (own2 + (BitVec.setWidth 64 own1), m))", way["way1"])
+        # Reverse order: str w1, [sp, #4]; str x1, [sp, #8] — adjacent, neither dropped.
+        text2 = self.text([*self.SUB[:3], 0xB90007E1, 0xF90007E1, self.SUB[4], 0xF94007E0, 0xB94007E2, 0x8B020000, *self.SUB[6:]])
+        self.assertIn("(8, own2), (4, SlotVal.w own1)", text2)
+        self.assertNotIn(".pick ", text2)
+
+    def test_zero_register_32bit_stores(self):
+        # str wzr, [sp, #12]; bl zero_count; ldr w0, [sp, #12]
+        text = self.text([*self.SUB[:3], 0xB9000FFF, self.SUB[4], 0xB9400FE0, *self.SUB[6:]])
+        self.assertIn("(next : From4 plan E s m0 r m (0#32))", heads(text)["way0"])
+        self.assertIn("(Sail.BitVec.castWidth_eq _).trans rfl", text)
+        # stp wzr, w1, [sp, #4]; bl zero_count; ldp w0, w2, [sp, #4]; add x0, x0, x2
+        text2 = self.text([*self.SUB[:3], 0x290087FF, self.SUB[4], 0x29408BE0, 0x8B020000, *self.SUB[6:]])
+        self.assertIn("(next : From4 plan E s m0 r m (0#32) (BitVec.setWidth 32 x1))", heads(text2)["way0"])
+        self.assertIn("(WriteGen.two_w rfl ", text2)
+
+    def test_32bit_store_of_callee_saved_is_always_own(self):
+        # Clean x19 stored as w19 is kept as an own value, not a caller save.
+        text = self.text([*self.SUB[:3], 0xB90007F3, self.SUB[4], 0xB94007E0, *self.SUB[6:]])
+        self.assertIn("(4, SlotVal.w own1)", text)
+        self.assertIn("kept 19 (by decide) (by decide) (by decide)", text)
+        # Saving and loading w19 or w30 never restores x19 or x30.
+        self.refused([*self.SUB[:3], 0xB90007F3, 0xAA0103F3, self.SUB[4], 0xB94007F3, *self.SUB[6:]],
+                     "at the return x19 is not what it was at the call")
+        self.refused([0xD10083FF, 0xB9000FFE, self.SUB[4], 0xB9400FFE, 0x910083FF, RET],
+                     "at the return x30 is not what it was at the call")
+
+    def test_partial_overlap_forgets_old_slot(self):
+        # X at #8 then W at #12 forgets X at #8: loading X at #8 fails, loading W at #12 works.
+        self.refused([*self.SUB[:3], 0xF90007E1, 0xB9000FE1, *self.SUB[4:]],
+                     "a load from the own stack of something that the function did not save there")
+        text = self.text([*self.SUB[:3], 0xF90007E1, 0xB9000FE1, self.SUB[4], 0xB9400FE0, *self.SUB[6:]])
+        self.assertIn(".pick [1, 2] rfl", text)
+        self.assertIn("(12, SlotVal.w own1)", text)
+        # W at #12 then X at #8 forgets W at #12: loading X at #8 works, loading W at #12 is width mismatch.
+        text2 = self.text([*self.SUB[:3], 0xB9000FE1, 0xF90007E1, *self.SUB[4:]])
+        self.assertIn(".pick [1, 2] rfl", text2)
+        self.assertIn("(8, own1)", text2)
+        self.refused([*self.SUB[:3], 0xB9000FE1, 0xF90007E1, self.SUB[4], 0xB9400FE0, *self.SUB[6:]],
+                     "a 32-bit load on the own stack from a 64-bit place is not supported yet")
+        # X at #8 then pair W at #4 forgets X at #8.
+        text3 = self.text([*self.SUB[:3], 0xF90007E1, 0x290087E1, self.SUB[4], 0x29408BE0, 0x8B020000, *self.SUB[6:]])
+        self.assertIn(".pick [1, 2] rfl", text3)
+        # W at #12 then pair W at #8 forgets old W at #12.
+        text4 = self.text([*self.SUB[:3], 0xB9000FE1, 0x290107E1, self.SUB[4], 0x29410BE0, 0x8B020000, *self.SUB[6:]])
+        self.assertIn(".pick [1, 2] rfl", text4)
+
+    def test_different_widths_meeting_are_forgotten(self):
+        # cbz x1 -> str w1, [sp, #8]; else str x1, [sp, #8]; join at bl zero_count.
+        base = [0xD10083FF, 0xA9017BFD, 0xB90007E1, 0xB4000061, 0xF90007E1, 0x14000002, 0xB9000BE1, ("bl", "zero_count")]
+        self.refused([*base, 0xF94007E0, 0xA9417BFD, 0x910083FF, RET],
+                     "a load from the own stack of something that the function did not save there")
+        self.refused([*base, 0xB9400BE0, 0xA9417BFD, 0x910083FF, RET],
+                     "a load from the own stack of something that the function did not save there")
+        # Slot #4 has the same width on both ways and stays; slot #8 is dropped.
+        text = self.text([*base, 0xB94007E0, 0xA9417BFD, 0x910083FF, RET])
+        self.assertIn("(4, SlotVal.w own1)", text)
+        self.assertIn(".pick [1, 2, 3] rfl", text)
+        # Branch (word 3 cbz) and jump (word 5 b) right behind stack stores use `by rw [pathK.afterW]` instead of `rfl` (avoids maxRecDepth).
+        self.assertIn("have write3 : (path0.after3 img t).g = (path0.after2 img t).g := by rw [path0.after3]", text)
+        self.assertIn("have write3 : (path1.after3 img t).g = (path1.after2 img t).g := by rw [path1.after3]", text)
+        self.assertIn("have write5 : (path1.after5 img t).g = (path1.after4 img t).g := by rw [path1.after5]", text)
+
+    def test_32bit_refusals(self):
+        # 32-bit load from 64-bit place, low half (#8) and high half (#12), and pair hitting 64-bit place.
+        self.refused([*self.SUB[:5], 0xB9400BE0, *self.SUB[6:]],
+                     "a 32-bit load on the own stack from a 64-bit place is not supported yet")
+        self.refused([*self.SUB[:5], 0xB9400FE0, *self.SUB[6:]],
+                     "a 32-bit load on the own stack from a 64-bit place is not supported yet")
+        self.refused([*self.SUB[:3], 0xB90007E1, 0xF90007E1, self.SUB[4], 0x29408BE0, *self.SUB[6:]],
+                     "a 32-bit load on the own stack from a 64-bit place is not supported yet")
+        # Misaligned 64-bit (#4) and 32-bit (#2).
+        self.refused([*self.SUB[:3], 0xF80043E1, *self.SUB[4:]],
+                     "a place of the own stack that is not a multiple of 8. That is not supported yet")
+        self.refused([*self.SUB[:3], 0xB80023E1, *self.SUB[4:]],
+                     "a place of the own stack that is not a multiple of 4. That is not supported yet")
+        # Unscaled 8-bit/16-bit accesses (sturb/sturh/ldurb/ldurh), signed 8/16/32-bit loads, and index register on the own stack.
+        self.refused([*self.SUB[:3], 0x380043E1, *self.SUB[4:]],
+                     "an 8-bit sturb on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x780043E1, *self.SUB[4:]],
+                     "a 16-bit sturh on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x390013E1, self.SUB[4], 0x384043E0, *self.SUB[6:]],
+                     "an 8-bit ldurb on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x79000BE1, self.SUB[4], 0x784043E0, *self.SUB[6:]],
+                     "a 16-bit ldurh on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0xB9000BE1, self.SUB[4], 0xB9800BE0, *self.SUB[6:]],
+                     "a load that keeps the sign on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x390013E1, self.SUB[4], 0x39C013E0, *self.SUB[6:]],
+                     "a load that keeps the sign on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x390013E1, self.SUB[4], 0x398013E0, *self.SUB[6:]],
+                     "a load that keeps the sign on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x79000BE1, self.SUB[4], 0x79C00BE0, *self.SUB[6:]],
+                     "a load that keeps the sign on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x79000BE1, self.SUB[4], 0x79800BE0, *self.SUB[6:]],
+                     "a load that keeps the sign on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x390013E1, self.SUB[4], 0x38C043E0, *self.SUB[6:]],
+                     "a load that keeps the sign on the own stack is not supported yet")
+        self.refused([*self.SUB[:3], 0x79000BE1, self.SUB[4], 0x78C043E0, *self.SUB[6:]],
+                     "a load that keeps the sign on the own stack is not supported yet")
+        # Width clashes involving 8-bit and 16-bit stack places.
+        self.refused([*self.SUB[:3], 0x79000BE1, self.SUB[4], 0x394013E0, *self.SUB[6:]],
+                     "a 8-bit load on the own stack from a 16-bit place is not supported yet")
+        self.refused([*self.SUB[:3], 0x390013E1, self.SUB[4], 0x79400BE0, *self.SUB[6:]],
+                     "a 16-bit load on the own stack from a 8-bit place is not supported yet")
+        self.refused([*self.SUB[:5], 0x394023E0, *self.SUB[6:]],
+                     "a 8-bit load on the own stack from a 64-bit place is not supported yet")
+        self.refused([*self.SUB[:5], 0xF8616BE0, *self.SUB[6:]],
+                     "an index register on the own stack is not supported yet")
+        # Vector register on the own stack (str q0, [sp, #0]).
+        with tempfile.TemporaryDirectory() as d:
+            elf = pathlib.Path(d) / "v.elf"
+            elf.write_bytes(laid({"zero_count": CALL["zero_count"], "reset_count": (*self.SUB[:3], 0x3D8003E0, *self.SUB[4:])}))
+            with self.assertRaises(SystemExit) as stop:
+                memory.no_vectors(elf, "reset_count")
+            self.assertIn("uses vector registers", str(stop.exception))
+
+
+
+METER = "struct Meter size 16 align 8 [used : U64 @ 0, limit : U64 @ 8]\n"
+RESTART = METER + "memory (c : rwStruct Meter @ x0) returns void"
+RO_METER = METER + "memory (c : roStruct Meter @ x0) returns U64 @ x0"
+RO_NULL_METER = METER + "memory (c : roStruct Meter @ x0 or null) returns U64 @ x0"
+RW_NULL_METER = METER + "memory (c : rwStruct Meter @ x0 or null) returns void"
+TWO_METERS = METER + "memory (a : rwStruct Meter @ x0) (b : rwStruct Meter @ x1) returns void"
+CHARGE_METER = METER + "memory (c : rwStruct Meter @ x0) (n : U64 @ x1) returns U64 @ x0"
+ARR_CALLEE = "memory (d : rwArray U64 @ x0 length n) (n : U64 @ x1) returns void"
+RO_ARR_CALLEE = "memory (d : roArray U64 @ x0 length n) (n : U64 @ x1) returns U64 @ x0"
+STRUCT_AND_ARR = METER + "memory (c : rwStruct Meter @ x0) (d : rwArray U64 @ x1 length n) (n : U64 @ x2) returns void"
+
+
+def multi_caller(source, words, callees, fn="caller", cuts=()):
+    with tempfile.TemporaryDirectory() as d:
+        elf, out = pathlib.Path(d) / "f.elf", pathlib.Path(d)
+        elf.write_bytes(laid(words))
+        for name, csrc in callees.items():
+            place = out / "OpenDoor" / name
+            place.mkdir(parents=True)
+            (place / "Memory.lean").write_text(memory.Writer(name, memory.read(csrc), csrc, memory.RULES).text(), encoding="utf-8")
+        m = memory.read(source)
+        return memory.Writer(fn, m, source, memory.RULES).text(memory_ways.maker(elf, fn, list(cuts), out, m.calls))
+
+
+class LocalStructTests(unittest.TestCase):
+    # Reusable ARM64 instruction words:
+    # stp x29,x30,[sp,#-32]! = 0xA9BE7BFD ; ldp x29,x30,[sp],#32 = 0xA8C27BFD
+    # stp x29,x30,[sp,#-48]! = 0xA9BD7BFD ; ldp x29,x30,[sp],#48 = 0xA8C37BFD
+    # stp x29,x30,[sp,#-64]! = 0xA9BC7BFD ; ldp x29,x30,[sp],#64 = 0xA8C47BFD
+    # mov x29, sp = 0x910003FD ; str xzr,[x0] = 0xF900001F ; ldr x0,[x0] = 0xF9400000
+    RESTART_W = (0xF900001F, RET)
+    RO_W = (0xF9400000, RET)
+    TWO_W = (0xF900001F, 0xF900003F, RET)
+
+    def refused(self, source, words, callees, *parts, fn="caller"):
+        with self.assertRaises((Exception, SystemExit)) as stop:
+            multi_caller(source, words, callees, fn=fn)
+        for part in parts:
+            self.assertIn(part, str(stop.exception))
+
+    def test_pointer_recognizes_stack_place(self):
+        self.assertEqual(memory_ways.pointer("(below s 32 + BitVec.ofNat 64 16)"), ("stack", 16))
+        self.assertEqual(memory_ways.pointer("(below s 48 + BitVec.ofNat 64 32)"), ("stack", 32))
+
+    def test_local_64bit_struct_call(self):
+        # stp x29,x30,[sp,#-32]!; mov x29,sp; ldr x2,[x0,#8]; str x1,[sp,#16]; str x2,[sp,#24];
+        # add x0,sp,#16; bl restart; ldr x0,[sp,#16]; ldr x1,[sp,#24]; add x0,x0,x1; ldp x29,x30,[sp],#32; ret
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32 calls restart"
+        words = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0x910003FD, 0xF9400402, 0xF9000BE1, 0xF9000FE2,
+                       0x910043E0, ("bl", "restart"), 0xF9400BE0, 0xF9400FE1, 0x8B010000, 0xA8C27BFD, RET),
+        }
+        text = multi_caller(src, words, {"restart": RESTART})
+        self.assertIn("Now.callLocal", text)
+        self.assertIn("[Owner.stack 16]", text)
+        self.assertIn("Hand.onStack OpenDoor.restart.cBlock", text)
+        self.assertIn("present_of_saves slots rfl", text)
+        self.assertIn("written_local after.1", text)
+        self.assertIn("rest.keepSlots", text)
+        self.assertIn("slots1.addX", text)
+        call = " ".join(re.search(r"theorem call6 .*?:= by$", text, re.S | re.M)[0].split())
+        self.assertIn("(callee : OpenDoor.restart.Claim f)", call)
+        for raw in ("t.g", "below", "Block.base"):
+            self.assertNotIn(raw, call + heads(text)["way0"] + heads(text)["way1"])
+
+    def test_local_32bit_struct_call(self):
+        # Local Count (12 bytes: n@0, last@4, id@8) at sp+16.
+        # stp x29,x30,[sp,#-32]!; str w1,[sp,#16]; str w1,[sp,#20]; str w1,[sp,#24];
+        # add x0,sp,#16; bl zero_count; ldr w0,[sp,#16]; ldr w1,[sp,#24]; add w0,w0,w1; ldp x29,x30,[sp],#32; ret
+        src = "struct Count size 12 align 4 [n : U32 @ 0, last : U32 @ 4, id : U32 @ 8]\nmemory (c : rwStruct Count @ x0) (v : U32 @ x1) returns U32 @ x0\n  stack 32 calls zero_count"
+        words = {
+            "zero_count": CALL["zero_count"],
+            "caller": (0xA9BE7BFD, 0xB90013E1, 0xB90017E1, 0xB9001BE1,
+                       0x910043E0, ("bl", "zero_count"), 0xB94013E0, 0xB9401BE1, 0x0B010000, 0xA8C27BFD, RET),
+        }
+        text = multi_caller(src, words, {"zero_count": COUNT % ""})
+        self.assertIn("Now.callLocal", text)
+        self.assertIn("[Owner.stack 16]", text)
+        self.assertIn("slots.partW", text)
+        self.assertIn("slots1.addW", text)
+        self.assertIn("SlotVal.w", text)
+
+    def test_local_ro_struct_and_nullable_ro_struct(self):
+        # Callee only reads local Meter and returns U64; local's fields survive across call untouched.
+        # stp x29,x30,[sp,#-32]!; str x1,[sp,#16]; str x2,[sp,#24]; add x0,sp,#16; bl peek;
+        # ldr x1,[sp,#24]; add x0,x0,x1; ldp x29,x30,[sp],#32; ret
+        src = METER + "memory (c : roStruct Meter @ x0) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 32 calls peek"
+        words = {
+            "peek": self.RO_W,
+            "caller": (0xA9BE7BFD, 0xF9000BE1, 0xF9000FE2, 0x910043E0, ("bl", "peek"),
+                       0xF9400FE1, 0x8B010000, 0xA8C27BFD, RET),
+        }
+        text = multi_caller(src, words, {"peek": RO_METER})
+        self.assertIn("Now.callLocal", text)
+        self.assertIn("Hand.onStack OpenDoor.peek.cBlock", text)
+        self.assertNotIn("written_local", text)
+        self.assertIn("rest.keepSlots", text)
+        # Nullable roStruct callee uses Hand.onStackSome and wraps input in some.
+        text_null = multi_caller(src, words, {"peek": RO_NULL_METER})
+        self.assertIn("Hand.onStackSome OpenDoor.peek.cBlock", text_null)
+        self.assertIn("some (OpenDoor.peek.cCells", text_null)
+        self.assertNotIn("written_local", text_null)
+
+    def test_caller_and_local_in_same_call_and_two_locals_in_same_call(self):
+        # 1) One caller struct (x0) and one local struct (x1 = sp+16) in the same call.
+        # stp x29,x30,[sp,#-32]!; str x1,[sp,#16]; str x1,[sp,#24]; add x1,sp,#16; bl two;
+        # ldr x0,[sp,#16]; ldp x29,x30,[sp],#32; ret
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32 calls two"
+        words = {
+            "two": self.TWO_W,
+            "caller": (0xA9BE7BFD, 0xF9000BE1, 0xF9000FE1, 0x910043E1, ("bl", "two"),
+                       0xF9400BE0, 0xA8C27BFD, RET),
+        }
+        text = multi_caller(src, words, {"two": TWO_METERS})
+        self.assertIn("Now.callLocal", text)
+        self.assertIn("[Owner.obj 0, Owner.stack 16]", text)
+        self.assertIn("Hand.block", text)
+        self.assertIn("Hand.onStack OpenDoor.two.bBlock", text)
+        self.assertIn("written_local after.2.1", text)
+        # 2) Two distinct local structs at sp+16 and sp+32 in the same call (via copy & offset).
+        # stp x29,x30,[sp,#-64]!; str x19,[sp,#48]; str x1,[sp,#16]; str x1,[sp,#24];
+        # str x1,[sp,#32]; str x1,[sp,#40]; add x19,sp,#16; mov x0,x19; add x1,x19,#16;
+        # bl two; ldr x0,[sp,#16]; ldr x1,[sp,#32]; add x0,x0,x1; ldr x19,[sp,#48]; ldp x29,x30,[sp],#64; ret
+        src2 = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 64 calls two"
+        words2 = {
+            "two": self.TWO_W,
+            "caller": (0xA9BC7BFD, 0xF9001BF3, 0xF9000BE1, 0xF9000FE1,
+                       0xF90013E1, 0xF90017E1, 0x910043F3, 0xAA1303E0, 0x91004261,
+                       ("bl", "two"), 0xF9400BE0, 0xF94013E1, 0x8B010000, 0xF9401BF3, 0xA8C47BFD, RET),
+        }
+        text2 = multi_caller(src2, words2, {"two": TWO_METERS})
+        self.assertIn("[Owner.stack 16, Owner.stack 32]", text2)
+        self.assertIn("written_local after.1", text2)
+        self.assertIn("written_local after.2.1", text2)
+        self.assertIn("FrameSlots.move rfl (by decide +kernel)", text2)
+        # 3) Subtracting an offset from a stack address (add x19, sp, #32; sub x0, x19, #16).
+        src3 = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 64 calls restart"
+        words3 = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BC7BFD, 0xF9001BF3, 0xF9000BE1, 0xF9000FE1,
+                       0x910083F3, 0xD1004260, ("bl", "restart"),
+                       0xF9400BE0, 0xF9401BF3, 0xA8C47BFD, RET),
+        }
+        text3 = multi_caller(src3, words3, {"restart": RESTART})
+        self.assertIn("[Owner.stack 16]", text3)
+        self.assertIn("FrameSlots.lower rfl (by decide +kernel)", text3)
+
+    def test_refuse_unwritten_and_partial_local(self):
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32 calls restart"
+        # Completely unwritten local (like fresh).
+        words_unwritten = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0x910043E0, ("bl", "restart"), 0xF9400BE0, 0xA8C27BFD, RET),
+        }
+        self.refused(src, words_unwritten, {"restart": RESTART}, "is not written before the call", "readable on entry")
+        # Partially written local (used written, limit unwritten) for rwStruct.
+        words_partial = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0xF9000BE1, 0x910043E0, ("bl", "restart"), 0xF9400BE0, 0xA8C27BFD, RET),
+        }
+        self.refused(src, words_partial, {"restart": RESTART}, "limit", "is not written before the call")
+        # Partially written local for roStruct.
+        src_ro = METER + "memory (c : roStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32 calls peek"
+        words_partial_ro = {
+            "peek": self.RO_W,
+            "caller": (0xA9BE7BFD, 0xF9000BE1, 0x910043E0, ("bl", "peek"), 0xA8C27BFD, RET),
+        }
+        self.refused(src_ro, words_partial_ro, {"peek": RO_METER}, "limit", "is not written before the call")
+        # Padded struct with unwritten padding bytes (size 16, only field used @ 0).
+        padded = "struct Pad size 16 align 8 [used : U64 @ 0]\nmemory (c : rwStruct Pad @ x0) returns void"
+        self.refused(src, words_partial, {"restart": padded}, "unwritten bytes", "readable on entry")
+        # Width mismatch: 32-bit store covering an 8-byte field.
+        words_width = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0xB90013E1, 0xF9000FE1, 0x910043E0, ("bl", "restart"), 0xF9400BE0, 0xA8C27BFD, RET),
+        }
+        self.refused(src, words_width, {"restart": RESTART}, "64-bit field used", "32-bit stack slot")
+        # Local overlapping saved callee-saved register x29/x30 (sub sp,sp,#32; stp x29,x30,[sp,#16]; add x0,sp,#16; bl restart).
+        # sub sp,sp,#32 = 0xD10083FF ; stp x29,x30,[sp,#16] = 0xA9017BFD ; ldp x29,x30,[sp,#16] = 0xA9417BFD ; add sp,sp,#32 = 0x910083FF
+        words_saved = {
+            "restart": self.RESTART_W,
+            "caller": (0xD10083FF, 0xA9017BFD, 0x910043E0, ("bl", "restart"), 0xAA1F03E0, 0xA9417BFD, 0x910083FF, RET),
+        }
+        self.refused(src, words_saved, {"restart": RESTART}, "overlaps saved register")
+
+    def test_refuse_same_local_twice_and_overlapping_locals(self):
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 48 calls two"
+        # Same local handed twice via two add x?, sp, #16.
+        words_dup = {
+            "two": self.TWO_W,
+            "caller": (0xA9BD7BFD, 0xF9000BE1, 0xF9000FE1, 0x910043E0, 0x910043E1, ("bl", "two"), 0xF9400BE0, 0xA8C37BFD, RET),
+        }
+        self.refused(src, words_dup, {"two": TWO_METERS}, "same local struct", "twice")
+        # Same local handed twice via mov x1, x0.
+        words_dup_mov = {
+            "two": self.TWO_W,
+            "caller": (0xA9BD7BFD, 0xF9000BE1, 0xF9000FE1, 0x910043E0, 0xAA0003E1, ("bl", "two"), 0xF9400BE0, 0xA8C37BFD, RET),
+        }
+        self.refused(src, words_dup_mov, {"two": TWO_METERS}, "same local struct", "twice")
+        # Overlapping locals at sp+16 (bytes 16..32) and sp+24 (bytes 24..40).
+        words_ov = {
+            "two": self.TWO_W,
+            "caller": (0xA9BD7BFD, 0xF9000BE1, 0xF9000FE1, 0xF90013E1, 0x910043E0, 0x910063E1, ("bl", "two"), 0xF9400BE0, 0xA8C37BFD, RET),
+        }
+        self.refused(src, words_ov, {"two": TWO_METERS}, "overlapping local structs")
+
+    def test_refuse_local_below_sp_or_beyond_stack(self):
+        src32 = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32 calls restart"
+        # Below sp: sub x0, sp, #16 (0xD10043E0) with sp=0 -> k = -16 < 0.
+        words_below = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0xD10043E0, ("bl", "restart"), 0xAA1F03E0, 0xA8C27BFD, RET),
+        }
+        self.refused(src32, words_below, {"restart": RESTART}, "reaches below sp")
+        # Below sp with positive k: stack 48, stp x29,x30,[sp,#-32]! (sp=16), sub x0,sp,#8 (k=8 < 16).
+        # sub x0, sp, #8 = 0xD10023E0
+        src48 = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 48 calls restart"
+        words_below2 = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0xD10023E0, ("bl", "restart"), 0xAA1F03E0, 0xA8C27BFD, RET),
+        }
+        self.refused(src48, words_below2, {"restart": RESTART}, "reaches below sp")
+        # Offset 0 of declared stack (could be NULL): stack 32, stp x29,x30,[sp,#-32]!, add x0,sp,#0 (0x910003E0).
+        words_zero = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0x910003E0, ("bl", "restart"), 0xAA1F03E0, 0xA8C27BFD, RET),
+        }
+        self.refused(src32, words_zero, {"restart": RESTART}, "offset 0 of the declared stack")
+        # Beyond declared stack: stack 32, sp=0, add x0, sp, #24 (bytes 24..40 > 32).
+        words_beyond = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0x910063E0, ("bl", "restart"), 0xAA1F03E0, 0xA8C27BFD, RET),
+        }
+        self.refused(src32, words_beyond, {"restart": RESTART}, "reaches beyond the declared stack")
+
+    def test_refuse_wrong_alignment(self):
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 48 calls restart"
+        # align 8 at sp+20 (add x0, sp, #20 = 0x910053E0).
+        words_al8 = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BD7BFD, 0x910053E0, ("bl", "restart"), 0xAA1F03E0, 0xA8C37BFD, RET),
+        }
+        self.refused(src, words_al8, {"restart": RESTART}, "wrong alignment for align 8")
+        # align 4 at sp+18 (add x0, sp, #18 = 0x91004BE0).
+        words_al4 = {
+            "zero_count": CALL["zero_count"],
+            "caller": (0xA9BD7BFD, 0x91004BE0, ("bl", "zero_count"), 0xAA1F03E0, 0xA8C37BFD, RET),
+        }
+        self.refused(src.replace("calls restart", "calls zero_count"), words_al4, {"zero_count": COUNT % ""}, "wrong alignment for align 4")
+        # align 16 at sp+24 (add x0, sp, #24 = 0x910063E0).
+        big16 = "struct Big size 16 align 16 [used : U64 @ 0, limit : U64 @ 8]\nmemory (c : rwStruct Big @ x0) returns void"
+        words_al16 = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BD7BFD, 0x910063E0, ("bl", "restart"), 0xAA1F03E0, 0xA8C37BFD, RET),
+        }
+        self.refused(src, words_al16, {"restart": big16}, "wrong alignment for align 16")
+
+    def test_refuse_local_address_stored_returned_or_as_number(self):
+        # 1) Stored into a caller struct field (64-bit str x2, [x0]).
+        src_store = METER + "memory (c : rwStruct Meter @ x0) returns void\n  stack 32"
+        # stp x29,x30,[sp,#-32]!; add x2,sp,#16 (0x910043E2); str x2,[x0] (0xF9000002); ldp x29,x30,[sp],#32; ret
+        self.refused(src_store, {"caller": (0xA9BE7BFD, 0x910043E2, 0xF9000002, 0xA8C27BFD, RET)},
+                     {}, "cannot be stored in memory or returned")
+        # 2) Stored into a caller 32-bit struct field (str w2, [x0] = 0xB9000002).
+        src_store32 = COUNT % "" + "\n  stack 32"
+        self.refused(src_store32, {"caller": (0xA9BE7BFD, 0x910043E2, 0xB9000002, 0xA8C27BFD, RET)},
+                     {}, "cannot be stored in memory or returned")
+        # 3) Stored onto own stack (str x2, [sp, #16] = 0xF9000BE2, then read back so live).
+        src_own = METER + "memory (c : roStruct Meter @ x0) returns U64 @ x0\n  stack 32"
+        self.refused(src_own, {"caller": (0xA9BE7BFD, 0x910043E2, 0xF9000BE2, 0xF9400BE0, 0xA8C27BFD, RET)},
+                     {}, "cannot be stored in memory or returned")
+        # 4) Returned directly (U64 and U32).
+        src_ret = METER + "memory (c : roStruct Meter @ x0) returns U64 @ x0\n  stack 32"
+        self.refused(src_ret, {"caller": (0xA9BE7BFD, 0x910043E0, 0xA8C27BFD, RET)},
+                     {}, "cannot be stored in memory or returned")
+        src_ret32 = METER + "memory (c : roStruct Meter @ x0) returns U32 @ x0\n  stack 32"
+        self.refused(src_ret32, {"caller": (0xA9BE7BFD, 0x910043E0, 0xA8C27BFD, RET)},
+                     {}, "cannot be stored in memory or returned")
+        # 5) Returned or stored after arithmetic (add x2, sp, #16; add x2, x2, x1; ...).
+        src_ret_add = METER + "memory (c : roStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32"
+        self.refused(src_ret_add, {"caller": (0xA9BE7BFD, 0x910043E0, 0x8B010000, 0xA8C27BFD, RET)},
+                     {}, "cannot be stored in memory or returned")
+        src_store_add = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 32"
+        self.refused(src_store_add, {"caller": (0xA9BE7BFD, 0x910043E2, 0x8B010042, 0xF9000002, 0xA8C27BFD, RET)},
+                     {}, "cannot be stored in memory or returned")
+        # 6) Handed to a callee's number argument (charge(m, (uint64_t)&l)).
+        src_num = METER + "memory (c : rwStruct Meter @ x0) returns U64 @ x0\n  stack 32 calls charge"
+        words_num = {
+            "charge": (0xAA0103E0, RET),
+            "caller": (0xA9BE7BFD, 0x910043E1, ("bl", "charge"), 0xA8C27BFD, RET),
+        }
+        self.refused(src_num, words_num, {"charge": CHARGE_METER}, "gets a number (n) in x1", "not the address of a local")
+        # 7) Load through a copy of sp (add x2, sp, #16; ldr x0, [x2]).
+        self.refused(src_own, {"caller": (0xA9BE7BFD, 0xF9000BFF, 0x910043E2, 0xF9400040, 0xA8C27BFD, RET)},
+                     {}, "through a copy of the stack pointer")
+
+    def test_refuse_local_array_and_other_unsupported_local_forms(self):
+        # 1) Local array with length in register passed to rwArray callee -> refused.
+        src_arr = METER + "memory (c : rwStruct Meter @ x0) (n : U64 @ x1) returns void\n  stack 32 calls clear"
+        words_arr = {
+            "clear": (RET,),
+            "caller": (0xA9BE7BFD, 0x910043E0, ("bl", "clear"), 0xA8C27BFD, RET),
+        }
+        self.refused(src_arr, words_arr, {"clear": ARR_CALLEE}, "whose length is in a register", "Only a local array of fixed length is supported yet")
+        # 2) Local array with length in register passed to roArray callee -> refused.
+        src_ro_arr = METER + "memory (c : roStruct Meter @ x0) (n : U64 @ x1) returns U64 @ x0\n  stack 32 calls first"
+        words_ro_arr = {
+            "first": (0xAA1F03E0, RET),
+            "caller": (0xA9BE7BFD, 0x910043E0, ("bl", "first"), 0xA8C27BFD, RET),
+        }
+        self.refused(src_ro_arr, words_ro_arr, {"first": RO_ARR_CALLEE}, "whose length is in a register", "Only a local array of fixed length is supported yet")
+        # 3) Local struct combined with a caller array in the same call -> now supported via Now.callLocalRows!
+        src_mix = "memory (d : rwArray U64 @ x1 length n) (n : U64 @ x2) (v : U64 @ x3) returns void\n  stack 32 calls mix"
+        words_mix = {
+            "mix": (RET,),
+            "caller": (0xA9BE7BFD, 0xF9000BE3, 0xF9000FE3, 0x910043E0, ("bl", "mix"), 0xA8C27BFD, RET),
+        }
+        out_mix = multi_caller(src_mix, words_mix, {"mix": STRUCT_AND_ARR})
+        self.assertIn("Now.callLocalRows", out_mix)
+        self.assertIn("Owner.stack 16", out_mix)
+        self.assertIn("Owner.obj 0", out_mix)
+        # 4) Written local struct passed to a nullable rwStruct callee -> still refused.
+        src_rw_null = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 32 calls restart"
+        words_rw_null = {
+            "restart": self.RESTART_W,
+            "caller": (0xA9BE7BFD, 0xF9000BE1, 0xF9000FE1, 0x910043E0, ("bl", "restart"), 0xF9400BE0, 0xA8C27BFD, RET),
+        }
+        self.refused(src_rw_null, words_rw_null, {"restart": RW_NULL_METER}, "may be NULL, and a local struct on the stack cannot be NULL")
+
+
+OUT_METER = METER + "memory (c : outStruct Meter @ x0) (limit : U64 @ x1) returns void"
+READING = "struct Reading size 8 align 4 [value : U32 @ 0, unit : U16 @ 4, valid : U8 @ 6, channel : U8 @ 7]\n"
+OUT_READING = READING + "memory (r : outStruct Reading @ x0) (v : U32 @ x1) (u : U32 @ x2) (ok : U32 @ x3) returns void"
+RO_READING = READING + "memory (r : roStruct Reading @ x0) returns U64 @ x0"
+PADDED = "struct Padded size 16 align 8 [a : U32 @ 0, b : U64 @ 8]\n"
+OUT_PADDED = PADDED + "memory (q : outStruct Padded @ x0) (v : U64 @ x1) returns void"
+RW_PADDED = PADDED + "memory (q : rwStruct Padded @ x0) returns void"
+FILL_ARR = METER + "memory (c : outStruct Meter @ x0) (d : rwArray U64 @ x1 length n) (n : U64 @ x2) returns void"
+
+
+class OutStructAndNarrowStackTests(unittest.TestCase):
+    START_W = (0xF900001F, 0xF9000401, RET)      # str xzr, [x0, #0]; str x1, [x0, #8]; ret
+    ADD_W = (0xF9400002, 0x8B010042, 0xF9000002, RET)  # ldr x2, [x0]; add x2, x2, x1; str x2, [x0]; ret
+    SAMPLE_W = (0xB9000001, 0x79000802, 0x39001803, 0x39001C1F, RET)  # str w1,[x0]; strh w2,[x0,#4]; strb w3,[x0,#6]; strb wzr,[x0,#7]; ret
+
+    def refused_leaf(self, source, words, *parts, cuts=()):
+        with self.assertRaises(memory_ways.Gap) as stop:
+            ways(source, words, cuts=cuts)
+        for p in parts:
+            self.assertIn(p, str(stop.exception))
+
+    def refused_call(self, source, words, callees, *parts, cuts=()):
+        with self.assertRaises(memory_ways.Gap) as stop:
+            multi_caller(source, words, callees, cuts=cuts)
+        for p in parts:
+            self.assertIn(p, str(stop.exception))
+
+    def test_leaf_out_struct_stp_overwrite_and_branch_order(self):
+        # Single stores.
+        out = ways(OUT_METER, self.START_W)
+        self.assertIn("finish_fill", out)
+        self.assertIn("store_c_used", out)
+        self.assertIn("store_c_limit", out)
+        self.assertNotIn("load_c_", out)
+        # Overwrite a written field and use stp on outStruct.
+        out_stp = ways(OUT_METER, (0xF9000001, 0xA900041F, RET))
+        self.assertIn("pickFill", out_stp)
+        self.assertIn("store_c_used_limit", out_stp)
+        self.assertIn("finish_fill", out_stp)
+        # Two branches write fields in opposite orders and meet at a cut.
+        out_br = ways(OUT_METER, (0xB4000081, 0xF900001F, 0xF9000401, 0x14000003, 0xF9000401, 0xF900001F, RET), cuts=(6,))
+        self.assertIn("pick_f_c", out_br)
+        self.assertIn("finish_fill", out_br)
+
+    def test_leaf_out_struct_refusals(self):
+        # Missing field on single path.
+        self.refused_leaf(OUT_METER, (0xF900001F, RET), "field `limit` of outStruct `c` has not been written on this path")
+        # Field written on one branch, missing on the other branch (cbz x1, +2; str x1, [x0, #8]; ret).
+        self.refused_leaf(OUT_METER, (0xF900001F, 0xB4000041, 0xF9000401, RET),
+                          "field `limit` of outStruct `c` has not been written on this path")
+        # Load from outStruct before writing.
+        self.refused_leaf(OUT_METER, (0xF9400002, 0xF900001F, 0xF9000401, RET),
+                          "cannot load c.used: c is an outStruct (write-only, no read permission)")
+        # Load from outStruct even AFTER writing that very field.
+        self.refused_leaf(OUT_METER, (0xF900001F, 0xF9400002, 0xF9000401, RET),
+                          "cannot load c.used: c is an outStruct (write-only, no read permission)")
+
+    def test_caller_local_to_out_struct_and_partial_overwrite(self):
+        # Unwritten local passed to outStruct callee (like opened).
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 48 calls start"
+        words = {
+            "start": self.START_W,
+            "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "start"), 0xF9400BE0, 0xF9400FE2, 0x8B020000, 0xA8C37BFD, RET),
+        }
+        out = multi_caller(src, words, {"start": OUT_METER})
+        self.assertIn("Hand.onStack OpenDoor.start.cBlock", out)
+        self.assertIn("rcases h with h | h <;> cases h", out)
+        self.assertIn("0#64", out)
+        self.assertIn("written_local", out)
+        self.assertIn("slots1.addX", out)
+        # Partially written local (64-bit at +16 and 32-bit at +24) passed to outStruct callee: old slots forgotten.
+        words_part = {
+            "start": self.START_W,
+            "caller": (0xA9BD7BFD, 0xF9000BE1, 0xB9001BE1, 0x910043E0, ("bl", "start"),
+                       0xF9400BE0, 0xF9400FE2, 0x8B020000, 0xA8C37BFD, RET),
+        }
+        out_part = multi_caller(src, words_part, {"start": OUT_METER})
+        self.assertIn("Hand.onStack OpenDoor.start.cBlock", out_part)
+        self.assertIn("written_local", out_part)
+        # Unwritten local filled by outStruct callee, then passed to rwStruct callee (like twostep).
+        src2 = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 48 calls start, add"
+        words2 = {
+            "start": self.START_W,
+            "add": self.ADD_W,
+            "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "start"), 0x910043E0, 0xD28000A1, ("bl", "add"),
+                       0xF9400BE0, 0xA8C37BFD, RET),
+        }
+        out2 = multi_caller(src2, words2, {"start": OUT_METER, "add": CHARGE_METER.replace("returns U64 @ x0", "returns void")})
+        self.assertIn("call2", out2)
+        self.assertIn("call5", out2)
+        # Padded local filled by outStruct callee: reading fields ok; passing to rwStruct refused (unwritten padding).
+        src_pad = PADDED + "memory (q : rwStruct Padded @ x0) (v : U64 @ x1) returns U64 @ x0\n  stack 48 calls fill_p"
+        words_pad = {
+            "fill_p": (0xB9000001, 0xF9000401, RET),
+            "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "fill_p"), 0xF9400FE0, 0xA8C37BFD, RET),
+        }
+        self.assertIn("written_local", multi_caller(src_pad, words_pad, {"fill_p": OUT_PADDED}))
+        src_pad_bad = PADDED + "memory (q : rwStruct Padded @ x0) (v : U64 @ x1) returns void\n  stack 48 calls fill_p, touch_p"
+        words_pad_bad = {
+            "fill_p": (0xB9000001, 0xF9000401, RET),
+            "touch_p": (RET,),
+            "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "fill_p"), 0x910043E0, ("bl", "touch_p"), 0xA8C37BFD, RET),
+        }
+        self.refused_call(src_pad_bad, words_pad_bad, {"fill_p": OUT_PADDED, "touch_p": RW_PADDED},
+                          "with unwritten bytes", "requires all 16 bytes to be readable on entry")
+        # Unwritten local to rwStruct or roStruct callee is still refused (as local/fresh).
+        src_rw = METER + "memory (c : rwStruct Meter @ x0) returns void\n  stack 48 calls restart"
+        self.refused_call(src_rw, {"restart": (0xF900001F, 0xF900041F, RET), "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "restart"), 0xA8C37BFD, RET)},
+                          {"restart": RESTART}, "not written before the call", "rwStruct")
+        src_ro = METER + "memory (c : roStruct Meter @ x0) returns U64 @ x0\n  stack 48 calls readm"
+        self.refused_call(src_ro, {"readm": (0xF9400000, RET), "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "readm"), 0xA8C37BFD, RET)},
+                          {"readm": RO_METER}, "not written before the call", "roStruct")
+
+    def test_caller_struct_to_callee_out_struct_and_refusals(self):
+        # Caller rwStruct -> callee outStruct.
+        src_rw = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 16 calls start"
+        words = {"start": self.START_W, "caller": (0xA9BF7BFD, ("bl", "start"), 0xA8C17BFD, RET)}
+        out_rw = multi_caller(src_rw, words, {"start": OUT_METER})
+        self.assertIn("Hand.block", out_rw)
+        self.assertIn("written_block", out_rw)
+        # Caller outStruct -> callee outStruct (both plain and with array / Now.callRows).
+        src_out = METER + "memory (c : outStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 16 calls start"
+        out_out = multi_caller(src_out, words, {"start": OUT_METER})
+        self.assertIn("Hand.fill", out_out)
+        self.assertIn("written_fill", out_out)
+        self.assertIn("finish_fill", out_out)
+        src_arr = FILL_ARR + "\n  stack 16 calls fill_arr"
+        words_arr = {"fill_arr": (0xF900001F, 0xF9000402, RET), "caller": (0xA9BF7BFD, ("bl", "fill_arr"), 0xA8C17BFD, RET)}
+        out_arr = multi_caller(src_arr, words_arr, {"fill_arr": FILL_ARR})
+        self.assertIn("Now.callRows", out_arr)
+        self.assertIn("Hand.fill (fs := [OpenDoor.fill_arr.code])", out_arr)
+        # Caller outStruct -> callee rwStruct or roStruct refused (even after an outStruct callee filled it).
+        self.refused_call(METER + "memory (c : outStruct Meter @ x0) returns void\n  stack 16 calls restart",
+                          {"restart": (0xF900001F, 0xF900041F, RET), "caller": (0xA9BF7BFD, ("bl", "restart"), 0xA8C17BFD, RET)},
+                          {"restart": RESTART}, "An outStruct has no read permission")
+        self.refused_call(METER + "memory (c : outStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 32 calls start, add",
+                          {"start": self.START_W, "add": self.ADD_W,
+                           "caller": (0xA9BE7BFD, 0xF9000BF3, 0xAA0003F3, ("bl", "start"), 0xAA1303E0, 0xD28000A1, ("bl", "add"), 0xF9400BF3, 0xA8C27BFD, RET)},
+                          {"start": OUT_METER, "add": CHARGE_METER.replace("returns U64 @ x0", "returns void")},
+                          "An outStruct has no read permission")
+        self.refused_call(METER + "memory (c : outStruct Meter @ x0) returns U64 @ x0\n  stack 16 calls readm",
+                          {"readm": (0xF9400000, RET), "caller": (0xA9BF7BFD, ("bl", "readm"), 0xA8C17BFD, RET)},
+                          {"readm": RO_METER}, "An outStruct has no read permission")
+
+    def test_narrow_16_and_8bit_stack_slots(self):
+        # Direct strhU/strbU (including wzr) and ldrhU/ldrbU on own stack with zero-extension.
+        src = METER + "memory (c : roStruct Meter @ x0) (v : U32 @ x1) (u : U32 @ x2) returns U64 @ x0\n  stack 32"
+        words = (0xA9BE7BFD, 0x790023E1, 0x39004BE2, 0x79002BFF, 0x39005BFF,
+                 0x794023E0, 0x39404BE3, 0x79402BE4, 0x39405BE5,
+                 0x0B030000, 0x0B040000, 0x0B050000, 0xA8C27BFD, RET)
+        out = ways(src, words)
+        for token in ("Now.pushH", "Now.pushB", "Now.popH", "Now.popB", "SlotVal.h", "SlotVal.b"):
+            self.assertIn(token, out)
+        # Callee fills Reading local with 16-bit and 8-bit fields, caller reads them (like probe).
+        src_p = METER + "memory (c : rwStruct Meter @ x0) (v : U32 @ x1) (u : U32 @ x2) (ok : U32 @ x3) returns U64 @ x0\n  stack 48 calls sample"
+        words_p = {
+            "sample": self.SAMPLE_W,
+            "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "sample"), 0x79402BE0, 0x39405BE2, 0x0B020000, 0xA8C37BFD, RET),
+        }
+        out_p = multi_caller(src_p, words_p, {"sample": OUT_READING})
+        for token in ("slots1.addH", "slots1.addB", "Now.popH", "Now.popB"):
+            self.assertIn(token, out_p)
+        # Caller writes Reading local with strU/strhU/strbU and passes it to roStruct callee (Saves.partH/partB).
+        src_r = METER + "memory (c : roStruct Meter @ x0) (v : U32 @ x1) (u : U32 @ x2) (ok : U32 @ x3) returns U64 @ x0\n  stack 48 calls read_r"
+        words_r = {
+            "read_r": (0xB9400004, 0x79400801, 0x39401802, 0x39401C03, 0x0B010080, 0x0B020000, 0x0B030000, RET),
+            "caller": (0xA9BD7BFD, 0xB90013E1, 0x79002BE2, 0x39005BE3, 0x39005FFF, 0x910043E0, ("bl", "read_r"), 0xA8C37BFD, RET),
+        }
+        out_r = multi_caller(src_r, words_r, {"read_r": RO_READING})
+        for token in ("slots.partW", "slots.partH", "slots.partB"):
+            self.assertIn(token, out_r)
+
+
+class LocalStructWithArraysAndLocalArrayTests(unittest.TestCase):
+    """Tests for Goal A (local struct + caller arrays) and Goal B (fixed-length local arrays, overlapping ro locals)."""
+    # Reusable ARM64 instructions:
+    # stp x29,x30,[sp,#-32]! = 0xA9BE7BFD ; ldp x29,x30,[sp],#32 = 0xA8C27BFD
+    # stp x29,x30,[sp,#-48]! = 0xA9BD7BFD ; ldp x29,x30,[sp],#48 = 0xA8C37BFD
+    # stp x29,x30,[sp,#-64]! = 0xA9BC7BFD ; ldp x29,x30,[sp],#64 = 0xA8C47BFD
+    # stp x1,x2,[sp,#16] = 0xA9010BE1 ; stp x1,x2,[sp,#32] = 0xA9020BE1
+    # add x0,sp,#16 = 0x910043E0 ; add x0,sp,#32 = 0x910083E0 ; add x1,sp,#16 = 0x910043E1 ; add x1,sp,#32 = 0x910083E1
+    # add x2,sp,#32 = 0x910083E2 ; add x1,sp,#24 = 0x910063E1 ; add x0,sp,#20 = 0x910053E0 ; add x0,sp,#24 = 0x910063E0
+    # sub x0,sp,#8 = 0xD10023E0 ; str x1,[sp,#16] = 0xF9000BE1 ; str x2,[sp,#24] = 0xF9000FE2
+    # ldr x0,[sp,#16] = 0xF9400BE0 ; ldr x0,[sp,#24] = 0xF9400FE0 ; ldr x0,[sp,#32] = 0xF94013E0 ; ldr x0,[sp,#40] = 0xF94017E0
+    LONGS = "struct Longs size 16 align 8 [data : U64 @ 0, len : U64 @ 8]\n"
+    PAIR_SUM = "memory (d : roArray U64 @ x0 length 2) returns U64 @ x0"
+    FOLD = "memory (a : rwArray U64 @ x0 length 2) returns void"
+    FOLD32 = "memory (a : rwArray U32 @ x0 length 2) returns void"
+    FOLD16 = "memory (a : rwArray U16 @ x0 length 2) returns void"
+    FOLD8 = "memory (a : rwArray U8 @ x0 length 2) returns void"
+    TWO_RO_METERS = METER + "memory (a : roStruct Meter @ x0) (b : roStruct Meter @ x1) returns U64 @ x0"
+    TWO_RO_ARRAYS = "memory (a : roArray U64 @ x0 length 2) (b : roArray U64 @ x1 length 2) returns U64 @ x0"
+    TWO_RW_ARRAYS = "memory (a : rwArray U64 @ x0 length 2) (b : rwArray U64 @ x1 length 2) returns void"
+    RW_RO_ARRAYS = "memory (a : rwArray U64 @ x0 length 2) (b : roArray U64 @ x1 length 2) returns void"
+    RO_STRUCT_AND_RO_ARR = METER + "memory (c : roStruct Meter @ x0) (d : roArray U64 @ x1 length 2) returns U64 @ x0"
+    RW_STRUCT_AND_RO_ARR = METER + "memory (c : rwStruct Meter @ x0) (d : roArray U64 @ x1 length 2) returns U64 @ x0"
+    RO_STRUCT_AND_RW_ARR = METER + "memory (c : roStruct Meter @ x0) (d : rwArray U64 @ x1 length 2) returns void"
+    CALLER_AND_LOCAL_AND_ARR = METER + "memory (c : rwStruct Meter @ x0) (l : rwStruct Meter @ x1) (d : roArray U64 @ x2 length n) (n : U64 @ x3) returns void"
+    CALLER_LONGS_LOCAL_AND_FIELD_ARR = (
+        LONGS + METER +
+        "memory (v : roStruct Longs @ x0) (l : rwStruct Meter @ x1) (d : roArray U64 @ v.data length v.len) returns void"
+    )
+    LOCAL_FIELD_ARR = LONGS + "memory (v : roStruct Longs @ x0) (d : roArray U64 @ v.data length 2) returns U64 @ x0"
+    LOCAL_FIELD_LEN = LONGS + "memory (v : roStruct Longs @ x0) (d : roArray U64 @ x1 length v.len) returns U64 @ x0"
+
+    def refused(self, source, words, callees, *parts, fn="caller"):
+        with self.assertRaises((Exception, SystemExit)) as stop:
+            multi_caller(source, words, callees, fn=fn)
+        for part in parts:
+            self.assertIn(part, str(stop.exception))
+
+    def test_goal_a_local_struct_with_caller_array_and_caller_struct(self):
+        # 1) Local outStruct + caller rwArray (fixed length) in one call.
+        out_and_arr = METER + "memory (c : outStruct Meter @ x0) (a : rwArray U64 @ x1 length 2) returns void"
+        src1 = "memory (a : rwArray U64 @ x1 length 2) returns U64 @ x0\n  stack 32 calls fill_a"
+        words1 = {
+            "fill_a": (RET,),
+            "caller": (0xA9BE7BFD, 0x910043E0, ("bl", "fill_a"), 0xF9400BE0, 0xA8C27BFD, RET),
+        }
+        out1 = multi_caller(src1, words1, {"fill_a": out_and_arr})
+        for tok in ("import CertiFFI.Card.Entry.CallSafety.MemoryCallRows", "Now.callLocalRows",
+                    "[Owner.stack 16] [Owner.obj 0]", "Hand.onStack", "HandRows.whole", "written_rows", "written_local", "slots1.addX"):
+            self.assertIn(tok, out1)
+
+        # 2) Caller struct + local struct + caller array (length in register) in one call.
+        src2 = METER + "memory (c : rwStruct Meter @ x0) (d : roArray U64 @ x2 length n) (n : U64 @ x3) returns U64 @ x0\n  stack 48 calls tri"
+        words2 = {
+            "tri": (RET,),
+            # stp x29,x30,[sp,#-48]!; stp x3,x3,[sp,#32]; add x1,sp,#32; bl tri; ldr x0,[sp,#32]; ldp x29,x30,[sp],#48; ret
+            "caller": (0xA9BD7BFD, 0xA9020FE3, 0x910083E1, ("bl", "tri"), 0xF94013E0, 0xA8C37BFD, RET),
+        }
+        out2 = multi_caller(src2, words2, {"tri": self.CALLER_AND_LOCAL_AND_ARR})
+        for tok in ("Now.callLocalRows", "[Owner.obj 0, Owner.stack 32] [Owner.obj 1]", "have to_c :=", "Hand.onStack", "HandRows.whole"):
+            self.assertIn(tok, out2)
+
+        # 3) Caller struct + local struct + caller array behind caller struct field (v.data / v.len).
+        src3 = self.LONGS + "memory (v : roStruct Longs @ x0) (d : roArray U64 @ v.data length v.len) (val : U64 @ x2) returns U64 @ x0\n  stack 48 calls tri_f"
+        words3 = {
+            "tri_f": (RET,),
+            # stp x29,x30,[sp,#-48]!; stp x2,x2,[sp,#32]; add x1,sp,#32; bl tri_f; ldr x0,[sp,#32]; ldp x29,x30,[sp],#48; ret
+            "caller": (0xA9BD7BFD, 0xA9020BE2, 0x910083E1, ("bl", "tri_f"), 0xF94013E0, 0xA8C37BFD, RET),
+        }
+        out3 = multi_caller(src3, words3, {"tri_f": self.CALLER_LONGS_LOCAL_AND_FIELD_ARR})
+        for tok in ("Now.callLocalRows", "[Owner.obj 0, Owner.stack 32] [Owner.obj 1]", "have to_v :=", "count_stored to_v.given", "Hand.onStack"):
+            self.assertIn(tok, out3)
+
+    def test_goal_b_local_fixed_arrays_read_write_and_narrow_sizes(self):
+        # 1) Local roArray U64 length 2, caller also reads element 1 after the call (kept by rest.keepSlots).
+        src_ro = METER + "memory (c : roStruct Meter @ x0) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 48 calls psum"
+        words_ro = {
+            "psum": (0xAA1F03E0, RET),
+            # stp x29,x30,[sp,#-48]!; stp x1,x2,[sp,#32]; add x0,sp,#32; bl psum; ldr x1,[sp,#40]; add x0,x0,x1; ldp x29,x30,[sp],#48; ret
+            "caller": (0xA9BD7BFD, 0xA9020BE1, 0x910083E0, ("bl", "psum"), 0xF94017E1, 0x8B010000, 0xA8C37BFD, RET),
+        }
+        out_ro = multi_caller(src_ro, words_ro, {"psum": self.PAIR_SUM})
+        for tok in ("Now.callLocalRows", "[] [Owner.stack 32]", "HandRows.onStack", "slots.words_consX", "slots.words_nil 48 8", "rest.keepSlots"):
+            self.assertIn(tok, out_ro)
+        self.assertNotIn("written_local_row", out_ro)
+
+        # 2) Local rwArray U64 length 2, caller reads both elements after the call.
+        src_rw = METER + "memory (c : roStruct Meter @ x0) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 48 calls fold"
+        words_rw = {
+            "fold": (RET,),
+            "caller": (0xA9BD7BFD, 0xA9020BE1, 0x910083E0, ("bl", "fold"), 0xF94013E0, 0xF94017E1, 0x8B010000, 0xA8C37BFD, RET),
+        }
+        out_rw = multi_caller(src_rw, words_rw, {"fold": self.FOLD})
+        for tok in ("Now.callLocalRows", "HandRows.onStack", "written_local_row", "slots1.addRowX", ".a.getD 0 0#64", ".a.getD 1 0#64"):
+            self.assertIn(tok, out_rw)
+
+        # 3) Local rwArray U32 / U16 / U8 length 2.
+        # U32: str w1,[sp,#16] (0xB90013E1); str w2,[sp,#20] (0xB90017E2); add x0,sp,#16; bl f32; ldr w0,[sp,#16] (0xB94013E0)
+        src32 = METER + "memory (c : roStruct Meter @ x4) (a : U32 @ x1) (b : U32 @ x2) returns U64 @ x0\n  stack 32 calls f32"
+        out32 = multi_caller(src32, {"f32": (RET,), "caller": (0xA9BE7BFD, 0xB90013E1, 0xB90017E2, 0x910043E0, ("bl", "f32"), 0xB94013E0, 0xA8C27BFD, RET)}, {"f32": self.FOLD32})
+        for tok in ("slots.words_consW", "slots.words_nil 24 4", "slots1.addRowW", ".a.getD 0 0#32"):
+            self.assertIn(tok, out32)
+        # U16: strh w1,[sp,#16] (0x790023E1); strh w2,[sp,#18] (0x790027E2); add x0,sp,#16; bl f16; ldrh w0,[sp,#16] (0x794023E0)
+        src16 = METER + "memory (c : roStruct Meter @ x4) (a : U32 @ x1) (b : U32 @ x2) returns U64 @ x0\n  stack 32 calls f16"
+        out16 = multi_caller(src16, {"f16": (RET,), "caller": (0xA9BE7BFD, 0x790023E1, 0x790027E2, 0x910043E0, ("bl", "f16"), 0x794023E0, 0xA8C27BFD, RET)}, {"f16": self.FOLD16})
+        for tok in ("slots.words_consH", "slots.words_nil 20 2", "slots1.addRowH", ".a.getD 0 0#16"):
+            self.assertIn(tok, out16)
+        # U8: strb w1,[sp,#16] (0x390043E1); strb w2,[sp,#17] (0x390047E2); add x0,sp,#16; bl f8; ldrb w0,[sp,#16] (0x394043E0)
+        src8 = METER + "memory (c : roStruct Meter @ x4) (a : U32 @ x1) (b : U32 @ x2) returns U64 @ x0\n  stack 32 calls f8"
+        out8 = multi_caller(src8, {"f8": (RET,), "caller": (0xA9BE7BFD, 0x390043E1, 0x390047E2, 0x910043E0, ("bl", "f8"), 0x394043E0, 0xA8C27BFD, RET)}, {"f8": self.FOLD8})
+        for tok in ("slots.words_consB", "slots.words_nil 18 1", "slots1.addRowB", ".a.getD 0 0#8"):
+            self.assertIn(tok, out8)
+
+        # 4) Local rwStruct + local roArray (apart) in the same call.
+        src_both = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 48 calls both_loc"
+        # stp x29,x30,[sp,#-48]!; stp x1,x2,[sp,#16]; stp x1,x2,[sp,#32]; add x0,sp,#16; add x1,sp,#32; bl both_loc; ldr x1,[sp,#16]; add x0,x0,x1; ldp x29,x30,[sp],#48; ret
+        words_both = {"both_loc": (0xAA1F03E0, RET), "caller": (0xA9BD7BFD, 0xA9010BE1, 0xA9020BE1, 0x910043E0, 0x910083E1, ("bl", "both_loc"), 0xF9400BE1, 0x8B010000, 0xA8C37BFD, RET)}
+        out_both = multi_caller(src_both, words_both, {"both_loc": self.RW_STRUCT_AND_RO_ARR})
+        for tok in ("Now.callLocalRows", "[Owner.stack 16] [Owner.stack 32]", "Hand.onStack", "HandRows.onStack", "written_local"):
+            self.assertIn(tok, out_both)
+
+    def test_overlapping_readonly_local_areas_allowed(self):
+        # 1) Same local roStruct handed twice (callee has NO arrays -> still uses Now.callLocalRows and imports MemoryCallRows).
+        src_s = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 32 calls two_ro"
+        words_s = {"two_ro": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xA9010BE1, 0x910043E0, 0x910043E1, ("bl", "two_ro"), 0xA8C27BFD, RET)}
+        out_s = multi_caller(src_s, words_s, {"two_ro": self.TWO_RO_METERS})
+        for tok in ("import CertiFFI.Card.Entry.CallSafety.MemoryCallRows", "Now.callLocalRows", "[Owner.stack 16, Owner.stack 16] []"):
+            self.assertIn(tok, out_s)
+
+        # 2) Same local roArray handed twice.
+        src_a = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 32 calls two_a"
+        words_a = {"two_a": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xA9010BE1, 0x910043E0, 0x910043E1, ("bl", "two_a"), 0xA8C27BFD, RET)}
+        out_a = multi_caller(src_a, words_a, {"two_a": self.TWO_RO_ARRAYS})
+        for tok in ("Now.callLocalRows", "[] [Owner.stack 16, Owner.stack 16]", "HandRows.onStack"):
+            self.assertIn(tok, out_a)
+
+        # 3) Overlapping local roStruct and local roArray.
+        src_sa = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 32 calls ro_sa"
+        words_sa = {"ro_sa": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xA9010BE1, 0x910043E0, 0x910043E1, ("bl", "ro_sa"), 0xA8C27BFD, RET)}
+        out_sa = multi_caller(src_sa, words_sa, {"ro_sa": self.RO_STRUCT_AND_RO_ARR})
+        for tok in ("Now.callLocalRows", "[Owner.stack 16] [Owner.stack 16]", "Hand.onStack", "HandRows.onStack"):
+            self.assertIn(tok, out_sa)
+
+    def test_refuse_local_array_and_local_struct_array_errors(self):
+        # 1) Local array whose length stands in a struct field.
+        src_flen = self.LONGS + "memory (v : roStruct Longs @ x0) (a : U64 @ x2) returns U64 @ x0\n  stack 32 calls flen"
+        words_flen = {"flen": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xA9010BE2, 0x910043E1, ("bl", "flen"), 0xA8C27BFD, RET)}
+        self.refused(src_flen, words_flen, {"flen": self.LOCAL_FIELD_LEN}, "stands in v.len", "Only a local array of fixed length is supported yet")
+
+        # 2) Callee array behind a field of a local struct.
+        src_lfa = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 32 calls lfa"
+        words_lfa = {"lfa": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xA9010BE1, 0x910043E0, ("bl", "lfa"), 0xA8C27BFD, RET)}
+        self.refused(src_lfa, words_lfa, {"lfa": self.LOCAL_FIELD_ARR}, "behind a field of the local struct v")
+
+        # 3) Callee caller-array whose length stands in a local struct field.
+        src_lfl = "memory (d : roArray U64 @ x1 length 2) (a : U64 @ x2) returns U64 @ x0\n  stack 32 calls lfl"
+        words_lfl = {"lfl": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xA9010BE2, 0x910043E0, ("bl", "lfl"), 0xA8C27BFD, RET)}
+        self.refused(src_lfl, words_lfl, {"lfl": self.LOCAL_FIELD_LEN}, "stands in the local struct v")
+
+        # 4) Unwritten local array (both roArray and rwArray).
+        src_unw = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) returns U64 @ x0\n  stack 32 calls psum"
+        self.refused(src_unw, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0x910043E0, ("bl", "psum"), 0xA8C27BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "element 0", "not written before the call")
+        src_unw_rw = METER + "memory (c : rwStruct Meter @ x4) (a : U64 @ x1) returns void\n  stack 32 calls fold"
+        self.refused(src_unw_rw, {"fold": (RET,), "caller": (0xA9BE7BFD, 0x910043E0, ("bl", "fold"), 0xA8C27BFD, RET)},
+                     {"fold": self.FOLD}, "element 0", "not written before the call")
+
+        # 5) Partially written local array (element 0 written, element 1 unwritten).
+        self.refused(src_unw, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xF9000BE1, 0x910043E0, ("bl", "psum"), 0xA8C27BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "element 1", "not written before the call")
+
+        # 6) Mismatched slot size covering element (32-bit store for 64-bit element, and 64-bit store for 32-bit element).
+        # str w1,[sp,#16] (0xB90013E1); str x1,[sp,#24] (0xF9000FE1)
+        self.refused(src_unw, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xB90013E1, 0xF9000FE1, 0x910043E0, ("bl", "psum"), 0xA8C27BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "64-bit element 0 is covered by a 32-bit stack slot")
+        src_m32 = METER + "memory (c : rwStruct Meter @ x4) (a : U64 @ x1) returns void\n  stack 32 calls f32"
+        self.refused(src_m32, {"f32": (RET,), "caller": (0xA9BE7BFD, 0xF9000BE1, 0x910043E0, ("bl", "f32"), 0xA8C27BFD, RET)},
+                     {"f32": self.FOLD32}, "32-bit element 0 is covered by a 64-bit stack slot")
+
+        # 7) Local array element holding a pointer (caller struct pointer stored on stack).
+        src_ptr = METER + "memory (c : roStruct Meter @ x0) (a : U64 @ x1) returns U64 @ x0\n  stack 32 calls psum"
+        # stp x29,x30,[sp,#-32]!; str x0,[sp,#16] (0xF9000BE0); str x1,[sp,#24] (0xF9000FE1); add x0,sp,#16; bl psum; ldp; ret
+        self.refused(src_ptr, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xF9000BE0, 0xF9000FE1, 0x910043E0, ("bl", "psum"), 0xA8C27BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "element 0 holds a pointer")
+
+        # 8) Local array below sp, beyond declared stack, wrong alignment, overlapping saved register.
+        src48 = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 48 calls psum"
+        # Below sp: stp x29,x30,[sp,#-32]! (sp=16); sub x0,sp,#8 (k=8 < 16)
+        self.refused(src48, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0xD10023E0, ("bl", "psum"), 0xA8C27BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "reaches below sp")
+        # Beyond stack: stack 32, sp=0, add x0,sp,#24 -> bytes 24..40 > 32
+        self.refused(src_unw, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BE7BFD, 0x910063E0, ("bl", "psum"), 0xA8C27BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "reaches beyond the declared stack")
+        # Wrong alignment: add x0,sp,#20 (not multiple of 8)
+        self.refused(src48, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BD7BFD, 0x910053E0, ("bl", "psum"), 0xA8C37BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "wrong alignment for 8-byte elements")
+        # Overlaps saved register: x29/x30 at sp+0..16, add x0,sp,#8 (0x910023E0)
+        self.refused(src48, {"psum": (0xAA1F03E0, RET), "caller": (0xA9BD7BFD, 0x910023E0, ("bl", "psum"), 0xA8C37BFD, RET)},
+                     {"psum": self.PAIR_SUM}, "overlaps saved register")
+
+        # 9) Overlapping local areas when at least one is written:
+        # 9a) Same local rwArray handed twice.
+        src_dup = METER + "memory (c : rwStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns void\n  stack 32 calls two_w"
+        words_dup = {"two_w": (RET,), "caller": (0xA9BE7BFD, 0xA9010BE1, 0x910043E0, 0x910043E1, ("bl", "two_w"), 0xA8C27BFD, RET)}
+        self.refused(src_dup, words_dup, {"two_w": self.TWO_RW_ARRAYS}, "same local array", "at least one is written")
+        # 9b) Overlapping rwArray and roArray (16..32 and 24..40).
+        src_ov = METER + "memory (c : rwStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns void\n  stack 48 calls rw_ro"
+        # stp x29,x30,[sp,#-48]!; str x1,[sp,#16]; str x2,[sp,#24]; str x1,[sp,#32] (0xF90013E1); add x0,sp,#16; add x1,sp,#24; bl rw_ro; ldp; ret
+        words_ov = {"rw_ro": (RET,), "caller": (0xA9BD7BFD, 0xF9000BE1, 0xF9000FE2, 0xF90013E1, 0x910043E0, 0x910063E1, ("bl", "rw_ro"), 0xA8C37BFD, RET)}
+        self.refused(src_ov, words_ov, {"rw_ro": self.RW_RO_ARRAYS}, "overlapping local array", "at least one is written")
+        # 9c) Overlapping rwStruct and roArray.
+        src_ov_sa = METER + "memory (c : roStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns U64 @ x0\n  stack 48 calls rw_sa"
+        words_ov_sa = {"rw_sa": (0xAA1F03E0, RET), "caller": (0xA9BD7BFD, 0xF9000BE1, 0xF9000FE2, 0xF90013E1, 0x910043E0, 0x910063E1, ("bl", "rw_sa"), 0xA8C37BFD, RET)}
+        self.refused(src_ov_sa, words_ov_sa, {"rw_sa": self.RW_STRUCT_AND_RO_ARR}, "overlapping local struct", "local array", "at least one is written")
+        # 9d) Overlapping roStruct and rwArray.
+        src_ov_as = METER + "memory (c : rwStruct Meter @ x4) (a : U64 @ x1) (b : U64 @ x2) returns void\n  stack 48 calls ro_wa"
+        words_ov_as = {"ro_wa": (RET,), "caller": (0xA9BD7BFD, 0xF9000BE1, 0xF9000FE2, 0xF90013E1, 0x910043E0, 0x910063E1, ("bl", "ro_wa"), 0xA8C37BFD, RET)}
+        self.refused(src_ov_as, words_ov_as, {"ro_wa": self.RO_STRUCT_AND_RW_ARR}, "overlapping local struct", "local array", "at least one is written")
+
+
+
+OUT_SPLIT = "memory (a : outArray U64 @ x0 length 2) (x : U64 @ x1) returns void"
+OUT_MARK = "memory (t : outArray U8 @ x0 length 2) (a : U32 @ x1) (b : U32 @ x2) returns void"
+OUT_SPREAD = "memory (a : outArray U64 @ x0 length n) (n : U64 @ x1) (x : U64 @ x2) returns void"
+OUT_LEVEL8 = "memory (a : outArray U64 @ x0 length 8) (x : U64 @ x1) returns void"
+OUT_LEVEL20 = "memory (a : outArray U64 @ x0 length 20) (x : U64 @ x1) returns void"
+OUT_17 = "memory (a : outArray U64 @ x0 length 17) (x : U64 @ x1) returns void"
+RO_PAIR = "memory (a : roArray U64 @ x0 length 2) returns U64 @ x0"
+RW_PAIR = "memory (a : rwArray U64 @ x0 length 2) (x : U64 @ x1) returns void"
+
+
+class OutArrayTests(unittest.TestCase):
+    SPLIT_W = (0xF9000001, 0xF9000401, RET)                 # str x1,[x0]; str x1,[x0,#8]; ret
+    MARK_W = (0x39000001, 0x39000402, RET)                  # strb w1,[x0]; strb w2,[x0,#1]; ret
+    SPREAD_W = (0xB40000A1, 0x8B010C01, 0xF8008402, 0xEB01001F, 0x54FFFFC1, RET)
+    LEVEL8_W = (0xD2800002, 0xD503201F, 0xF8227801, 0x91000442, 0xF100205F, 0x54FFFFA1, RET)
+
+    def refused_leaf(self, source, words, *parts, cuts=()):
+        with self.assertRaises(memory_ways.Gap) as stop:
+            ways(source, words, cuts=cuts)
+        for p in parts:
+            self.assertIn(p, str(stop.exception))
+
+    def refused_call(self, source, words, callees, *parts, cuts=()):
+        with self.assertRaises(memory_ways.Gap) as stop:
+            multi_caller(source, words, callees, cuts=cuts)
+        for p in parts:
+            self.assertIn(p, str(stop.exception))
+
+    def test_leaf_out_array_goal_a_single_stp_overwrite_and_branches(self):
+        # Single stores in U64 and U8, result as fixed-length list literal.
+        out = ways(OUT_SPLIT, self.SPLIT_W)
+        self.assertIn("store_a", out)
+        self.assertIn("finish_fill", out)
+        self.assertIn("a := [x1, x1]", out)
+        self.assertNotIn("load_a", out)
+        out_u8 = ways(OUT_MARK, self.MARK_W)
+        self.assertIn("store_t", out_u8)
+        self.assertIn("finish_fill", out_u8)
+        self.assertNotIn("load_t", out_u8)
+        # Overwrite an already-written element and pair store (stp).
+        out_ov = ways(OUT_SPLIT, (0xF9000001, 0xF9000001, 0xF9000401, RET))
+        self.assertIn("pickFillArray", out_ov)
+        self.assertIn("finish_fill", out_ov)
+        out_stp = ways(OUT_SPLIT, (0xA9000401, RET))
+        self.assertIn("store_a_two", out_stp)
+        self.assertIn("finish_fill", out_stp)
+        # Two branches write elements in opposite order and meet at a cut.
+        out_br = ways(OUT_SPLIT, (0xB4000081, 0xF9000001, 0xF9000401, 0x14000003, 0xF9000401, 0xF9000001, RET), cuts=(6,))
+        self.assertIn("pick_f_a", out_br)
+        self.assertIn("finish_fill", out_br)
+
+    def test_leaf_out_array_refusals(self):
+        # Missing element at return is refused with its element number.
+        self.refused_leaf(OUT_SPLIT, (0xF9000001, RET), "element 1 of outArray `a` has not been written on this path")
+        self.refused_leaf(OUT_SPLIT, (0xF9000401, RET), "element 0 of outArray `a` has not been written on this path")
+        # Missing element on one branch.
+        self.refused_leaf(OUT_SPLIT, (0xF9000001, 0xB4000041, 0xF9000401, RET),
+                          "element 1 of outArray `a` has not been written on this path")
+        # Load from outArray before writing.
+        self.refused_leaf(OUT_SPLIT, (0xF9400002, 0xF9000001, 0xF9000401, RET),
+                          "cannot load from a: a is an outArray (write-only, no read permission)")
+        # Load from outArray even AFTER writing that very element.
+        self.refused_leaf(OUT_SPLIT, (0xF9000001, 0xF9400002, 0xF9000401, RET),
+                          "cannot load from a: a is an outArray (write-only, no read permission)")
+        # Fixed length > 16 without a loop is refused.
+        self.refused_leaf(OUT_17, (RET,), "at most 16 elements")
+
+    def test_caller_out_array_rw_array_local_and_refusals(self):
+        # 1) Caller outArray -> callee outArray.
+        src_out = "memory (a : outArray U64 @ x0 length 2) (x : U64 @ x1) returns void\n  stack 16 calls split"
+        words_pass = {"split": self.SPLIT_W, "caller": (0xA9BF7BFD, ("bl", "split"), 0xA8C17BFD, RET)}
+        out1 = multi_caller(src_out, words_pass, {"split": OUT_SPLIT})
+        self.assertIn("HandRows.fill", out1)
+        self.assertIn("written_fill_array", out1)
+        self.assertIn("finish_fill", out1)
+        # 2) Caller rwArray -> callee outArray.
+        src_rw = "memory (a : rwArray U64 @ x0 length 2) (x : U64 @ x1) returns void\n  stack 16 calls split"
+        out2 = multi_caller(src_rw, words_pass, {"split": OUT_SPLIT})
+        self.assertIn("HandRows.whole", out2)
+        self.assertIn("written_rows", out2)
+        # 3) Unwritten local array -> callee outArray.
+        src_loc = METER + "memory (c : rwStruct Meter @ x4) (x : U64 @ x1) returns U64 @ x0\n  stack 48 calls split"
+        words_loc = {"split": self.SPLIT_W, "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "split"), 0xF9400BE0, 0xA8C37BFD, RET)}
+        out3 = multi_caller(src_loc, words_loc, {"split": OUT_SPLIT})
+        self.assertIn("HandRows.onStackFill", out3)
+        self.assertIn("written_local_row", out3)
+        self.assertIn("slots1.addRowX", out3)
+        # 4) Partially-written local array -> callee outArray: old slots forgotten, new elements remembered.
+        words_part = {
+            "split": self.SPLIT_W,
+            "caller": (0xA9BD7BFD, 0xF9000BE1, 0xB9001BE1, 0x910043E0, ("bl", "split"), 0xF9400BE0, 0xF9400FE2, 0x8B020000, 0xA8C37BFD, RET),
+        }
+        out4 = multi_caller(src_loc, words_part, {"split": OUT_SPLIT})
+        self.assertIn("HandRows.onStackFill", out4)
+        self.assertIn("rest.keepSlots", out4)
+        self.assertIn("written_local_row", out4)
+        # 5) Unwritten local array filled by outArray callee, then passed to roArray callee.
+        src_chain = METER + "memory (c : rwStruct Meter @ x4) (x : U64 @ x1) returns U64 @ x0\n  stack 48 calls split, psum"
+        words_chain = {
+            "split": self.SPLIT_W,
+            "psum": (0xF9400001, 0xF9400402, 0x8B020020, RET),
+            "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "split"), 0x910043E0, ("bl", "psum"), 0xA8C37BFD, RET),
+        }
+        out5 = multi_caller(src_chain, words_chain, {"split": OUT_SPLIT, "psum": RO_PAIR})
+        self.assertIn("HandRows.onStackFill", out5)
+        self.assertIn("HandRows.onStack ", out5)
+        # 6) Refusal: caller outArray -> callee roArray or rwArray (even after filling via callee outArray).
+        self.refused_call("memory (a : outArray U64 @ x0 length 2) returns U64 @ x0\n  stack 16 calls psum",
+                          {"psum": (0xF9400000, RET), "caller": (0xA9BF7BFD, ("bl", "psum"), 0xA8C17BFD, RET)},
+                          {"psum": RO_PAIR}, "An outArray has no read permission")
+        self.refused_call("memory (a : outArray U64 @ x0 length 2) (x : U64 @ x1) returns void\n  stack 16 calls rwp",
+                          {"rwp": self.SPLIT_W, "caller": (0xA9BF7BFD, ("bl", "rwp"), 0xA8C17BFD, RET)},
+                          {"rwp": RW_PAIR}, "An outArray has no read permission")
+        # 7) Refusal: caller roArray -> callee outArray.
+        words_ro = {"split": self.SPLIT_W, "caller": (0xA9BF7BFD, ("bl", "split"), 0xD2800000, 0xA8C17BFD, RET)}
+        self.refused_call("memory (a : roArray U64 @ x0 length 2) (x : U64 @ x1) returns U64 @ x0\n  stack 16 calls split",
+                          words_ro, {"split": OUT_SPLIT}, "writes its", "rwArray")
+        # 8) Refusal: local array -> dynamic-length outArray callee.
+        src_dyn_loc = METER + "memory (c : rwStruct Meter @ x4) (n : U64 @ x1) (x : U64 @ x2) returns void\n  stack 48 calls spread"
+        words_dyn_loc = {"spread": self.SPREAD_W, "caller": (0xA9BD7BFD, 0x910043E0, ("bl", "spread"), 0xA8C37BFD, RET)}
+        self.refused_call(src_dyn_loc, words_dyn_loc, {"spread": OUT_SPREAD}, "Only a local array of fixed length is supported yet")
+        # 9) Refusal: caller outArray length mismatch.
+        self.refused_call("memory (a : outArray U64 @ x0 length 3) (x : U64 @ x1) returns void\n  stack 16 calls split",
+                          words_pass, {"split": OUT_SPLIT}, "expects 2 elements")
+
+    def test_goal_b_sequential_loops_and_refusals(self):
+        # Dynamic-length strPost loop from 0 (spread).
+        out_sp = ways(OUT_SPREAD, self.SPREAD_W, cuts=(2,))
+        self.assertIn("prefixObj", out_sp)
+        self.assertIn("storePrefix", out_sp)
+        self.assertIn("finishPrefix", out_sp)
+        self.assertIn("full_a", out_sp)
+        self.assertIn("atEnd2", out_sp)
+        # Fixed-length strReg loop from 0: length 8 and length 20 (> 16 has no limit with a loop).
+        out_l8 = ways(OUT_LEVEL8, self.LEVEL8_W, cuts=(2,))
+        self.assertIn("prefixObj", out_l8)
+        self.assertIn("finishPrefix", out_l8)
+        level20_w = (0xD2800002, 0xD503201F, 0xF8227801, 0x91000442, 0xF100505F, 0x54FFFFA1, RET)
+        out_l20 = ways(OUT_LEVEL20, level20_w, cuts=(2,))
+        self.assertIn("prefixObj", out_l20)
+        # Narrow element loops: strbReg (U8), strhReg (U16), strReg (U32).
+        for elem, store_w in (("U8", 0x38226801), ("U16", 0x78227801), ("U32", 0xB8227801)):
+            with self.subTest(elem=elem):
+                src_e = f"memory (a : outArray {elem} @ x0 length 8) (x : U32 @ x1) returns void"
+                w_e = (0xD2800002, 0xD503201F, store_w, 0x91000442, 0xF100205F, 0x54FFFFA1, RET)
+                self.assertIn("storePrefix", ways(src_e, w_e, cuts=(2,)))
+        # Refusals for non-sequential loops:
+        # a) Starts at 1 instead of 0.
+        self.refused_leaf(OUT_LEVEL8, (0xD2800022, 0xD503201F, 0xF8227801, 0x91000442, 0xF100205F, 0x54FFFFA1, RET),
+                          "starts at 1#64 instead of element 0", cuts=(2,))
+        # b) Steps by 2 instead of +1.
+        self.refused_leaf(OUT_LEVEL8, (0xD2800002, 0xD503201F, 0xF8227801, 0x91000842, 0xF100205F, 0x54FFFFA1, RET),
+                          "instead of +1", cuts=(2,))
+        # c) Goes backwards (sub #1).
+        self.refused_leaf(OUT_LEVEL8, (0xD2800002, 0xD503201F, 0xF8227801, 0xD1000442, 0xF100205F, 0x54FFFFA1, RET),
+                          "instead of +1", cuts=(2,))
+        # d) Writes two elements in one round.
+        self.refused_leaf(OUT_LEVEL8, (0xD2800002, 0xD503201F, 0xF8227801, 0x91000443, 0xF8237801, 0x91000842, 0xF100205F, 0x54FFFF61, RET),
+                          "writes multiple elements", cuts=(2,))
+        # e) Writes at constant index 0 inside a loop.
+        self.refused_leaf(OUT_LEVEL8, (0xD2800002, 0xD503201F, 0xF9000001, 0x91000442, 0xF100205F, 0x54FFFFA1, RET),
+                          "constant index 0", cuts=(2,))
+        # f) Branch skips the store while advancing the index.
+        self.refused_leaf(OUT_LEVEL8, (0xD2800002, 0xD503201F, 0xB4000041, 0xF8227801, 0x91000442, 0xF100205F, 0x54FFFF81, RET),
+                          "advances the index without writing an element", cuts=(2,))
+        # g) Pair store (stp) inside a loop.
+        self.refused_leaf(OUT_LEVEL8, (0xD2800002, 0xD503201F, 0xA8810401, 0x91000442, 0xF100205F, 0x54FFFFA1, RET),
+                          "pair store (stp)", cuts=(2,))
+        # h) Load from outArray inside a loop.
+        self.refused_leaf(OUT_LEVEL8, (0xD2800002, 0xD503201F, 0xF8627803, 0xF8227801, 0x91000442, 0xF100205F, 0x54FFFF81, RET),
+                          "cannot load from a: a is an outArray", cuts=(2,))
+        # i) Non-loop dynamic outArray writing element 1 before element 0.
+        self.refused_leaf(OUT_SPREAD, (0xF9000402, RET), "must be written sequentially from element 0")
+
+class UnseenCombinationRefusalTests(unittest.TestCase):
+    """Step 7: combinations neither branch built must be refused with a clear sentence."""
+
+    @staticmethod
+    def _b(rel_words):
+        return 0x14000000 | (rel_words & 0x03FFFFFF)
+
+    def refused_call(self, source, words, callees, *parts, fn="caller"):
+        with self.assertRaises((memory_ways.Gap, SystemExit)) as stop:
+            multi_caller(source, words, callees, fn=fn)
+        for p in parts:
+            self.assertIn(p, str(stop.exception))
+
+    def test_jump_in_function_with_out_struct_refused(self):
+        # Caller has outStruct Meter and tail-jumps into plain restart (rwStruct Meter).
+        src = METER + "memory (c : outStruct Meter @ x0) (limit : U64 @ x1) returns void\n  stack 0 calls restart"
+        words = {"restart": (0xF900001F, RET), "caller": (self._b(-2),)}
+        self.refused_call(src, words, {"restart": RESTART}, "a jump at the end into restart in a function with outStruct or outArray")
+
+    def test_jump_in_function_with_out_array_refused(self):
+        # Caller has outArray and tail-jumps into a callee.
+        rw_pair = "memory (a : rwArray U64 @ x0 length 2) (x : U64 @ x1) returns void"
+        src = "memory (a : outArray U64 @ x0 length 2) (x : U64 @ x1) returns void\n  stack 0 calls fill2"
+        words = {"fill2": (0xF9000001, 0xF9000401, RET), "caller": (self._b(-3),)}
+        self.refused_call(src, words, {"fill2": rw_pair}, "a jump at the end into fill2 in a function with outStruct or outArray")
+
+    def test_jump_to_callee_with_out_struct_refused(self):
+        # Plain caller (rwStruct Meter) tail-jumps into outStruct callee `start`.
+        src = METER + "memory (c : rwStruct Meter @ x0) (limit : U64 @ x1) returns void\n  stack 0 calls start"
+        words = {"start": (0xF900001F, 0xF9000401, RET), "caller": (self._b(-3),)}
+        self.refused_call(src, words, {"start": OUT_METER}, "a jump at the end into start, which has outStruct or outArray")
+
+    def test_jump_to_callee_with_out_array_refused(self):
+        # Plain caller (rwArray) tail-jumps into outArray callee `split`.
+        src = "memory (a : rwArray U64 @ x0 length 2) (x : U64 @ x1) returns void\n  stack 0 calls split"
+        words = {"split": (0xF9000001, 0xF9000401, RET), "caller": (self._b(-3),)}
+        self.refused_call(src, words, {"split": OUT_SPLIT}, "a jump at the end into split, which has outStruct or outArray")
+
+    def test_jump_together_with_local_struct_refused(self):
+        # Function passes a local struct to `bl helper`, restores its frame, then tail-jumps to `tail`.
+        # Layout: helper (2 words, @0), tail (2 words, @2), caller (@4):
+        #   0: stp x29, x30, [sp, #-48]!  (0xA9BD7BFD)
+        #   1: str x19, [sp, #32]         (0xF90013F3)
+        #   2: mov x19, x0                (0xAA0003F3)
+        #   3: str xzr, [sp, #16]         (0xF9000BFF)
+        #   4: str x1, [sp, #24]          (0xF9000FE1)
+        #   5: add x0, sp, #16            (0x910043E0)
+        #   6: bl helper
+        #   7: mov x0, x19                (0xAA1303E0)
+        #   8: ldr x19, [sp, #32]         (0xF94013F3)
+        #   9: ldp x29, x30, [sp], #48    (0xA8C37BFD)
+        #  10: b tail (at global word 2; current global word 14 -> rel = -12)
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 48 calls helper, tail"
+        words = {
+            "helper": (0xF900001F, RET),
+            "tail": (0xF900001F, RET),
+            "caller": (0xA9BD7BFD, 0xF90013F3, 0xAA0003F3, 0xF9000BFF, 0xF9000FE1,
+                       0x910043E0, ("bl", "helper"), 0xAA1303E0, 0xF94013F3, 0xA8C37BFD, self._b(-12)),
+        }
+        self.refused_call(src, words, {"helper": RESTART, "tail": RESTART},
+                          "a jump at the end into tail together with a local struct or local array")
+
+    def test_jump_together_with_local_array_refused(self):
+        # Function passes a local array to `bl sum2`, restores its frame, then tail-jumps to `tail`.
+        ro_pair = "memory (a : roArray U64 @ x0 length 2) returns U64 @ x0"
+        src = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack 48 calls sum2, tail"
+        words = {
+            "sum2": (0xF9400000, RET),
+            "tail": (0xF900001F, RET),
+            "caller": (0xA9BD7BFD, 0xF90013F3, 0xAA0003F3, 0xF9000BE1, 0xF9000FE1,
+                       0x910043E0, ("bl", "sum2"), 0xAA1303E0, 0xF94013F3, 0xA8C37BFD, self._b(-12)),
+        }
+        self.refused_call(src, words, {"sum2": ro_pair, "tail": RESTART},
+                          "a jump at the end into tail together with a local struct or local array")
+
+    def test_c_int_length_of_local_array_refused(self):
+        # Local array handed to a callee whose array length is a C int in a register (I32, U32, I64) or signed struct field.
+        for ty in ("I32", "U32", "I64"):
+            with self.subTest(ty=ty):
+                callee_src = f"memory (a : roArray U64 @ x0 length n) (n : {ty} @ x1) returns U64 @ x0"
+                src = METER + "memory (c : roStruct Meter @ x0) (x : U64 @ x1) returns U64 @ x0\n  stack 32 calls sum_n"
+                words = {
+                    "sum_n": (0xF9400000, RET),
+                    "caller": (0xA9BE7BFD, 0xF9000BE1, 0x910043E0, 0xD2800021, ("bl", "sum_n"), 0xA8C27BFD, RET),
+                }
+                self.refused_call(src, words, {"sum_n": callee_src},
+                                  "whose length is in a register. Only a local array of fixed length is supported yet")
+        sbox = "struct SBox size 8 align 4 [n : I32 @ 0]\n"
+        callee_s = sbox + "memory (b : roStruct SBox @ x0) (a : roArray U64 @ x1 length b.n) returns U64 @ x0"
+        src_s = sbox + "memory (b : roStruct SBox @ x0) (x : U64 @ x1) returns U64 @ x0\n  stack 32 calls sum_b"
+        words_s = {
+            "sum_b": (0xF9400020, RET),
+            "caller": (0xA9BE7BFD, 0xF9000BE1, 0x910043E1, ("bl", "sum_b"), 0xA8C27BFD, RET),
+        }
+        self.refused_call(src_s, words_s, {"sum_b": callee_s},
+                          "whose length stands in b.n. Only a local array of fixed length is supported yet")
+
+
+class ConstantCallTests(unittest.TestCase):
+    """Calls together with constants, and two-level calls (text only, no Lean, no gcc)."""
+
+    @staticmethod
+    def build_elf(functions, tables):
+        """Static ELF with functions (supporting ("bl", name) and ("add_tbl", name)) and read-only tables in one RX segment."""
+        import struct
+        from tools.open_door.test_check import bl
+        from tools.open_door.test_open_door import PAGE, PC
+        start, at = {}, 0
+        for name, words in functions.items():
+            start[name], at = at, at + len(words)
+        table_off, cursor = {}, (4 * at + 7) & ~7
+        raw_tables = bytearray(cursor - 4 * at)
+        for name, raw in tables:
+            table_off[name] = cursor
+            raw_tables.extend(raw)
+            cursor += len(raw)
+            pad = (-cursor) & 7
+            raw_tables.extend(bytes(pad))
+            cursor += pad
+        code = bytearray()
+        for name, words in functions.items():
+            for i, w in enumerate(words):
+                if isinstance(w, tuple) and w[0] == "bl":
+                    w = bl(start[name] + i, start[w[1]])
+                elif isinstance(w, tuple) and w[0] == "add_tbl":
+                    # add x1, x1, #table_off (page is PC, same 4 KiB page as the code)
+                    w = 0x91000021 | (table_off[w[1]] << 10)
+                code.extend(struct.pack("<I", w))
+        blob = bytes(code) + bytes(raw_tables)
+        names, symbols = b"\0", struct.pack("<IBBHQQ", 0, 0, 0, 0, 0, 0)
+        for name, words in functions.items():
+            symbols += struct.pack("<IBBHQQ", len(names), 0x12, 0, 1, PC + 4 * start[name], 4 * len(words))
+            names += name.encode() + b"\0"
+        for name, raw in tables:
+            symbols += struct.pack("<IBBHQQ", len(names), 0x11, 0, 1, PC + table_off[name], len(raw))
+            names += name.encode() + b"\0"
+        text = PAGE
+        sym, strings = text + len(blob), text + len(blob) + len(symbols)
+        sections = strings + len(names)
+        head = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack(
+            "<HHIQQQIHHHHHH", 2, 183, 1, PC, 64, sections, 0, 64, 56, 1, 64, 4, 3)
+        load = struct.pack("<IIQQQQQQ", 1, 5, text, PC, PC, len(blob), len(blob), PAGE)
+        row = lambda *x: struct.pack("<IIQQQQIIQQ", *x)
+        sh = (row(*[0] * 10) + row(0, 1, 6, PC, text, len(blob), 0, 0, 4, 0) +
+              row(0, 2, 0, 0, sym, len(symbols), 3, 1, 8, 24) + row(0, 3, 0, 0, strings, len(names), 0, 0, 1, 0))
+        return (head + load).ljust(text, b"\0") + blob + symbols + names + sh, {n: PC + o for n, o in table_off.items()}, {n: PC + 4 * s for n, s in start.items()}
+
+    def emit_all(self, functions, tables, specs, target):
+        """Write Memory.lean for each function in `specs` (ordered callees first) and return the generated text for `target`."""
+        with tempfile.TemporaryDirectory() as d:
+            elf, out = pathlib.Path(d) / "p.elf", pathlib.Path(d)
+            data, _, _ = self.build_elf(functions, tables)
+            elf.write_bytes(data)
+            last = None
+            for fn, source in specs:
+                m = memory.read(source)
+                w = memory.Writer(fn, m, source, memory.RULES)
+                w.bytes = memory.from_file(elf, fn, m.constants, m.calls)
+                maker = memory_ways.maker(elf, fn, [], out, m.calls)
+                last = w.text(maker)
+                place = out / "OpenDoor" / fn
+                place.mkdir(parents=True, exist_ok=True)
+                (place / "Memory.lean").write_text(last, encoding="utf-8")
+            return last
+
+    PRICE = b"\x03\x00\x0a\x00\x19\x00\x46\x00"
+    BONUS = b"\x01\x00\x02\x00\x04\x00\x08\x00"
+    STRUCT = "struct Meter size 8 align 4 [kind : U32 @ 0, total : U32 @ 4]\n"
+    # h(m): ldr w0, [x0]; and x0, x0, #3; adrp x1, PC; add x1, x1, #price; ldrh w0, [x1, x0, lsl #1]; ret
+    H_ONE = (0xB9400000, 0x92400400, 0x90000001, ("add_tbl", "price"), 0x78607820, RET)
+    # h2(m): reads tab1 and tab2, adds them
+    H_TWO = (0xB9400000, 0x92400400, 0x90000001, ("add_tbl", "tab1"), 0x78607822,
+             0x90000001, ("add_tbl", "tab2"), 0x78607820, 0x0B020000, RET)
+
+    @staticmethod
+    def call_stub(callee):
+        return (0xA9BF7BFD, 0x910003FD, ("bl", callee), 0xA8C17BFD, RET)
+
+    def test_callee_table_missing_in_caller_is_refused(self):
+        fns = {"h": self.H_ONE, "f": self.call_stub("h")}
+        specs = [
+            ("h", self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 constants price : U16 length 4"),
+            ("f", self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 16 calls h"),
+        ]
+        with self.assertRaises(SystemExit) as stop:
+            self.emit_all(fns, [("price", self.PRICE)], specs, "f")
+        self.assertIn("which is missing behind `constants` here", str(stop.exception))
+
+    def test_callee_table_split_in_two_halves_is_refused(self):
+        fns = {"h": self.H_ONE, "f": self.call_stub("h")}
+        _, taddr, _ = self.build_elf(fns, [("price", self.PRICE)])
+        p = taddr["price"]
+        specs = [
+            ("h", self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 constants price : U16 length 4"),
+            ("f", self.STRUCT + f"memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 16 calls h constants p1 = {p:#x} : U16 length 2, p2 = {p + 4:#x} : U16 length 2"),
+        ]
+        with self.assertRaises(SystemExit) as stop:
+            self.emit_all(fns, [("price", self.PRICE)], specs, "f")
+        self.assertIn("which is missing behind `constants` here", str(stop.exception))
+
+    def test_table_overlapping_callee_code_is_refused(self):
+        fns = {"h": self.H_ONE, "f": self.call_stub("h")}
+        _, _, faddr = self.build_elf(fns, [("price", self.PRICE)])
+        specs = [
+            ("h", self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 constants price : U16 length 4"),
+            ("f", self.STRUCT + f"memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 16 calls h constants price : U16 length 4, bad = {faddr['h']:#x} : U32 length 1"),
+        ]
+        with self.assertRaises(SystemExit) as stop:
+            self.emit_all(fns, [("price", self.PRICE)], specs, "f")
+        self.assertIn("bad shares bytes with the code of h", str(stop.exception))
+
+    def test_tables_in_another_order_are_accepted(self):
+        fns = {"h": self.H_TWO, "f": self.call_stub("h")}
+        specs = [
+            ("h", self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 constants tab2 : U16 length 4, tab1 : U16 length 4"),
+            ("f", self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 16 calls h constants tab1 : U16 length 4, tab2 : U16 length 4"),
+        ]
+        text = self.emit_all(fns, [("tab1", self.PRICE), ("tab2", self.BONUS)], specs, "f")
+        self.assertIn("Now.callWith", text)
+        self.assertIn("WorksWith [] 0#64 [tab1_, tab2_] code [OpenDoor.h.code]", text)
+        self.assertIn("List.mem_of_getElem? (i := 1) rfl", text)
+        self.assertIn("List.mem_of_getElem? (i := 0) rfl", text)
+
+    OUT = "struct Out size 4 align 4 [v : U32 @ 0]\n"
+    # f(o, box): keeps o in x19, calls h(box), stores the result in o
+    KEEP_OUT = (0xA9BE7BFD, 0xF9000BF3, 0xAA0003F3, 0xAA0103E0, ("bl", "h"), 0xB9000260, 0xF9400BF3, 0xA8C27BFD, RET)
+    # g(o, box): reads the table and stores the entry in o
+    G_OUT = (0xB9400022, 0x92400442, 0x90000001, ("add_tbl", "price"), 0x78627822, 0xB9000002, RET)
+    H_SPEC = STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 constants price : U16 length 4"
+    G_SPEC = STRUCT + OUT + "memory (o : outStruct Out @ x0) (box : roStruct Meter @ x1) returns void constants price : U16 length 4"
+
+    def test_a_table_a_call_and_an_out_struct(self):
+        """Behind the call the list of what the function can reach ends with the tables: in `fillObjects`, and in `objects` without an outStruct."""
+        two = " constants other : U16 length 4, price : U16 length 4"
+        tables = [("price", self.PRICE), ("other", self.BONUS)]
+        kept = self.emit_all({"h": self.H_ONE, "f": self.KEEP_OUT}, tables, [("h", self.H_SPEC), ("f", self.STRUCT + self.OUT +
+                             "memory (o : outStruct Out @ x0) (box : roStruct Meter @ x1) returns void stack 32 calls h" + two)], "f")
+        given = self.emit_all({"g": self.G_OUT, "f": self.call_stub("g")}, tables, [("g", self.G_SPEC), ("f", self.STRUCT + self.OUT +
+                              "memory (o : outStruct Out @ x0) (box : roStruct Meter @ x1) returns void stack 16 calls g" + two)], "f")
+        plain = self.emit_all({"h": self.H_ONE, "f": self.call_stub("h")}, tables, [("h", self.H_SPEC),
+                              ("f", self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 16 calls h" + two)], "f")
+        for text, form, things in ((kept, "fillObjects", 2), (given, "fillObjects", 2), (plain, "objects", 1)):
+            with self.subTest(form=form, things=things):
+                self.assertIn("Now.callWith", text)
+                self.assertIn(f"  simp only [{form}, List.tail, List.mem_cons] at ho", text)
+                self.assertIn(f"  rcases ho with {'rfl | ' * (things + 2)}ho\n", text)
+                self.assertIn("  · exact holds_other_\n", text)
+                self.assertIn("  · exact holds_price_\n", text)
+                self.assertIn(f"have holds_price_ := rest.same {things + 1} _ rfl rfl", text)
+                head = text[:text.index("namespace")]
+                self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemoryConstantsCall", head)
+
+    def test_a_called_function_with_numbers_only(self):
+        """It gets no struct, so there is nothing to hand over: `rfl`, not `⟨rfl⟩`, with and without a struct in the caller."""
+        table, number = " constants price : U16 length 4", "memory (kind : U32 @ x0) returns U32 @ x0"
+        reads = (0x92400400, 0x90000001, ("add_tbl", "price"), 0x78607820, RET)
+        for f in (number, self.STRUCT + number.replace("(kind", "(box : roStruct Meter @ x1) (kind")):
+            with self.subTest(f=f):
+                text = self.emit_all({"h": reads, "f": self.call_stub("h")}, [("price", self.PRICE)], [("h", number + table), ("f", f + " stack 16 calls h" + table)], "f")
+                self.assertIn("(fun v enter => rfl)", text)
+                self.assertNotIn("⟨rfl⟩", text)
+
+    def test_a_table_and_a_local_variable_in_one_call_are_refused(self):
+        # stp x29, x30, [sp, #-32]!; stp w1, w2, [sp, #16]; add x0, sp, #16; bl h; ldp x29, x30, [sp], #32; ret
+        local = (0xA9BE7BFD, 0x29020BE1, 0x910043E0, ("bl", "h"), 0xA8C27BFD, RET)
+        spec = "memory (a : U32 @ x1) (b : U32 @ x2) returns U32 @ x0 stack 32 calls h constants price : U16 length 4"
+        with self.assertRaises(Exception) as stop:
+            self.emit_all({"h": self.H_ONE, "f": local}, [("price", self.PRICE)], [("h", self.H_SPEC), ("f", spec)], "f")
+        self.assertIn("h reads a table (price) and gets a struct or an array on the caller's own stack", str(stop.exception))
+
+    def test_two_levels_accepted_and_missing_grandcallee_refused(self):
+        fns = {"h": self.H_ONE, "g": self.call_stub("h"), "f": self.call_stub("g")}
+        h_spec = self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 constants price : U16 length 4"
+        g_spec = self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 16 calls h constants price : U16 length 4"
+        f_good = self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 32 calls g, h constants price : U16 length 4"
+        text = self.emit_all(fns, [("price", self.PRICE)], [("h", h_spec), ("g", g_spec), ("f", f_good)], "f")
+        self.assertIn("WorksWith [] 0#64 [price_] code [OpenDoor.g.code, OpenDoor.h.code]", text)
+        self.assertIn("Loaded plan E [OpenDoor.g.code, OpenDoor.h.code]", text)
+        self.assertIn("Now.callWith", text)
+        # f names g but not h: refused by paths.reached
+        f_missing = self.STRUCT + "memory (box : roStruct Meter @ x0) returns U32 @ x0 stack 32 calls g constants price : U16 length 4"
+        with self.assertRaises(SystemExit) as stop:
+            self.emit_all(fns, [("price", self.PRICE)], [("h", h_spec), ("g", g_spec), ("f", f_missing)], "f")
+        self.assertIn("f reaches h: add --callee h", str(stop.exception))
+        # Also if g's Memory.lean lists `calls h` while g's code does not branch to h, memory_ways refuses directly
+        fns_no_bl = {"h": self.H_ONE, "g": (0xB9400000, RET), "f": self.call_stub("g")}
+        with tempfile.TemporaryDirectory() as d:
+            elf, out = pathlib.Path(d) / "p.elf", pathlib.Path(d)
+            data, _, _ = self.build_elf(fns_no_bl, [("price", self.PRICE)])
+            elf.write_bytes(data)
+            g_m = memory.read(g_spec)
+            g_w = memory.Writer("g", g_m, g_spec, memory.RULES)
+            g_w.bytes = memory.from_file(elf, "g", g_m.constants, g_m.calls)
+            place = out / "OpenDoor" / "g"
+            place.mkdir(parents=True)
+            (place / "Memory.lean").write_text(g_w.text(), encoding="utf-8")
+            f_m = memory.read(f_missing)
+            with self.assertRaises(SystemExit) as stop2:
+                memory_ways.maker(elf, "f", [], out, f_m.calls)
+            self.assertIn("calls g: it calls h, which is missing behind `calls` here", str(stop2.exception))
 
 
 if __name__ == "__main__":

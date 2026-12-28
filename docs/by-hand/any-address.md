@@ -2,13 +2,13 @@
 
 Linux normally loads most installed programs, and shared libraries, at another address on each start. `readelf -h` shows the type DYN for such a file, and EXEC for a program with fixed addresses. The commands `listing`, `paths` and `check` read files of type DYN, and static programs of type EXEC. For DYN the theorem holds **for every load address**.
 
-`certify` still refuses these files, so there is no pass. The command `memory` does not read them yet: write the statement by hand, as in the example.
+`certify` still refuses these files, so there is no pass. The command `memory` does not read them yet: write the statement by hand, as in the example. A function name with `from` (chapter 1) does not work here yet.
 
-**Only for functions that use nothing but their arguments, the memory that these point to, and their own stack.** Not their own data in the file (constants, tables, variables, the stack guard), not the address of another function, and no calls. `listing` refuses such a function and names the instruction. This leaves few functions: in `/usr/bin/bash` 68 of the 1,671 that the file names.
+**Only for functions that use nothing but their arguments, the memory that these point to, their own stack, and constant tables or texts of the file.** Not variables in the file, not the stack guard, not the address of another function, and no calls. `listing` refuses such a function and names the instruction. Without a table this leaves few functions: in `/usr/bin/bash` 68 of the 1,671 that the file names. Tables add little for installed packages. In 300 programs and libraries of Ubuntu 24.04 with 120,342 functions, `listing` writes the Lean text of 14,933 without a table and of only 7 more with one. Another 691 read a table but also sign their return address, and that does not work together yet. A Lean text does not mean that the function can be proved. Tables help with files that you build yourself without branch protection. For a table or a text give `--constant NAME` to `listing`, `paths` and `check`, see [A table of the file](#a-table-of-the-file).
 
 **If the file is built for BTI, only direct calls are covered.** `readelf -n` shows it, and `check` says it in its first lines. Then the theorem covers only a direct call (`bl`) in the same file. It does not cover a call through a function pointer or through the loader's table, and that is how other files usually call a shared library. On one computer with Ubuntu 24.04, 2 of 2,506 installed programs and libraries were built that way, both of them libraries.
 
-The example is [unset](examples/unset): it reads a number behind a pointer and compares it with -1. The program is [unset.c](examples/unset.c).
+The example is [unset](examples/unset): it reads a number behind a pointer and compares it with -1. The program is [unset.c](examples/unset.c). The example with a table is [hexdigit](examples/hexdigit), from the shared library [hexdigit.c](examples/hexdigit.c).
 
 ## What is different
 
@@ -32,11 +32,12 @@ theorem result : Claim.Anywhere fun base => Claim.Memory.WorksSigned (code base)
 | the same, and it signs its return address (`paciasp`) | `Claim.FrameSigned` |
 | structs and arrays | `Claim.Memory.Works` |
 | the same, and it signs its return address | `Claim.Memory.WorksSigned` |
+| any of these that reads tables or texts of the file and does not sign | `Claim.Memory.WorksWith`, see [A table of the file](#a-table-of-the-file) |
 
 Almost every function of an Ubuntu package signs its return address. Then the proof gets two more facts, `sign` and `user` above. The steps of `paciasp` and `autiasp` need them. They are conditions of your theorem: read [Branch protection](../MATRIX.md#branch-protection), and name them in your letter.
 
 **2. Your own conditions can't speak of the load address.** Otherwise a theorem could hold for one address only and look as if it held for all. So `check` refuses if:
-- `base` stands anywhere but in `code base`,
+- `base` stands anywhere but in `code base` (in `WorksWith` it is also the second argument),
 - `allowed` uses the state in another way than `Claim.arg bits s r` with a number r from 0 to 7. Definitions of your own are opened and read, too,
 - `blocks`, `arrays` or `inputs` name another register than x0 to x7, or there are more than 64 blocks and arrays,
 - the fields (`parts`) of a block are not in order, overlap, reach beyond its end, or have another size than 1, 2, 4 or 8 bytes. Each must start at a multiple of its size. Write a field of 16 bytes as two of 8, and one at an odd place as single bytes,
@@ -48,6 +49,20 @@ Almost every function of an Ubuntu package signs its return address. Then the pr
 **4. Every run.** `always` of [every-run.md](every-run.md) works here, too, for each load address. That page shows how to write it. Every.lean has it also for `FrameSigned` and `WorksSigned`. Nobody has tried `interrupted` with these files, and for the two signed claims there is no such theorem.
 
 **5. If the kernel can't decide something about `base`,** say first what it is about. `base` is a variable, and `decide` works only without variables. Example: `(show Layout.retOK Steps.unset.listing 8 = true by decide +kernel)` in place of `by decide +kernel`.
+
+## A table of the file
+
+Read part A of [program-data.md](program-data.md) first: how to find the table, and how to see that it is constant. Then these things are different:
+
+- **The commands.** Give `--constant NAME` to `listing`, `paths` and `check`, the same each time. `listing` then takes an `adr`, or an `adrp` with the `add` or the load that belongs to it, if the address lies in a table that you named. At most 7 instructions may stand in between, no branch among them, and none that names the register.
+- **The claim.** `Claim.Anywhere fun base => Claim.Memory.WorksWith [] base [table] (code base) [] blocks arrays …`. Both `[]` stay empty. In `def table : Constant := ⟨0x530, [48, 49, …]⟩` the number is the address that `readelf -sW` prints, without the load address. In memory the table lies at `base + 0x530`. Import `CertiFFI.Card.Entry.CallSafety.AnywhereConstants`.
+- **The address.** `adrp_add_moved`, `adrp_off_moved` (a load directly behind `adrp`) and `adr_moved` in that file say which address the register holds. Their premise `file` speaks of the file only: `by decide +kernel`. `FileData.at_entry` gives `span…` and `perm…` for a load from the table.
+- **`value` and `steps`,** too, may use the state only as `Claim.arg bits s r` with a number r from 0 to 7.
+- **The example** says `SmallWith` in the place of `Small`: at most 16 tables, and a stricter limit on the sizes. The stack and all blocks and arrays count once, and once more for each table; the code and the tables count, too. `check` prints the whole type.
+
+`check` compares the bytes with the file, as for a program with fixed addresses. It refuses `--constant` here together with `--any-address`, `--callee`, `--assumed`, `--library` or `--never`, and in a function that signs its return address.
+
+**What the statement leaves out.** It speaks only of load addresses at which the code and the tables don't overlap the caller's memory or the stack. `check` does not count how many addresses that leaves for a call. With the limit in the example only few are left out, but the statement has no such limit: with very large blocks and many tables, few addresses or none can be left.
 
 ## What you can tell the person
 

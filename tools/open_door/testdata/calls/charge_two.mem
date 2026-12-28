@@ -1,0 +1,3 @@
+struct Meter size 12 align 4 [used : U32 @ 0, limit : U32 @ 4, rounds : U32 @ 8]
+memory (c : rwStruct Meter @ x0) (n : U32 @ x1) (more : U32 @ x2) returns U32 @ x0
+  stack 48 calls restart

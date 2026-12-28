@@ -3,12 +3,16 @@
 from dataclasses import replace
 from pathlib import Path
 from runpy import run_path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from . import linked_placement, linked_reuse, linked_segments, linked_symbols
-from .cli import generate_from_listings
-from .linked_cost import costs
+# The fixture imports `walk_gen`, not `tools.walk_gen`. Use the same here: with both names Python loads the modules twice, and `rendering()` of the
+# fixture's owner is not seen by the generator.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from walk_gen import linked_placement, linked_reuse, linked_segments, linked_symbols
+from walk_gen.cli import generate_from_listings
+from walk_gen.linked_cost import costs
 
 
 # Load the same program-owned inputs as the independent Lean fixture.

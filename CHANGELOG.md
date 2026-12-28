@@ -46,6 +46,11 @@
   prints these definitions under WHAT IT USES FROM THE FILES. It now looks for signs and numbers of this kind, and a line
   that begins with ATTENTION names what it finds. It may miss some, and there is no such line for names. So still read
   all of the definitions.
+- **Repaired: `memory` wrote files that Lean refused (proofs by hand).** We tried about 150 short descriptions with
+  structs and called functions, and about 180 with arrays. Where Lean refused the file although the description was fine,
+  `memory` now writes a proof that compiles. Where `memory` can't write a proof, it says so before it writes anything:
+  more than 8 structs, a struct of more than 65,536 bytes, one register for an address and a number, `calls` together
+  with `assumes`. The repair changes no statement, and nothing false was accepted.
 - **Repaired: `check` did not name every way out of a function (proofs by hand).** If the last instruction of a
   function can run on into the code behind it, `check` said nothing about that. Now it names this code. That also
   happens after a call that never comes back, such as `abort`, because `check` can't know that. With `--callee` or
@@ -65,9 +70,13 @@
 - **Proofs by hand: `memory` now also writes proofs for functions that save registers on their own stack and call
   other functions of your program.** Name the stack bytes and the called functions in one line: `stack 32 calls
   zero_count`. A called function may get structs and whole arrays. Each called function needs a description and a
-  proof of its own.
-  A function may also keep whole 64-bit values on its own stack, for example over a call. Smaller values, vector
-  registers and local variables whose address goes to another function are still refused.
+  proof of its own, and may call others itself.
+  A function may also keep values of 8 to 64 bits on its own stack, for example over a call, and hand a struct or an
+  array of fixed length on its own stack to a called function. Vector registers are still refused.
+- **Proofs by hand: `memory` can describe more functions.** The length of an array may be an `int` or another number of
+  32 bits; if an `int` is negative, the array has no elements. An array may stand behind a struct that may be NULL; without
+  the struct it has no elements. And a struct or an array that the function only writes can be described as `outStruct`
+  or `outArray`. Then the caller need not fill it first.
 - **Proofs by hand: a function may end with a jump into another one.** Compilers often turn `return f(x);` into a plain
   jump. Until now the commands refused that. `paths` and `check` now accept it with `--callee f`, if `f` has a proof,
   too, and `memory` writes the step for it. Neither of the two functions may use vector registers. A jump with a
@@ -76,11 +85,17 @@
 - **Proofs by hand: tables and texts of the program file.** `check` now compares such data with the program file, if
   you name it: `--constant NAME`. The bytes then stand in the statement, in the new claim `CertifiedWith`. `check`
   refuses a wrong byte, and memory that the program can write. The theorem holds only if these bytes still stand there
-  when the function is called; nobody checks that. Only for program files with fixed addresses, only for functions
-  that call nothing, and not for functions that sign their return address. See
+  when the function is called; nobody checks that. The function may call others that have a proof, and these
+  may read tables, too. In a program or library that Linux loads at any address it may not call others. Not for
+  functions that sign their return address. See
   [program-data.md](docs/by-hand/program-data.md). For a function that `memory` can describe, one word in the
   description is enough, for example `constants price : U16 length 4`: `memory` then writes the statement, the rules
   for the loads and the example.
+- **Proofs by hand: functions whose name Lean can't use, and functions that share a name.** gcc makes copies and pieces
+  of functions, with names like `quorem.isra.0`, and two C files may each have a function `common`. The commands refused
+  both. Now you choose a name of your own and say which function you mean, for example
+  `--function 'quorem_isra from "quorem.isra.0"'`, also for `--callee` and `--assumed`. See chapter 1 of the handbook.
+  Not yet for files that Linux loads at any address, and `memory` can't use such a name for a called function yet.
 - If a function only reads a struct and the pointer to it may be NULL, the tool runs one example with the struct and
   one with NULL (with several such pointers, one for each combination). It now checks more strictly that each
   example is of the kind that it stands for. The tool writes these examples itself.
@@ -112,12 +127,18 @@
   again. For calls that Linux interrupts there is no such theorem for these functions.
 - **Proofs by hand: programs and libraries that Linux loads at any address.** Most installed programs are of this kind.
   Until now `listing`, `paths` and `check` refused them. Now they read them, for functions that use nothing but their
-  arguments, the memory that these point to, and their own stack. The theorem holds for every load address. Few
-  functions are of this kind: in `bash` 68 of the 1,671 that the file names. Three claim texts are new: `Anywhere` says
+  arguments, the memory that these point to, their own stack, and constant tables or texts of the file. The theorem
+  holds for every load address. Without such a table few functions are of this kind: in `bash` 68 of the 1,671 that
+  the file names. Three claim texts are new: `Anywhere` says
   it for every load address, and `FrameSigned` and `WorksSigned` are for functions that sign their return address, as
   most functions of Ubuntu packages do. If a file is built for BTI, only direct calls are covered. One thing is trusted
   in addition: what Linux and the loader do with the file. `check` says it in its answer. `certify` still refuses these
-  programs, so there is no pass. A new page of the handbook shows the way, with the example `unset`.
+  programs, so there is no pass. A new page of the handbook shows the way, with the examples `unset` and `hexdigit`.
+- **Proofs by hand: 32-bit values.** `docs/by-hand/Values.lean` now also has lemmas and examples for 32-bit registers
+  (`add`, `sub`, `and`, `movz`, `movn`, `cmp` and the conditions after it, `ccmp`, `csel` and its relatives) and for
+  halfword loads. Before, it covered only 64-bit registers. The library itself is unchanged.
+- **Proofs by hand: `listing` and `paths` warn if two loads or stores through one pointer ask for alignments that can't
+  both hold.** Nothing is refused, and the files that they write are the same.
 - **Proofs by hand: functions that use vector registers.** Compilers often copy a struct through vector registers.
   Before, the commands for proofs by hand could not handle such a function. The new claim `WorksVector` allows it, for
   functions that use these registers only to load and store data. It demands more of the caller and promises less: the

@@ -33,7 +33,7 @@ A block is ⟨place, size, alignment, fields, use, may be NULL, loose⟩. A fiel
 - Leave the last Bool, `loose`, at `false`. It would allow the function to destroy bytes that you named nowhere.
 - `fun _ _ _ => 0` is the stack: these functions use none. **A function with a stack frame needs that number, and the 0 behind it in `Certified`.** This page doesn't show it.
 
-**`Works` alone can be true and say nothing.** So prove `Certified`, as `Example.runs` does. It contains `Works`, a check of the statement by the kernel, and one call that meets every condition.
+**`Works` alone can be true and say nothing.** So prove `Certified`, as `Example.runs` does. It contains `Works`, a check of the statement by the kernel, and one call that meets every condition. What this call needs stands in [chapter 10](README.md#10-the-example-state).
 
 ## The proof: one new step
 
@@ -57,7 +57,7 @@ have there : inner.base s = q.2.1[0] := g0.pointer slot      -- the number in th
 
 **Two written structs.** After a store into one, show that the other is as before. It follows from the condition that they lie apart: `ApartAll.store`.
 
-**If Lean runs into `maximum number of heartbeats`:** write a small theorem for the registers and one for the memory after each store, with all arguments named, as `registers7` and `memory7` in `touch`. In our case that took the proof from a time-out after 289 seconds to 38 seconds.
+**If Lean runs into `maximum number of heartbeats`:** write a small theorem for the registers and one for the memory after each store, with all arguments named, as `registers7` and `memory7` in `touch`. In our case that took the proof from a time-out after 289 seconds to 38 seconds. There are other causes, also in a loop that only reads: see [slow-proofs.md](slow-proofs.md).
 
 ## What to tell the person, besides chapter 11
 

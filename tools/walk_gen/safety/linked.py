@@ -56,8 +56,49 @@ def _tables(data):
     return sections, segments
 
 
+def _choose(data, sections, name):
+    """The one function that `name` means, if it carries a choice: `symbol`, the name in the symbol table, letter by letter, and at most one of
+    `file` (the FILE entry before a local symbol) and `at` (the address where the function begins). `name` itself is the author's own word and
+    says nothing about the file. tools/open_door/check.py chooses with a reader of its own. Neither may use the code of the other."""
+    symbol, file, at = name.symbol, getattr(name, "file", None), getattr(name, "at", None)
+    require(isinstance(symbol, str) and symbol and (file is None or isinstance(file, str) and file) and (at is None or type(at) is int),
+            f"{name}: the choice of the function can't be read")
+    require(file is None or at is None, f"{name}: a source file and an address, only one of them can choose the function")
+    hits, picked_at_start = set(), False
+    for _, kind, _, _, off, size, link, _, _, stride in sections:
+        if kind != 2:
+            continue
+        require(stride == 24 and size % stride == 0, "invalid symbol table")
+        require(link < len(sections) and sections[link][1] == 3, "missing string table")
+        strings, source = _slice(data, *sections[link][4:6]), None
+        for pos, info, _, idx, pc, length in struct.iter_unpack("<IBBHQQ", _slice(data, off, size)):
+            end = strings.find(b"\0", pos)
+            require(end >= 0, "invalid symbol name")
+            text, binding, sort = strings[pos:end], info >> 4, info & 15
+            if sort == 4:  # A FILE entry: the local symbols behind it come from this source file, up to the next entry.
+                source = text
+                continue
+            if text != symbol.encode() or not idx or sort not in (2, 10):  # Undefined, or no function: data can have the same name.
+                continue
+            if file is not None and (binding != 0 or source != file.encode()) or at is not None and pc != at:
+                continue
+            picked_at_start |= sort == 10
+            hits.add((pc, length, idx))
+    where = f" under {file}" if file is not None else f" at {at:#x}" if at is not None else ""
+    require(hits, f"{name}: the program has no function {symbol!r}{where}")
+    require(not picked_at_start, flags.ifunc(symbol))
+    require(len(hits) == 1, f"{name}: the program has {len(hits)} functions {symbol!r}{where}")
+    (pc, length, idx), = hits
+    require(idx < len(sections), f"{name}: {symbol!r} lies in no section")
+    return pc, length, sections[idx]
+
+
 def _symbols(data, sections, wanted, entries=None, chosen=None):
-    """Extents of the wanted functions. `entries` collects every function name by address."""
+    """Extents of the wanted functions. `entries` collects every function name by address. A name that carries a choice (`symbol`) is found by
+    `_choose`, and a function that is really called like it is not meant."""
+    choices = [name for name in wanted if getattr(name, "symbol", None) is not None]
+    if choices:
+        wanted = {name for name in wanted if getattr(name, "symbol", None) is None}
     found, other = {}, set()
     for _, kind, _, _, off, size, link, _, _, stride in sections:
         if kind != 2:  # SHT_SYMTAB. Dynamic symbols may mirror the same definitions.
@@ -85,6 +126,9 @@ def _symbols(data, sections, wanted, entries=None, chosen=None):
             found[name] = pc, length, sections[idx]
     for name in sorted(other - found.keys()):
         require(False, f"not a function: {name}")
+    for name in choices:
+        require(name not in found, f"ambiguous name {name}")
+        found[name] = _choose(data, sections, name)
     return found
 
 

@@ -1,0 +1,2 @@
+struct Reading size 8 align 4 [value : U32 @ 0, unit : U16 @ 4, valid : U8 @ 6, channel : U8 @ 7]
+memory (r : outStruct Reading @ x0) (v : U32 @ x1) (u : U32 @ x2) (ok : U32 @ x3) returns void

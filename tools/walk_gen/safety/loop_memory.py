@@ -53,7 +53,7 @@ def access(row, *, frame=False):
     zero = rt == 31 and row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost", "strbPre", "strhPre", "strhPost")
     wide = frame == OPEN_FRAME
     link = rn == 31 and (row.fields == LINK.get(row.tag) or wide and row.tag in LINK and rt != 31)
-    slot = frame and (size == 8 or wide and size == 4) and (link or row.tag in ("ldrU", "strU", "ldur", "stur"))
+    slot = frame and ((size == 8 or wide and size == 4) and (link or row.tag in ("ldrU", "strU", "ldur", "stur")) or wide and size in (1, 2) and row.tag in ("ldrbU", "strbU", "ldrhU", "strhU"))
     if row.tag in LINK and (rn == 31 or row.tag == "strPre") and not (frame and link):
         need = "is supported on SP only" if row.tag == "strPre" else "needs an ordinary base and data register. On SP it is supported only"
         raise Unsupported(f"{row.tag} {need} in str x30, [sp, #-16]! or ldr x30, [sp], #16, in a declared frame")

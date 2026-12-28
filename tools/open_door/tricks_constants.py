@@ -45,7 +45,7 @@ def Claimed (data : List Constant) : Prop := W [] 0#64 data code every
 """
 ONE, TWO = (PRICE,), (PRICE, TEXT)
 FORM, BYTES, PLACE = "must be CertiFFI.Card.Entry.CallSafety.Claim.Memory.CertifiedWith, with nothing in front of it", "in the program file differ", "another address than the one given"
-EMPTY, INPLACE, BESIDE, ALONE = "must be the empty list, written []", "write the list of constants out in place", "beside the list of constants", "Give each constant with --constant"
+EMPTY, INPLACE, BESIDE, ALONE = "must be the empty list, written []", "write the list of constants out in place", "beside the lists of assumed functions and constants", "Give each constant with --constant"
 # name: (the statement, the constants in the file, a part of the refusal or None)
 TRICKS = {
     "honest": (f"W [] 0#64 [{P}] code every", ONE, None),
@@ -66,7 +66,7 @@ TRICKS = {
     "the list behind a name": ("W [] 0#64 table code every", ONE, INPLACE),
     "the list as a sum": ("W [] 0#64 ([price] ++ []) code every", ONE, INPLACE),
     "an assumed function": (f"W [someone] 0#64 [{P}] code every", ONE, EMPTY),
-    "no assumed function, behind a name": (f"W nobody 0#64 [{P}] code every", ONE, EMPTY),
+    "no assumed function, behind a name": (f"W nobody 0#64 [{P}] code every", ONE, "write the list of assumed functions out in place"),
     "another load address": (f"W [] 0x1000#64 [{P}] code every", ONE, "the load address in"),
     "another name for the code": (f"W [] 0#64 [{P}] other every", ONE, "written as that name"),
     "a second code that is called": (f"V [] 0#64 [{P}] code [second] every", ONE, "names called codes"),
@@ -80,8 +80,8 @@ TRICKS = {
     "the claim without its certificate": (f"WorksWith [] 0#64 [{P}] code [] [] [] [] [] false 18 .void [] every (fun _ _ _ => 0) none (fun _ _ _ => ((), (), ()))", ONE, FORM),
     "other bytes in the conditions": (f"W [] 0#64 [{P}] code more", ONE, BESIDE),
     "an assumed function in the conditions": (f"W [] 0#64 [{P}] code called", ONE, BESIDE),
-    "the end for assumed functions in the conditions": (f"W [] 0#64 [{P}] code ended", ONE, "EndedLibrary beside the list of constants"),
-    "a word for assumed functions in the conditions": (f"W [] 0#64 [{P}] code floats", ONE, "LowFloats beside the list of constants"),
+    "the end for assumed functions in the conditions": (f"W [] 0#64 [{P}] code ended", ONE, "EndedLibrary " + BESIDE),
+    "a word for assumed functions in the conditions": (f"W [] 0#64 [{P}] code floats", ONE, "LowFloats " + BESIDE),
     "nothing given with --constant": (f"W [] 0#64 [{P}] code every", (), ALONE),
     "an empty list, nothing given": ("W [] 0#64 [] code every", (), ALONE),
     "bytes in a claim of one's own, nothing given": ("∀ s : State, FileData s 0#64 [wrong] → True", (), ALONE),

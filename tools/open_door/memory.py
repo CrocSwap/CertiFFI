@@ -35,7 +35,9 @@ CALLS = "CertiFFI.Card.Entry.CallSafety.MemoryCall"
 WITH = "CertiFFI.Card.Entry.CallSafety.NowAssumed"           # a called function is only assumed
 TABLES = "CertiFFI.Card.Entry.CallSafety.MemoryConstants"      # the function reads constants of the program file
 JUMP = "CertiFFI.Card.Entry.CallSafety.MemoryJump"
+TABLE_CALLS = "CertiFFI.Card.Entry.CallSafety.MemoryConstantsCall"  # the function calls another one that reads constants
 ROWS = "CertiFFI.Card.Entry.CallSafety.MemoryCallRows"       # a called function gets arrays
+AMOUNTS = "CertiFFI.Card.Entry.CallSafety.MemoryAmounts"     # computed array lengths
 KEYWORDS = {"def", "end", "from", "in", "then", "else", "if", "match", "with", "fun", "let", "do", "at", "by", "have", "show", "open", "where",
             "theorem", "structure", "class", "instance", "variable", "section", "namespace", "import", "Type", "Prop", "Sort", "example", "deriving",
             "s", "m", "m0", "E", "V", "p", "i", "k", "data", "now", "call", "given", "out"}
@@ -55,6 +57,37 @@ TAKEN = {"State", "Mem", "After", "Call", "Env", "Area", "Obj", "Now", "Here", "
 def name(f):
     """A field as Lean reads it."""
     return f"«{f}»" if f in LEAN else f
+
+
+def source_in(text):
+    """The description in the head of a Memory.lean that `compared` has accepted, as the author wrote it."""
+    begin = next(b for b in (BEGIN, ASSUMED.partition("{source}")[0]) if text.startswith(b))
+    return text[len(begin):text.index(END)]
+
+
+def behind_null(m):
+    """For the reader of a claim: what it says about each array behind a struct that may be NULL, one sentence or two for each."""
+    things, out = {t.name: t for t in (*m.structs, *m.arrays)}, []
+    for t in m.arrays:
+        chain, at = [], t
+        while at.of:
+            at = things[at.of[0]]
+            if at.null:
+                chain.append(at.name)
+        if chain:
+            none = f"If {chain[0]} is NULL" if len(chain) == 1 else f"If one of {', '.join(reversed(chain))} is NULL"
+            out.append(f"{none}, {t.name} has no elements. If {t.of[0]} is there and the address in {t.of[0]}.{t.of[1]} is 0, rely on the statement only for a call in which {t.name} has no elements.")
+    return out
+
+
+def signed_lengths(m):
+    """For the reader of a claim: what a length with a sign means, one sentence for each array that has one."""
+    out = []
+    for t in m.arrays:
+        if t.length[-1] is True:
+            number = t.length[2] if t.length[0] == "x" else ".".join(t.length[1:3])
+            out.append(f"{number} is a number with a sign here. If it is negative, {t.name} has no elements.")
+    return out
 
 
 def tuple_(x, things):
@@ -90,8 +123,9 @@ def clean_requires(text, things):
     """
     gen = {"s", "x", "ys", "E", "m0", "model", "V", "plan", "u", "out", "code", "listing",
            "blocks", "arrays", "call", "given", "supply", "ok", "apart", "r", "w"}
-    args = set(things)
-    fields = {n for t in things.values() if t.struct for n, _, _ in t.struct.fields}
+    fills = {nm for nm, t in things.items() if getattr(t, "fill", False)}
+    args = set(things) - fills
+    fields = {n for t in things.values() if t.struct and not getattr(t, "fill", False) for n, _, _ in t.struct.fields}
     dot_ok = args | fields | _REQ_WORDS              # only directly after a dot
     ornull = {nm for nm, t in things.items() if getattr(t, "null", False)}   # m.ARG.isSome / isNone
     DIGITS, HEX = "0123456789", "0123456789abcdefABCDEF"
@@ -133,7 +167,7 @@ def clean_requires(text, things):
     frames = [set()]                                 # in-scope binders per open bracket; frames[0] = top level
 
     def fresh(nm, np):
-        if (nm == "m" or nm in args or nm in fields or nm in _REQ_WORDS or nm in {"isSome", "isNone"} or nm in gen
+        if (nm == "m" or nm in things or nm in fields or nm in _REQ_WORDS or nm in {"isSome", "isNone"} or nm in gen
                 or nm in _REQ_RESERVED or nm in LEAN or nm == "sorry" or nm in _REQ_TYPES
                 or nm[0].isupper() or any(nm in f for f in frames)):
             stop(f"requires: the bound variable {nm!r} at character {np + 1} must be a new lowercase "
@@ -203,6 +237,9 @@ def clean_requires(text, things):
                     if not (k >= 2 and toks[k - 2][0] == "id" and toks[k - 2][1] in ornull):
                         stop(f"requires: {val!r} at character {pos + 1} is allowed only directly after "
                              f"an argument declared `or null`, as in m.c.{val}")
+                elif val in fills and (k >= 2 and toks[k - 2][1] == "m" or val not in dot_ok):
+                    kind_s = "outStruct" if things[val].struct else "outArray"
+                    stop(f"requires: {val!r} at character {pos + 1} is an {kind_s} and has no initial value to require")
                 elif val not in dot_ok:
                     stop(f"requires: {val!r} at character {pos + 1} may not follow a dot "
                          f"(only a field, an argument, or one of {', '.join(sorted(_REQ_WORDS))})")
@@ -249,7 +286,8 @@ class Thing:
     reg: int = None            # its address: in this register, or
     of: tuple = None           # in this field (thing, field)
     null: bool = False
-    length: tuple = None       # (factor, thing, field) or (n,) or ("x", register)
+    fill: bool = False
+    length: tuple = None       # (factor, thing, field, signed) or (n,) or ("x", register, name, factor, bits, signed)
     positions: list = field(default_factory=list)
 
 
@@ -305,6 +343,8 @@ def read_struct(line):
         end = o + b
     if end > size:
         stop(f"struct {name}: the last field ends at {end}, but the size is {size}")
+    if size > 65536:
+        stop(f"struct {name}: size {size} is larger than 65536, the limit of the library")
     if align not in (1, 2, 4, 8, 16) or size % align or any(b > align for _, b, _ in fields):
         stop(f"struct {name}: align {align} does not fit the size or a field")
     return Struct(name, size, align, fields, signed)
@@ -345,13 +385,17 @@ def read(text):
         name, what = m[1], m[2]
         if name in things or name in KEYWORDS or name in [n for n, *_ in numbers]:
             stop(f"the name {name} is taken. Choose another one")
-        if s := re.fullmatch(rf"(ro|rw)Struct ({NAME}) @ (x[0-7]|{NAME}\.{NAME})( or null)?", what):
+        if s := re.fullmatch(rf"(ro|rw|out)Struct ({NAME}) @ (x[0-7]|{NAME}\.{NAME})( or null)?", what):
             if s[2] not in layouts:
                 stop(f"{name}: no struct line for {s[2]}")
-            t = Thing(name, s[1] == "rw", struct=layouts[s[2]], null=bool(s[4]))
+            if s[1] == "out" and s[4]:
+                stop(f"{name}: `outStruct ... or null` is not supported")
+            t = Thing(name, s[1] in ("rw", "out"), struct=layouts[s[2]], null=bool(s[4]), fill=s[1] == "out")
             structs.append(t)
-        elif s := re.fullmatch(rf"(ro|rw)Array ([UI]\d+) @ (x[0-7]|{NAME}\.{NAME}) length (?:(\d+) \* )?({NAME}\.{NAME}|\d+|{NAME})", what):
-            t = Thing(name, s[1] == "rw", size=BITS[s[2]] // 8)
+        elif s := re.fullmatch(rf"(ro|rw|out)Array ([UI]\d+) @ (x[0-7]|{NAME}\.{NAME}) length (?:(\d+) \* )?({NAME}\.{NAME}|\d+|{NAME})( or null)?", what):
+            if s[6]:
+                stop(f"{name}: `{s[1]}Array ... or null` is not supported")
+            t = Thing(name, s[1] in ("rw", "out"), size=BITS[s[2]] // 8, fill=s[1] == "out")
             t.length = (int(s[4] or 1), s[5])
             arrays.append(t)
         elif s := re.fullmatch(r"([UI]\d+) @ x([0-7])", what):
@@ -372,25 +416,29 @@ def read(text):
         if what.isdigit():
             t.length = (factor * int(what),)
         elif "." in what:
-            t.length = (factor, *what.split("."))
-            find(things, t.length[1:], None, f"{t.name}: its length")
-            if t.length[2] in things[t.length[1]].struct.signed:
-                stop(f"{t.name}: its length {what} is a number with a sign. The library reads a length without one: -1 would be read as the largest number of its size. "
-                     "If the function treats a negative number as 'no elements', this memory line cannot say it. If the number is never negative, "
-                     "write U32 or U64 and tell the reader that calls with a negative number are left out")
+            s_name, f_name = what.split(".")
+            find(things, (s_name, f_name), None, f"{t.name}: its length")
+            t.length = (factor, s_name, f_name, f_name in things[s_name].struct.signed)
         else:
-            reg = [r for n, _, r in numbers if n == what]
-            if not reg:
+            found = [(b, r) for n, b, r in numbers if n == what]
+            if not found:
                 stop(f"{t.name}: no number {what} for its length")
-            if factor != 1 or [b for n, b, _ in numbers if n == what] != [64]:
-                stop(f"{t.name}: a length in a register must be a U64, without a factor")
-            if signs[what]:
-                stop(f"{t.name}: its length {what} is a number with a sign. The library reads a length without one")
-            t.length = ("x", reg[0], what)
+            bits, reg = found[0]
+            if bits not in (32, 64):
+                stop(f"{t.name}: a length in a register must be 32 or 64 bits (U32, I32, U64 or I64), not {bits} bits")
+            t.length = ("x", reg, what, factor, bits, signs[what])
+        if t.fill:
+            if t.of and things[t.of[0]].null:
+                stop(f"{t.name}: an outArray behind {t.of[0]}, which may be NULL, is not supported yet")
+            if t.length[0] == "x" and (t.length[3] != 1 or t.length[4] != 64 or t.length[5]):
+                stop(f"{t.name}: an outArray with a C int or scaled register length ({t.length[2]}) is not supported yet; its length in a register must be a U64 without a factor")
+            if len(t.length) == 4 and (t.length[0] != 1 or t.length[3]):
+                stop(f"{t.name}: an outArray with a signed or scaled length ({t.length[1]}.{t.length[2]}) is not supported yet")
         if t.of and things[t.of[0]].null:
-            stop(f"{t.name}: an array behind {t.of[0]}, which may be NULL, is not supported yet")
-        if len(t.length) == 3 and t.length[0] != "x" and things[t.length[1]].null:
-            stop(f"{t.name}: a length in {t.length[1]}, which may be NULL, is not supported yet")
+            if not (len(t.length) == 4 and t.length[1] == t.of[0]):
+                stop(f"{t.name}: an array behind {t.of[0]}, which may be NULL, must take its length from a field of {t.of[0]} (not fixed, not in a register, and not in another struct)")
+        elif len(t.length) == 4 and things[t.length[1]].null:
+            stop(f"{t.name}: a length in {t.length[1]}, which may be NULL, is allowed only for an array behind {t.length[1]}")
     for t in structs:
         if t.of and things[t.of[0]].null and not t.null:
             stop(f"{t.name}: a struct behind {t.of[0]}, which may be NULL. Then there may be no {t.name} either: write `or null` for it, too")
@@ -408,6 +456,8 @@ def read(text):
             stop(f"position {'.'.join(f)}: {a} is no array")
         if things[f[0]].null or f in position or f in [t.of for t in things.values()]:
             stop(f"position {'.'.join(f)}: not for a field of a struct that may be NULL, not twice, and not for a field that is the address of something")
+        if things[a].of and things[things[a].of[0]].null:
+            stop(f"position {'.'.join(f)}: {a} stands behind {things[a].of[0]}, which may be NULL. That is not supported yet")
         position[f] = a
     held = [t.reg for t in things.values() if t.reg is not None]
     if len(set(held)) != len(held) or len({r for *_, r in numbers}) != len(numbers):
@@ -420,10 +470,14 @@ def read(text):
     if two := [f for f in places if places.count(f) > 1]:
         stop(f"{'.'.join(two[0])} is the address of two things. They would have to lie apart, so the claim would say nothing about any call")
     for t in arrays:
-        if t.length[0] in (0,):
+        if (len(t.length) == 1 and t.length[0] == 0) or (t.length[0] == "x" and t.length[3] == 0) or (len(t.length) == 4 and t.length[0] == 0):
             stop(f"{t.name}: a length of 0 elements. The array would have no element")
-        if len(t.length) == 3 and t.length[0] != "x" and (t.length[1:] in places or t.length[1:] in position):
-            stop(f"{t.name}: its length {'.'.join(t.length[1:])} is an address")
+        if (t.length[0] == "x" and t.length[3] > 65536) or (len(t.length) == 4 and t.length[0] > 65536):
+            stop(f"{t.name}: a factor above 65536 is not allowed")
+        if len(t.length) == 4 and (t.length[1:3] in places or t.length[1:3] in position):
+            stop(f"{t.name}: its length {'.'.join(t.length[1:3])} is an address")
+        if t.length[0] == "x" and t.length[1] in held:
+            stop(f"{t.name}: its length {t.length[2]} is in x{t.length[1]}, which holds an address")
     stack, calls, assumes = int(m[4] or 0), m[5].split(", ") if m[5] else [], m[6].split(", ") if m[6] else []
     if m[4] and ((not stack and not calls) or stack % 16 or stack > 1 << 20):
         stop(f"stack {stack}: the number must be a multiple of 16, from 16 to {1 << 20}")
@@ -437,10 +491,18 @@ def read(text):
         stop("a field with `position` in a function with `stack` is not supported yet")
     requires = clean_requires(m[8], things) if m[8] else None
     constants = tables(m[7], {*things, *(n for n, *_ in numbers), *layouts, *calls, *assumes}) if m[7] else []
-    if constants and (calls or assumes or position):
-        stop("`constants` together with `calls`, `assumes` or `position` is not supported yet")
+    if constants and (assumes or position):
+        stop("`constants` together with `assumes` or `position` is not supported yet")
+    if any(t.fill for t in structs) and assumes:
+        stop("an outStruct together with `assumes` is not supported yet")
+    if any(t.fill for t in arrays) and assumes:
+        stop("an outArray together with `assumes` is not supported yet")
+    if calls and assumes:
+        stop("`calls` and `assumes` in one function are not supported together yet")
     if not things and not constants:
         stop("no struct and no array")
+    if len(structs) > 8:
+        stop(f"{len(structs)} structs: the library supports at most 8")
     return Memory(structs, arrays, numbers, (BITS[m[1]], int(m[2])) if m[1] else None, position, requires, stack, calls, assumes, constants)
 
 
@@ -464,6 +526,8 @@ def find(things, place, size, what):
     t = things.get(place[0])
     if t is None or t.struct is None:
         stop(f"{what}: {place[0]} is no struct named before")
+    if t.fill:
+        stop(f"{what}: {place[0]} is an outStruct and has no initial value to read")
     f = [f for f in t.struct.fields if f[0] == place[1]]
     if not f or (size and f[0][1] != size):
         stop(f"{what}: struct {t.struct.name} has no field {place[1]}" + (f" of {size} bytes" if size else ""))
@@ -523,6 +587,18 @@ def assumes_of(text):
     return list(read(text[len(BEGIN):text.index(END)]).assumes) if text.startswith(BEGIN) and END in text else []
 
 
+def needs_amounts(m):
+    """Whether this description uses a `.computed` length that relies on MemoryAmounts."""
+    for t in m.arrays:
+        if t.length[0] == "x":
+            _, _, _, k, b, signed = t.length
+            if k != 1 or b != 64 or signed:
+                return True
+        elif len(t.length) == 4 and t.length[3]:
+            return True
+    return False
+
+
 def alone(name, writer):
     """What stands in front of section 3, as a file of its own. Of the files of this check it imports only the listing and, for functions that this one calls,
     their own files of this kind. No file that an author can write is among them."""
@@ -553,9 +629,11 @@ def compared(name, text, assumes=None):
         stop("Memory.lean does not begin with a description. The command `memory` writes this file")
     source = text[len(BEGIN):text.index(END)]
     rules = re.search(r"^import (CertiFFI\.\S+)$", text, re.M)
-    def rows(writer):
-        return ""
-    rows.rows = True                    # a called function gets arrays: this file imports one module of the library more, nothing else changes
+    def make_ways(rows=False, jumps=False, amounts=False):
+        def w(writer):
+            return ""
+        w.rows, w.jumps, w.amounts = rows, jumps, amounts
+        return w
 
     def writer():
         new = Writer(name, read(source), source, RULES)
@@ -565,12 +643,12 @@ def compared(name, text, assumes=None):
         new.bytes = written_bytes(text)
         return new
 
-    def jump(writer):
-        return ""
-    jump.jumps = True
-    choices = (None, lambda writer: "", rows)
-    if read(source).calls:
-        choices += (jump,)
+    choices = [None, make_ways(), make_ways(rows=True)]
+    m = read(source)
+    if m.calls:
+        choices += [make_ways(jumps=True), make_ways(jumps=True, amounts=True), make_ways(rows=True, amounts=True)]
+    if m.calls or m.assumes:
+        choices += [make_ways(amounts=True)]            # a called function has a computed length
     for ways in choices:
         if rules is None or rules[1] != RULES:
             break
@@ -587,8 +665,42 @@ class Writer:
         self.assumes = {}       # {name: (address, addresses of the calls, its Writer)}, from the program file
         self.bytes = {}         # {name: (address, bytes)} of the constants, from the program file
         self.all = m.structs + m.arrays
+        self.at = {t.name: i + 1 for i, t in enumerate(self.all)}
+        self.fills = [t for t in self.all if t.fill]
+        self.prefix_arrays = {t.name for t in m.arrays if t.fill and (len(t.length) != 1 or t.length[0] > 16)}
         self.lent = f"⟨true, below s {m.stack}, {m.stack}⟩"
         self.out = []
+
+    def is_prefix(self, t):
+        return not t.struct and t.fill and t.name in self.prefix_arrays
+
+    def is_fill_array(self, t):
+        return not t.struct and t.fill and t.name not in self.prefix_arrays
+
+    def fill_var_name(self, t):
+        return f"ys_{t.name}" if self.is_prefix(t) else f"ws_{t.name}"
+
+    def fill_type(self, t):
+        if t.struct:
+            return "List WrittenField"
+        if self.is_prefix(t):
+            return f"List (BitVec {8 * t.size})"
+        return f"List (Nat × BitVec ({t.size} * 8))"
+
+    def fill_params(self):
+        return " ".join(f"({self.fill_var_name(t)} : {self.fill_type(t)})" for t in self.fills)
+
+    def fill_implicit(self):
+        return " ".join(f"{{{self.fill_var_name(t)} : {self.fill_type(t)}}}" for t in self.fills)
+
+    def fill_names(self, overrides=None):
+        ov = overrides or {}
+        return " ".join(ov.get(t.name, self.fill_var_name(t)) for t in self.fills)
+
+    def here(self, mem="m", v="V", overrides=None):
+        if not self.fills:
+            return f"Here s m0 {mem} {v}"
+        return f"FillHere s m0 {mem} {self.fill_names(overrides)} {v}"
 
     def put(self, *lines):
         self.out += lines
@@ -659,26 +771,32 @@ class Writer:
             self.claim()
             self.put(f"end OpenDoor.{self.name}", "end", "")
             return "\n".join(self.out)
-        more = [f"OpenDoor.{self.name}.Paths", "CertiFFI.Card.Entry.CallSafety.TransferOps"] if ways else []
         self.jumps = bool(getattr(ways, "jumps", False))
-        more += ([WITH] if m.assumes else [JUMP if self.jumps else ROWS if getattr(ways, 'rows', False) else CALLS] if m.stack or self.jumps else [])
-        more += [TABLES] if m.constants else []
-        more += [f"OpenDoor.{c}.Memory" for c in m.calls] + [f"OpenDoor.{c}.Model" for c in m.assumes]
-        self.put(HEAD.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules, more="".join(f"\nimport {x}" for x in more)))
-        if m.assumes:
-            self.put("open CertiFFI.Card.Entry.CallSafety.Claim", "")
         self.values()
         self.claim()
+        if ways and hasattr(ways, "prepare"):
+            ways.prepare(self)
         self.objects()
         self.call()
         for t in self.all:
             self.struct_steps(t) if t.struct else self.array_steps(t)
         for i, t in enumerate(m.constants):
             self.table_steps(i, t)
+        self.finish_fill()
         self.finish()
         self.guarantee()
         if ways:
             self.put(ways(self))
+        more = [f"OpenDoor.{self.name}.Paths", "CertiFFI.Card.Entry.CallSafety.TransferOps"] if ways else []
+        more += ([WITH] if m.assumes else [JUMP if self.jumps else ROWS if getattr(ways, 'rows', False) and not m.constants else CALLS] if m.stack or self.jumps else [])
+        more += [TABLES] if m.constants else []
+        more += [TABLE_CALLS] if (m.constants and m.calls) else []
+        more += [AMOUNTS] if needs_amounts(m) or getattr(ways, "amounts", False) else []
+        more += [f"OpenDoor.{c}.Memory" for c in m.calls] + [f"OpenDoor.{c}.Model" for c in m.assumes]
+        head = [HEAD.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules, more="".join(f"\nimport {x}" for x in more))]
+        if m.assumes:
+            head += ["open CertiFFI.Card.Entry.CallSafety.Claim", ""]
+        self.out[:0] = head    # last, because only `ways` knows which call rules the text needs
         self.put(f"end OpenDoor.{self.name}", "end", "")
         return "\n".join(self.out)
 
@@ -716,19 +834,22 @@ class Writer:
         self.put("", "/-! ## 2. The claim -/")
         for t in m.structs:
             parts = ", ".join(f"⟨{o}, {b}, 1, []⟩" for _, b, o in t.struct.fields)
+            use = ".fill" if t.fill else ".update" if t.writes else ".read"
             self.put(f"abbrev {t.name}Block : Block := ⟨{self.place(t)}, {t.struct.size}, {t.struct.align}, [{parts}], "
-                     f"{'.update' if t.writes else '.read'}, {str(t.null).lower()}, false⟩")
+                     f"{use}, {str(t.null).lower()}, false⟩")
         for t in m.arrays:
             if len(t.length) == 1:
                 length = f".fixed {t.length[0]}"
             elif t.length[0] == "x":
-                length = f".reg {t.length[1]}"
+                _, r, _, k, b, signed = t.length
+                length = f".reg {r}" if k == 1 and b == 64 and not signed else f".computed (.reg {r} {b} {str(signed).lower()}) 0 1 {k}"
             else:
-                k, s, f = t.length
+                k, s, f, signed = t.length
                 src = self.thing(s)
                 _, b, o = find({s: src}, (s, f), None, t.name)
-                length = f".stored ({self.place(src)}) {o} {b}" if k == 1 else f".computed (.stored ({self.place(src)}) {o} {b} false) 0 1 {k}"
-            self.put(f"abbrev {t.name}Array : ArrayArg := ⟨{t.size}, {self.place(t)}, {length}, {'.update' if t.writes else '.read'}⟩")
+                length = f".stored ({self.place(src)}) {o} {b}" if k == 1 and not signed else f".computed (.stored ({self.place(src)}) {o} {b} {str(signed).lower()}) 0 1 {k}"
+            use = ".fill" if t.fill else ".update" if t.writes else ".read"
+            self.put(f"abbrev {t.name}Array : ArrayArg := ⟨{t.size}, {self.place(t)}, {length}, {use}⟩")
         bs, as_ = ", ".join(self.lean(t) for t in m.structs), ", ".join(self.lean(t) for t in m.arrays)
         self.put(f"abbrev blocks : List Block := [{bs}]", f"abbrev arrays : List ArrayArg := [{as_}]")
         for t in m.structs:
@@ -808,7 +929,7 @@ class Writer:
             self.list = "[" + ", ".join(f"{c}_" for c in m.assumes) + "]"
             self.statement = f"WorksWith {self.list} 0 [] code [{reaches}] blocks arrays [] [] true 18 ({answer}) [] allowed (fun _ _ _ => {m.stack}) none (value model)"
         if m.constants:
-            self.statement = (f"WorksWith [] 0#64 [{', '.join(t.name + '_' for t in m.constants)}] code [] blocks arrays [] [] false 18 ({answer}) [] allowed "
+            self.statement = (f"WorksWith [] 0#64 [{', '.join(t.name + '_' for t in m.constants)}] code [{reaches}] blocks arrays [] [] false 18 ({answer}) [] allowed "
                               f"(fun _ _ _ => {m.stack}) none (value model)")
         self.put("/-- **The statement.** `model` gets the memory and the numbers" + (f" {', '.join(n for n, *_ in m.numbers)}" if m.numbers else "") + " and gives " +
                  " and ".join(x for x in ("the result" if ret else "", "the memory afterwards" if gives else "") if x) + ". -/",
@@ -871,6 +992,30 @@ class Writer:
                  "def touched (s : State) (m0 : Mem) : List Area := (objects s m0 m0).map Obj.area",
                  "/-- `Here s m0 m V`: the call began with the values `m0`, the memory `V` of this moment holds the values `m`, and nothing else has changed. -/",
                  "abbrev Here (s : State) (m0 m : Mem) (V : Bytes) : Prop := Now s (touched s m0) (objects s m0 m) V")
+        if self.fills:
+            fobjs = [f"stackObj s {m.stack}"]
+            for t in m.structs:
+                if t.fill:
+                    fobjs.append(f"fillObj s {t.name}Block ws_{t.name}")
+                else:
+                    cells = f"m.{t.name}.map {t.name}Cells" if t.null else f"{self.cells(t)} m.{t.name}"
+                    fobjs.append(f"{'maybeObj' if t.null else 'blockObj'} s {t.name}Block (by decide) ({cells})")
+            for t in m.arrays:
+                if self.is_prefix(t):
+                    fobjs.append(f"prefixObj s {t.name}Array m0.{t.name}.length ys_{t.name}")
+                elif t.fill:
+                    fobjs.append(f"fillArrayObj s {t.name}Array m0.{t.name}.length ws_{t.name}")
+                else:
+                    fobjs.append(f"arrayObj s {t.name}Array m0.{t.name}.length m.{t.name}")
+            fobjs += [f"constantObj 0 {t.name}_" for t in m.constants]
+            fdoc = ("/-- `FillHere`: during the run, `outStruct`s and `outArray`s hold only what was written so far. -/"
+                    if any(t.fill for t in m.arrays) else
+                    "/-- `FillHere`: during the run, `outStruct`s hold only the fields written so far. -/")
+            self.put(f"def fillObjects (s : State) ({used} m : Mem) {self.fill_params()} : List Obj :=",
+                     "  [" + ",\n    ".join(fobjs) + "]",
+                     fdoc,
+                     f"abbrev FillHere (s : State) (m0 m : Mem) {self.fill_params()} (V : Bytes) : Prop :=",
+                     f"  Now s (touched s m0) (fillObjects s m0 m {self.fill_names()}) V")
 
     def call(self):
         m = self.m
@@ -903,9 +1048,14 @@ class Writer:
                 proof = f"call.{own.name}_given.pointer ((call.{own.name}_given.holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * i}.1 0 (by decide))"
                 if own.null:
                     given = f"call.{own.name}_given y there"
-                    self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
-                             f"theorem Call.{n}_at (call : Call E s m0) {{y : {own.struct.name}}} (there : m0.{own.name} = some y) : y.{name(t.of[1])} = {n}Block.base s :=",
-                             f"  (({given}).pointer ((({given}).holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * i}.1 0 (by decide))).symm")
+                    if t.struct:
+                        self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
+                                 f"theorem Call.{n}_at (call : Call E s m0) {{y : {own.struct.name}}} (there : m0.{own.name} = some y) : y.{name(t.of[1])} = {n}Block.base s :=",
+                                 f"  (({given}).pointer ((({given}).holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * i}.1 0 (by decide))).symm")
+                    else:
+                        self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
+                                 f"theorem Call.{n}_at (call : Call E s m0) {{y : {own.struct.name}}} (there : m0.{own.name} = some y) : y.{name(t.of[1])} = itemAt s {n}Array 0 :=",
+                                 f"  Eq.trans (Eq.symm (({given}).pointer ((({given}).holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * i}.1 0 (by decide)))) (itemAt_zero s {n}Array)")
                 else:
                   self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
                          f"theorem Call.{n}_at (call : Call E s m0) : m0.{own.name}.{name(t.of[1])} = " +
@@ -925,10 +1075,11 @@ class Writer:
                          f"theorem Call.{n}_less (call : Call E s m0) {{i j : Nat}} (hi : i ≤ m0.{n}.length) (hj : j ≤ m0.{n}.length) :",
                          f"    itemAt s {n}Array i < itemAt s {n}Array j ↔ i < j := itemAt_lt {low} (by decide) hi hj",
                          f"theorem Call.{n}_le (call : Call E s m0) {{i j : Nat}} (hi : i ≤ m0.{n}.length) (hj : j ≤ m0.{n}.length) :",
-                         f"    itemAt s {n}Array i ≤ itemAt s {n}Array j ↔ i ≤ j := itemAt_le {low} (by decide) hi hj",
-                         f"/-- An array never changes its length. -/",
-                         f"theorem {n}_length (now : Here s m0 m V) : m.{n}.length = m0.{n}.length :=",
-                         f"  ArrayHolds.length (now.holds _ (List.mem_of_getElem? (i := {self.at[n]}) rfl))")
+                         f"    itemAt s {n}Array i ≤ itemAt s {n}Array j ↔ i ≤ j := itemAt_le {low} (by decide) hi hj")
+                if not t.fill:
+                    self.put(f"/-- An array never changes its length. -/",
+                             f"theorem {n}_length{' ' + self.fill_implicit() if self.fills else ''} (now : {self.here()}) : m.{n}.length = m0.{n}.length :=",
+                             f"  ArrayHolds.length (now.holds _ (List.mem_of_getElem? (i := {self.at[n]}) rfl))")
         self.begin()
 
     def length(self, t):
@@ -936,18 +1087,89 @@ class Writer:
         if len(t.length) == 1:
             self.put(f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = {t.length[0]} := call.{n}_given.count")
         elif t.length[0] == "x":
-            self.put(f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = (arg 64 s {t.length[1]}).toNat := (call.{n}_given.count).symm")
+            _, r, _, k, b, signed = t.length
+            if k == 1 and b == 64 and not signed:
+                self.put(f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = (arg 64 s {r}).toNat := (call.{n}_given.count).symm")
+            else:
+                conv = "toInt.toNat" if signed else "toNat"
+                rhs = f"{'' if k == 1 else f'{k} * '}(arg {b} s {r}).{conv}"
+                lemma = f"computed_reg_{'signed_' if signed else ''}count{'_one' if k == 1 else ''}"
+                self.put(f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = {rhs} := {lemma} call.{n}_given")
         else:
-            k, sn, f = t.length
+            k, sn, f, signed = t.length
             own = self.thing(sn)
             use, i = "r" if own.writes else "l", self.index(sn, f)
-            holds = f"((call.{sn}_given.holds (.in{use} rfl)){'.2' * i}.1 0 (by decide))"
-            self.put(f"/-- The length of `{n}` stands in `{sn}.{f}`. -/",
-                     f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = {'' if k == 1 else f'{k} * '}m0.{sn}.{name(f)}.toNat :=")
-            if k == 1:
-                self.put(f"  (call.{n}_given.count_field call.{sn}_given {holds}).symm")
+            conv = "toInt.toNat" if signed else "toNat"
+            if own.null:
+                given = f"(call.{sn}_given y there)"
+                holds = f"(({given}.holds (.in{use} rfl)){'.2' * i}.1 0 (by decide))"
+                self.put(f"/-- The length of `{n}` stands in `{sn}.{f}`. -/",
+                         f"theorem Call.{n}_count (call : Call E s m0) {{y : {own.struct.name}}} (there : m0.{sn} = some y) : m0.{n}.length = {'' if k == 1 else f'{k} * '}y.{name(f)}.{conv} :=")
+                if signed:
+                    lemma = f"computed_stored_signed_count{'_one' if k == 1 else ''}"
+                    self.put(f"  {lemma} call.{n}_given {given} {holds}")
+                elif k == 1:
+                    self.put(f"  (call.{n}_given.count_field {given} {holds}).symm")
+                else:
+                    self.put(f"  computed_count call.{n}_given {given} {holds}")
+                _, b, o = own.struct.fields[i]
+                if signed:
+                    self.put(f"/-- For `{sn} = none`, `{n}` has no elements. -/",
+                             f"theorem Call.{n}_none (call : Call E s m0) (none : m0.{sn} = none) : m0.{n} = [] :=",
+                             f"  computed_stored_none call.{n}_given (call.{sn}_null none)")
+                else:
+                    self.put(f"/-- For `{sn} = none`, `{n}` has no elements. -/",
+                             f"theorem Call.{n}_none (call : Call E s m0) (none : m0.{sn} = none) : m0.{n} = [] := by",
+                             f"  have z : {sn}Block.place.address s = 0 := call.{sn}_null none")
+                    if k == 1:
+                        self.put(f"  have c : (if {sn}Block.place.address s = 0 then 0 else (number (memory s) ({sn}Block.place.address s + BitVec.ofNat 64 {o}) {b}).toNat) = m0.{n}.length := call.{n}_given.count",
+                                 f"  rw [ite_eq_left z] at c",
+                                 f"  exact List.eq_nil_of_length_eq_zero c.symm")
+                    else:
+                        self.put(f"  have c : (Amount.stored {sn}Block.place {o} {b} false).length s 0 1 {k} = m0.{n}.length := call.{n}_given.count",
+                                 f"  simp only [Amount.length, Amount.value, Bool.false_eq_true, ite_false] at c",
+                                 f"  rw [ite_eq_left z] at c",
+                                 f"  exact List.eq_nil_of_length_eq_zero (by simpa using c.symm)")
+                chain = [own]
+                while chain[-1].of:
+                    chain.append(self.thing(chain[-1].of[0]))
+                for idx in range(1, len(chain)):
+                    anc = chain[idx]
+                    if not anc.null:
+                        continue
+                    sub = list(reversed(chain[:idx + 1]))
+                    lines = [
+                        f"/-- For `{anc.name} = none`, `{n}` has no elements. -/",
+                        f"theorem Call.{n}_none_{anc.name} (call : Call E s m0) (absent : m0.{anc.name} = none) : m0.{n} = [] := by",
+                        f"  have z0 : {anc.name}Block.place.address s = 0 := call.{anc.name}_null absent",
+                    ]
+                    for j in range(1, len(sub)):
+                        prev, cur = sub[j - 1], sub[j]
+                        off = self.offset(cur)
+                        lines += [
+                            f"  have z{j} : {cur.name}Block.place.address s = 0 := by",
+                            f"    show (if {prev.name}Block.place.address s = 0 then 0 else number (memory s) ({prev.name}Block.place.address s + BitVec.ofNat 64 {off}) 8) = 0",
+                            f"    rw [ite_eq_left z{j - 1}]",
+                        ]
+                    lines += [
+                        f"  have h{sn} : m0.{sn} = none := by",
+                        f"    cases h : m0.{sn} with",
+                        f"    | none => rfl",
+                        f"    | some y => exact absurd z{len(sub) - 1} (call.{sn}_some h)",
+                        f"  exact call.{n}_none h{sn}",
+                    ]
+                    self.put(*lines)
             else:
-                self.put(f"  computed_count call.{n}_given call.{sn}_given {holds}")
+                holds = f"((call.{sn}_given.holds (.in{use} rfl)){'.2' * i}.1 0 (by decide))"
+                self.put(f"/-- The length of `{n}` stands in `{sn}.{f}`. -/",
+                         f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = {'' if k == 1 else f'{k} * '}m0.{sn}.{name(f)}.{conv} :=")
+                if signed:
+                    lemma = f"computed_stored_signed_count{'_one' if k == 1 else ''}"
+                    self.put(f"  {lemma} call.{n}_given call.{sn}_given {holds}")
+                elif k == 1:
+                    self.put(f"  (call.{n}_given.count_field call.{sn}_given {holds}).symm")
+                else:
+                    self.put(f"  computed_count call.{n}_given call.{sn}_given {holds}")
 
     def begin(self):
         """From the premises of `Works` to `Call`, and the first `Here`."""
@@ -1014,13 +1236,17 @@ class Writer:
             self.put("  · exact lent (by decide)")
         if m.constants:
             self.put("  · exact file")
-        self.put("/-- At the first instruction. -/", "theorem Call.start (call : Call E s m0) : Here s m0 m0 (memory s) := by",
+        start_ty = f"FillHere s m0 m0 {' '.join('[]' for _ in self.fills)} (memory s)" if self.fills else "Here s m0 m0 (memory s)"
+        self.put("/-- At the first instruction. -/", f"theorem Call.start (call : Call E s m0) : {start_ty} := by",
                  "  refine ⟨rfl, call.apart, ?_, ?_, OthersUnchanged.start s _⟩")
         lows, holds = ["  · exact .inr (stack_low call.room)" if m.stack else "  · exact .inl rfl"], ["  · trivial"]
         for t in self.all:
             use = ".inr rfl" if t.writes else ".inl rfl"
             n = t.name
-            if t.struct and t.null:
+            if t.struct and t.fill:
+                lows.append(f"  · exact .inr call.{n}_given.low")
+                holds.append(f"  · exact FillHolds.empty s {n}Block")
+            elif t.struct and t.null:
                 lows += [f"  · show (maybeObj s {n}Block _ (m0.{n}.map {n}Cells)).area.size = 0 ∨ _",
                          f"    cases h : m0.{n} with", "    | none => exact .inl rfl", f"    | some y => exact .inr (call.{n}_given y h).low"]
                 holds += [f"  · show (maybeObj s {n}Block _ (m0.{n}.map {n}Cells)).holds _", f"    cases h : m0.{n} with", "    | none => trivial",
@@ -1028,6 +1254,12 @@ class Writer:
             elif t.struct:
                 lows.append(f"  · exact .inr call.{n}_given.low")
                 holds.append(f"  · exact BlockHolds.start call.{n}_given ({use})")
+            elif self.is_prefix(t):
+                lows.append(f"  · exact .inr call.{n}_given.low")
+                holds.append(f"  · exact PrefixHolds.empty s {n}Array m0.{n}.length")
+            elif t.fill:
+                lows.append(f"  · exact .inr call.{n}_given.low")
+                holds.append(f"  · exact FillArrayHolds.empty s {n}Array m0.{n}.length")
             else:
                 lows.append(f"  · exact .inr call.{n}_given.low")
                 holds.append(f"  · exact ArrayHolds.start call.{n}_given ({use})")
@@ -1036,14 +1268,41 @@ class Writer:
             holds.append(f"  · exact call.file.holds (List.mem_of_getElem? (i := {i}) rfl)")
         k = len(self.all) + len(m.constants) + 1
         pat = "rfl | " * k + "h"
+        objs_h = "fillObjects" if self.fills else "objects"
         for part in (lows, holds):
             var = "a" if part is lows else "o"
             self.put(f"  · intro {var} h",
-                     f"    simp only [touched, objects, List.map, List.mem_cons] at h" if var == "a" else "    simp only [objects, List.mem_cons] at h",
+                     f"    simp only [touched, objects, List.map, List.mem_cons] at h" if var == "a" else f"    simp only [{objs_h}, List.mem_cons] at h",
                      f"    rcases h with {pat}", *["  " + x for x in part], "    · exact nomatch h")
 
     def struct_steps(self, t):
         n, S, k = t.name, t.struct, self.at[t.name]
+        fimp = f" {self.fill_implicit()}" if self.fills else ""
+        now_t = self.here()
+        pairs = [(i, a, c) for i, (a, c) in enumerate(zip(S.fields, S.fields[1:])) if a[1] == c[1] and a[1] in (4, 8) and a[2] + a[1] == c[2]]
+        if t.fill:
+            self.put("", f"/-! ### `{n}`: stores -/")
+            for i, (f, b, o) in enumerate(S.fields):
+                next_h = self.here(v=f"(patch V p {b} (fun j => d.extractLsb' (8 * j) 8))", overrides={n: f"(⟨{o}, {b}, v⟩ :: ws_{n})"})
+                self.put(f"theorem store_{n}_{f} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
+                         f"    {{d : BitVec ({b} * 8)}} {{v : BitVec {8 * b}}} (data : d = v) (free : FillFree ws_{n} {o} {b}) : SpanAt (InAreas (touched s m0)) p {b} {b} ∧ WriteNormalOK E s p {b} ∧",
+                         f"      {next_h} := by",
+                         f"  exact now.storeFill call.{n}_given rfl (i := {k}) rfl at_ data (by decide) (by decide) (by decide) (by decide) (by decide)",
+                         f"    (fun _ => by decide) free")
+            for i, (f, b, o), (g, _, o2) in pairs:
+                pair, split = ("Pair32.pair8", "patch_two_w") if b == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "patch_two_x")
+                next_h = self.here(v=f"(patch V p {2 * b} (fun j => d.extractLsb' (8 * j) 8))", overrides={n: f"(⟨{o2}, {b}, v2⟩ :: ⟨{o}, {b}, v1⟩ :: ws_{n})"})
+                self.put(f"/-- `stp`: two fields at once. -/",
+                         f"theorem store_{n}_{f}_{g} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
+                         f"    {{d : BitVec ({2 * b} * 8)}} {{v1 : BitVec {8 * b}}} {{v2 : BitVec {8 * b}}} (data : d = {pair} (v1) (v2)) (free : FillFree ws_{n} {o} {2 * b}) : SpanAt (InAreas (touched s m0)) p {2 * b} {b} ∧ WriteNormalOK E s p {2 * b} ∧",
+                         f"      {next_h} := by",
+                         f"  have one := store_{n}_{f} call now at_ (d := v1) rfl (free.sub (by decide) (by decide))",
+                         f"  have two := store_{n}_{g} call one.2.2 (p := p + BitVec.ofNat 64 {b}) (by rw [at_, BitVec.add_assoc, ← BitVec.ofNat_add]) (d := v2) rfl",
+                         f"    (FillFree.cons (Or.inl (Nat.le_refl _)) (free.sub (by decide) (by decide)))",
+                         f"  rw [{split} V p data]",
+                         f"  have g := call.{n}_given", "  subst at_",
+                         f"  exact ⟨g.span (now.mem (List.mem_of_getElem? (i := {k}) rfl)) (by decide) (by decide) (by decide), g.store (by decide) (by decide), two.2.2⟩")
+            return
         use = ".inr rfl" if t.writes else ".inl rfl"
         self.put("", f"/-! ### `{n}`: loads" + (" and stores" if t.writes else "") + " -/")
         hyp, gives = "", f"m.{n}"
@@ -1051,26 +1310,28 @@ class Writer:
         there = f"(List.mem_of_getElem? (i := {k}) rfl)"
         slot = "rfl"
         if t.null:
+            obj_cur = f"(fillObjects s m0 m {self.fill_names()})" if self.fills else "(objects s m0 m)"
+            simp_objs = "fillObjects, objects" if self.fills else "objects"
             self.put(f"/-- A pointer that was not NULL at the call is not NULL now. -/",
-                     f"theorem {n}_there (now : Here s m0 m V) {{y : {S.name}}} (h : m.{n} = some y) : ∃ y0, m0.{n} = some y0 := by",
-                     f"  have e : (objects s m0 m)[{k}]?.map Obj.area = (objects s m0 m0)[{k}]?.map Obj.area := by",
+                     f"theorem {n}_there{fimp} (now : {now_t}) {{y : {S.name}}} (h : m.{n} = some y) : ∃ y0, m0.{n} = some y0 := by",
+                     f"  have e : {obj_cur}[{k}]?.map Obj.area = (objects s m0 m0)[{k}]?.map Obj.area := by",
                      f"    rw [← List.getElem?_map, ← List.getElem?_map]; exact congrArg (fun l => l[{k}]?) now.areas",
                      f"  cases h0 : m0.{n} with", "  | some y0 => exact ⟨y0, rfl⟩",
-                     f"  | none => simp [objects, h, h0, maybeObj, blockObj] at e",
-                     f"theorem {n}_none (now : Here s m0 m V) : m.{n} = none ↔ m0.{n} = none := by",
+                     f"  | none => simp [{simp_objs}, h, h0, maybeObj, blockObj] at e",
+                     f"theorem {n}_none{fimp} (now : {now_t}) : m.{n} = none ↔ m0.{n} = none := by",
                      f"  cases h : m.{n} with",
                      f"  | some y => obtain ⟨y0, h0⟩ := {n}_there now h; simp [h0]",
                      f"  | none =>",
-                     f"    have e : (objects s m0 m)[{k}]?.map Obj.area = (objects s m0 m0)[{k}]?.map Obj.area := by",
+                     f"    have e : {obj_cur}[{k}]?.map Obj.area = (objects s m0 m0)[{k}]?.map Obj.area := by",
                      f"      rw [← List.getElem?_map, ← List.getElem?_map]; exact congrArg (fun l => l[{k}]?) now.areas",
-                     f"    cases h0 : m0.{n} with | none => simp | some y0 => simp [objects, h, h0, maybeObj, blockObj] at e",
+                     f"    cases h0 : m0.{n} with | none => simp | some y0 => simp [{simp_objs}, h, h0, maybeObj, blockObj] at e",
                      f"/-- The test for NULL in the program is the question whether there is a `{n}`. -/",
-                     f"theorem {n}_is (call : Call E s m0) (now : Here s m0 m V) : {n}Block.base s = 0 ↔ m.{n} = none := by",
+                     f"theorem {n}_is (call : Call E s m0){fimp} (now : {now_t}) : {n}Block.base s = 0 ↔ m.{n} = none := by",
                      f"  rw [{n}_none now]",
                      f"  refine ⟨fun z => ?_, call.{n}_null⟩",
                      f"  cases h : m0.{n} with | none => rfl | some y => exact absurd z (call.{n}_some h)",
-                     f"theorem {n}_slot {{y : {S.name}}} (h : m.{n} = some y) :",
-                     f"    (objects s m0 m)[{k}]? = some (blockObj s {n}Block (by decide) ({self.cells(t)} y)) := by simp [objects, h, maybeObj]")
+                     f"theorem {n}_slot{fimp} {{y : {S.name}}} (h : m.{n} = some y) :",
+                     f"    {obj_cur}[{k}]? = some (blockObj s {n}Block (by decide) ({self.cells(t)} y)) := by simp [{'fillObjects' if self.fills else 'objects'}, h, maybeObj]")
             hyp, gives = f" {{y : {S.name}}} (h : m.{n} = some y)", "y"
             there = f"(List.mem_of_getElem? ({n}_slot (m0 := m0) (s := s) h))"
             slot = f"({n}_slot (m0 := m0) (s := s) h)"
@@ -1078,14 +1339,13 @@ class Writer:
         pre = [f"  obtain ⟨y0, h0⟩ := {n}_there now h"] if t.null else []
         for i, (f, b, o) in enumerate(S.fields):
             v = self.cell(t, f, gives)
-            self.put(f"theorem load_{n}_{f} (call : Call E s m0) (now : Here s m0 m V){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
+            self.put(f"theorem load_{n}_{f} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
                      f"    SpanAt (InAreas (touched s m0)) p {b} {b} ∧ ReadOK s V p {b} ({v}) := by", *pre,
                      f"  exact now.loadField {given} ({use}) {there} at_ (by decide) (by decide) (by decide) (fun q => q{'.2' * i}.1 0 (by decide))")
-        pairs = [(i, a, c) for i, (a, c) in enumerate(zip(S.fields, S.fields[1:])) if a[1] == c[1] and a[1] in (4, 8) and a[2] + a[1] == c[2]]
         for i, (f, b, o), (g, _, _) in pairs:
             pair, join = ("Pair32.pair8", "two_words") if b == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "WriteGen.two_longs")
             self.put(f"/-- `ldp`: two fields at once. -/",
-                     f"theorem load_{n}_{f}_{g} (call : Call E s m0) (now : Here s m0 m V){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
+                     f"theorem load_{n}_{f}_{g} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
                      f"    SpanAt (InAreas (touched s m0)) p {2 * b} {b} ∧ ReadOK s V p {2 * b} ({pair} ({self.cell(t, f, gives)}) ({self.cell(t, g, gives)})) := by", *pre,
                      f"  exact now.loadField {given} ({use}) {there} at_ (by decide) (by decide) (by decide)",
                      f"    (fun q => {join} (q{'.2' * i}.1 0 (by decide)) (by rw [BitVec.add_assoc, ← BitVec.ofNat_add]; exact q{'.2' * (i + 1)}.1 0 (by decide)))")
@@ -1098,9 +1358,9 @@ class Writer:
             rest = len(S.fields) - i - 1
             miss = "(Updated.miss (by decide) " * i + "(Updated.field " + "(Updated.miss (by decide) " * rest + "trivial" + ")" * (rest + i + 1)
             to = self.update(t, f"{name(f)} := {new}")
-            self.put(f"theorem store_{n}_{f} (call : Call E s m0) (now : Here s m0 m V){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
+            self.put(f"theorem store_{n}_{f} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
                      f"    {{d : BitVec ({b} * 8)}} {var} (data : d = {val}) : SpanAt (InAreas (touched s m0)) p {b} {b} ∧ WriteNormalOK E s p {b} ∧",
-                     f"      Here s m0 {to} (patch V p {b} (fun j => d.extractLsb' (8 * j) 8)) := by", *pre,
+                     f"      {self.here(mem=to, v=f'(patch V p {b} (fun j => d.extractLsb\' (8 * j) 8))')} := by", *pre,
                      f"  exact now.storeField (y' := {self.cells(t)} {{ {gives} with {name(f)} := {new} }}) {given} rfl (i := {k}) {slot} at_ data (by decide) (by decide) (by decide) (by decide) (by decide)",
                      f"    (fun _ => by decide) {miss}")
         for i, (f, b, o), (g, _, o2) in pairs:
@@ -1111,10 +1371,11 @@ class Writer:
             pair, split = ("Pair32.pair8", "patch_two_w") if b == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "patch_two_x")
             hs = "(y := y) h " if t.null else ""
             use2 = f"{given}.store (by decide) (by decide)"
+            to2 = self.update(t, f'{name(f)} := {n1}, {name(g)} := {n2}')
             self.put(f"/-- `stp`: two fields at once. -/",
-                     f"theorem store_{n}_{f}_{g} (call : Call E s m0) (now : Here s m0 m V){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
+                     f"theorem store_{n}_{f}_{g} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
                      f"    {{d : BitVec ({2 * b} * 8)}} {v1} {v2} (data : d = {pair} ({x1}) ({x2})) : SpanAt (InAreas (touched s m0)) p {2 * b} {b} ∧ WriteNormalOK E s p {2 * b} ∧",
-                     f"      Here s m0 {self.update(t, f'{name(f)} := {n1}, {name(g)} := {n2}')} (patch V p {2 * b} (fun j => d.extractLsb' (8 * j) 8)) := by",
+                     f"      {self.here(mem=to2, v=f'(patch V p {2 * b} (fun j => d.extractLsb\' (8 * j) 8))')} := by",
                      f"  have one := store_{n}_{f} call now {'h ' if t.null else ''}at_ (d := {x1}) rfl",
                      f"  have two := store_{n}_{g} call one.2.2 {'rfl ' if t.null else ''}(p := p + BitVec.ofNat 64 {b}) (by rw [at_, BitVec.add_assoc, ← BitVec.ofNat_add]) (d := {x2}) rfl",
                      f"  rw [{split} V p data]", *pre,
@@ -1123,33 +1384,69 @@ class Writer:
 
     def table_steps(self, i, t):
         k = len(self.all) + 1 + i
+        fimp = f" {self.fill_implicit()}" if self.fills else ""
+        now_t = self.here()
         self.put("", f"/-! ### `{t.name}`, in the program file: loads. The question about the program is `i < {t.count}`. -/",
                  f"/-- The address of entry `i`. -/",
                  f"abbrev {t.name}At (i : Nat) : BitVec 64 := entryAt 0 {t.name}_ {t.size} i",
-                 f"theorem load_{t.name} (call : Call E s m0) (now : Here s m0 m V) {{p : BitVec 64}} {{i : Nat}} (at_ : p = {t.name}At i) (hi : i < {t.count}) :",
+                 f"theorem load_{t.name} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = {t.name}At i) (hi : i < {t.count}) :",
                  f"    SpanAt (InAreas (touched s m0)) p {t.size} {t.size} ∧ ReadOK s V p {t.size} ({t.name} i) :=",
                  f"  now.loadConstant (c := {t.name}_) call.file (List.mem_of_getElem? (i := {i}) rfl) (List.mem_of_getElem? (i := {k}) rfl) (n := {t.count})",
                  "    (by decide +kernel) (by decide +kernel) at_ hi")
 
     def array_steps(self, t):
         n, k, z = t.name, self.at[t.name], t.size
-        use = ".inr rfl" if t.writes else ".inl rfl"
+        fimp = f" {self.fill_implicit()}" if self.fills else ""
+        now_t = self.here()
         A = f"{n}Array"
         there = f"(List.mem_of_getElem? (i := {k}) rfl)"
+        if self.is_prefix(t):
+            self.put("", f"/-! ### `{n}`: sequential stores (from 0). -/",
+                     f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}}",
+                     f"    (at_ : p = itemAt s {A} i) (atEnd : i = ys_{n}.length) (hi : i < m0.{n}.length)",
+                     f"    {{d : BitVec ({z} * 8)}} {{v : BitVec {8 * z}}} (data : d = v) : SpanAt (InAreas (touched s m0)) p {z} {z} ∧ WriteNormalOK E s p {z} ∧",
+                     f"      {self.here(v=f'(patch V p {z} (fun j => d.extractLsb\' (8 * j) 8))', overrides={n: f'(ys_{n} ++ [v])'})} :=",
+                     f"  now.storePrefix (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ atEnd hi data (by decide)")
+            return
+        if t.fill:
+            nf = t.length[0]
+            self.put("", f"/-! ### `{n}`: stores -/",
+                     f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}}",
+                     f"    (at_ : p = itemAt s {A} i) (hi : i < {nf}) {{d : BitVec ({z} * 8)}} {{v : BitVec {8 * z}}} (data : d = v) (free : FillArrayFree ws_{n} i 1) :",
+                     f"    SpanAt (InAreas (touched s m0)) p {z} {z} ∧ WriteNormalOK E s p {z} ∧",
+                     f"      {self.here(v=f'(patch V p {z} (fun j => d.extractLsb\' (8 * j) 8))', overrides={n: f'((i, v) :: ws_{n})'})} :=",
+                     f"  now.storeFillArray (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ (call.{n}_count.symm ▸ hi) data (by decide) free")
+            if z not in (4, 8):
+                return
+            pair, split = ("Pair32.pair8", "patch_two_w") if z == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "patch_two_x")
+            self.put(f"/-- `stp`: two elements at once. -/",
+                     f"theorem store_{n}_two (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}}",
+                     f"    (at_ : p = itemAt s {A} i) (hi : i + 1 < {nf}) {{d : BitVec ({2 * z} * 8)}} {{v w : BitVec {8 * z}}} (data : d = {pair} v w)",
+                     f"    (free : FillArrayFree ws_{n} i 2) : SpanAt (InAreas (touched s m0)) p {2 * z} {z} ∧ WriteNormalOK E s p {2 * z} ∧",
+                     f"      {self.here(v=f'(patch V p {2 * z} (fun j => d.extractLsb\' (8 * j) 8))', overrides={n: f'((i + 1, w) :: (i, v) :: ws_{n})'})} := by",
+                     f"  have one := store_{n} call now at_ (Nat.lt_of_succ_lt hi) (d := v) rfl (free.sub (Nat.le_refl _) (by omega))",
+                     f"  have two := store_{n} call one.2.2 (i := i + 1) (p := p + BitVec.ofNat 64 {z}) (by rw [at_]; exact itemAt_add s {A} i 1) hi (d := w) rfl",
+                     f"    (FillArrayFree.cons (Or.inl (Nat.le_refl _)) (free.sub (by omega) (by omega)))",
+                     f"  have span := item_span call.{n}_given (now.mem {there}) (i := i) (k := 2) (by have := call.{n}_count; omega)",
+                     f"  have grant := (call.{n}_given.write (by decide)).sub _ _ (items_fit (size := {z}) (i := i) (k := 2) (n := m0.{n}.length) (by have := call.{n}_count; omega))",
+                     f"  rw [{split} V p data]", "  subst at_", "  exact ⟨span, grant.writeNormalOK, two.2.2⟩")
+            return
+        use = ".inr rfl" if t.writes else ".inl rfl"
         self.put("", f"/-! ### `{n}`: loads" + (" and stores" if t.writes else "") + ". The question about the program is `i < m." + n + ".length`. -/",
-                 f"theorem load_{n} (call : Call E s m0) (now : Here s m0 m V) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i < m.{n}.length) :",
+                 f"theorem load_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i < m.{n}.length) :",
                  f"    SpanAt (InAreas (touched s m0)) p {z} {z} ∧ ReadOK s V p {z} m.{n}[i] :=",
                  f"  now.loadItem (a := {A}) call.{n}_given ({use}) {there} at_ hi")
         if t.writes:
-            self.put(f"theorem store_{n} (call : Call E s m0) (now : Here s m0 m V) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i < m.{n}.length)",
+            to1 = f"{{ m with {n} := m.{n}.set i v }}"
+            self.put(f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i < m.{n}.length)",
                      f"    {{d : BitVec ({z} * 8)}} {{v : BitVec {8 * z}}} (data : d = v) : SpanAt (InAreas (touched s m0)) p {z} {z} ∧ WriteNormalOK E s p {z} ∧",
-                     f"      Here s m0 {{ m with {n} := m.{n}.set i v }} (patch V p {z} (fun j => d.extractLsb' (8 * j) 8)) :=",
+                     f"      {self.here(mem=to1, v=f'(patch V p {z} (fun j => d.extractLsb\' (8 * j) 8))')} :=",
                      f"  now.storeItem (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ hi data (by decide)")
         if z not in (4, 8):
             return
         pair, join, split = ("Pair32.pair8", "two_words", "patch_two_w") if z == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "WriteGen.two_longs", "patch_two_x")
         self.put(f"/-- `ldp`: two elements at once. -/",
-                 f"theorem load_{n}_two (call : Call E s m0) (now : Here s m0 m V) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i + 1 < m.{n}.length) :",
+                 f"theorem load_{n}_two (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i + 1 < m.{n}.length) :",
                  f"    SpanAt (InAreas (touched s m0)) p {2 * z} {z} ∧ ReadOK s V p {2 * z} ({pair} m.{n}[i] m.{n}[i + 1]) := by",
                  f"  have one := load_{n} call now at_ (Nat.lt_of_succ_lt hi)",
                  f"  have two := load_{n} call now (i := i + 1) (p := p + BitVec.ofNat 64 {z}) (by rw [at_]; exact itemAt_add s {A} i 1) hi",
@@ -1159,16 +1456,61 @@ class Writer:
                  f"  have view := {join} (Versions.wordView.ofReadOK one.2) (Versions.wordView.ofReadOK two.2)",
                  "  subst at_", "  exact ⟨span, grant.readOK view⟩")
         if t.writes:
+            to2 = f"{{ m with {n} := (m.{n}.set i v).set (i + 1) w }}"
             self.put(f"/-- `stp`: two elements at once. -/",
-                     f"theorem store_{n}_two (call : Call E s m0) (now : Here s m0 m V) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i + 1 < m.{n}.length)",
+                     f"theorem store_{n}_two (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i + 1 < m.{n}.length)",
                      f"    {{d : BitVec ({2 * z} * 8)}} {{v w : BitVec {8 * z}}} (data : d = {pair} v w) : SpanAt (InAreas (touched s m0)) p {2 * z} {z} ∧ WriteNormalOK E s p {2 * z} ∧",
-                     f"      Here s m0 {{ m with {n} := (m.{n}.set i v).set (i + 1) w }} (patch V p {2 * z} (fun j => d.extractLsb' (8 * j) 8)) := by",
+                     f"      {self.here(mem=to2, v=f'(patch V p {2 * z} (fun j => d.extractLsb\' (8 * j) 8))')} := by",
                      f"  have one := store_{n} call now at_ (Nat.lt_of_succ_lt hi) (d := v) rfl",
                      f"  have two := store_{n} call one.2.2 (i := i + 1) (p := p + BitVec.ofNat 64 {z}) (by rw [at_]; exact itemAt_add s {A} i 1) (by simpa using hi) (d := w) rfl",
                      f"  have len := {n}_length now",
                      f"  have span := item_span call.{n}_given (now.mem {there}) (i := i) (k := 2) (by omega)",
                      f"  have grant := (call.{n}_given.write (by decide)).sub _ _ (items_fit (size := {z}) (i := i) (k := 2) (n := m0.{n}.length) (by omega))",
                      f"  rw [{split} V p data]", "  subst at_", "  exact ⟨span, grant.writeNormalOK, two.2.2⟩")
+
+    def finish_fill(self):
+        if not self.fills:
+            return
+        args, updates, steps = [], [], []
+        has_arr = any(not t.struct for t in self.fills)
+        need_call = any(self.is_fill_array(t) for t in self.fills)
+        for t in self.fills:
+            n, k = t.name, self.at[t.name]
+            if t.struct:
+                S = t.struct
+                args.append(f"{{y_{n} : {S.name}}}")
+                for i, (f, b, o) in enumerate(S.fields):
+                    args.append(f"(i_{n}_{i} : Nat) (h_{n}_{i} : ws_{n}[i_{n}_{i}]? = some ⟨{o}, {b}, y_{n}.{name(f)}⟩)")
+                updates.append(f"{n} := y_{n}")
+                holds = "trivial"
+                for i in reversed(range(len(S.fields))):
+                    holds = f"(Holds.field (fh.field i_{n}_{i} h_{n}_{i}) {holds})"
+                steps.append(f"  have now := now.finishFill (i := {k}) (inside := by decide) (y := {self.cells(t)} y_{n}) rfl fun fh => {holds}")
+            elif self.is_prefix(t):
+                args.append(f"(full_{n} : ys_{n}.length = m0.{n}.length)")
+                updates.append(f"{n} := ys_{n}")
+                steps.append(f"  have now := now.finishPrefix (a := {n}Array) (k := {k}) rfl full_{n}")
+            else:
+                nf = t.length[0]
+                ynames = " ".join(f"y_{n}_{i}" for i in range(nf))
+                args.append(f"{{{ynames} : BitVec {8 * t.size}}}")
+                for i in range(nf):
+                    args.append(f"(i_{n}_{i} : Nat) (h_{n}_{i} : ws_{n}[i_{n}_{i}]? = some ({i}, y_{n}_{i}))")
+                ylist = "[" + ", ".join(f"y_{n}_{i}" for i in range(nf)) + "]"
+                updates.append(f"{n} := {ylist}")
+                words = "words_suffix_nil"
+                for i in reversed(range(nf)):
+                    words = f"words_suffix_cons (fh.item i_{n}_{i} h_{n}_{i}) ({words})" if i < nf - 1 else f"words_suffix_cons (fh.item i_{n}_{i} h_{n}_{i}) {words}"
+                steps.append(f"  have now := now.finishFillArray (a := {n}Array) (k := {k}) (ys := {ylist}) rfl call.{n}_count.symm fun fh =>")
+                steps.append(f"    {words}")
+        doc = ("/-- Once every field/element of each `outStruct`/`outArray` has been written, turn `FillHere` into `Here`. -/"
+               if has_arr else
+               "/-- Once every field of each `outStruct` has been written, turn `FillHere` into `Here`. -/")
+        call_arg = "(call : Call E s m0) " if need_call else ""
+        self.put("", doc,
+                 f"theorem finish_fill {call_arg}{self.fill_implicit()} (now : {self.here()}) {' '.join(args)} :",
+                 f"    Here s m0 {{ m with {', '.join(updates)} }} V := by",
+                 *steps, "  exact now")
 
     def guarantee(self):
         """For each struct the function writes, reading back what is written gives the model's value again;
@@ -1365,7 +1707,7 @@ class Writer:
                  f"  constructor <;> funext x ys <;> simp only [{', '.join(['value', 'allowed', 'view', 'back', *(a + 'Start' for a in self.starts), *(f'a{r}_{b}' for r, b in used)])}]")
 
 
-def from_file(elf, function, constants_):
+def from_file(elf, function, constants_, calls=()):
     """{name: (address, bytes)}: the constants of the description, read from the program file with the reader of `check`."""
     if not constants_:
         return {}
@@ -1380,10 +1722,28 @@ def from_file(elf, function, constants_):
             if size != t.size * t.count:
                 stop(f"{t.name} has {size} bytes in the program file, and {t.count} entries of {t.size} bytes are {t.size * t.count}")
             wanted.append((t.name, at, size))
-        address, words = check.function(data, function)
-        return {c.name: (c.at, tuple(c.raw)) for c in constants.read(data, wanted, [(function, address, len(words))])}
+        codes = [(f, *check.function(data, f)) for f in (function, *calls)]
+        return {c.name: (c.at, tuple(c.raw)) for c in constants.read(data, wanted, [(f, a, len(w)) for f, a, w in codes])}
     except ValueError as why:
         stop(f"constants: {why}")
+
+
+def named_in_file(data, description, function):
+    """The description can only name a called function as the file does: it has no place for `from`."""
+    import struct
+    from tools.open_door import naming
+    try:
+        found, choosers = naming.table(data)
+    except (ValueError, IndexError, struct.error):
+        return                                  # The readers of the file say why.
+    for word, names in (("calls", description.calls), ("assumes", description.assumes)):
+        for c in names:
+            if c == function and isinstance(function, naming.Named):        # Both would have the folder OpenDoor/NAME.
+                stop(f"{word} {c}: that is your own name for the function itself. Choose another one for it")
+            if c not in choosers and len(found.get(c, ())) != 1:
+                stop(f"{word} {c}: " + (f"the program has {len(found[c])} functions of this name, and `memory` can't choose one yet." if c in found else
+                                        f"the program has no function of this name. If it is a name of your own (`from`): `memory` can't use one for {'a called' if word == 'calls' else 'an assumed'} function yet.")
+                     + (" Then write the proof of this caller by hand, as in docs/by-hand/examples/copy4_ok" if word == "calls" else ""))
 
 
 def example(opts, source):
@@ -1399,7 +1759,7 @@ def example(opts, source):
         from tools.open_door import memory_ways
         fn, _, writer.assumes = memory_ways.assumed_calls(opts.elf, opts.function, opts.out, writer.m.assumes)
         image = {}
-    writer.bytes = from_file(opts.elf, opts.function, writer.m.constants)
+    writer.bytes = from_file(opts.elf, opts.function, writer.m.constants, writer.m.calls)
     writer.text()
     if not writer.m.assumes:
         order = paths.reached(opts.elf, opts.function, writer.m.calls)[0] if writer.m.calls else []
@@ -1417,12 +1777,18 @@ def assumable(name, m):
     """Refuse a description that can't be assumed. `Assumed.sound` in the library asks for the same; here the message says it in time."""
     if m.calls or m.assumes:
         stop(f"{name}: what is assumed of a function covers all that it calls. Leave out `calls` and `assumes`")
+    if any(t.fill for t in m.structs):
+        stop(f"{name}: an outStruct of a function that is only assumed is not supported yet")
     if m.position or m.requires:
         stop(f"{name}: `position` and `requires` are not supported for a function that is only assumed")
     if m.arrays:
         stop(f"{name}: an assumed function that gets an array is not supported yet")
     if m.constants:
         stop(f"{name}: `constants` are not supported for a function that is only assumed")
+    held = {t.reg for t in [*m.structs, *m.arrays] if t.reg is not None}
+    for n, _, r in m.numbers:
+        if r in held:
+            stop(f"{name}: x{r} holds both an address and the number {n}. In an assumed function each register has one role")
 
 
 def assumed(opts, description, source):
@@ -1464,8 +1830,17 @@ def main():
     source = opts.memory.read_text(encoding="utf-8")
     if opts.cut and not opts.elf:
         parser.error("--cut needs --elf")
+    from tools.open_door import listing, naming
     if opts.elf:
+        data = opts.elf.read_bytes()
+        opts.function, *_ = naming.take(data, opts.function)
+        if isinstance(opts.function, naming.Named):
+            listing.read(opts.elf, opts.function)               # It stops if the two readers of the program file chose differently.
+            print("\n".join(naming.lines(data, [opts.function])))
         no_vectors(opts.elf, opts.function)
+        named_in_file(data, read(source), opts.function)
+    else:
+        opts.function = naming.parse(opts.function, "--function")
     if opts.example:
         if not opts.elf:
             parser.error("--example needs --elf")
@@ -1485,7 +1860,7 @@ def main():
     try:
         writer = Writer(opts.function, description, source, opts.rules)
         writer.assumes = getattr(ways, "assumes", {})
-        writer.bytes = from_file(opts.elf, opts.function, description.constants)
+        writer.bytes = from_file(opts.elf, opts.function, description.constants, description.calls)
         text = writer.text(ways)
     except Exception as e:
         if type(e).__name__ != "Gap":
@@ -1501,9 +1876,10 @@ def main():
         return
     if description.constants:
         asked = " ".join(f"--constant {t.name if t.source == t.name else f'{t.name}={writer.bytes[t.name][0]:#x}:{t.size * t.count}'}" for t in description.constants)
+        callees = "".join(f" --callee {c}" for c in description.calls)
         print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet.\n"
               f"In Proof.lean write the statement in full (it is `Claim model`):\n  theorem works : {writer.statement} := ...\n"
-              f"`check` takes the certificate `CertifiedWith` about it, with {asked}")
+              f"`check` takes the certificate `CertifiedWith` about it, with {asked}{callees}")
         return
     print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet.\n"
           f"In Proof.lean write the statement in full, because `check` wants to see the code in it (it is `Claim model`):\n"

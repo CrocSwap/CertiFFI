@@ -17,6 +17,8 @@ import pathlib
 import re
 import sys
 
+from . import naming
+
 MARK = "\n/-! ## Written by tools.open_door.states: the parts of each state. Write nothing below this line. -/\n"
 OPENS = """open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -101,6 +103,8 @@ def main(argv=None):
     parser.add_argument("--function", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args(argv)
+    if found := naming.SPELLED.fullmatch(opts.function):
+        raise SystemExit(f"ERROR: states takes only your own name for the function, here: --function {found[1]}")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", opts.function):
         raise SystemExit("ERROR: --function: letters, digits and _ only")
     file = opts.out / "OpenDoor" / opts.function / "Paths.lean"

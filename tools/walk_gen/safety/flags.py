@@ -56,8 +56,8 @@ def callee(names, chosen=False):
 
 
 def ifunc(name):
-    return (f"{name} is chosen when the program starts (IFUNC, as in glibc). So this file does not say which code runs, and no "
-            "certify line can name it")
+    return (f"{name} is chosen when the program starts (IFUNC, as in glibc). So this file does not say which code runs, and "
+            "neither a certify line nor a proof by hand can name it")
 
 
 VECTOR = ("This is a vector or floating-point instruction, and these are not supported. Compilers often make them from a loop "

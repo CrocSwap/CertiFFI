@@ -196,25 +196,29 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
     def _flags(k):
         return f"({snap(k)}.fl.getD 0#4)"
 
+    rw_same = getattr(structs, "same_file", False)
+
     inputs = entry.rules
     values, last = dict(entry.values), {}
     nzcv = entry.flags
     held = f"opened{nzcv.word}" if nzcv and program.rows[nzcv.word].tag in flag_value.CONDITIONAL else None
     model, proof = [], []
+    after_store = False
     for i, word in enumerate(words):
         step, row = lookup[word], program.rows[word]
         producer = None if nzcv is None else nzcv.word
         before = None if nzcv is None else nzcv.compared
+        kept_g = f"by rw [path{index}.after{word}]" if after_store or rw_same else "rfl"
         if row.tag in ("nop", "jump"):
             if row.tag == "jump":
                 nzcv = held = None
             # Keep the visit in the path and leave reaching definitions intact.
-            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
+            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept_g}")
             continue
         if decisions and row.flow == "branch":
             proof += decisions(i, word, row, values, nzcv, held, snap(i), _g(i),
                                lambda reg: _read(i, reg, last, inputs, inputs.get(reg)))
-            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := rfl")
+            proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept_g}")
             if row.tag != "condBranch":
                 nzcv = held = None
             continue
@@ -225,7 +229,9 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
             proof += lines
             for reg, value in loaded:
                 values[reg], last[reg] = value, i
+            after_store = row.tag.startswith("st")
             continue
+        after_store = False
         copy = getattr(structs, "copies_sp", None)
         if copy and (copied := copy(i, word, row, values, snap, _g)):
             lines, reg, value = copied
@@ -336,7 +342,7 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
             last[rd] = i
         else:
             # A comparison writes the zero register. A conditional one writes no register.
-            kept = ("rfl" if row.tag in ("ccmpImm", "ccmnImm", "ccmpReg") else
+            kept = (kept_g if row.tag in ("ccmpImm", "ccmnImm", "ccmpReg") else
                     "Vector.setIfInBounds_eq_of_size_le (i := 31) (by decide)")
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept}")
         if step.flags_out:

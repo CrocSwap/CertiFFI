@@ -1,0 +1,2 @@
+struct Meter size 16 align 8 [used : U64 @ 0, limit : U64 @ 8]
+memory (c : rwStruct Meter @ x0) (d : roArray U64 @ x1 length n) (n : U64 @ x2) returns void
