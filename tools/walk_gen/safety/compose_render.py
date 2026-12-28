@@ -128,6 +128,20 @@ def branch_check(i, row):
             "  decide +kernel\n")
 
 
+def branch_checks(rows, branches):
+    """The displacements of all these branches in one kernel check, then one theorem for each.
+
+    Each check runs the instruction decoder. Checked one by one, the kernel repeats most of the work every time."""
+    if not branches:
+        return []
+    edge = {i: (i, rows[i].targets[0], rows[i].fields[0 if rows[i].tag == "condBranch" else 1]) for i in branches}
+    listed = ", ".join(f"({i}, {target}, {imm}#19)" for i, target, imm in edge.values())
+    return [f"theorem edges_ok : [{listed}].all (fun (e : Nat × Nat × BitVec 19) => Loop.edgeOK listing e.1 e.2.1 e.2.2) = true := by\n"
+            "  decide +kernel\n",
+            *(f"theorem edge{i} : Loop.edgeOK listing {i} {target} {imm}#19 = true :=\n"
+              f"  List.all_eq_true.mp edges_ok ({i}, {target}, {imm}#19) (by decide)\n" for i, target, imm in edge.values())]
+
+
 def branch(i, row, target, pre, scope, base, at, snap, state="u", checked=False, keep=False):
     if keep or row.tag in ("cbnz", "tbz", "tbnz"):
         return register_branch(i, row, target, pre, scope, base, state, at, snap, keep)
@@ -254,7 +268,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             if i not in edges:
                 raise Gap(i, row.tag, "edge", "missing branch decision")
             rhs, required, proof = branch(i, row, edges[i], prev, scope, base, at, snap, state,
-                                         checked=isinstance(path, Segment), keep=i in program.keep_flags)
+                                         checked=program.edges_together or isinstance(path, Segment), keep=i in program.keep_flags)
             needs.extend(required)
             if row.tag in ("cbz", "cbnz", "tbz", "tbnz", "jump") and i not in program.keep_flags:
                 concrete = False

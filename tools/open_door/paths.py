@@ -280,7 +280,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
     # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.
-    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, separate=any(moves_sp(r) or far_store(r) for r in fn.rows), keep_key=bool(name in signers and sites))
+    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, edges_together=True, separate=any(moves_sp(r) or far_store(r) for r in fn.rows), keep_key=bool(name in signers and sites))
     fn = replace(fn, widths=tuple(1 if i in loose or i in apart else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     if shifted.movable(data):
@@ -335,6 +335,7 @@ theorem keeps : ((List.range listing.count).all fun i => SimdRecord.keepsVectors
   decide +kernel
 """
     moves = "public import CertiFFI.Card.Entry.CallSafety.SimdMoves\n" if any(vectors.is_vector(row) and row.form == "movi" for row in rows) else ""
+    moves += "public import CertiFFI.Card.Entry.CallSafety.SimdAdd\n" if any(vectors.is_vector(row) and row.form == "add" for row in rows) else ""
     return f"public import CertiFFI.Card.Entry.CallSafety.SimdSteps\n{moves}public import ".join(text.split("public import ", 1)).removesuffix(end) + "\n" + "\n".join([keeps, *steps]) + end
 
 
@@ -391,6 +392,8 @@ def closest(rows, loose=(), never=(), library=()):
     other = [a for a in f.accesses if "sp" not in a["source"]]      # Not the function's own stack.
     stores = [a for a in other if a["store"]]
     if any(vectors.is_vector(row) for row in rows):
+        if any(vectors.is_vector(row) and row.form == "add" for row in rows):
+            return "next4"
         return "clear8" if any(vectors.is_constant(row) for row in rows) else "copy4"
     if any(row.tag in SIGNING for row in rows):                     # Its claim needs two more conditions, whatever else it does.
         return "unset" if other else "room"

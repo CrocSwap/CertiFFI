@@ -6,6 +6,9 @@ Each was found by cutting a real proof until one line was left. The times are fr
 - Slow: `have h := step_lemma (after9 img t).g; change _ = wanted at h`
 - Fast: first `have stepEq := fun (r : Vector (BitVec 64) 31) => (show _ = r[1] &&& r[4] from step_lemma r)`, then `have h := stepEq (after9 img t).g`, then `rw` with the known values.
 - A function with 38 steps: the proof stopped at Lean's limit after about 400 s; now 11 s.
+- The same with `change`, `show` or `exact` on a goal that names a late state. Slow: `change condHolds 13#4 (FlagValue.arithmetic true (lo (after15 img t).g[6]) 0#32) = false`. Fast: first `generalize (after15 img t).g = v at h ⊢`, with `h` about `(after15 img t).g[6]`, then the `change` with `v[6]`.
+- The time grows with the number of steps before: 1.7 s, 13 s and 44 s for three such lines in one proof, each later than the one before. So if one such line takes more than a second, write it in the fast form before you go on.
+- Five theorems for ways of about 45 steps, stopped after 115 to 119 s each: with this one line, files of 4 to 6 s.
 
 **2. A shift by a constant, with the wanted value given first.** Lean opens `x <<< 40` bit by bit, and each bit doubles the work.
 - Slow: `show _ = b <<< 40 from congrArg (BitVec.setWidth 64) (lemma ...)`
@@ -37,6 +40,7 @@ have view : (path0.out image t).V = t.V := by delta path0.out path0.after9 path0
 rw [← view] at mem rest h104
 ```
 - Which facts: all that name a memory: `mem`, `rest`, what the fields and the ARRAY ELEMENTS hold at the start, and what you stored yourself. The same for the stack pointer.
+- Slow, too: `show ReadOK s u.V _ _ _` when the goal names the memory of a later state (13 s and 49 s). Fast: `simp only [after18, after17, …]` with all states in between.
 - When: at each load, store, call, and at the return. After a store, carry the facts stated behind the store.
 - How to see it: the lines up to the return are quick, and `exact` at the return takes minutes.
 - One function with loads, stores and a call: 190 s, now 23 s. Most of it was ONE fact that was missing in the list behind `at`. So put every fact about memory that you need later into the list.

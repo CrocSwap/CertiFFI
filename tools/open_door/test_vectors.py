@@ -36,7 +36,8 @@ CONSTANTS = {
     0x2F00E424: (4, 0xFF),                                                  # movi d4, #0xff
 }
 # Near neighbours that must stay without a name: the other instructions with the fixed bits of MOVI, reserved sizes, LDP into one register twice, write-back, register offset, arithmetic.
-OTHERS = {0x7DC00020: "size 1 with the high bit", 0xED400420: "opc 3", 0xAD400020: "ldp q0, q0", 0x3CC10420: "ldr q0, [x1], #16", 0xACC10420: "ldp q0, q1, [x1], #32",
+OTHERS = {0x6EA18400: "sub v0.4s, v0.4s, v1.4s", 0x0EE18400: "reserved ADD 1d", 0x5EE18400: "add d0, d0, d1",
+          0x7DC00020: "size 1 with the high bit", 0xED400420: "opc 3", 0xAD400020: "ldp q0, q0", 0x3CC10420: "ldr q0, [x1], #16", 0xACC10420: "ldp q0, q1, [x1], #32",
           0x6DBF27E8: "stp d8, d9, [sp, #-16]!", 0x3CE26820: "ldr q0, [x1, x2]", 0x6E221C20: "eor v0.16b, v1.16b, v2.16b",
           0x4F001400: "orr v0.4s, #0x0", 0x6F001400: "bic v0.4s, #0x0", 0x6F000400: "mvni v0.4s, #0x0", 0x4F00F400: "fmov v0.4s, #2.0", 0x6F00F400: "fmov v0.2d, #2.0"}
 
@@ -74,6 +75,35 @@ class VectorTests(unittest.TestCase):
         self.assertIn("(Simd.withLoad x 0 (0x0#128))) :=\n  SimdRecord.movi ⟨1, 0, ", text)
         self.assertEqual(1, text.count("import CertiFFI.Card.Entry.CallSafety.SimdMoves\n"))
         self.assertNotIn("SimdMoves", self.written(0x3DC00020, 0x3D800000, RET)[1])
+
+    def test_vector_add(self):
+        for q, size, arrangement in ((0, 0, "8b"), (1, 0, "16b"), (0, 1, "4h"), (1, 1, "8h"),
+                                     (0, 2, "2s"), (1, 2, "4s"), (1, 3, "2d")):
+            with self.subTest(arrangement=arrangement):
+                word = 0x0E208400 | q << 30 | size << 22 | 31 << 16 | 7 << 5 | 13
+                row = vectors.decode(2, word)
+                self.assertEqual(("add", (q, size, 31, 7, 13), (3,)), (row.form, row.fields, row.targets))
+                self.assertEqual([f"v{r}.{arrangement}" for r in (13, 7, 31)], vectors.registers(row))
+                self.assertIsNone(vectors.memory(row))
+                self.assertFalse(vectors.is_constant(row))
+                self.assertFalse(vectors.is_store(row))
+                self.assertEqual(f".plain 0x{word:08x}#32", vectors.operand(row))
+                self.assertIn(f"SimdRecord.add ⟨{q}, {size}, 31, 7, 13⟩", vectors.step(2, row))
+                self.assertIn("Simd.withLoad x 13 ", vectors.step(2, row))
+                with self.assertRaises(ValueError):
+                    decode("f", 2, word)
+
+    def test_next4(self):
+        words = (0x3DC00000, 0x4F000421, 0x4EA18400, 0x3D800000, RET)
+        report, text = described(*words)
+        self.assertIn("| 2 => .plain 0x4ea18400#32", text)
+        self.assertEqual(([], [], None), tuple(report["instructions"][2][k] for k in ("reads", "writes", "data")))
+        step = vectors.step(2, vectors.decode(2, words[2]))
+        self.assertIn("Simd.withLoad x 0 (IsaWitness.Release.Export.TwoRunSimdSteps.addV x.v ⟨1, 2, 1, 0, 0⟩)", step)
+        self.assertIn("SimdRecord.add ⟨1, 2, 1, 0, 0⟩", step)
+        self.assertIn(step.strip(), self.written(*words)[1])
+        self.assertEqual(1, self.written(*words)[1].count("import CertiFFI.Card.Entry.CallSafety.SimdAdd\n"))
+        self.assertNotIn("SimdAdd", self.written(0x3DC00020, 0x3D800000, RET)[1])
 
     def test_everything_else_has_no_name(self):
         for word, what in OTHERS.items():
@@ -165,7 +195,8 @@ class VectorTests(unittest.TestCase):
             self.assertEqual((1, 1, 0), (text.count("theorem keeps :"), text.count("import CertiFFI.Card.Entry.CallSafety.SimdSteps\n"), text.count("namespace vector")))
 
     def test_an_example_for_them(self):
-        for words, name in (((0xAD400420, 0xAD000400, RET), "copy4"), ((0x4F000400, 0xAD000000, RET), "clear8")):
+        for words, name in (((0xAD400420, 0xAD000400, RET), "copy4"), ((0x4F000400, 0xAD000000, RET), "clear8"),
+                            ((0x3DC00000, 0x4F000421, 0x4EA18400, 0x3D800000, RET), "next4"), ((0x3DC00000, 0x3DC00021, 0x4EA18400, 0x3D800000, RET), "next4")):
             self.assertEqual(name, paths.closest(listing.rows_of("f", words)[0]))
             self.assertTrue((check.ROOT / "docs/by-hand/examples" / name / "Proof.lean").is_file())
 

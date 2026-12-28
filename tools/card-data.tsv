@@ -2446,6 +2446,7 @@ IsaWitness.Release.Export.SystemCases.systemSupervisor	IsaWitness.Release.Export
 IsaWitness.Release.Export.SystemCases.systemTimedWait	IsaWitness.Release.Export.SystemTableDefs
 IsaWitness.Release.Export.SystemCases.systemUserSys	IsaWitness.Release.Export.SystemTableDefs
 IsaWitness.Release.Export.TwoRunCycleKeep.cycleFp	IsaWitness.Release.Export.TwoRunCycleKeepDefs
+IsaWitness.Release.Export.TwoRunSimdSteps.addV	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.Bank	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.bank	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.controls	IsaWitness.Release.Export.TwoRunSimdSteps

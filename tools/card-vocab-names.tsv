@@ -15891,6 +15891,8 @@ V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.AddVector.form
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.AddVector.geometry
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.AddVector.result
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.AddVector.result_reads
+V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.AddVector.src
+V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.AddVector.srcM
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.AddVector.wide
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.Addhn.Fields
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.Addhn.Fields._sizeOf_inst
@@ -21231,6 +21233,7 @@ V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.Xtn.form
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.Xtn.high
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.Xtn.selected
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.Xtn.src
+V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.binaryLane
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.bitwiseValue
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.checked
 V	IsaWitness.Forms.Impl.Forms.VectorArithmetic.extendedLane
@@ -27394,10 +27397,15 @@ V	IsaWitness.Release.Export.TwoRunReplayReady.integerWrites
 V	IsaWitness.Release.Export.TwoRunReplayReady.ofKeeps
 V	IsaWitness.Release.Export.TwoRunReplayReady.start
 V	IsaWitness.Release.Export.TwoRunSimdSteps.Bank
+V	IsaWitness.Release.Export.TwoRunSimdSteps.addV
+V	IsaWitness.Release.Export.TwoRunSimdSteps.addV.match_1
+V	IsaWitness.Release.Export.TwoRunSimdSteps.addV_value
+V	IsaWitness.Release.Export.TwoRunSimdSteps.add_program
 V	IsaWitness.Release.Export.TwoRunSimdSteps.bank
 V	IsaWitness.Release.Export.TwoRunSimdSteps.controls
 V	IsaWitness.Release.Export.TwoRunSimdSteps.lanes._proof_2
 V	IsaWitness.Release.Export.TwoRunSimdSteps.movi_program
+V	IsaWitness.Release.Export.TwoRunSimdSteps.sliceV
 V	IsaWitness.Release.Export.TwoRunSimdSteps.writeMem
 V	IsaWitness.Release.Export.TwoRunSimdSteps.writeRegs
 V	IsaWitness.Release.Export.TwoRunSimdSteps.writeThen

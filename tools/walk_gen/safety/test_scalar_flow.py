@@ -7,6 +7,7 @@ for the mutated programs.
 """
 import os
 import re
+from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -261,6 +262,20 @@ class FlowTests(unittest.TestCase):
             self.assertEqual(text.count("theorem " + name), 1)
         self.assertEqual(text.count("true rfl edge1") + text.count("false rfl edge1"), 2)
         self.assertEqual(text.count("rfl edge3"), 2)
+
+    def test_branch_checks_together(self):
+        # Only tools.open_door: one kernel check for all displacements, and every path takes its edge from there.
+        code = rows(compare(0, 5), branch(3, 2), add(0, 0, 1), ("cbz", 1, 2, 0), add(0, 0, 1), RET)
+        program = scalar_blocks.program(code, {0: "x"})
+        fn = SimpleNamespace(name="f", rows=code)
+        text = certification.path_source(fn, replace(program, edges_together=True))
+        self.assertIn("theorem edges_ok : [(1, 3, 2#19), (3, 5, 2#19)].all ", text)
+        self.assertEqual(text.count("Loop.edgeOK listing e.1 e.2.1 e.2.2) = true := by\n  decide +kernel"), 1)
+        for name, row in (("edge1", "1, 3, 2#19"), ("edge3", "3, 5, 2#19")):
+            self.assertIn(f"List.all_eq_true.mp edges_ok ({row}) (by decide)", text)
+            self.assertGreater(text.count(f"rfl {name} "), 0)
+        self.assertNotRegex(text, r"(true|false) rfl \(by decide \+kernel\)")
+        self.assertNotIn("edges_ok", certification.path_source(fn, program))
 
     def test_names_for_one_use(self):
         def shown(*code):

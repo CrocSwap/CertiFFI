@@ -7,7 +7,7 @@ from . import (array_fold, call_paths, divide_value, exit_spec, known_call, know
                witnesses, write_spec)
 from .compose import Gap, compose, scalar_imports
 from . import local_dispatch, word_checks
-from .compose_render import branch_check
+from .compose_render import branch_check, branch_checks
 from .loop_paths import Segment
 
 
@@ -73,8 +73,9 @@ def blocks(fn, interface):
 
 
 def path_source(fn, program, *, finish=False):
-    checks = [branch_check(i, fn.rows[i]) for i in sorted({i for p in program.paths if isinstance(p, Segment)
-                                                             for i in p.words if fn.rows[i].tag in ("condBranch", "cbz")})]
+    branches = sorted({i for p in program.paths if program.edges_together or isinstance(p, Segment)
+                       for i in p.words if fn.rows[i].tag in ("condBranch", "cbz")})
+    checks = branch_checks(fn.rows, branches) if program.edges_together else [branch_check(i, fn.rows[i]) for i in branches]
     return "\n".join([word_checks.theorems(program), *checks, *(program.render(path, image_type="Image", base=f"img.{fn.name}PC", finish=finish)
                                  for path in program.paths)])
 

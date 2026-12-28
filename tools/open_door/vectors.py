@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Loads and stores of vector registers, and MOVI, for proofs by hand only. The tool that writes certificates does not use this file and
+"""Vector loads and stores, MOVI and integer vector ADD, for proofs by hand only. The tool that writes certificates does not use this file and
 refuses these instructions as before.
 
 Six forms: LDR and STR at a fixed offset, LDUR and STUR, LDP and STP at a fixed offset, for registers of 1 to 16 bytes (pairs: 4 to
 16). The library has a step theorem for each, with the name of the form (SimdSteps.lean). A seventh form is MOVI, which fills a register with a constant
-and touches no memory (SimdMoves.lean). Every other vector instruction still has no name here."""
+and touches no memory (SimdMoves.lean). The eighth is vector ADD (SimdAdd.lean), with one sum per lane."""
 from dataclasses import dataclass
 
 from ..walk_gen.encodings import Row, signed
@@ -25,6 +25,8 @@ FORMS = {
 }
 # MOVI: q, op, a, b, c, mode_hi, mode_lo, d, e, f, g, h, rd. ORR, BIC, MVNI and FMOV with a constant have the same fixed bits, see `constant`.
 MOVI = (0x0F000400, 0x9FF80C00, ((30, 1), (29, 1), (18, 1), (17, 1), (16, 1), (13, 3), (12, 1), (9, 1), (8, 1), (7, 1), (6, 1), (5, 1), (0, 5)), ".plain {}")
+# ADD vector only. Bit 29 distinguishes SUB, bit 28 excludes scalar ADD.
+ADD = (0x0E208400, 0xBF20FC00, ((30, 1), (22, 2), (16, 5), (5, 5), (0, 5)), ".plain {}")
 PREFIX = "vector "      # So that no other part of the tool takes the tag for that of an ordinary instruction.
 
 
@@ -86,12 +88,16 @@ def constant(fields):
 
 
 def decode(i, word):
-    """The instruction, or None if it is none of the seven forms."""
-    for form, (base, mask, layout, _) in (FORMS | {"movi": MOVI}).items():
+    """The instruction, or None if it is none of the eight forms."""
+    for form, (base, mask, layout, _) in (FORMS | {"movi": MOVI, "add": ADD}).items():
         if word & mask != base:
             continue
         fields = tuple(word >> start & (1 << width) - 1 for start, width in layout)
         assert base + sum(x << start for x, (start, _) in zip(fields, layout)) == word
+        if form == "add":
+            if fields[:2] == (0, 3):  # 1d is reserved
+                return None
+            return VectorRow(word, PREFIX + form, fields, "next", (i + 1,))
         if form == "movi":
             return None if constant(fields) is None else VectorRow(word, PREFIX + form, fields, "next", (i + 1,))
         if bytes_of(form, fields) is None or form == "ldpV" and fields[2] == fields[4]:
@@ -101,6 +107,10 @@ def decode(i, word):
 
 
 def registers(row):
+    if row.form == "add":
+        q, size, rm, rn, rd = row.fields
+        arrangement = f"{(8 << q) >> size}{'bhsd'[size]}"
+        return [f"v{r}.{arrangement}" for r in (rd, rn, rm)]
     if row.form == "movi":
         return [f"v{row.fields[-1]}"]
     letter = {1: "b", 2: "h", 4: "s", 8: "d", 16: "q"}[bytes_of(row.form, row.fields)]
@@ -111,7 +121,7 @@ def memory(row):
     """As in transfer.py: base, bytes, registers, offset, write-back, or None. The access is given as one piece, without an ordinary register."""
     if not is_vector(row):
         return scalar_memory(row)
-    if row.form == "movi":
+    if row.form in ("movi", "add"):
         return None
     each, pair = bytes_of(row.form, row.fields), row.form.endswith("pV")
     imm = row.fields[1] if pair else row.fields[2]
@@ -124,6 +134,8 @@ def is_store(row):
 
 
 def operand(row):
+    if is_vector(row) and row.form == "add":
+        return ADD[3].format(f"0x{row.word:08x}#32")
     if is_constant(row):
         return MOVI[3].format(f"0x{row.word:08x}#32")
     return FORMS[row.form][3].format("⟨" + ", ".join(map(str, row.fields)) + "⟩") if is_vector(row) else scalar_operand(row)
@@ -136,6 +148,8 @@ def step(i, row):
     """The theorem about one step of this instruction, for the file that `paths` writes. The state before it is `x`, any state."""
     if row.form == "movi":
         return constant_step(i, row)
+    if row.form == "add":
+        return add_step(i, row)
     pair, (base, size, _, offset, _) = row.form.endswith("pV"), memory(row)
     each, first = size // (2 if pair else 1), row.fields[4]
     at = f"(Simd.address x {base} + BitVec.ofInt 64 ({offset}))"
@@ -179,6 +193,22 @@ theorem step {{img : Image}} {{plan : AccessPlan}} {{E : Env}}
       (Simd.atSnap s x) (Simd.atSnap s (Simd.withLoad x {row.fields[-1]} ({value}))) :=
   SimdRecord.movi ⟨{fields}⟩ (by decide +kernel) ⟨good, det, l.planAt {i} (by decide), l.code {i} (by decide), ⟨_, l.code {i + 1} (by decide)⟩,
     by simp [Layout.pc, BitVec.add_assoc], by decide +kernel⟩ x (by decide +kernel) (by decide +kernel) rfl _ (by decide +kernel)
+
+end vector{i}
+"""
+
+
+def add_step(i, row):
+    """The generated file needs the import of SimdAdd.lean."""
+    fields = "⟨" + ", ".join(map(str, row.fields)) + "⟩"
+    return f"""namespace vector{i}
+theorem step {{img : Image}} {{plan : AccessPlan}} {{E : Env}}
+    (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (s : State) (P : BitVec 64 → Prop) (x : Simd.Snap) :
+    SimdRecord.Contract plan E P 1 (site img {i}) (site img {i + 1})
+      (Simd.atSnap s x) (Simd.atSnap s (Simd.withLoad x {row.fields[-1]} (IsaWitness.Release.Export.TwoRunSimdSteps.addV x.v {fields}))) :=
+  SimdRecord.add {fields} ⟨good, det, l.planAt {i} (by decide), l.code {i} (by decide), ⟨_, l.code {i + 1} (by decide)⟩,
+    by simp [Layout.pc, BitVec.add_assoc], by decide +kernel⟩ x (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 end vector{i}
 """

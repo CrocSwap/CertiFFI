@@ -1352,6 +1352,8 @@ IsaWitness.Release.Export.TwoRunRegAgree.agree_bankSignal	IsaWitness.Release.Exp
 IsaWitness.Release.Export.TwoRunRegAgree.agree_bankVecBool32	IsaWitness.Release.Export.TwoRunRegAgree	IsaWitness.Release.Export.TwoRunRegAgree
 IsaWitness.Release.Export.TwoRunRegAgree.agree_refl	IsaWitness.Release.Export.TwoRunRegAgree	IsaWitness.Release.Export.TwoRunRegAgree
 IsaWitness.Release.Export.TwoRunRegAgree.fetchReady_seeReset	IsaWitness.Release.Export.TwoRunRegAgree	IsaWitness.Release.Export.TwoRunRegAgree
+IsaWitness.Release.Export.TwoRunSimdSteps.addV_value	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
+IsaWitness.Release.Export.TwoRunSimdSteps.add_program	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.lanes._proof_2	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.movi_program	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps
 IsaWitness.Release.Export.TwoRunSimdSteps.writeMem	IsaWitness.Release.Export.TwoRunSimdSteps	IsaWitness.Release.Export.TwoRunSimdSteps

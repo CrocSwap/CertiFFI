@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Proofs by hand: adding whole numbers in a vector register.** `check` now also accepts proofs with `WorksVector`
+  about functions that use the vector instruction ADD. Compilers use it, for example, when a function adds to several
+  fields of a struct. `paths` writes its step. See [vector-registers.md](docs/by-hand/vector-registers.md) and the example
+  [next4](docs/by-hand/examples/next4). Such a proof is not a pass.
 - **Repaired: `check` accepted statements about code that it had not compared (proofs by hand).** This concerns a
   function that calls another one, or ends with a jump into it, if you ran `check` without `--callee`. The statement
   could then name any code for the called function, and the answer was still `VERDICT: checked`. No theorem was false,
@@ -21,6 +25,10 @@
   save registers on its own stack, call other functions and hand them a struct or an array from there. Not together
   with a table of the file, an assumed function, or a called function that calls others itself; the handbook names a
   few more cases.
+- **Proofs by hand: `Paths.lean` is checked faster for functions with several branches.** `paths` now has Lean check the
+  targets of all `b.cond` and `cbz` together, not one by one. In a trial on our GB10, `Paths.lean` of three
+  functions with 6 to 12 such branches took 102 to 206 seconds before and 25 to 65 after. No statement about a path has
+  changed. The handbook now teaches how to avoid a time-out that we often met in proofs by hand (`change` on a late state).
 - **Proofs by hand: `check` says in plain words when a statement can leave out inputs.** If the statement has a condition of its own on
   the call, or limits for the values of arguments or fields, `check` now repeats them directly below its result, after
   `MAY LEAVE OUT INPUTS`. Before, they stood only in the Lean text of the statement. What `check` accepts has not changed.

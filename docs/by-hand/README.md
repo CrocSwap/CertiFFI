@@ -22,7 +22,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Twenty-three complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill` and `zero_count` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
+Twenty-four complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill` and `zero_count` have a letter. Lean has checked all of them. The results of `put` and `fill` are CONDITIONAL, see chapter 13.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -44,13 +44,14 @@ Twenty-three complete examples are in [examples](examples). Each has a proof and
 | [hexdigit](examples/hexdigit) | `return hextab[x & 15];` ([hexdigit.c](examples/hexdigit.c)) | a constant table in a shared library, which Linux loads at any address, see [any-address.md](any-address.md#a-table-of-the-file) |
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
 | [clear8](examples/clear8) | `*p = (struct eight){0};` for a struct of 64 bytes ([clear.c](examples/clear.c)) | a struct that is cleared through a vector register, see [vector-registers.md](vector-registers.md) |
+| [next4](examples/next4) | `p->a += 1;` and the same for `b`, `c` and `d`, four numbers of 32 bits ([next4.c](examples/next4.c)) | four sums at once in a vector register, see [vector-registers.md](vector-registers.md) |
 | [copy4_ok](examples/copy4_ok) | `copy4(to, from); return 0;` | a function that calls another one, here one with vector registers, see [vector-registers.md](vector-registers.md) |
 | [reset_count](examples/reset_count) | `zero_count(c); return c->last;` | a function that saves `x19`, `x29` and `x30` and calls another function of the same program, with the command `memory`, see [memory.md](memory.md) |
 | [zero_count](examples/zero_count) | `c->last = c->n; c->n = 0;` | the called function of `reset_count`, without a letter of its own ([count.c](examples/count.c)) |
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 
-[bytefar](examples/bytefar/False.lean) is not one of the twenty-three. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the twenty-four. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
@@ -61,7 +62,7 @@ Pages for one subject each:
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [assumed-functions.md](assumed-functions.md) | a called function that nobody has proved: write down what it does, and prove yours under this condition |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
-| [vector-registers.md](vector-registers.md) | functions that load or store vector registers, or clear memory through them |
+| [vector-registers.md](vector-registers.md) | functions that load or store vector registers, clear memory through them, or add whole numbers in them |
 | [any-address.md](any-address.md) | programs and shared libraries that Linux loads at any address |
 | [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |
 | [single-steps.md](single-steps.md) | one proved step for each instruction |
@@ -385,6 +386,19 @@ theorem after1 (t : StateSnap) : (path2.out image t).g[1] = t.g[1] - 1 := by
 - `Scalar.written`: the register was written just now. `Scalar.kept`: the last write went to another register.
 - A lemma such as `Transfer.copyX` can leave `(path2.after7 image t).g[0]` in the goal. The next `rw` doesn't find its pattern there. Write the list of writes out again with a second `change`.
 - Use `bv_omega` for equations with `+`, `-` and constant factors or shifts. `bv_decide` is not allowed, because it adds an axiom.
+
+**Name a late state first. This is the normal way, not a repair.** As soon as the goal names a state such as `(path1.after42 image t).g`, write this line before every `change`, `show` or `exact`:
+
+```lean
+  -- h : (path1.after42 image t).g[6] = n
+  generalize (path1.after42 image t).g = v at h ⊢
+  change condHolds 13#4 (FlagValue.arithmetic true (v[6].setWidth 32) 0#32) = false
+  rw [h]
+```
+
+Without it Lean may unfold all 42 states before this one. In one proof, Lean stopped after 119 s without this line and needs 4 s with it. For a fact about the memory of a late state, unfold by name instead: `simp only [path1.after42, path1.after41, …]`.
+
+**A line that takes more than one second: write it in the fast form before you go on.** The next line like it, some steps later, can take several times as long (1.7 s, 13 s, 44 s in one proof). `set_option profiler true in` in front of the theorem shows the slow lines. More causes, each with its cure: [slow-proofs.md](slow-proofs.md).
 
 **All arithmetic wraps.** `a + b` in `BitVec 64` is the sum modulo 2^64. Put this into the letter.
 
