@@ -23,7 +23,7 @@ statement must apply one of the eight claims of the library that take a list of 
 own code, with no premises, and its list of called codes must be written out and hold only compared codes. NAME's
 list must hold every callee. A code of the statement that was not compared, or one written out with
 `Claim.Code.mk`, ends the check. Every proposition of the library's namespace Claim about a code `f` must stand in
-`withCallees` or `notWithCallees`. Without callees nothing of this is asked: the rule is the old one.
+`withCallees` or `notWithCallees`. Without callees the form of the statement is free, but it, too, may name only codes that were compared.
 
 A proved callee has no premises. An assumed callee brings only its listing and Paths. Each premise of NAME's `result`
 must be one of the claims in `withCallees` about the code of an assumed callee, written out in place, and each
@@ -895,8 +895,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
         unless items.any (·.consumeMData == mkConst c) do
           fail s!"the list of called codes in {what} leaves out {c}, which the function reaches"
     return (assumed, body, head)
-  -- With callees: every code that a statement reaches must be one of the compared ones, and none may be built in place.
-  -- Without callees this is left to the old rule, so that nothing changes there.
+  -- With callees or without: every code that a statement reaches must be one of the compared ones, and none may be built in place.
   let codesOK (stmt : Expr) (what : Name) : IO Unit := do
     for n in reached new stmt compared do
       let some ci := new[n]? | continue
@@ -945,9 +944,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     if let (some n, _) := reaches env (fun n => n == libraryEnd || libraryNs.isPrefixOf n) result.type then
       fail s!"the statement of {result.name} uses names from Claim.Library ({n}). If it assumes something about memcpy, memset or memcmp, give each one, for example: --library memcpy. If the function calls none of them, write the statement without these names"
   unless result.type.getUsedConstants.contains code || !library'.isEmpty do fail s!"the statement of {result.name} does not mention {code}"
-  unless callees.isEmpty && library'.isEmpty do codesOK result.type result.name
+  codesOK result.type result.name
   let part ← if library'.isEmpty then pure { lctx := {}, found := #[], machine := #[] } else libraryShape env new code library' result.type result.name
-  -- Without callees nothing here is new: the old rule, the old output.
+  -- Without callees the form of the statement is free.
   let (assumed, body) ← if callees.isEmpty then pure (#[], result.type) else do
     let (a, b, _) ← shape result.type code result.name (others.map (· ++ `code))
     pure (a, b)

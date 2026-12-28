@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Repaired: `check` accepted statements about code that it had not compared (proofs by hand).** This concerns a
+  function that calls another one, or ends with a jump into it, if you ran `check` without `--callee`. The statement
+  could then name any code for the called function, and the answer was still `VERDICT: checked`. No theorem was false,
+  but it could be about another program than yours. Only the line "Its code was not compared" pointed to it. Now
+  `check` refuses a statement that names such code: give the function with `--callee`. If you have a proof by hand
+  about a function with a call, run `check` again. `--callee` takes only the eight claims of the library, so a
+  statement in a form of your own that names the code of a called function can't be checked any more.
 - **Repaired: `check` could show a wrong description of the memory.** This concerns proofs by hand made with the
   command `memory`, since that command came on 27 December. With certain lines in the author's files, the description
   that `check` printed was not the one that Lean had checked. No theorem was false: Lean had proved the right

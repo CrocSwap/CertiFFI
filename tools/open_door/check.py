@@ -30,7 +30,8 @@ one of the eight claims of the library that take a list of called codes (Scalar,
 Memory.Chained, Memory.Certified, Memory.WorksVector, Memory.CertifiedVector) about its own code, with no premises; the caller's list must be written out and
 hold every callee: `Calls 64 code [g.code] ...`, not `∀ plan E s, ...` and not a definition of your own around it.
 A call through a register (BLR, BR) is named in the output: the tool does not know where it leads.
-Without --callee each call is only named, in the first lines and at the end: its code was not compared. With --callee every
+Without --callee each call is only named, in the first lines and at the end: its code was not compared.
+A statement that names that code is refused. With --callee every
 function must be given, or named with --never as for paths: then it brings no files, and its calls are named in the same way.
 
 Give --assumed NAME instead for a callee without a proof here: it brings only OpenDoor/NAME.lean and its Paths, and its
