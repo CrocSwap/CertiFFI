@@ -7,12 +7,12 @@ moreLeanArgs = ["-j1", "-M12288", "-EhasSorry"]
 [[require]]
 name = "IsaWitness"
 git = "https://github.com/CrocSwap/IsaWitness.git"
-rev = "6bd3e7b3ae6fe5a9a97eaea4349dd0b17215a028"
+rev = "a396f04d05c6980c8b6247c6c7a62a4b374f85cf"
 
 [[require]]
 name = "OSWitness"
 git = "https://github.com/CrocSwap/OSWitness.git"
-rev = "7d42bb73bc240ca78e42acdfd36857e8c93b35b1"
+rev = "25e1294944941a85802f51c8cceb58085ec1f642"
 
 [[lean_lib]]
 name = "CertiFFI.Abi"
