@@ -18,6 +18,246 @@ open IsaWitness.Forms.System.Missing11
 set_option autoImplicit false
 set_option maxRecDepth 20000
 
+inductive MoreOp where
+  | prfmImm : LoadStore.PrfmImm.Fields → MoreOp
+  | prfmReg : LoadStore.PrfmReg.Fields → MoreOp
+  | umsubl : MultiplySubLong.Umsubl.Fields → MoreOp
+  | ldrsbPre : LoadStore.LdrsbImmPre.Fields → MoreOp
+  | ldrshPre : LoadStore.LdrshImmPre.Fields → MoreOp
+  | ldrswPre : LoadStore.LdrswImmPre.Fields → MoreOp
+  | ldpswOffset : LoadStore.LdpswOffset.Fields → MoreOp
+  | ldpswPre : LoadStore.LdpswPre.Fields → MoreOp
+  | ldpswPost : LoadStore.LdpswPost.Fields → MoreOp
+  | ldar : LoadStore.Ordered.LDAR.Fields → MoreOp
+  | ldarb : LoadStore.Ordered.LDARB.Fields → MoreOp
+  | ldarh : LoadStore.Ordered.LDARH.Fields → MoreOp
+  | stlr : LoadStore.Ordered.STLR.Fields → MoreOp
+  | stlrb : LoadStore.Ordered.STLRB.Fields → MoreOp
+  | stlrh : LoadStore.Ordered.STLRH.Fields → MoreOp
+  | ldapr : LoadStore.Ordered.LDAPR.Fields → MoreOp
+  | dmb : IsaWitness.Forms.Impl.Forms.System.Dmb.Fields → MoreOp
+  | isb : IsaWitness.Forms.Impl.Forms.System.Isb.Fields → MoreOp
+  | ld1 : SimdStructure.Ld1.Fields → MoreOp
+  | ld1MultiplePost : SimdStructure.Ld1MultiplePost.Fields → MoreOp
+  | ld1Lane : SimdStructure.Ld1Lane.Fields → MoreOp
+  | ld1LanePost : SimdStructure.Ld1LanePost.Fields → MoreOp
+  | ld1R : SimdStructure.Ld1Lane.Fields → MoreOp
+  | ld1RPost : SimdStructure.Ld1LanePost.Fields → MoreOp
+  | ld2 : SimdStructure.Ld2.Fields → MoreOp
+  | ld2MultiplePost : SimdStructure.Ld2MultiplePost.Fields → MoreOp
+  | ld2Lane : SimdStructure.Ld2Lane.Fields → MoreOp
+  | ld2LanePost : SimdStructure.Ld2LanePost.Fields → MoreOp
+  | ld2R : SimdStructure.Ld2Lane.Fields → MoreOp
+  | ld2RPost : SimdStructure.Ld2LanePost.Fields → MoreOp
+  | ld3 : SimdStructure.Ld3.Fields → MoreOp
+  | ld3MultiplePost : SimdStructure.Ld3MultiplePost.Fields → MoreOp
+  | ld3Lane : SimdStructure.Ld3Lane.Fields → MoreOp
+  | ld3LanePost : SimdStructure.Ld3LanePost.Fields → MoreOp
+  | ld3R : SimdStructure.Ld3Lane.Fields → MoreOp
+  | ld3RPost : SimdStructure.Ld3LanePost.Fields → MoreOp
+  | ld4 : SimdStructure.Ld4.Fields → MoreOp
+  | ld4MultiplePost : SimdStructure.Ld4MultiplePost.Fields → MoreOp
+  | ld4Lane : SimdStructure.Ld4Lane.Fields → MoreOp
+  | ld4LanePost : SimdStructure.Ld4LanePost.Fields → MoreOp
+  | ld4R : SimdStructure.Ld4Lane.Fields → MoreOp
+  | ld4RPost : SimdStructure.Ld4LanePost.Fields → MoreOp
+  | st1 : SimdStructure.St1.Fields → MoreOp
+  | st1MultiplePost : SimdStructure.St1MultiplePost.Fields → MoreOp
+  | st1Lane : SimdStructure.St1Lane.Fields → MoreOp
+  | st1LanePost : SimdStructure.St1LanePost.Fields → MoreOp
+  | st2 : SimdStructure.St2.Fields → MoreOp
+  | st2MultiplePost : SimdStructure.St2MultiplePost.Fields → MoreOp
+  | st2Lane : SimdStructure.St2Lane.Fields → MoreOp
+  | st2LanePost : SimdStructure.St2LanePost.Fields → MoreOp
+  | st3 : SimdStructure.St3.Fields → MoreOp
+  | st3MultiplePost : SimdStructure.St3MultiplePost.Fields → MoreOp
+  | st3Lane : SimdStructure.St3Lane.Fields → MoreOp
+  | st3LanePost : SimdStructure.St3LanePost.Fields → MoreOp
+  | st4 : SimdStructure.St4.Fields → MoreOp
+  | st4MultiplePost : SimdStructure.St4MultiplePost.Fields → MoreOp
+  | st4Lane : SimdStructure.St4Lane.Fields → MoreOp
+  | st4LanePost : SimdStructure.St4LanePost.Fields → MoreOp
+
+def MoreOp.form : MoreOp → Form
+  | .prfmImm _ => LoadStore.PrfmImm.form
+  | .prfmReg _ => LoadStore.PrfmReg.form
+  | .umsubl _ => MultiplySubLong.Umsubl.form
+  | .ldrsbPre _ => LoadStore.LdrsbImmPre.form
+  | .ldrshPre _ => LoadStore.LdrshImmPre.form
+  | .ldrswPre _ => LoadStore.LdrswImmPre.form
+  | .ldpswOffset _ => LoadStore.LdpswOffset.form
+  | .ldpswPre _ => LoadStore.LdpswPre.form
+  | .ldpswPost _ => LoadStore.LdpswPost.form
+  | .ldar _ => LoadStore.Ordered.LDAR.form
+  | .ldarb _ => LoadStore.Ordered.LDARB.form
+  | .ldarh _ => LoadStore.Ordered.LDARH.form
+  | .stlr _ => LoadStore.Ordered.STLR.form
+  | .stlrb _ => LoadStore.Ordered.STLRB.form
+  | .stlrh _ => LoadStore.Ordered.STLRH.form
+  | .ldapr _ => LoadStore.Ordered.LDAPR.form
+  | .dmb _ => IsaWitness.Forms.Impl.Forms.System.Dmb.form
+  | .isb _ => IsaWitness.Forms.Impl.Forms.System.Isb.form
+  | .ld1 _ => SimdStructure.Ld1.form
+  | .ld1MultiplePost _ => SimdStructure.Ld1MultiplePost.form
+  | .ld1Lane _ => SimdStructure.Ld1Lane.form
+  | .ld1LanePost _ => SimdStructure.Ld1LanePost.form
+  | .ld1R _ => SimdStructure.Ld1Lane.form
+  | .ld1RPost _ => SimdStructure.Ld1LanePost.form
+  | .ld2 _ => SimdStructure.Ld2.form
+  | .ld2MultiplePost _ => SimdStructure.Ld2MultiplePost.form
+  | .ld2Lane _ => SimdStructure.Ld2Lane.form
+  | .ld2LanePost _ => SimdStructure.Ld2LanePost.form
+  | .ld2R _ => SimdStructure.Ld2Lane.form
+  | .ld2RPost _ => SimdStructure.Ld2LanePost.form
+  | .ld3 _ => SimdStructure.Ld3.form
+  | .ld3MultiplePost _ => SimdStructure.Ld3MultiplePost.form
+  | .ld3Lane _ => SimdStructure.Ld3Lane.form
+  | .ld3LanePost _ => SimdStructure.Ld3LanePost.form
+  | .ld3R _ => SimdStructure.Ld3Lane.form
+  | .ld3RPost _ => SimdStructure.Ld3LanePost.form
+  | .ld4 _ => SimdStructure.Ld4.form
+  | .ld4MultiplePost _ => SimdStructure.Ld4MultiplePost.form
+  | .ld4Lane _ => SimdStructure.Ld4Lane.form
+  | .ld4LanePost _ => SimdStructure.Ld4LanePost.form
+  | .ld4R _ => SimdStructure.Ld4Lane.form
+  | .ld4RPost _ => SimdStructure.Ld4LanePost.form
+  | .st1 _ => SimdStructure.St1.form
+  | .st1MultiplePost _ => SimdStructure.St1MultiplePost.form
+  | .st1Lane _ => SimdStructure.St1Lane.form
+  | .st1LanePost _ => SimdStructure.St1LanePost.form
+  | .st2 _ => SimdStructure.St2.form
+  | .st2MultiplePost _ => SimdStructure.St2MultiplePost.form
+  | .st2Lane _ => SimdStructure.St2Lane.form
+  | .st2LanePost _ => SimdStructure.St2LanePost.form
+  | .st3 _ => SimdStructure.St3.form
+  | .st3MultiplePost _ => SimdStructure.St3MultiplePost.form
+  | .st3Lane _ => SimdStructure.St3Lane.form
+  | .st3LanePost _ => SimdStructure.St3LanePost.form
+  | .st4 _ => SimdStructure.St4.form
+  | .st4MultiplePost _ => SimdStructure.St4MultiplePost.form
+  | .st4Lane _ => SimdStructure.St4Lane.form
+  | .st4LanePost _ => SimdStructure.St4LanePost.form
+
+def MoreOp.encode : MoreOp → BitVec 32
+  | .prfmImm x => LoadStore.PrfmImm.encode x
+  | .prfmReg x => LoadStore.PrfmReg.encode x
+  | .umsubl x => MultiplySubLong.Umsubl.encode x
+  | .ldrsbPre x => LoadStore.LdrsbImmPre.encode x
+  | .ldrshPre x => LoadStore.LdrshImmPre.encode x
+  | .ldrswPre x => LoadStore.LdrswImmPre.encode x
+  | .ldpswOffset x => LoadStore.LdpswOffset.encode x
+  | .ldpswPre x => LoadStore.LdpswPre.encode x
+  | .ldpswPost x => LoadStore.LdpswPost.encode x
+  | .ldar x => LoadStore.Ordered.LDAR.encode x
+  | .ldarb x => LoadStore.Ordered.LDARB.encode x
+  | .ldarh x => LoadStore.Ordered.LDARH.encode x
+  | .stlr x => LoadStore.Ordered.STLR.encode x
+  | .stlrb x => LoadStore.Ordered.STLRB.encode x
+  | .stlrh x => LoadStore.Ordered.STLRH.encode x
+  | .ldapr x => LoadStore.Ordered.LDAPR.encode x
+  | .dmb x => IsaWitness.Forms.Impl.Forms.System.Dmb.encode x
+  | .isb x => IsaWitness.Forms.Impl.Forms.System.Isb.encode x
+  | .ld1 x => SimdStructure.Ld1.encode x
+  | .ld1MultiplePost x => SimdStructure.Ld1MultiplePost.encode x
+  | .ld1Lane x => SimdStructure.Ld1Lane.encode x
+  | .ld1LanePost x => SimdStructure.Ld1LanePost.encode x
+  | .ld1R x => SimdStructure.Ld1Lane.encode x
+  | .ld1RPost x => SimdStructure.Ld1LanePost.encode x
+  | .ld2 x => SimdStructure.Ld2.encode x
+  | .ld2MultiplePost x => SimdStructure.Ld2MultiplePost.encode x
+  | .ld2Lane x => SimdStructure.Ld2Lane.encode x
+  | .ld2LanePost x => SimdStructure.Ld2LanePost.encode x
+  | .ld2R x => SimdStructure.Ld2Lane.encode x
+  | .ld2RPost x => SimdStructure.Ld2LanePost.encode x
+  | .ld3 x => SimdStructure.Ld3.encode x
+  | .ld3MultiplePost x => SimdStructure.Ld3MultiplePost.encode x
+  | .ld3Lane x => SimdStructure.Ld3Lane.encode x
+  | .ld3LanePost x => SimdStructure.Ld3LanePost.encode x
+  | .ld3R x => SimdStructure.Ld3Lane.encode x
+  | .ld3RPost x => SimdStructure.Ld3LanePost.encode x
+  | .ld4 x => SimdStructure.Ld4.encode x
+  | .ld4MultiplePost x => SimdStructure.Ld4MultiplePost.encode x
+  | .ld4Lane x => SimdStructure.Ld4Lane.encode x
+  | .ld4LanePost x => SimdStructure.Ld4LanePost.encode x
+  | .ld4R x => SimdStructure.Ld4Lane.encode x
+  | .ld4RPost x => SimdStructure.Ld4LanePost.encode x
+  | .st1 x => SimdStructure.St1.encode x
+  | .st1MultiplePost x => SimdStructure.St1MultiplePost.encode x
+  | .st1Lane x => SimdStructure.St1Lane.encode x
+  | .st1LanePost x => SimdStructure.St1LanePost.encode x
+  | .st2 x => SimdStructure.St2.encode x
+  | .st2MultiplePost x => SimdStructure.St2MultiplePost.encode x
+  | .st2Lane x => SimdStructure.St2Lane.encode x
+  | .st2LanePost x => SimdStructure.St2LanePost.encode x
+  | .st3 x => SimdStructure.St3.encode x
+  | .st3MultiplePost x => SimdStructure.St3MultiplePost.encode x
+  | .st3Lane x => SimdStructure.St3Lane.encode x
+  | .st3LanePost x => SimdStructure.St3LanePost.encode x
+  | .st4 x => SimdStructure.St4.encode x
+  | .st4MultiplePost x => SimdStructure.St4MultiplePost.encode x
+  | .st4Lane x => SimdStructure.St4Lane.encode x
+  | .st4LanePost x => SimdStructure.St4LanePost.encode x
+
+def MoreOp.align : MoreOp → Nat
+  | .prfmImm _ => 1
+  | .prfmReg _ => 1
+  | .umsubl _ => 1
+  | .ldrsbPre _ => 1
+  | .ldrshPre _ => 2
+  | .ldrswPre _ => 4
+  | .ldpswOffset _ => 4
+  | .ldpswPre _ => 4
+  | .ldpswPost _ => 4
+  | .ldar x => IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.LDAR.dsz x)
+  | .ldarb _ => 1
+  | .ldarh _ => 2
+  | .stlr x => IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.STLR.dsz x)
+  | .stlrb _ => 1
+  | .stlrh _ => 2
+  | .ldapr x => IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.LDAPR.dsz x)
+  | .dmb _ => 1
+  | .isb _ => 1
+  | .ld1 _ => 1
+  | .ld1MultiplePost _ => 1
+  | .ld1Lane _ => 1
+  | .ld1LanePost _ => 1
+  | .ld1R _ => 1
+  | .ld1RPost _ => 1
+  | .ld2 _ => 1
+  | .ld2MultiplePost _ => 1
+  | .ld2Lane _ => 1
+  | .ld2LanePost _ => 1
+  | .ld2R _ => 1
+  | .ld2RPost _ => 1
+  | .ld3 _ => 1
+  | .ld3MultiplePost _ => 1
+  | .ld3Lane _ => 1
+  | .ld3LanePost _ => 1
+  | .ld3R _ => 1
+  | .ld3RPost _ => 1
+  | .ld4 _ => 1
+  | .ld4MultiplePost _ => 1
+  | .ld4Lane _ => 1
+  | .ld4LanePost _ => 1
+  | .ld4R _ => 1
+  | .ld4RPost _ => 1
+  | .st1 _ => 1
+  | .st1MultiplePost _ => 1
+  | .st1Lane _ => 1
+  | .st1LanePost _ => 1
+  | .st2 _ => 1
+  | .st2MultiplePost _ => 1
+  | .st2Lane _ => 1
+  | .st2LanePost _ => 1
+  | .st3 _ => 1
+  | .st3MultiplePost _ => 1
+  | .st3Lane _ => 1
+  | .st3LanePost _ => 1
+  | .st4 _ => 1
+  | .st4MultiplePost _ => 1
+  | .st4Lane _ => 1
+  | .st4LanePost _ => 1
+
 /-- A typed hint for the walker. Each case carries the actual form's operands. -/
 inductive Op where
   | ldp : LoadStore.LdpOffset.Fields → Op
@@ -156,6 +396,7 @@ inductive Op where
   | vec : VecOp → Op
   /-- Any vector or floating-point instruction that only works on registers and flags, by its word, see `registerOnly`. -/
   | plain : BitVec 32 → Op
+  | more : MoreOp → Op
 
 def Op.form : Op → Form
   | .ldp _ => LoadStore.LdpOffset.form
@@ -294,6 +535,7 @@ def Op.form : Op → Form
   | .strVReg _ => SimdFpRegister.Str.form
   | .vec x => x.form
   | .plain w => plainForm w
+  | .more x => x.form
 
 def Op.encode : Op → BitVec 32
   | .ldp x => LoadStore.LdpOffset.encode x
@@ -430,6 +672,7 @@ def Op.encode : Op → BitVec 32
   | .strVReg x => SimdFpRegister.Str.encode x
   | .vec x => x.encode
   | .plain w => w
+  | .more x => x.encode
 
 /-- Instructions whose form can ask for a second decoding: no-retry is proved for the single word, not for the form. -/
 def Op.single : Op → Bool

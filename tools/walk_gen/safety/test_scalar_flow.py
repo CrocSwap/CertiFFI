@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from ..compose_cases import listing
-from . import certification, matrix, scalar_blocks, scalar_path
+from . import certification, compose_render, matrix, scalar_blocks, scalar_path, word_checks
 from .compose import ENCODINGS, Gap, compose
 from .compose_render import render
 from .scalar import reduction
@@ -270,7 +270,18 @@ class FlowTests(unittest.TestCase):
         fn = SimpleNamespace(name="f", rows=code)
         text = certification.path_source(fn, replace(program, edges_together=True))
         self.assertIn("theorem edges_ok : [(1, 3, 2#19), (3, 5, 2#19)].all ", text)
-        self.assertEqual(text.count("Loop.edgeOK listing e.1 e.2.1 e.2.2) = true := by\n  decide +kernel"), 1)
+        # The words and the displacements share one kernel check: it proves both, and `edges_ok` is its second half.
+        both = text[text.index("theorem words_ok.all : "):text.index("theorem words_ok.map ")]
+        self.assertEqual(both.count("decide +kernel"), 1)
+        self.assertIn("∧\n    ([(1, 3, 2#19), (3, 5, 2#19)].all (fun (e : Nat × Nat × BitVec 19) => Loop.edgeOK listing e.1 e.2.1 e.2.2) = true)", both)
+        self.assertIn("Loop.edgeOK listing e.1 e.2.1 e.2.2) = true :=\n  words_ok.all.2\n", text)
+        # The words of that check are compared with the listing on their own.
+        self.assertIn("have h : checkedWords.map listing.words = words_ok.words := by decide +kernel", text)
+        # Without the program, and above the limit of words, the displacements keep a check of their own.
+        alone = "Loop.edgeOK listing e.1 e.2.1 e.2.2) = true := by\n  decide +kernel"
+        self.assertEqual("".join(compose_render.branch_checks(code, [1, 3])).count(alone), 1)
+        with patch.object(word_checks, "MOST", 2):
+            self.assertEqual(certification.path_source(fn, replace(program, edges_together=True)).count(alone), 1)
         for name, row in (("edge1", "1, 3, 2#19"), ("edge3", "3, 5, 2#19")):
             self.assertIn(f"List.all_eq_true.mp edges_ok ({row}) (by decide)", text)
             self.assertGreater(text.count(f"rfl {name} "), 0)

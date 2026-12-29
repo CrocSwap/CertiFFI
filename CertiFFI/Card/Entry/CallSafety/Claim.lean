@@ -449,6 +449,7 @@ access of a vector register has 1. The machine here allows it at any byte addres
 off, and the record then says nothing about the alignment of that access.
 Every instruction of `Listing.Op` is named, so a new one needs a decision here. -/
 def align : Listing.Op → Nat
+  | .more x => x.align
   | .stpPre _ => 16
   | .ldp x => register x.sf | .ldpPre x => register x.sf | .ldpPost x => register x.sf
   | .stp x => register x.sf | .stpPost x => register x.sf

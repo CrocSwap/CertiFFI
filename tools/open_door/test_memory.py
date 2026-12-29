@@ -636,6 +636,34 @@ class MemoryTests(unittest.TestCase):
         self.assertNotIn("readable a_whole", ex)
         self.assertNotIn("theorem a_0", ex)
 
+    def test_example_data_checked_by_pages(self):
+        # Above 64 bytes of data the example call asks once for each page, not once for each byte.
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        for count, pages in ((8, False), (9, True), (256, True), (513, True)):
+            src = f"memory (a : roArray U64 @ x0 length {count}) returns U64 @ x0"
+            writer = memory.Writer("f", memory.read(src), src, "R")
+            writer.text()
+            ex = memory_example.write(writer, fn, {})
+            self.assertEqual("mapping.outputPagesOK" in ex, pages, count)
+            self.assertEqual("Mapping.output_of_pages" in ex, pages, count)
+            self.assertEqual("import CertiFFI.Card.Entry.CallSafety.PlatformPages\n" in ex, pages, count)
+            self.assertIn(f"theorem window : mapping.outputOK 4294967296 {8 * count} = true", ex)
+
+    def test_example_says_that_no_element_is_missing(self):
+        # Lean 4.35 finds out by itself that `match i, small with` has all cases up to 15 of them, not from 16 on.
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        for count in (1, 15, 16, 60):
+            src = f"memory (a : roArray U64 @ x0 length {count}) returns U64 @ x0"
+            writer = memory.Writer("f", memory.read(src), src, "R")
+            writer.text()
+            ex = memory_example.write(writer, fn, {})
+            self.assertIn(f"    | {count - 1}, _ => exact a_{count - 1}\n", ex)
+            self.assertEqual(f"\n    | more + {count}, no => exact absurd no (by omega)\n" in ex, count > 15, count)
+
     def test_out_array_refusals(self):
         # outArray ... or null refused.
         self.refused("memory (a : outArray U64 @ x0 length 2 or null) returns void", "outArray ... or null", "not supported")

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compare the executable emitter registry with Lean and exercise each entry."""
 import ast
+from dataclasses import replace
 from pathlib import Path
 import re
 import unittest
@@ -18,7 +19,8 @@ from .transfer import memory, writes, writes_flags
 
 
 WALK = Path(__file__).resolve().parents[3] / "CertiFFI/Card/Walk"
-NO_STEP = {"br", "blr"}
+# `more` holds the forms of `MoreOp`. They are for proofs by hand; the generator refuses them.
+NO_STEP = {"br", "blr", "more"}
 # The steps of OpStepPairMoved.lean have no row in TABLE: `loop_pair.moved` chooses them, only for the paths of a proof by hand.
 PAIRS_BY_HAND = {"stepLdpPostX", "stepLdpPostW", "stepLdpPreW", "stepStpPostW"}
 # Names in the library for instructions with vector registers. The certificate tool refuses them all; see tools/open_door/vectors.py.
@@ -53,6 +55,9 @@ class Coverage(unittest.TestCase):
         self.assertFalse(PAIRS_BY_HAND & table)
         self.assertEqual(rules, table | PAIRS_BY_HAND)
         pair = example("ldpPost")       # its pointer is X1, not SP
+        for tag in sorted(NO_STEP):
+            with self.assertRaisesRegex(ValueError, f"^no recorded step theorem for {tag}$"):
+                _step(0, replace(pair, tag=tag))
         self.assertTrue(moved(pair))
         with self.assertRaisesRegex(ValueError, "needs a supported pair base"):
             _step(0, pair)

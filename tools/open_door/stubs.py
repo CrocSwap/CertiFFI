@@ -121,11 +121,12 @@ def inside(data, address, library):
 
 
 def called(file, function):
-    """{number of the instruction: Stub} of the calls through stubs in `function`, without that of __stack_chk_fail and those that `at` refuses."""
+    """{number of the instruction: Stub} of the calls through stubs in `function`, and of a plain jump into a stub at its end, without those of __stack_chk_fail and those that `at` refuses."""
     start, words = file.read_one(function)
     out = {}
     for i, word in enumerate(words):
-        if (to := stack_guard.target(start, i, word)) is not None and name(file, to) not in (None, stack_guard.FAIL):
+        jump = word >> 26 == 0b000101        # BL and B differ in the highest bit.
+        if (to := stack_guard.target(start, i, word | jump << 31)) is not None and name(file, to) not in (None, stack_guard.FAIL):
             try:
                 out[i] = at(file, to)
             except ValueError:

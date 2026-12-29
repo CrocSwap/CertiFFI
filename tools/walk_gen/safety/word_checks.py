@@ -33,8 +33,14 @@ def signs(program):
     return program.keep_key or any(program.rows[i].tag in ("paciasp", "autiasp") for path in program.paths for i in path.words[:path.before_ret])
 
 
-def theorems(program):
-    return lemmas(asked(program), program.words_in_pieces) + (key_lemmas(program) if signs(program) else "")
+def theorems(program, edge_test=None):
+    words = asked(program)
+    if edge_test:
+        literals = ", ".join(f"{program.rows[i].word:#010x}" for i in words)
+        check = combined(literals, edge_test)
+    else:
+        check = None
+    return lemmas(words, program.words_in_pieces, check) + (key_lemmas(program) if signs(program) else "")
 
 
 def key_lemmas(program):
@@ -75,10 +81,32 @@ theorem words_of_pieces (l : List Nat) (f : Nat → Bool) (n : Nat) (short : l.l
 {cases}    | k + {count}, h => absurd h (by omega)"""
 
 
-def lemmas(words, in_pieces=False):
+def combined(literals, edge_test):
+    """One kernel cache for words and edges. Equal instruction literals share a decoder computation.
+    Check the list equality separately so substituting another valid instruction also fails."""
+    test = "(fun i => wordContinuesOk i && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord i)"
+    return f"""
+abbrev words_ok.words : List (BitVec 32) := [{literals}]
+
+theorem words_ok.all : (words_ok.words.all {test} = true) ∧
+    ({edge_test}) := by
+  decide +kernel
+
+theorem words_ok.map (l : List Nat) :
+    l.all (fun i => wordContinuesOk (listing.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i)) =
+    (l.map listing.words).all {test} := by
+  simp
+  rfl
+""", """ by
+  have h : checkedWords.map listing.words = words_ok.words := by decide +kernel
+  rw [words_ok.map, h]
+  exact words_ok.all.1"""
+
+
+def lemmas(words, in_pieces=False, check=None):
     if not words:
         return ""
-    before, proof = pieces(words) if in_pieces and len(words) > MOST else ("", " by\n  decide +kernel")
+    before, proof = check or (pieces(words) if in_pieces and len(words) > MOST else ("", " by\n  decide +kernel"))
     return f"""
 abbrev checkedWords : List Nat := {words}
 {before}

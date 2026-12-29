@@ -479,19 +479,54 @@ def any_address(rows, chosen):
     return frozenset(chosen)
 
 
+# A function with more instructions than this gets the theorems of its listing in pieces of PIECE instructions. Lean needs less memory then: 2.0 GB
+# in place of 4.5 GB for 1037 instructions. The statements are the same. Shorter functions keep the text that finished proofs were written for.
+IN_PIECES, PIECE = 256, 64
+
+
+def in_pieces(words, aligned=None):
+    """The theorems about each piece of a long listing, then the proof of `words`, the proof that all rows fit (`rowsOK`)
+    and the proof about the alignments, which join them. `aligned`: what is asked about the alignment of instruction `i`, None for nothing."""
+    theorems, all_words, all_rows, all_aligned = [], "", "", ""
+    for i in reversed(range(0, len(words), PIECE)):
+        some = words[i:i + PIECE]
+        theorems.append(f"""private theorem words_{i} : (List.range' {i} {len(some)}).map listing.words = [{", ".join(f"{w:#010x}" for w in some)}] := by
+  decide +kernel
+private theorem rows_{i} : Layout.rowsIn listing width {i} {len(some)} = true := by decide +kernel""" + (f"""
+private theorem aligned_{i} : (List.range' {i} {len(some)}).all (fun i => {aligned}) = true := by decide +kernel""" if aligned else ""))
+        at = f"(s := {i}) (n := {PIECE}) (m := {len(words) - i - PIECE})"       # Without these numbers Lean starts to compute rows to find them.
+        all_words = f"(Layout.wordsIn_add {at} words_{i} {all_words})" if all_words else f"words_{i}"
+        all_rows = f"(Layout.rowsIn_add {at} rows_{i} {all_rows})" if all_rows else f"rows_{i}"
+        all_aligned = f"(Layout.all_add {at} aligned_{i} {all_aligned})" if all_aligned else f"aligned_{i}"
+    return "\n".join(reversed(theorems)), f"Layout.words_of_wordsIn (c := {len(words)}) rfl {all_words}", f"Layout.rowsOK_of_rowsIn (c := {len(words)}) rfl {all_rows}", f"Layout.all_of_pieces (c := {len(words)}) rfl {all_aligned}"
+
+
+def alignments(rows, loose):
+    """The alignment of each access, 1 where there is none and at the instructions `loose`. `check` asks for the same numbers."""
+    return [vectors.width(row) if vectors.is_apart(row) else 1 if i in loose or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
+
+
 def lean(name, pc, words, rows, digest, loose=frozenset(), moved=False):
     """One Lean module: `listing`, `code` and what the kernel can check about them alone."""
-    widths = [1 if i in loose or is_vector(row) or (access := memory(row)) is None else 16 if row.tag == "stpPre" else access[1] for i, row in enumerate(rows)]
-    chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
-    alignment = "theorem aligned : code.aligned = true := by decide +kernel"
+    widths = alignments(rows, loose)
+    if len(rows) > LONG:
+        operations, chain = trees(rows, widths)
+    else:
+        operations = cases("ops", "Listing.Op", [operand(row) for row in rows]).rstrip()
+        chain = "".join(f"if i = {i} then {w} else " for i, w in enumerate(widths) if w != 1)
+    fits = f"if i ∈ {sorted(loose)} then width i == 1 else width i == Claim.align (ops i)" if loose else "width i == Claim.align (listing.op i)"
+    pieces, all_words, all_rows, all_aligned = in_pieces(words, fits) if len(words) > IN_PIECES else ("", "by\n  decide +kernel", "by decide +kernel", "by decide +kernel")
+    alignment = f"theorem aligned : code.aligned = true := {all_aligned}"
     if moved:
-        alignment = """theorem aligned (base : BitVec 64) : (code base).aligned = true :=
-  (by decide +kernel : ((List.range listing.count).all fun i => width i == Claim.align (listing.op i)) = true)"""
+        alignment = f"""theorem aligned (base : BitVec 64) : (code base).aligned = true :=
+  ({all_aligned} : ((List.range listing.count).all fun i => {fits}) = true)"""
     if loose:
         alignment = f"""/-- Nothing is said about the alignment of the loads and stores at the instructions {sorted(loose)}. Every other access has the
 alignment of the library, so `code.aligned` does not hold. -/
 theorem aligned_except : ((List.range listing.count).all fun i =>
-    if i ∈ {sorted(loose)} then width i == 1 else width i == Claim.align (ops i)) = true := by decide +kernel"""
+    {fits}) = true := {all_aligned}"""
+    if pieces:
+        pieces = f"/-! {PIECE} instructions at a time: they are these words, and each row fits its word. -/\n{pieces}\n\n"
     table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {operand(row)}" for i, (w, row) in enumerate(zip(words, rows)))
     return f"""/- Written by tools/open_door/listing.py. Do not edit.
 Function {name} of the program file with sha256
@@ -502,7 +537,7 @@ Nothing in this file proves that the program file holds these words. Compare the
 {table}
 -/
 module
-public import CertiFFI.Card.Entry.CallSafety.LayoutPlan
+public import CertiFFI.Card.Entry.CallSafety.{"CodePieces" if pieces else "LayoutPlan"}
 public import CertiFFI.Card.Entry.CallSafety.{"Anywhere" if moved else "Claim"}
 
 @[expose] public noncomputable section
@@ -512,7 +547,7 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 set_option autoImplicit false
 set_option maxRecDepth 16000
 
-{cases("ops", "Listing.Op", [operand(row) for row in rows]).rstrip()}
+{operations}
 
 /-- The instructions, in the order of their addresses. -/
 def listing : Listing.Text where
@@ -528,36 +563,52 @@ def width ({"i" if chain else "_"} : Nat) : Nat := {chain}1
 /-- What the claim texts call the code of the function.{" Linux moves the whole file by `base`." if moved else ""} -/
 def code{" (base : BitVec 64)" if moved else ""} : Claim.Code := ⟨{"base + " if moved else ""}{pc:#x}, listing, width⟩
 
-{"set_option maxHeartbeats 4000000 in" + chr(10) if len(words) > 500 else ""}/-- The instructions above are these words. -/
-theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:#010x}" for w in words)}] := by
-  decide +kernel
+{pieces}/-- The instructions above are these words. -/
+theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:#010x}" for w in words)}] := {all_words}
 
 {alignment}
 
-{placed(pc, moved)}
+{placed(pc, moved, all_rows)}
 
 end OpenDoor.{lean_name(name)}
 end
 """
 
 
-def placed(pc, moved):
+LONG = 128  # instructions. In a longer function Lean finds entry i through a tree of tests, not by counting up to i
+
+
+def tree(values, first=0):
+    """The value for `i`, from values[i - first]. Equal neighbours share one answer."""
+    if len(set(values)) == 1:
+        return values[0]
+    half = (len(values) + 1) // 2
+    return f"if i < {first + half} then ({tree(values[:half], first)})\n  else ({tree(values[half:], first + half)})"
+
+
+def trees(rows, widths):
+    """The instructions and the alignments of a function with more than LONG instructions. Paths.lean has to say the same words: a proof hands the
+    `Loaded` of the claim, which speaks of the listing, to the step proofs, and Lean accepts that only if both are the same by definition."""
+    return ("def ops (i : Nat) : Listing.Op :=\n  " + tree([operand(row) for row in rows]), f"if i < {len(rows)} then {tree(list(map(str, widths)))} else ")
+
+
+def placed(pc, moved, rows="by decide +kernel"):
     """The access plan of the listing, and that the loaded function fits it."""
     if not moved:
-        return """/-- An access plan that fits this function alone. -/
+        return f"""/-- An access plan that fits this function alone. -/
 def accessPlan := Layout.plan (fun _ => code.pc) (fun _ => width) [listing]
 
-theorem loaded {E : Env} (h : ∀ i < listing.count, E.code (Layout.pc code.pc listing i) (listing.words i)) :
+theorem loaded {{E : Env}} (h : ∀ i < listing.count, E.code (Layout.pc code.pc listing i) (listing.words i)) :
     Layout.Placed accessPlan E code.pc listing width :=
   Layout.placed (base := fun _ => code.pc) (width := fun _ => width)
-    (ts := [listing]) (by decide +kernel) (by simp) h (by decide +kernel)"""
+    (ts := [listing]) (by decide +kernel) (by simp) h ({rows})"""
     return f"""/-- An access plan that fits this function alone. -/
 def accessPlan (base : BitVec 64) := Layout.plan (fun _ => (code base).pc) (fun _ => width) [listing]
 
 theorem loaded {{E : Env}} {{base : BitVec 64}} (page : base.toNat % 4096 = 0) (low : base.toNat < 2^54)
     (h : ∀ i < listing.count, E.code (Layout.pc (code base).pc listing i) (listing.words i)) :
     Layout.Placed (accessPlan base) E (code base).pc listing width :=
-  Layout.placed_moved (address := {pc:#x}) (by decide +kernel) page low h (by decide +kernel)"""
+  Layout.placed_moved (address := {pc:#x}) (by decide +kernel) page low h ({rows})"""
 
 
 def register(r):
@@ -634,7 +685,7 @@ def library(elf, name):
 
 def tail_call(index, names, address):
     return (f" At instruction {index} it calls {' or '.join(names) or f'{address:#x}'} by a plain branch at its end (a tail call). Give it with "
-            "--callee and a proof of its own; --assumed and --library don't support that. The compiler option -fno-optimize-sibling-calls can avoid it; that is "
+            "--callee and a proof of its own; --assumed and --library support that only with the joint claim (docs/by-hand/joint-claim.md). The compiler option -fno-optimize-sibling-calls can avoid it; that is "
             "another program, so ask first.")
 
 

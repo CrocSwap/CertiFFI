@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests of handbook.py without Lean: every Lean file below docs/ stands in its table once, and what it calls red is red."""
+import hashlib
+import pathlib
+import tempfile
+import unittest
+from unittest import mock
+
+from . import handbook
+
+
+class Table(unittest.TestCase):
+    def test_every_lean_file_of_docs_has_one_row(self):
+        self.assertEqual(handbook.table_faults(), [])
+
+    def test_a_new_file_is_red(self):
+        with tempfile.TemporaryDirectory() as new:
+            docs = pathlib.Path(new)
+            for f in [*handbook.lean_files(), "examples/new_one/Proof.lean", "../elsewhere/Loose.lean"]:
+                (docs / "by-hand" / f).parent.mkdir(parents=True, exist_ok=True)
+                (docs / "by-hand" / f).touch()
+            faults = handbook.table_faults(docs)
+        self.assertEqual(len(faults), 2)
+        self.assertIn("examples/new_one/Proof.lean", " ".join(faults))
+        self.assertIn("Loose.lean", " ".join(faults))
+
+    def test_a_row_without_a_file_is_red(self):
+        with mock.patch.dict(handbook.RUNS, {"gone": ("none.elf", "", "", (), "checked")}):
+            self.assertEqual(handbook.table_faults(), ["row gone: no Lean file belongs to it", "row gone: nobody builds none.elf"])
+
+    def test_each_example_with_a_letter_has_a_known_end(self):
+        for name, (_, _, options, _, end) in handbook.RUNS.items():
+            with self.subTest(name):
+                self.assertIn(end, ("checked", "conditional", None))
+                self.assertFalse(end is None and options)
+
+
+class Order(unittest.TestCase):
+    def test_imports_come_first(self):
+        with tempfile.TemporaryDirectory() as new:
+            folder = pathlib.Path(new)
+            (folder / "OpenDoor/f").mkdir(parents=True)
+            for name, text in (("OpenDoor/f/Example", "public import OpenDoor.f.Proof\n"), ("OpenDoor/f/Proof", "module\npublic import OpenDoor.f.Paths\nimport Lib.Other\n"),
+                               ("OpenDoor/f/Paths", "public import OpenDoor.f\n"), ("OpenDoor/f", "module\n")):
+                (folder / f"{name}.lean").write_text(text)
+            self.assertEqual([str(f.relative_to(folder)) for f in handbook.in_order(folder)], ["OpenDoor/f.lean", "OpenDoor/f/Paths.lean", "OpenDoor/f/Proof.lean", "OpenDoor/f/Example.lean"])
+
+
+class Ends(unittest.TestCase):
+    """`one`, with stand-ins for gcc, the tools and Lean."""
+    def lines(self, check=(0, "VERDICT: checked\n"), refused=None, whole=True, letter=True, name="total"):
+        with tempfile.TemporaryDirectory() as new:
+            out = pathlib.Path(new)
+            (out / "programs").mkdir()
+            program = out / "programs" / handbook.RUNS[name][0]
+            program.write_bytes(b"program")
+            examples = out / "tree/docs/by-hand/examples"
+            (examples / name).mkdir(parents=True)
+            (examples / name / "Proof.lean").write_text("module\n")
+            (examples / name / "letter.md").write_text(hashlib.sha256(b"program" if letter else b"other").hexdigest())
+            run = handbook.Run(out, whole, "lean", [])
+            with mock.patch.multiple(handbook, EXAMPLES=examples, HAND=examples.parent, ROOT=out / "tree"), mock.patch.object(run, "tool", lambda log, tool, *a, wrap=(): check if tool == "check" else (0, "")), \
+                    mock.patch.object(run, "compile", lambda *a: refused), mock.patch("builtins.print"):
+                run.one(name, ())
+            return run.lines
+
+    def test_a_called_function_brings_its_own_files(self):
+        with tempfile.TemporaryDirectory() as new:
+            work, asked = pathlib.Path(new), []
+            run = handbook.Run(work, False, "lean", [])
+            with mock.patch.object(run, "written", lambda w, log, elf, fn, *more: asked.append(fn)):
+                run.example("copy4_ok", work, None)
+                run.example("given", work, None)
+            self.assertEqual(asked, ["copy4", "copy4_ok", "twice", "given"])
+            self.assertTrue((work / "OpenDoor/copy4/Proof.lean").exists() and (work / "OpenDoor/copy4_ok/Proof.lean").exists())
+            self.assertFalse((work / "OpenDoor/twice").exists())
+
+    def test_what_listing_gets(self):
+        for options, want in (("--cut 4 --cut 16", []), ("--library __errno_location --assumed step", []), ("--constant tab=0x56c:6 --cut 3", ["--constant", "tab=0x56c:6"]),
+                              ("--any-address 0", ["--any-address", "0"]), ("--never __stack_chk_fail --cut 10", [])):
+            with self.subTest(options):
+                run, calls = handbook.Run(None, False, "lean", []), []
+                with mock.patch.object(run, "tool", lambda log, tool, *a, wrap=(): (calls.append((tool, a)), (0, ""))[1]):
+                    run.written("w", None, "p", "f", options)
+                self.assertEqual(calls, [("listing", ("--elf", "p", "--function", "f", *want, "--out", "w")), ("paths", ("--elf", "p", "--function", "f", *options.split(), "--out", "w"))])
+
+    def test_a_listing_that_fails_is_red(self):
+        run = handbook.Run(None, False, "lean", [])
+        with mock.patch.object(run, "tool", lambda *a, wrap=(): (2, "")), self.assertRaises(handbook.Red):
+            run.written("w", None, "p", "f", "")
+
+    def test_right(self):
+        line, = self.lines()
+        self.assertTrue(line.startswith("ok  examples/total/Proof.lean | sha256 " + hashlib.sha256(b"module\n").hexdigest()))
+
+    def test_another_verdict_is_red(self):
+        for said in ((1, "VERDICT: refused\n"), (4, "VERDICT: conditional\n"), (0, "")):
+            with self.subTest(said):
+                self.assertTrue(self.lines(check=said)[0].startswith("RED"))
+
+    def test_conditional_where_the_table_says_so(self):
+        self.assertTrue(self.lines(check=(4, "VERDICT: conditional\n"), name="put")[0].startswith("ok "))
+        self.assertTrue(self.lines(name="put")[0].startswith("RED"))
+
+    def test_a_file_that_lean_refuses_is_red(self):
+        line, = self.lines(whole=False, refused="OpenDoor/total/Proof.lean (exit 1)")
+        self.assertTrue(line.startswith("RED") and "Lean refuses OpenDoor/total/Proof.lean" in line)
+
+    def test_another_program_than_the_letters_is_red(self):
+        line, = self.lines(letter=False)
+        self.assertTrue(line.startswith("RED total: the letter names another file"))
+
+
+if __name__ == "__main__":
+    unittest.main()

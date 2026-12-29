@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run every Lean file below docs/ from the tree's own bytes. For maintainers: it finds an example that an older library accepted and this one does not.
+
+  python3 -B -m tools.open_door.handbook --out NEWFOLDER [--whole] [--only NAME ...] [--wrap "COMMAND" ...]
+
+It copies the files, builds their programs with gcc, writes the listings and paths anew, and compiles all with Lean. With --whole, `check` runs on each example that has one.
+--wrap reaches only what starts Lean; to pin the rest, too, start this command itself with taskset.
+The list in NEWFOLDER/list.txt names each file with the sha256 of the bytes that ran. Exit 0: everything came out as the table below says, and each program is the one that its letter names.
+--wrap: put before each command that starts Lean, for example "taskset -c 3 nice -n 19". Given N times, N jobs run at once. Without --only, a file that is missing in the table makes it fail.
+A green line means that Lean accepts the file. It says nothing about whether the page beside it is right."""
+import argparse
+import hashlib
+import os
+import pathlib
+import queue
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+DOCS, HAND = ROOT / "docs", ROOT / "docs/by-hand"
+EXAMPLES = HAND / "examples"
+FIXED = "-O2 -static -no-pie -Wl,-Ttext-segment=0x10000000"
+BARE = "-O2 -nostdlib -static -Wl,-z,separate-code"
+ANY = "-O2 -mbranch-protection=none -fno-stack-protector -Wl,--build-id=none"
+SMALL = "-O2 -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-tree-vectorize -fno-stack-protector -fno-pic -mbranch-protection=none"
+LINK = "-static -nostdlib -no-pie -Wl,--build-id=none,-Ttext-segment=0x10000000"
+FRAMES = "-O2 -mbranch-protection=standard -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer"
+
+
+def parts(source, program, names, flags=SMALL):
+    return "; ".join([f"for p in {names}; do gcc {flags} -D$p -c {source} -o $p.o; done", f"gcc {LINK} -o {program} " + " ".join(f"{n}.o" for n in names.split())])
+
+
+# program: the commands that build it, as the head of its C file or its page says
+BUILDS = {
+    **{f"{n}.elf": f"gcc {FIXED} {n}.c -o {n}.elf" for n in ("bigger", "clear", "count", "examples", "memory", "next4", "wide", "fill4", "publish")},
+    **{f"{n}.elf": f"gcc {BARE} {n}.c -o {n}.elf" for n in ("array", "hand", "log")}, **{f"{n}.elf": f"gcc {ANY} {n}.c -o {n}.elf" for n in ("down", "given")},
+    "guard.elf": f"gcc -fstack-protector-strong {FIXED} guard.c -o guard.elf", "one.elf": "gcc -O2 -fno-stack-protector -static -no-pie one.c -o one.elf",
+    "nums.elf": "gcc -O2 -static -no-pie -fno-pie -nostdlib -fno-stack-protector -mbranch-protection=none -Wl,-Ttext-segment=0x10000000 nums.c tab.c -o nums.elf",
+    "signed.elf": f"gcc {FRAMES} -static -no-pie -Wl,-Ttext-segment=0x10000000 signed.c -o signed.elf", "unset.elf": f"gcc {FRAMES} unset.c -o unset.elf",
+    "hexdigit.so": "gcc -O2 -shared -fPIC -mbranch-protection=none -fno-stack-protector -Wl,--build-id=none hexdigit.c -o hexdigit.so", "keep.so": "gcc -O2 -shared -fPIC keep.c -o keep.so",
+    "libswitch.so": "gcc -O2 --param case-values-threshold=4 -fPIC -shared -mbranch-protection=none -fno-stack-protector -Wl,--build-id=none,-z,relro,-z,now switch.c -o libswitch.so",
+    "soft": "gcc -O2 -fPIE -pie -Wl,-z,now -fno-stack-protector -mbranch-protection=none -o soft soft.c", "digits.elf": "gcc -O2 -static -no-pie -fno-stack-protector digits.c -o digits.elf",
+    "put.elf": parts("library.c", "put.elf", "START_PUT PUT COPY"), "fill.elf": parts("library.c", "fill.elf", "START_FILL FILL SET"),
+    "text_size.elf": parts("library.c", "text_size.elf", "START_TEXT TEXT LENGTH"), "heap.elf": parts("heap.c", "heap.elf", "START COPY_TEXT DROP_PAIR LIBRARY", SMALL + " -fno-optimize-sibling-calls"),
+    "bytefar.elf": "gcc -O2 -fstack-protector-strong -S guard.c -o bytefar.s; sed -i -e '0,/cmp\\tx1, 9/s//cmp\\tx1, 10/' -e 's/bytesum/bytefar/g' bytefar.s; "
+                   "gcc -static -no-pie -Wl,-Ttext-segment=0x10000000 bytefar.s -o bytefar.elf",
+    "steps.elf": "gcc -O2 -static -no-pie -mbranch-protection=none steps.c -o steps.elf"}
+# folder below examples/: (program, options for listing, paths and memory, options for check, called functions with files of their own, how check ends; None: the page has no check)
+RUNS = {
+    **{n: ("examples.elf", "", "", (), "checked") for n in ("total", "sum_ab", "set_b", "draw")}, **{n: ("hand.elf", "", "", (), "checked") for n in ("ahead", "touch")},
+    "mark": ("memory.elf", "", "", (), "checked"), "read32": ("memory.elf", "--any-address 0", "--any-address 0", (), "checked"), "sum": ("array.elf", "", "", (), "checked"),
+    "log_add": ("log.elf", "", "", (), "checked"), "one": ("one.elf", "", "", (), "checked"), "pick": ("nums.elf", "--constant tab", "--constant tab", (), "checked"),
+    "bytesum": ("guard.elf", "--never __stack_chk_fail --cut 10 --cut 18", "--never __stack_chk_fail", (), "checked"), "room": ("signed.elf", "", "", (), "checked"),
+    "unset": ("unset.elf", "", "", (), "checked"), "hexdigit": ("hexdigit.so", "--constant hextab", "--constant hextab", (), "checked"),
+    "copy4": ("wide.elf", "", "--result none", (), "checked"), "copy4_ok": ("wide.elf", "--callee copy4", "--callee copy4 --result integer", ("copy4",), "checked"),
+    "clear8": ("clear.elf", "", "--result none", (), "checked"), "next4": ("next4.elf", "", "--result none", (), "checked"), "bigger": ("bigger.elf", "", "--result integer", (), "checked"),
+    "zero_count": ("count.elf", "", "", (), "checked"), "reset_count": ("count.elf", "--callee zero_count", "--callee zero_count", ("zero_count",), "checked"),
+    "put": ("put.elf", "--cut 4", "--library memcpy", (), "conditional"), "fill": ("fill.elf", "--cut 4", "--library memset", (), "conditional"),
+    "text_size": ("text_size.elf", "--cut 3", "--joint --library strlen", (), "conditional"),
+    "copy_text": ("heap.elf", "--cut 5 --cut 8 --cut 13", "--joint --library strlen --library malloc --library memcpy", (), "conditional"),
+    "drop_pair": ("heap.elf", "--cut 5 --cut 7", "--joint --library free", (), "conditional"),
+    "soft": ("soft", "--library __errno_location --assumed step", "--joint --library __errno_location --assumed step", (), "conditional"),
+    "down": ("down.elf", "--cut 4 --cut 5", "--joint", (), "checked"), "given": ("given.elf", "", "--joint --callee twice", ("twice",), "checked"),
+    "combine": ("libswitch.so", "--constant tab=0x56c:6", "--joint --constant tab=0x56c:6", (), "checked"), "keep": ("keep.so", "", "--joint", (), "conditional"),
+    "ask": ("keep.so", "", "--joint", (), "conditional"), "fill4": ("fill4.elf", "", "--result none", (), "checked"), "publish": ("publish.elf", "", "", (), "checked"),
+    "digits": ("digits.elf", "--cut 4 --cut 16", "", (), None), "bytefar": ("bytefar.elf", "--never __stack_chk_fail --cut 10 --cut 18 --cut 30", "", (), None)}
+# Files that are only compiled. name: (files or folders below docs/by-hand, functions of steps.elf with their cuts, examples whose files they import)
+PAGES = {
+    "lists": (("examples/OpenDoor",), {}, ()), "lemmas": (("Every.lean", "TableValues.lean", "Values.lean", "Words.lean"), {}, ()), "interrupted": (("Interrupted.lean",), {}, ("draw",)),
+    "steps": (("steps/Kinds.lean", "steps/Plain.lean", "steps/Whole.lean"), {"five": "--cut 1 --cut 2", "pick5": "--cut 1 --cut 2 --cut 3 --cut 4", "keep5": "--cut 1 --cut 2"}, ())}
+# Files that this command does not run, and what does.
+ELSEWHERE = {"examples/power/power.lean": "tools/matrix with --by-hand; it writes into the checkout"}
+
+
+def job_of(file):
+    """The names of the rows that run this file of docs/, a path below docs/by-hand. Exactly one is right."""
+    found = [n for n in RUNS if file.startswith(f"examples/{n}/")] + [n for n, (files, _, _) in PAGES.items() if any(file == f or file.startswith(f + "/") for f in files)]
+    return found + [f for f in ELSEWHERE if f == file]
+
+
+def lean_files(docs=None):
+    docs = docs or DOCS
+    return [os.path.relpath(f, docs / "by-hand") for f in sorted(docs.rglob("*.lean"))]
+
+
+def table_faults(docs=None):
+    """What is wrong with the table, without running anything."""
+    files = lean_files(docs)
+    out = [f"docs: {f} stands in {len(job_of(f))} rows of tools/open_door/handbook.py, not in one" for f in files if len(job_of(f)) != 1]
+    out += [f"row {n}: no Lean file belongs to it" for n in [*RUNS, *PAGES, *ELSEWHERE] if not any(n in job_of(f) for f in files)]
+    return out + [f"row {n}: nobody builds {row[0]}" for n, row in RUNS.items() if row[0] not in BUILDS]
+
+
+IMPORT = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
+
+
+def in_order(folder):
+    """The Lean files of a folder, each behind those that it imports."""
+    files = {".".join(f.relative_to(folder).with_suffix("").parts): f for f in sorted(folder.rglob("*.lean"))}
+    out = []
+
+    def add(name, below=()):
+        if name in below:
+            raise SystemExit(f"ERROR: {name} imports itself")
+        if name in files and files[name] not in out:
+            for other in IMPORT.findall(files[name].read_text(encoding="utf-8")):
+                add(other, (*below, name))
+            out.append(files[name])
+    for name in files:
+        add(name)
+    return out
+
+
+class Red(Exception):
+    pass
+
+
+class Run:
+    def __init__(self, out, whole, lean, path):
+        self.out, self.whole, self.lean, self.path, self.lines, self.lock = out, whole, lean, path, [], threading.Lock()
+
+    def say(self, line):
+        with self.lock:
+            self.lines.append(line)
+            print(line, flush=True)
+
+    def command(self, log, command, cwd=ROOT, env=None):
+        done = subprocess.run(command, cwd=cwd, env=env, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(f"$ {shlex.join(map(str, command))}\n{done.stdout}\n[exit {done.returncode}]\n")
+        return done.returncode, done.stdout
+
+    def tool(self, log, name, *more, wrap=()):
+        return self.command(log, [*wrap, sys.executable, "-B", "-m", f"tools.open_door.{name}", *map(str, more)])
+
+    def program(self, name):
+        return self.out / "programs" / name
+
+    def build(self):
+        folder = self.out / "programs"
+        folder.mkdir()
+        for f in [*EXAMPLES.glob("*.c"), HAND / "steps/steps.c"]:
+            shutil.copy(f, folder)
+        for name, command in BUILDS.items():
+            status, said = self.command(self.out / "programs.log", ["sh", "-ec", command], cwd=folder)
+            if status or not self.program(name).exists():
+                self.say(f"RED {name}: gcc failed: {said[-300:]}")
+
+    def written(self, work, log, elf, function, options, memory=None):
+        """The files that the tools write: listing, paths, and the memory. If `paths` names more places for a cut, it gets them."""
+        given, cuts = shlex.split(options), []
+        base = ["--elf", elf, "--function", function]
+        listed = [x for flag, value in zip(given, given[1:]) if flag in ("--constant", "--any-address") for x in (flag, value)]
+        if self.tool(log, "listing", *base, *listed, "--out", work)[0]:
+            raise Red(f"listing of {function} failed")
+        while True:
+            status, said = self.tool(log, "paths", *base, *given, *cuts, "--out", work)
+            more = re.search(r"add --cut (\d+(?: --cut \d+)*)", said)
+            if not status:
+                break
+            if not more or len(cuts) > 200:
+                raise Red(f"paths of {function} failed")
+            cuts += ["--cut", *more[1].split()]
+        if memory and self.tool(log, "memory", *base, *given, *cuts, "--memory", memory, "--out", work)[0]:
+            raise Red(f"memory of {function} failed")
+
+    def example(self, name, work, log):
+        elf, options, _, callees, _ = RUNS[name]
+        for fn in callees:                                          # Its files come from its own row, if it has one.
+            if fn in RUNS:
+                self.example(fn, work, log)
+            else:
+                self.written(work, log, self.program(elf), fn, "")
+        memory = EXAMPLES / name / f"{name}.mem"
+        self.written(work, log, self.program(elf), name, options, memory if memory.exists() else None)
+        (work / "OpenDoor" / name).mkdir(parents=True, exist_ok=True)
+        for f in (EXAMPLES / name).glob("*.lean"):
+            shutil.copy(f, work / "OpenDoor" / name)
+
+    def compile(self, work, log, wrap):
+        """Compile all files of the folder. Returns the first that Lean refuses."""
+        env = {**os.environ, "LEAN_PATH": ":".join([*self.path, str(work)])}
+        for f in in_order(work):
+            status, said = self.command(log, [*wrap, self.lean, "-j1", "-M", "12000", "-o", f.with_suffix(".olean"), f], cwd=work, env=env)
+            if status or re.search(r"declaration uses .?sorry", said):
+                return f"{f.relative_to(work)} (exit {status})"
+
+    def one(self, name, wrap):
+        work, log = self.out / name, self.out / f"{name}.log"
+        work.mkdir()
+        ran, note = [], ""
+        try:
+            if name in RUNS:
+                elf, _, options, _, end = RUNS[name]
+                self.example(name, work, log)
+                ran = [(f, work / "OpenDoor" / name / f.name) for f in sorted((EXAMPLES / name).glob("*.lean"))]
+                digest, letter = hashlib.sha256(self.program(elf).read_bytes()).hexdigest(), EXAMPLES / name / "letter.md"
+                note = f"{elf} {digest[:16]}" + (", as in the letter" if letter.exists() and digest in letter.read_text(encoding="utf-8") else ", no letter")
+                if letter.exists() and digest not in letter.read_text(encoding="utf-8"):
+                    raise Red(f"the letter names another file than {elf} {digest[:16]}. Another gcc?")
+            else:
+                files, steps, needs = PAGES[name]
+                for fn, cuts in steps.items():
+                    self.written(work, log, self.program("steps.elf"), fn, cuts)
+                for other in needs:
+                    self.example(other, work, log)
+                for f in files:
+                    if (HAND / f).is_dir():
+                        shutil.copytree(HAND / f, work / pathlib.Path(f).name, ignore=lambda _, names: [n for n in names if n.endswith((".olean", ".ilean"))])
+                        ran += [(g, work / pathlib.Path(f).name / g.relative_to(HAND / f)) for g in sorted((HAND / f).rglob("*.lean"))]
+                    else:
+                        shutil.copy(HAND / f, work)
+                        ran.append((HAND / f, work / pathlib.Path(f).name))
+            sums = [(f, hashlib.sha256(copy.read_bytes()).hexdigest()) for f, copy in ran]
+            if name in RUNS and self.whole and end:
+                status, said = self.tool(log, "check", "--elf", self.program(elf), "--function", name, "--dir", work, *shlex.split(options), wrap=wrap)
+                how, good = f"check {options}: exit {status}", status == {"checked": 0, "conditional": 4}[end] and f"VERDICT: {end}" in said
+            else:
+                bad = self.compile(work, log, wrap)
+                how, good = "compiled only" + (f": Lean refuses {bad}" if bad else ""), not bad
+            for f, digest in sums:
+                if hashlib.sha256(f.read_bytes()).hexdigest() != digest:
+                    raise Red(f"{f.relative_to(ROOT)} changed while this ran")
+                self.say(f"{'ok ' if good else 'RED'} {f.relative_to(HAND)} | sha256 {digest} | {how}" + (f" | {note}" if note else ""))
+        except (Red, OSError) as why:
+            self.say(f"RED {name}: {why}. See {log}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", type=pathlib.Path, required=True, help="a new folder")
+    ap.add_argument("--whole", action="store_true", help="run `check` where the example has one. About two hours on one core")
+    ap.add_argument("--only", nargs="+", choices=[*RUNS, *PAGES], help="only these rows of the table")
+    ap.add_argument("--wrap", action="append", help="put this before each command that starts Lean; once for each job at a time")
+    opts = ap.parse_args(argv)
+    from tools.open_door import check
+    out = opts.out.resolve()
+    out.mkdir()
+    lean, path = check.lean_command(out)
+    run = Run(out, opts.whole, lean, path)
+    if not opts.only:
+        for fault in table_faults():
+            run.say("RED " + fault)
+    run.build()
+    jobs = queue.Queue()
+    for name in opts.only or [*RUNS, *PAGES]:
+        jobs.put(name)
+
+    def work(wrap):
+        while True:
+            try:
+                name = jobs.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                run.one(name, wrap)
+            except Exception as why:                # One broken row must be red and must not end the others.
+                run.say(f"RED {name}: {why!r}")
+    threads = [threading.Thread(target=work, args=(shlex.split(w),)) for w in opts.wrap or [""]]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if not opts.only:
+        for f, what in ELSEWHERE.items():
+            run.say(f"NOT RUN HERE {f} | sha256 {hashlib.sha256((HAND / f).read_bytes()).hexdigest()} | run it with {what}")
+    red = sum(line.startswith("RED") for line in run.lines)
+    good = sum(line.startswith("ok ") for line in run.lines)
+    run.say(f"{good} files ok, {red} red" + (", only the rows asked for" if opts.only else f", {len(lean_files())} files below docs/"))
+    (out / "list.txt").write_text("\n".join(run.lines) + "\n", encoding="utf-8")
+    return 1 if red or not good else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

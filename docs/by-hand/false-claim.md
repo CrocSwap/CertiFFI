@@ -56,6 +56,10 @@ A claim allows only the instructions of the functions that it names. If some inp
 
 You need no result and no right claim for this. So the theorem can say more: false for every number of steps and every result.
 
+## With the joint claim
+
+`WorksJoint` promises an end with certain contents, reached through called functions that are only described. To refute it, take one state in which all premises hold. Prove with the step proofs where the run returns, and what stands in memory there. `firstHome` (JointVectorJump.lean) says that the run which the claim gives comes to the first return, too, and `Library.first_unique` that there is only one first return. So the two states are the same, and their contents must agree. `firstHome` is for one called function that makes no system call. In the example [keep](examples/keep/Example.lean), `not_zero` refutes in this way the claim that 0 stands at `*to` at the end.
+
 ## What such a proof does not say
 
 - It says that this one claim is false. It does not say that the function is wrong, nor what the right claim is.

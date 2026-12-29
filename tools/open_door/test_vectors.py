@@ -173,7 +173,7 @@ CONSTANTS = {
     0x2F00E424: (4, 0xFF),                                                  # movi d4, #0xff
 }
 # Near neighbours that must stay without a name: the other instructions with the fixed bits of MOVI, reserved sizes, LDP into one register twice, write-back, register offset, arithmetic.
-OTHERS = {0x4E22D420: "fadd v0.4s, v1.4s, v2.4s", 0x4C407020: "ld1 {v0.16b}, [x1]", 0x0EE18400: "reserved ADD 1d", 0x5EE18400: "add d0, d0, d1",
+OTHERS = {0x4E22D420: "fadd v0.4s, v1.4s, v2.4s", 0x4C40C020: "a reserved word beside ld1", 0x0EE18400: "reserved ADD 1d", 0x5EE18400: "add d0, d0, d1",
           0x7DC00020: "size 1 with the high bit", 0xED400420: "opc 3", 0xAD400020: "ldp q0, q0", 0xACC10020: "ldp q0, q0, [x1], #32",
           0x3CE20820: "reserved option", 0x2F00F400: "reserved constant", 0x1EE60020: "fmov w0, h1", 0x1EE04020: "fmov h0, h1", 0x0F03FE00: "fmov v0.4h, #1.0",
           0x2EE18400: "reserved SUB 1d", 0x7EA28420: "scalar SUB of 32 bits", 0x4EF1B820: "ADDV of 64 bits", 0x0EB1B820: "ADDV 2s", 0x2E004000: "EXT 8b from byte 8",
@@ -372,37 +372,74 @@ class VectorTests(unittest.TestCase):
         self.assertIn("(stack : stackOK x.core.sp 31)", vectors.step(0, vectors.decode(0, 0x6D7F27E8)))
         self.assertNotIn("stack :", vectors.step(0, vectors.decode(0, 0xAD400420)))
 
-    def test_a_long_function_has_its_list_in_an_array(self):
+    def same_list(self, text, words):
+        """The list of instructions and the alignments in Paths.lean are those of the listing, word for word. Else no proof can join the two files."""
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p.elf"
+            elf.write_bytes(program({"f": words}))
+            code = check.written(elf, "f")[0]
+        for part in ("ops", "listing", "width"):
+            self.assertEqual(*(re.search(rf"^def {part} .*(?:\n  .*)*", t, re.M)[0] for t in (code, text)))
+
+    def test_a_long_function_has_the_list_of_its_listing(self):
         load, last = 0xAD400420, 0x3DC00020                                     # ldp q0, q1, [x1]; ldr q0, [x1]
-        for count in (126, 127, 128, 300):                                       # With RET 127 to 301 instructions; from 129 on it is an array.
+        for count in (126, 127, 128, 300):                                       # With RET 127 to 301 instructions; from 129 on it is a tree.
             words = [load, *[ADD] * (count - 3), load, last]
             text = self.written(*words, RET)[1]
             rows = {i: vectors.decode(i, w) for i, w in enumerate(words) if w != ADD}
-            self.assertEqual(count >= 128, "def opsArr" in text)
+            self.assertNotIn("opsArr", text)
+            self.assertEqual(count >= 128, "def ops (i : Nat)" in text)
             if count >= 128:
-                entries = text.split("def opsArr : Array (Listing.Op) := #[\n  ")[1].split("\n]\n")[0].split(",\n  ")
-                self.assertEqual(count + 1, len(entries))
-                self.assertEqual({i: vectors.operand(row) for i, row in rows.items()}, {i: entries[i] for i in rows})
-                self.assertEqual(1, len(set(entries[1:count - 2])))
+                self.same_list(text, [*words, RET])
             else:
                 for i, row in rows.items():
                     self.assertIn(f"\n  | {i} => {vectors.operand(row)}\n", text)
             self.assertEqual([1] * len(rows), [text.count(f"\nnamespace vector{i}\n") for i in rows])
 
-    def test_a_long_function_gets_more_time_for_its_words(self):
-        for count, more in ((500, False), (501, True)):                          # Lean's usual limit was too low for 1,037 instructions.
+    def test_check_knows_the_alignments_of_a_long_function(self):
+        for count in (100, 140, 300):                                            # ldr x0, [x1]; ldrb w0, [x1]; stp x29, x30, [sp, #-16]!
+            words = [*[ADD] * count, 0xF9400020, 0x39400020, 0xA9BF7BFD, RET]
+            with tempfile.TemporaryDirectory() as folder:
+                elf = Path(folder) / "p.elf"
+                elf.write_bytes(program({"f": words}))
+                for loose, first in (((), 8), ((count,), 1)):
+                    self.assertEqual([*[1] * count, first, 1, 16, 1], check.written(elf, "f", loose)[1])
+
+    def test_a_long_function_has_its_words_in_pieces(self):
+        for count, more in ((256, False), (257, True), (501, True)):             # As one question, Lean's usual limit was too low for 1,037 instructions.
             with tempfile.TemporaryDirectory() as folder:
                 elf = Path(folder) / "p.elf"
                 elf.write_bytes(program({"f": [*[ADD] * (count - 1), RET]}))
                 paths.write(elf, "f", [], folder)
                 text = check.written(elf, "f")[0]
-            self.assertEqual(more, "\nset_option maxHeartbeats 4000000 in\n/-- The instructions above are these words. -/\ntheorem words :" in text)
+            self.assertEqual(more, "theorem words_0 " in text)
+            self.assertNotIn("maxHeartbeats", text)
 
     def test_a_list_that_is_not_as_expected(self):
-        text = self.written(*[ADD] * 140, 0xAD400420, RET)[1]
-        rows = [vectors.decode(i, w) or None for i, w in enumerate([0xAD400420])]
-        with self.assertRaisesRegex(ValueError, "the list of instructions is not as expected"):       # Fewer rows than entries.
-            paths.with_vectors(text, "f", rows)
+        words = [*[ADD] * 140, 0xAD400420, RET]
+        text = self.written(*words)[1]
+        rows = [vectors.decode(140, 0xAD400420)] * len(words)
+        with self.assertRaisesRegex(ValueError, "the list of instructions is not as expected"):       # Here is no array any more.
+            paths.as_listed(text, rows, [1] * len(rows))
+
+    def test_the_tree_of_a_long_listing(self):
+        """Each number finds its own entry, and numbers behind the end the last one."""
+        def find(text, i):
+            while text.startswith("if i < "):
+                bound, rest = text[7:].split(" then (", 1)
+                depth = end = 0
+                for end, c in enumerate(rest):
+                    depth += (c == "(") - (c == ")")
+                    if depth < 0:
+                        break
+                other = rest[end + 1:].removeprefix("\n  else (")
+                text = rest[:end] if i < int(bound) else other[:-1]
+            return text
+        for n in (1, 2, 3, 129, 1037):
+            values = [f".op ⟨{i // 3}, (7)⟩" for i in range(n)]
+            text = listing.tree(values)
+            self.assertEqual(values, [find(text, i) for i in range(n)])
+            self.assertEqual(values[-1], find(text, n + 5))
 
     def test_ways_end_before_a_vector_instruction(self):
         lines, text = self.written(ADD, 0x3DC00020, ADD, ADD, 0x3D800000, ADD, RET)
@@ -439,7 +476,8 @@ class VectorTests(unittest.TestCase):
     def test_an_example_for_them(self):
         for words, name in (((0xAD400420, 0xAD000400, RET), "copy4"), ((0x4F000400, 0xAD000000, RET), "clear8"),
                             ((0x3DC00000, 0x4F000421, 0x4EA18400, 0x3D800000, RET), "next4"), ((0x3DC00000, 0x3DC00021, 0x4EA18400, 0x3D800000, RET), "next4"),
-                            ((0x1E612010, 0x1A9FD7E0, RET), "bigger")):
+                            ((0x1E612010, 0x1A9FD7E0, RET), "bigger"),
+                            ((0xB40000E1, 0x4F000420, 0x8B011001, 0xD503201F, 0x3C810400, 0xEB01001F, 0x54FFFFC1, RET), "fill4")):
             self.assertEqual(name, paths.closest(listing.rows_of("f", words)[0]))
             self.assertTrue((check.ROOT / "docs/by-hand/examples" / name / "Proof.lean").is_file())
 

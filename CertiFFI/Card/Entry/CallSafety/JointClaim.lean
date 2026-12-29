@@ -657,7 +657,7 @@ def Load.anywhere? : Load → Bool | .fixed => false | .anywhere => true
 The claim itself also covers calls in which two pointers are equal. Only the one example must be a call without that. -/
 def Header.Distinct (base : BitVec 64) (s : State) : Prop := ((H.assumed.map fun a => a.entry.start base s).filter fun p => decide (p ≠ 0#64)).Nodup
 /-- ONE call in which ALL premises hold together. `ends`: an end that the model allows for it; with listed calls: after some answers, and nobody shows that these answers can come. `used`: number of an assumption behind a pointer whose function it really calls. If that function takes a block back, this call gives it one, not NULL. `full`: every struct is there and no array is
-empty. The guard shares no byte with the slot, a table or a code. Two tables may overlap, as a linker makes them. For assumed functions by name it says only that there is room for unknown code at their start (`LeavesRoom`), not that they behave: that is shown for no library. -/
+empty. The guard shares no byte with the slot, a table or a code. Two tables may overlap, as a linker makes them. For assumed functions by name it says only that some instruction stands at their start, not which one, and not that they behave: that is shown for no library. -/
 def Example (load : Load) (full : Bool) (used : Option Nat) (ends : Option (Fin H.exits.length)) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (maxStack : Nat)
     (value : H.Seen → H.Held → End H → Prop) (handed : H.Seen → H.Held → List (BitVec 64 × Nat) := fun _ _ => []) : Prop :=
   ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (h : Hidden H.guard) (m : H.Held),

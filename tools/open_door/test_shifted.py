@@ -291,6 +291,65 @@ class ConstantAddresses(unittest.TestCase):
         self.assertEqual(shifted.function(program(words), "f"), (TEXT, list(words)))
 
 
+    def test_the_refusal_says_which_option_names_the_address(self):
+        """Read-only data and code stand in one segment here, as the linker of Ubuntu lays them: the section decides. A size comes from a symbol or not at all."""
+        begin = "instruction 0 of f takes an address in the program file (ADR or ADRP). For a file that is loaded at any address "
+        table, count = 0x1c00, DATA + 0xa00
+        symbols = lambda *rows: tuple(struct.pack("<IBBHQQ", 3, 1, 0, 1, at, size) for at, size in rows)
+        def said(at, *rows, registers=True):
+            code = [0, 1, 6, TEXT, TEXT, 0x800, 0, 0, 4, 0]
+            words = (adr(1, at - TEXT), RET) if at < DATA else (adrp(1, at - TEXT >> 12), add_imm(1, 1, at & 0xfff), RET)
+            file = shifted.File(program(words, symbols=symbols(*rows), extra_sections=((0, 1, 2, table, table, 0x100, 0, 0, 4, 0), (0, 8, 3, count, 0, 0x40, 0, 0, 8, 0))))
+            file.sections = [tuple(code) if head[2] & 4 else head for head in file.sections]        # The code ends in front of the table.
+            with self.assertRaises(ValueError) as stop:
+                shifted.alone("f", words, TEXT, file=file, registers=registers)
+            self.assertTrue(str(stop.exception).startswith(begin), str(stop.exception))
+            return str(stop.exception)[len(begin):]
+        never = ". If only calls that your claim leaves out need it, such as the text of an error message, name what they call with --never"
+        only_read = ". If it is a table or text that is only read, give --constant "
+        self.assertEqual(said(table), f"an option must name it. The address is {table:#x}{only_read}NAME={table:#x}:BYTES, with its number of bytes{never}")
+        self.assertEqual(said(table, (table, 8)), f"an option must name it. The address is {table:#x}, in `g` (8 bytes){only_read}g{never}")
+        self.assertEqual(said(table, (table, 8), registers=False), f"an option must name it. The address is {table:#x}, in `g` (8 bytes){only_read}g")
+        self.assertEqual(said(count, (count, 8)), f"an option must name it. The address is {count:#x}, in `g` (8 bytes), in memory that is written. If it is a variable, give --variable g")
+        self.assertEqual(said(count), f"this is not supported yet. The address is {count:#x}, in memory that is written")
+        self.assertEqual(said(TEXT + 8), "this is not supported yet")          # code behind the function
+        self.assertEqual(said(TEXT + 4, registers=False), "this is not supported yet")
+        self.assertEqual(shifted.alone("f", (adr(1, 4), RET), TEXT, registers=True), [])      # No function is called. An instruction of the function itself, as GCC needs it for a `switch`.
+
+    def test_a_number_between_adrp_and_use_is_no_register(self):
+        """The bits of a number were read as registers: mov x2, #0x80 has the bits of x0 where other instructions have a register."""
+        def use(rd, *between):
+            return shifted._find_adrp_use([0x90000000 | rd, *between, 0x91004000 | rd << 5 | rd], 0, rd)
+        found = ("add", 16, 1)
+        for rd, word in ((0, 0xd2801002),       # mov x2, #0x80
+                         (1, 0xa94153f3),       # ldp x19, x20, [sp, #16]
+                         (2, 0x91228063),       # add x3, x3, #0x8a0
+                         (0, 0xf9400083),       # ldr x3, [x4]
+                         (1, 0xf8010c85),       # str x5, [x4, #16]!
+                         (2, 0x92400863),       # and x3, x3, #7
+                         (3, 0xd3430c85)):      # ubfx x5, x4, #3, #1
+            self.assertEqual(use(rd, word), found, hex(word))
+        # Each form with the register itself, once in each field that holds one, read or written: the search still ends there.
+        for word, registers in ((0x10000006, (6,)),             # adr x6
+                                (0xd2801002, (2,)),             # mov x2, #0x80
+                                (0xf2a00027, (7,)),             # movk x7, #1, lsl #16
+                                (0x91228085, (5, 4)),           # add x5, x4, #0x8a0
+                                (0xf1000485, (5, 4)),           # subs x5, x4, #1
+                                (0x92400885, (5, 4)),           # and x5, x4, #7
+                                (0xd3430c85, (5, 4)),           # ubfx x5, x4, #3, #1
+                                (0xb3430c85, (5, 4)),           # bfxil x5, x4, #3, #1
+                                (0xf9400083, (3, 4)),           # ldr x3, [x4]
+                                (0xf9000083, (3, 4)),           # str x3, [x4]
+                                (0xf8010c85, (5, 4)),           # str x5, [x4, #16]!
+                                (0xf8410485, (5, 4)),           # ldr x5, [x4], #16
+                                (0xa9415093, (19, 20, 4)),      # ldp x19, x20, [x4, #16]
+                                (0xa9015093, (19, 20, 4))):     # stp x19, x20, [x4, #16]
+            for rd in registers:
+                self.assertNotEqual(use(rd, word), found, (hex(word), rd))
+        # Any other form: all four places count, as before. add x3, x4, x2: x2 is a register, and x0 only looks like one.
+        self.assertIsNone(use(2, 0x8b020083))
+        self.assertIsNone(use(0, 0x8b020083))
+
     def test_step2_instructions_between_adrp_and_use(self):
         # Unrelated instruction touching x2 and imm 0 (register fields are 2, 2, 0, 0 -- none equals 8).
         other = add_imm(2, 2, 0)
@@ -316,8 +375,26 @@ class ConstantAddresses(unittest.TestCase):
         self.refused("takes a page address", (adrp(8, 0), RET))
         self.refused("takes a page address", (adrp(8, 0), other, RET))
         self.refused("takes a page address", (adrp(8, 0), other))
-        # Safe-side behavior: an immediate whose bits 10-14 equal N (here ldr w0, [x0, #4] has imm12=1) leads to refusal for ADRP x1.
-        self.refused("takes a page address", (adrp(1, 0), ldr_uoff(2, 0, 0, 4), ldr_uoff(1, 1, 1, 0x800), RET))
+        # An immediate whose bits 10-14 equal N (here ldr w0, [x0, #4] has imm12=1) is no mention of x1. It was refused before.
+        self.accepted((adrp(1, 0), ldr_uoff(2, 0, 0, 4), ldr_uoff(1, 1, 1, 0x800), RET))
+        # So is the 16 of `ldp x29, x30, [sp], #16`: it stands where a third register would, as x2 and x1.
+        self.accepted((adrp(1, 0), 0xA8C17BFD, ldr_uoff(1, 0, 1, 0x800), RET))
+        self.accepted((adrp(2, 0), 0xA8C17BFD, ldr_uoff(1, 0, 2, 0x800), RET))
+        # Each real register of a pair counts: ldp x1, x2, [x3]; ldp x2, x1, [x3]; stp x2, x3, [x1].
+        for pair in (0xA9400861, 0xA9400462, 0xA9000C22):
+            with self.subTest(pair=hex(pair)):
+                self.refused("takes a page address", (adrp(1, 0), pair, ldr_uoff(1, 0, 1, 0x800), RET))
+        # All other words stay on the safe side: `ldr x0, [x2, x3]` has 26 in bits 10-14, so for ADRP x26 it is refused.
+        self.refused("takes a page address", (adrp(26, 0), 0xF8636840, ldr_uoff(1, 0, 26, 0x800), RET))
+
+    def test_registers_that_stand_in_no_field(self):
+        """casp x0, x1, x2, x3, [x4] writes x1, and its four places say 2, 4, 31 and 0."""
+        for word, rd in ((0x48207C82, 1), (0x48207C82, 3), (0x08207C82, 1),         # casp of x and of w registers
+                         (0xF83FD080, 3), (0xF83F9080, 7), (0xD5700000, 1),         # ld64b x0, [x4]; st64b x0, [x4]; mrrs x0, x1, ...
+                         (0xD503211F, 17), (0xD503219F, 16), (0xD50320FF, 30)):     # pacia1716, autia1716, xpaclri
+            with self.subTest(word=hex(word), rd=rd):
+                self.refused("takes a page address", (adrp(rd, 0), word, ldr_uoff(1, 5, rd, 0x800), RET))
+        self.accepted((adrp(17, 0), 0xD503201F, ldr_uoff(1, 5, 17, 0x800), RET))      # nop uses none
 
 
 def bl(src, dst):

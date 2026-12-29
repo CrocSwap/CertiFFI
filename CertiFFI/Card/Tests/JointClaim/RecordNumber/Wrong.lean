@@ -10,16 +10,16 @@ set_option autoImplicit false
 def kept : Header := { header with vectors := .kept }
 theorem kept_not_sound : kept.sound 16400 = false := by rfl
 /-- Nothing else in it is wrong: the same description without its double passes. -/
-theorem without_double : Assumption.sound kept { strtod with says := .described { strtodSays with float := none } } = true := by rfl
+theorem without_double : Assumption.sound kept { strtod with says := .described { Library.C.strtodSays with float := none } } = true := by rfl
 
 /-! ## 2. A model that looks at x5, which the description doesn't name -/
-def peek (c : Seen []) (_ : Held [] strtodSays.arrays [] false []) : Gives .void (some 64) [] strtodSays.arrays [] := ⟨(), c.x 5, ⟨(), ((), ()), (), (), (), ()⟩, []⟩
-theorem peek_not_fair : ¬ Says.Fair (.described strtodSays) (exactly peek) := by
+def peek (c : Seen []) (_ : Held [] Library.C.strtodSays.arrays [] false []) : Gives .void (some 64) [] Library.C.strtodSays.arrays [] := ⟨(), c.x 5, ⟨(), ((), ()), (), (), (), ()⟩, []⟩
+theorem peek_not_fair : ¬ Says.Fair (.described Library.C.strtodSays) (exactly peek) := by
   intro fair
   let c : Seen [] := ⟨fun _ => 0#64, (), []⟩
   let d : Seen [] := ⟨fun i => if i = 5 then 1#64 else 0#64, (), []⟩
-  let m : Held [] strtodSays.arrays [] false [] := ⟨(), ([0#8], ()), (), (), (), (), ()⟩
-  have same : strtodSays.SameArguments c.x d.x := by
+  let m : Held [] Library.C.strtodSays.arrays [] false [] := ⟨(), ([0#8], ()), (), (), (), (), ()⟩
+  have same : Library.C.strtodSays.SameArguments c.x d.x := by
     refine ⟨?_, ?_, nofun, ?_⟩
     · intro w h; cases List.mem_singleton.mp h; rfl
     · intro x h; cases List.mem_singleton.mp h; trivial

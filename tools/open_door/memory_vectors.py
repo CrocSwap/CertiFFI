@@ -91,10 +91,12 @@ def refuse(rows, m, named):
     if what := unsupported(m):
         raise Gap(i, spoken(rows[i]), "memory", f"{named} uses vector registers. Not supported together with that yet: {what}")
     for i, row in enumerate(rows):
+        if vectors.is_single(row):
+            raise Gap(i, spoken(row), "memory", "this instruction isn't supported here yet. `paths` writes its step for a proof by hand")
         if not vectors.is_vector(row):
             continue
         if row.form not in MOVES:
-            raise Gap(i, spoken(row), "memory", "this vector instruction calculates. Only those that carry bytes are supported: ldr, str, ldur, stur, ldp, stp and movi")
+            raise Gap(i, spoken(row), "memory", "this vector instruction " + ("loads or stores by elements" if vectors.has_more(row) else "calculates") + ". Only those that carry bytes are supported: ldr, str, ldur, stur, ldp, stp and movi")
         if kept := [r for r in written(row) if 8 <= r < 16]:
             raise Gap(i, spoken(row), "memory", f"it writes v{kept[0]}. The lower half of v8 to v15 belongs to the caller. A function that uses one and puts it back is not supported yet")
 

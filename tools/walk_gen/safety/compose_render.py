@@ -141,7 +141,7 @@ def branch_check(i, row):
             "  decide +kernel\n")
 
 
-def branch_checks(rows, branches):
+def branch_checks(rows, branches, *, program=None):
     """The displacements of all these branches in one kernel check, then one theorem for each.
 
     Each check runs the instruction decoder. Checked one by one, the kernel repeats most of the work every time."""
@@ -149,8 +149,11 @@ def branch_checks(rows, branches):
         return []
     edge = {i: (i, rows[i].targets[0], rows[i].fields[0 if rows[i].tag == "condBranch" else 1]) for i in branches}
     listed = ", ".join(f"({i}, {target}, {imm}#19)" for i, target, imm in edge.values())
-    return [f"theorem edges_ok : [{listed}].all (fun (e : Nat × Nat × BitVec 19) => Loop.edgeOK listing e.1 e.2.1 e.2.2) = true := by\n"
-            "  decide +kernel\n",
+    test = f"[{listed}].all (fun (e : Nat × Nat × BitVec 19) => Loop.edgeOK listing e.1 e.2.1 e.2.2) = true"
+    together = program and 0 < len(word_checks.asked(program)) <= word_checks.MOST
+    words = [word_checks.theorems(program, test if together else None)] if program else []
+    proof = "\n  words_ok.all.2" if together else " by\n  decide +kernel"
+    return [*words, f"theorem edges_ok : {test} :={proof}\n",
             *(f"theorem edge{i} : Loop.edgeOK listing {i} {target} {imm}#19 = true :=\n"
               f"  List.all_eq_true.mp edges_ok ({i}, {target}, {imm}#19) (by decide)\n" for i, target, imm in edge.values())]
 
@@ -184,8 +187,49 @@ def branch(i, row, target, pre, scope, base, at, snap, state="u", checked=False,
     l good det {i} {dest} {fields} {taken} rfl {f"edge{i}" if checked else "(by decide +kernel)"} {at} {snap} {extra}{premise}"""
 
 
-def render(program, path, *, scope, pre, post, image_type, base, names_only=False, finish=False):
-    index = program.paths.index(path)
+def shared_runs(program):
+    """Group consecutive steps used by exactly the same paths. Distinguish both outcomes of a branch.
+    A flag reader can depend on an earlier comparison, so keep its proof in the path."""
+    if not program.short_context or program.separate or spills(program) or word_checks.signs(program):
+        return []
+    users = {}
+    for k, path in enumerate(program.paths):
+        edges = dict(path.edges)
+        for pos, i in enumerate(path.words[:path.before_ret]):
+            if program.rows[i].tag not in FLAG_READERS:
+                users.setdefault((i, edges.get(i, i+1)), []).append((k, pos))
+    runs, following = [], []
+    for edge, places in sorted(users.items()):
+        if len(places) < 2:
+            continue
+        # Positions also prevent joining the end of a loop to its beginning across a cut.
+        if places != following:
+            runs.append([])
+        runs[-1].append(edge)
+        following = [(k, pos+1) for k, pos in places]
+    return runs
+
+
+def path_proofs(program, base, finish):
+    """Prove a shared run for any initial snapshot, then apply it in each path."""
+    helpers, shared = [], {}
+    args = dict(scope="P", pre="t", post="out", image_type="Image", base=base)
+    for run in shared_runs(program):
+        a, b = run[0]
+        words = tuple(i for i, _ in run)
+        edges = tuple((i, j) for i, j in run if program.rows[i].flow != "next")
+        part = Segment("block", words, edges, run[-1][1])
+        name = f"after{a}"
+        if program.rows[a].flow == "branch" and b != a+1:
+            name += f".guard{a}"
+        helpers.append(render(program, part, namespace=name, **args))
+        params = render(program, part, namespace=name, names_only=True, **args)
+        shared[a, b] = words[-1], name, "".join(" "+p for p in params)
+    return [*helpers, *(render(program, p, shared=shared, finish=finish, **args) for p in program.paths)]
+
+
+def render(program, path, *, scope, pre, post, image_type, base, names_only=False, finish=False, namespace=None, shared=None):
+    namespace = namespace or f"path{program.paths.index(path)}"
     rows = program.rows
     edges = dict(path.edges)
     steps = {s.word: s for block in program.blocks for s in block.steps}
@@ -205,7 +249,12 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
     key = "key"
     if signs and finish:
         raise Gap(start, rows[start].tag, "step", "a signed return address has no written exit")
+    pending = None
     for i in path.words[:path.before_ret]:
+        if shared and (part := shared.get((i, edges.get(i, i+1)))):
+            last, helper, params = part
+            pending = last, (f"  obtain ⟨v{last},r{last},a{last},s{last},h{last}⟩ := "
+                             f"{helper}.body l good det s {scope} {prev}{params} {state} {at} {snap}")
         row = rows[i]
         step = steps[i]
         name = f"after{i}"
@@ -299,6 +348,11 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
         binders = args if "img" in rhs else args.replace("(img :", "(_img :", 1)
         definitions.append(f"def {name} {binders} : StateSnap :=\n  {rhs}")
         prev = f"({name} img {pre}{''.join(' '+d for d in loads)})"
+        # Keep every original definition and hypothesis. Only the proof is shared.
+        if pending:
+            if pending[0] != i:
+                continue
+            proof, pending = pending[1], None
         proofs.append(proof)
         if signs:
             proofs.append(f"  have key{i} := {key}.step sign (l.code {i} (by decide)) (word_key {i} (by decide)) {at} r{i}")
@@ -356,7 +410,7 @@ theorem finish {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
         after = f"(fun v => atSnap s {out} v ∧ Pac.SameKey s v)"
         intro = "rintro u cur ⟨snap,key⟩"
         signature = "(sign : Pac.Signing (seeReset s).regs) " + signature
-    return f"""namespace path{index}
+    return f"""namespace {namespace}
 {defs}
 
 theorem body {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
@@ -367,5 +421,5 @@ theorem body {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
   {intro}
 {tactics}
 {terminal}
-end path{index}
+end {namespace}
 """

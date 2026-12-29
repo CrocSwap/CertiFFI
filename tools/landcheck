@@ -28,11 +28,12 @@ The scratch worktree is made under <built>/.lake (git-ignored) with --built, els
 Usage:
   tools/landcheck <branch-or-commit> [--built DIR] [--repo DIR] [--stamp-dir DIR] [--work-dir DIR]
   tools/landcheck --verify <commit> [--repo DIR] [--stamp-dir DIR]     (exit 0 iff a valid PASS stamp)"""
-import argparse, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import argparse, hashlib, json, os, pwd, re, shutil, signal, subprocess, sys, tempfile, time
 from datetime import datetime, timezone
 
-REPO = "/home/doug/fleet/repos/phasec"
-STAMPS = "/home/doug/fleet/rw/land-store/phasec-landcheck"
+HOME = pwd.getpwuid(os.getuid()).pw_dir  # from the account, not from $HOME
+REPO = HOME + "/fleet/repos/phasec"
+STAMPS = HOME + "/fleet/rw/land-store/phasec-landcheck"
 NOT_HERE = {"C-time",                   # needs the hook's own build log and wall time
             # Doug D2589: release checks (gates.py --release), not land checks
             "C-imgbind", "C-wkind", "C-fidelity", "C-cover", "C-bridge"}

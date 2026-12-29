@@ -95,7 +95,7 @@ def described(at, call):
         "d_coded": (stated({"coded": "[⟨.reg 1, fun _ => none⟩]"}), closed("coded")),
         "d_floats": (stated({"floats": "[64]"}), closed("floats")),
         "d_fpcr": (stated({"fpcr": "true"}), closed("fpcr")),
-        "d_vars": (stated({"vars": "[⟨\"total\", 0x1000, 8, [number], false⟩]"}), closed("vars")),
+        "d_vars": (stated({"vars": "[⟨\"total\", 0x1000, 8, [number], false⟩]"}), r"`vars` in the description of adjust in .* has a variable that is not in `vars` of the header"),
         "d_also_as_code": (stated(header={"reaches": "fun base => [OpenDoor.adjust.code base]"}), r"OpenDoor\.adjust\.code builds a code with Claim\.Code\.mk"),
     }
 

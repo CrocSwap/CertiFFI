@@ -59,6 +59,26 @@ def compiler(answer):
     return run
 
 
+# In the place of Lean, as a program of its own: it compiles every file, and in the place of judge.lean it does what `{judge}` says.
+PLAYED = """#!{python} -B
+import json, os, pathlib, re, sys
+args = sys.argv[1:]
+if "--deps-json" in args:
+    names = re.findall(r"^(?:public )?import (\\S+)", pathlib.Path(args[0]).read_text(), re.M)
+    print(json.dumps({{"imports": [{{"errors": [], "result": {{"imports": [{{"module": n}} for n in names]}}}}]}}))
+elif "-o" in args:
+    out = pathlib.Path(args[args.index("-o") + 1])
+    for end in {compiled!r}:
+        out.with_name(out.stem + end).write_text("")
+elif args[1].endswith("judge.lean"):
+    {judge}
+elif args[2:]:
+    pathlib.Path(args[2]).write_text("")
+else:
+    print(os.path.realpath(__file__) + "\\n")
+"""
+
+
 class CheckTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -119,6 +139,7 @@ class CheckTests(unittest.TestCase):
             code, out, err = ends(stop)
             self.assertEqual((code, out), (1, "a line\nVERDICT: refused\n"))
             self.assertIn(type(stop).__name__, err)
+        self.assertEqual(ends(check.NoAnswer("NOT CHECKED: why")), (1, "a line\nVERDICT: not judged\n", "NOT CHECKED: why\n"))
         code, out, err = self.command(check.main, ("check", "--no-such-option"))
         self.assertEqual((code, out), (2, ""))
         self.assertIn("usage:", err)
@@ -157,6 +178,46 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(done.returncode, code, done.stderr)
                 self.assertEqual([x for x in done.stdout.splitlines() if x][-1], last)
                 self.assertIn("\n  | VERDICT: checked\n", done.stdout)
+
+    def test_an_end_without_an_answer_is_no_refusal(self):
+        """The judging program, or Lean with a file of the author, ends before it has said anything about the proof."""
+        def judged(program):
+            with mock.patch.object(check, "strangers", lambda *a: []), mock.patch.object(check, "for_judge", lambda *a: None), \
+                    mock.patch.object(check, "run", lambda *a: (lambda done: (done.returncode, done.stdout))(subprocess.run([sys.executable, "-c", program], stdout=subprocess.PIPE, text=True))):
+                check.judge(["lean"], self.dir, "f", 0, [], [])
+        for program, words in (("import os; os.kill(os.getpid(), 9)", "ended by signal 9 (SIGKILL), without an answer. This is no judgment on the proof"),
+                               ("print('some words'); raise SystemExit(137)", "with exit status 137, which often stands for signal 9"), ("print(5)", "with exit status 0, without an answer"),
+                               ("print('{\"half\": 1}'); raise SystemExit(1)", "with exit status 1, without an answer"),
+                               ("print('{\"failed\": \"NO ANSWER: Lean ran out of memory\"}'); raise SystemExit(1)", "NOT CHECKED: NO ANSWER: Lean ran out of memory")):
+            with self.subTest(program=program):
+                code, out, err = self.command(lambda: judged(program))
+                self.assertEqual((code, out), (1, "VERDICT: not judged\n"))
+                self.assertIn(words, err)
+        code, out, err = self.command(lambda: judged("print('{\"failed\": \"the instructions differ\"}'); raise SystemExit(1)"))
+        self.assertEqual((code, out, err), (1, "VERDICT: refused\n", "NOT CHECKED: the instructions differ\n"))
+        limit = "\nLean was stopped: it took more than 5 seconds.\n"
+        for status, said, last in ((-9, limit, "not judged"), (-9, "", "refused"), (-9, limit + "more\n", "refused"), (1, limit, "refused"), (-11, "", "refused"),
+                                   (-31, "", "refused"), (1, "error", "refused")):                # 31: a system call that the seal forbids.
+            with self.subTest(status=status, said=said), mock.patch.object(check, "run", lambda *a: (status, said)):
+                code, out, err = self.command(lambda: check.compile_file(["lean"], self.dir, self.dir / "OpenDoor/f/Proof.lean"))
+                self.assertEqual((code, out.splitlines()[-1]), (1, f"VERDICT: {last}"))
+                self.assertEqual("while it compiled this file: it took more than 5 seconds. This is no judgment" in err, last == "not judged")
+
+    def test_started_as_a_program_check_knows_an_end_without_an_answer(self):
+        """`python3 -m tools.open_door.check` runs check.py under another name, and joint.py imports it. With two copies `command` in the one didn't know a `NoAnswer` of the
+        other, and a judging program that was killed was `refused`. No test inside one Python process can see that."""
+        played = self.dir / "lean"
+        for judge, last, words in (("os.kill(os.getpid(), 9)", "not judged", "NOT CHECKED: the judging program ended by signal 9 (SIGKILL), without an answer. This is no judgment on the proof"),
+                                   ("print('{\"failed\": \"NO ANSWER: Lean ran out of memory\"}'); sys.exit(1)", "not judged", "NOT CHECKED: NO ANSWER: Lean ran out of memory"),
+                                   ("print('{\"failed\": \"the instructions differ\"}'); sys.exit(1)", "refused", "NOT CHECKED: the instructions differ\n")):
+            played.write_text(PLAYED.format(python=sys.executable, compiled=check.COMPILED, judge=judge), encoding="utf-8")
+            played.chmod(0o755)
+            for more in ([], ["--joint"]):
+                with self.subTest(judge=judge, more=more):
+                    done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir),
+                                           "--lean", str(played), "--not-sealed", *more], cwd=check.ROOT, capture_output=True, text=True)
+                    self.assertTrue(done.stderr.startswith(words), done.stdout + done.stderr)
+                    self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (1, f"VERDICT: {last}"))
 
     def test_a_refused_file_says_which_command_wrote_it(self):
         """Lean refuses the file at `place`. Only for a file that a command writes does the message name the command."""
@@ -583,7 +644,7 @@ class CheckTests(unittest.TestCase):
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
                  or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")
                  or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 31)
+        self.assertEqual(len(found), 37)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
@@ -975,7 +1036,7 @@ class CallTests(unittest.TestCase):
         self.assertNotIn("SIGNING", "\n".join(quiet))
 
     def test_what_the_example_of_the_joint_claim_shows_about_an_assumed_function(self):
-        claim, words = check.CLAIMS + "Joint.CertifiedJoint", "it shows only that there is room for the code: not that code stands there in this call, and not that the assumption holds in it."
+        claim, words = check.CLAIMS + "Joint.CertifiedJoint", "it shows only that some instruction stands at the start of each: not that it is the real code, and not that the assumption holds in this call."
         said = "\n".join(check.limits(claim, ["strlen", "adjust"], True, room=["strlen", "adjust"]))
         self.assertIn("such as an empty array. For strlen and adjust " + words, said)
         self.assertNotIn(words, "\n".join(check.limits(claim, [], True)))
@@ -1030,6 +1091,18 @@ class CallTests(unittest.TestCase):
         self.assertIn("does not meet all of these conditions, not", both[1])
         self.assertEqual(both[2:], ["  a", "  b", "  limits for bits of the argument registers: [I]", "  limits for fields that the caller gives: F",
                                     "Say in your answer, in plain words, which inputs that leaves out."])
+
+    def test_a_table_read_by_an_index(self):
+        honest = "(Claim.arg 64 s 1).toNat < 3 ∧ (Claim.arg 64 s 1).toNat = ↑OpenDoor.pick.Selection.ix"
+        word = "stands for any slot of the table"
+        self.assertIn(word, check.leave_out_lines({"allowed": honest}))
+        self.assertIn(word, check.leave_out_lines({"allowed": honest.replace("∧ ", "∧\n  ")}))
+        self.assertIn(word, check.leave_out_lines({"allowed": honest.replace("OpenDoor.pick.Selection.ix", "(@OpenDoor.pick.Selection.ix inst✝)")}))
+        for other in (honest + " ∧ ↑OpenDoor.pick.Selection.ix = 1", "↑OpenDoor.pick.Selection.ix = 1 ∧ " + honest, honest.replace("s 1).toNat =", "s 2).toNat ="),
+                      honest.replace("pick.Selection", "pick.Mine.Selection"), honest.replace("OpenDoor.pick.Selection.ix", "(@OpenDoor.pick.Selection.ix OpenDoor.pick.one)"),
+                      "(Claim.arg 64 s 1).toNat = ↑OpenDoor.pick.Selection.ix", "(Claim.arg 64 s 1).toNat < 3"):
+            with self.subTest(other=other):
+                self.assertNotIn(word, check.leave_out_lines({"allowed": other}))
 
     def test_signing_lines_appear_when_function_or_callee_signs(self):
         functions = {"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}
@@ -1538,7 +1611,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertIn("\nCHECKED, CONDITIONAL on g and h, NOT A PASS. Nobody has proved the assumptions about g and h. If one of them is false, this", said)
 
     # fadd v0.4s, v1.4s, v2.4s; ld1 {v0.16b}, [x1]; fmov h0, w0; svc #0
-    UNKNOWN = (0x4E22D420, 0x4C407020, 0x1EE70000, 0xD4000001)
+    UNKNOWN = (0x4E22D420, 0x4C40C020, 0x1EE70000, 0xD4000001)
     # ldr q3, [sp]; str q3, [sp]; ldp q0, q1, [x1]; stp q0, q1, [x0]; ldur q0, [x1, #-16]; stur s0, [x0, #1]; movi v5.2d, #0;
     # fmov d0, x0; fmov x0, d0; str d8, [sp, #-16]!; eor v0.16b, v1.16b, v2.16b
     VECTOR = (0x3DC003E3, 0x3D8003E3, 0xAD400420, 0xAD000400, 0x3CDF0020, 0xBC001000, 0x6F00E405, 0x9E670000, 0x9E660000, 0xFC1F0FE8, 0x6E221C20)
@@ -1560,6 +1633,8 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: the library has no name .* for example V0 to V31\." + self.FALSE + "$")
         for word in self.VECTOR:           # They have names in the listing. An assumption about V0 to V31 would still be false.
             self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: it uses a vector register\. .*--callee\." + self.FALSE + "$")
+        for word, name in ((0xC8DFFC20, "ldar"), (0xD5033BBF, "dmb"), (0xF9800040, "prfmImm")):
+            self.assertRegex(said(word), rf"^ERROR: --assumed g: instruction 1 of g: assumed functions with this instruction \({name}\) are not supported yet.*--callee\." + self.FALSE + "$")
         for word, op in self.SYSTEM.items():
             self.assertEqual(said(word), f"ERROR: --assumed g: instruction 1 of g: this is a system instruction ({op}). The assumption "
                                          "promises a run without such an instruction, so it would be false." + self.FALSE)

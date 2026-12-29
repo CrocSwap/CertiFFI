@@ -580,5 +580,32 @@ class OpenDoorTests(unittest.TestCase):
         json.dumps(entry)
 
 
+class LongListings(unittest.TestCase):
+    """Above 256 instructions the theorems of a listing are proved for 64 instructions at a time. Shorter listings keep their text."""
+    def text(self, count, **more):
+        words = [0xF9400483 if i % 5 == 4 else 0x91000400 + (i % 4096 << 10) for i in range(count - 1)] + [RET]
+        return words, listing.lean("f", 0x10001230, words, listing.rows_of("f", words)[0], "0" * 64, **more)
+
+    def test_short_ones_ask_once(self):
+        for more in ({}, {"moved": True}, {"loose": frozenset([4])}):
+            _, text = self.text(256, **more)
+            self.assertNotIn("CodePieces", text)
+            self.assertNotIn("private", text)
+            self.assertNotIn("range'", text)
+            self.assertIn("] := by\n  decide +kernel\n", text)
+
+    def test_the_pieces_cover_all(self):
+        for count in (257, 320, 321, 1004):
+            for more in ({}, {"moved": True}):
+                words, text = self.text(count, **more)
+                found = re.findall(r"theorem words_(\d+) : \(List\.range' (\d+) (\d+)\)\.map listing\.words = \[(.*?)\]", text)
+                self.assertEqual([(str(i), str(i), str(min(64, count - i))) for i in range(0, count, 64)], [x[:3] for x in found])
+                self.assertEqual(words, [int(w, 16) for x in found for w in x[3].split(", ")])
+                self.assertEqual([x[1:3] for x in found], re.findall(r"theorem rows_\d+ : Layout\.rowsIn listing width (\d+) (\d+) = true", text))
+                self.assertEqual([x[1:3] for x in found], re.findall(r"theorem aligned_\d+ : \(List\.range' (\d+) (\d+)\)\.all", text))
+                whole = re.search(r"theorem words : \(List\.range listing\.count\)\.map listing\.words = \[(.*?)\]", text)[1]
+                self.assertEqual(words, [int(w, 16) for w in whole.split(", ")])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -233,3 +233,30 @@ As Ubuntu 24.04.5 ships them for Arm.
 | libncursesw.so.6 | libncursesw6 | 6.4+20240113-1ubuntu2.2 | 6f9ae096fba985cd |
 | libarchive.so.13 | libarchive13t64 | 3.7.2-2ubuntu0.9 | cec432ab47375e80 |
 | libevent-2.1.so.7 | libevent-2.1-7t64 | 2.1.12-stable-9ubuntu2.2 | 930690b0f2a219cc |
+
+## 9. Rare instructions that stand alone
+
+Some instructions have a step, but no way goes through them, and they are not in the table above. A way ends before such an instruction, and the next one starts behind it. `paths` writes the theorem `singleN.step` for instruction N, from any state `t`, as `pathK.body` does. It joins with the ways before and behind it in the same manner. They use ordinary registers only, so a function with them keeps the claims that it can have without them.
+
+| instructions | what the step says |
+|---|---|
+| LDAR, LDARB, LDARH, LDAPR (X or W), STLR, STLRB, STLRH | the load or store itself, at a multiple of its size, for the one thread of the theorem |
+| DMB, ISB | the state stays as it is |
+| PRFM with a constant or a register as offset | the state stays as it is, and nothing is read |
+| LDPSW, also with a move of the pointer before or after | two signed numbers of 32 bits, at a multiple of 4 |
+| LDRSB, LDRSH, LDRSW with a move of the pointer before | one signed number |
+| UMSUBL | a number of 64 bits minus the product of two numbers of 32 bits |
+
+No name yet, among others: exclusive loads and stores (LDXR, STXR), atomic instructions (LDADD, CAS, SWP), DSB, and those of the table that move the stack pointer.
+
+**Other threads.** `check` prints this line for a function with one of LDAR, LDARB, LDARH, LDAPR, STLR, STLRB, STLRH, DMB or ISB, also if only a function given with `--callee` has it. Put it into your answer:
+
+> This function has instructions that order its memory accesses for other threads. The theorem holds only if no other thread changes this memory during the call. It says nothing about the order that another thread sees.
+
+People use these instructions because of the other threads, so say clearly that this part is not proved. [publish](examples/publish) is a finished example: it stores a number and then, with STLR, a 1 that says that the number is there. Its theorem says what the memory holds at the end. It does not say that another thread that sees the 1 also sees the number.
+
+**Prefetches.** For PRFM `check` prints this line:
+
+> This function has a prefetch. Its address may lie outside the memory named here. The theorem counts it as no access: nothing is said about caches or time.
+
+A function with one of the instructions of this section can't be given with `--assumed` yet. Prove it, and give it with `--callee`. The command `memory` doesn't know them either.

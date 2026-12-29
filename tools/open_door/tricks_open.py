@@ -74,7 +74,7 @@ def cases(start, call):
         "assumed.behind": (stated(strlen={"entry": ".behind (.reg 1)", "says": ".described says"}, models="fun _ => ((fun _ _ _ => True), ())"), r"has a function behind a pointer\. That is not opened yet"),
         "described": (stated(strlen={"says": ".described says"}, models="fun _ => ((fun _ _ _ => True), ())"), r"gives strlen a description of the author's own"),
         **{f"described.{n}": (stated(strlen={"entry": ".behind (.reg 1)", "calls": "[]", "says": f".described {{ answer := .void, allowed := fun _ _ => True, {n} := {how} }}"}, models="fun _ => ((fun _ _ _ => True), ())"),
-                             rf"`{n}` in the description of .* is not opened yet|has a function behind a pointer\. That is not opened yet") for n, how in {"arrays": f"[{TEXT}]", "float": "some 64"}.items()},
+                             rf"`{n}` in the description of .* is not opened yet|has a function behind a pointer\. That is not opened yet") for n, how in {"arrays": f"[{TEXT}]", "float": "some 64", "vars": "[⟨\"v\", 0x1000, 8, [number], false⟩]"}.items()},
         "handed": (stated(handed=" (fun _ _ => [(0x1000, 8)])"), r"`handed` in \S+ is not opened yet"), "handed.none": (stated(handed=" (fun _ _ => [])"), None),
         "choice": (stated(choice="Bool"), r"must be chosen from `Unit`"),
         "known.other": (stated(strlen={"says": ".library .strcmp"}), r"another contract than that of strlen"),

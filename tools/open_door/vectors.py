@@ -7,14 +7,16 @@ step theorem for each (STEPS). MOVI fills a register with a constant (SimdMoves.
 that work on registers only are in vector_forms.py.
 
 FCMP and FCMPE compare two doubles, or a double with zero, and write only the flags (SimdCompare.lean). SCVTF Dd, Dn turns the signed
-integer of 64 bits in a vector register into a double (SimdConvert.lean). The steps of these three need FPCR = 0."""
+integer of 64 bits in a vector register into a double (SimdConvert.lean). The steps of these three need FPCR = 0.
+
+LD1 to LD4, ST1 to ST4, and some rare instructions on ordinary registers, which stand alone like these, are in more_forms.py."""
 from dataclasses import dataclass
 
 from ..walk_gen.encodings import Row, signed
 from ..walk_gen.render import operand as scalar_operand
 from ..walk_gen.safety.step_table import TABLE
 from ..walk_gen.safety.transfer import memory as scalar_memory
-from . import vector_forms
+from . import more_forms, vector_forms
 
 ONE = lambda width, start: ((30, 2), (23, 1), (start, width), (5, 5), (0, 5))       # size, high, imm, rn, rt
 TWO = ((30, 2), (15, 7), (10, 5), (5, 5), (0, 5))                                   # opc, imm, rt2, rn, rt
@@ -50,15 +52,26 @@ COMPARE_MASK, COMPARE_FIELDS = 0xFFE0FC17, ((16, 5), (5, 5), (3, 1))
 # SCVTF Dd, Dn: rn, rd. The integer of 64 bits stands in a vector register. SCVTF from X or W is another instruction and has no name here.
 CONVERT, CONVERT_MASK, CONVERT_FIELDS = 0x5E61D800, 0xFFFFFC00, ((5, 5), (0, 5))
 PREFIX = "vector "      # So that no other part of the tool takes the tag for that of an ordinary instruction.
+SINGLE = "single "      # The same for the rare instructions on ordinary registers.
 
 
 @dataclass(frozen=True)
-class VectorRow(Row):
-    """An instruction as `decode` of walk_gen gives it, but its data registers are vector registers."""
+class ApartRow(Row):
+    """An instruction as `decode` of walk_gen gives it, but it stands in no way, and `step` writes its theorem."""
 
     @property
     def form(self):
-        return self.tag.removeprefix(PREFIX)
+        return self.tag.removeprefix(PREFIX).removeprefix(SINGLE)
+
+
+@dataclass(frozen=True)
+class VectorRow(ApartRow):
+    """Its data registers are vector registers."""
+
+
+@dataclass(frozen=True)
+class SingleRow(ApartRow):
+    """It uses ordinary registers only, see SINGLES in more_forms.py."""
 
 
 class Entry:
@@ -68,6 +81,8 @@ class Entry:
     @staticmethod
     def reads(row, mem):
         """The ordinary registers that it reads."""
+        if has_more(row):
+            return more_forms.reads(row.form, row.fields)
         if mem:
             return frozenset([mem[0], *([row.fields[2]] if indexed(row) and row.fields[2] != 31 else [])])
         return vector_forms.reads(row.form, row.fields)
@@ -75,13 +90,32 @@ class Entry:
     @staticmethod
     def writes(row, mem):
         """The ordinary registers that it writes."""
+        if has_more(row):
+            return more_forms.writes(row.form, row.fields)
         if mem:
             return frozenset([] if mem[4] is None else [mem[0]])
         return vector_forms.writes(row.form, row.fields)
 
 
+class SingleEntry(Entry):
+    mode = "single"
+
+
 def is_vector(row):
     return isinstance(row, VectorRow)
+
+
+def is_single(row):
+    return isinstance(row, SingleRow)
+
+
+def is_apart(row):
+    """No way goes through it: a vector instruction or a single one."""
+    return isinstance(row, ApartRow)
+
+
+def has_more(row):
+    return is_apart(row) and (row.form in more_forms.SINGLES or row.form in more_forms.STRUCTURES)
 
 
 def is_compare(row):
@@ -162,10 +196,15 @@ def decode(i, word):
         return VectorRow(word, PREFIX + form, fields, "next", (i + 1,))
     if (found := vector_forms.decode(word)) is not None:
         return VectorRow(word, PREFIX + found[0], found[1], "next", (i + 1,))
+    if (found := more_forms.decode(word)) is not None:
+        name, fields, vector = found
+        return (VectorRow if vector else SingleRow)(word, (PREFIX if vector else SINGLE) + name, fields, "next", (i + 1,))
     return None
 
 
 def registers(row):
+    if has_more(row):
+        return more_forms.registers(row.form, row.fields)
     if is_convert(row):
         rn, rd = row.fields
         return [f"d{rd}", f"d{rn}"]
@@ -186,8 +225,10 @@ def registers(row):
 
 def memory(row):
     """As in transfer.py: base, bytes, registers, offset, write-back, or None. The access is given as one piece, without an ordinary register."""
-    if not is_vector(row):
+    if not is_apart(row):
         return scalar_memory(row)
+    if has_more(row):
+        return more_forms.memory(row.form, row.fields)
     if row.form not in FORMS:
         return None
     each, pair = bytes_of(row.form, row.fields), is_pair(row.form)
@@ -198,11 +239,20 @@ def memory(row):
     return row.fields[3], each * (2 if pair else 1), (31,), 0 if row.form.endswith("Post") else offset, offset if moves_base(row.form) else None
 
 
+def width(row):
+    """The alignment that the listing gives for this instruction, as `Claim.align` of the library has it."""
+    return more_forms.align(row.form, row.fields) if has_more(row) else 1
+
+
 def is_store(row):
+    if has_more(row):
+        return more_forms.is_store(row.form)
     return row.form in FORMS and row.form.startswith("st") if is_vector(row) else row.tag.startswith("st")
 
 
 def operand(row):
+    if has_more(row):
+        return more_forms.operand(row.form, row.fields)
     if is_vector(row) and row.form not in FORMS:
         return f".plain 0x{row.word:08x}#32"
     return FORMS[row.form][3].format("⟨" + ", ".join(map(str, row.fields)) + "⟩") if is_vector(row) else scalar_operand(row)
@@ -213,6 +263,8 @@ SIZE = {1: "byte", 2: "half", 4: "single", 8: "double", 16: "quad"}
 
 def step(i, row):
     """The theorem about one step of this instruction, for the file that `paths` writes. The state before it is `x`, any state."""
+    if has_more(row):
+        return more_forms.step(i, row.form, row.fields)
     if row.form == "movi":
         return constant_step(i, row)
     if row.form == "add":
@@ -286,8 +338,10 @@ def imports(rows):
     """The library files with the steps of these instructions, without SimdSteps.lean, which every such file needs. SimdAdd.lean imports all files `Step...`,
     so that a generated file needs no other import than before. For SimdCompare.lean, `paths` writes OpStepSigned.lean, which also imports SimdConvert.lean."""
     names = set()
-    for row in filter(is_vector, rows):
-        if row.form in FORMS:
+    for row in filter(is_apart, rows):
+        if has_more(row):
+            names |= more_forms.imports([row.form])
+        elif row.form in FORMS:
             names |= {"SimdAdd"} if moves_base(row.form) or indexed(row) else set()
         else:
             names.add("SimdMoves" if row.form == "movi" else "SimdCompare" if is_compare(row) or is_convert(row) else "SimdAdd")
@@ -363,4 +417,4 @@ end vector{i}
 
 
 def entry_of(row):
-    return Entry if is_vector(row) else TABLE.get(row.tag)
+    return Entry if is_vector(row) else SingleEntry if is_single(row) else TABLE.get(row.tag)

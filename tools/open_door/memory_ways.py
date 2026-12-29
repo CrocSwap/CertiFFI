@@ -12,8 +12,8 @@ import pathlib
 import re
 from textwrap import indent
 
-from tools.open_door import constants, paths
-from tools.open_door.memory import name
+from tools.open_door import constants, listing, memory_parts, paths
+from tools.open_door.memory import name, req_numbers
 from walk_gen.safety import loop_memory, scalar_value  # noqa: E402  (paths sets the search path)
 from walk_gen.safety.compose import Gap  # noqa: E402
 from walk_gen.safety.hand import LONGEST, opposite, plain as product, replace  # noqa: E402
@@ -21,6 +21,9 @@ from walk_gen.safety.loop_paths import Segment  # noqa: E402
 from walk_gen.safety.scalar import Entry, reduce, rewrites  # noqa: E402
 from walk_gen.safety.scalar_flow import _bit  # noqa: E402
 from walk_gen.safety.scalar_frame import bounded, grouped  # noqa: E402
+
+LONG = 60  # characters of a value used more than once before it gets a `let` name
+_VAR_RE = re.compile(r"(?<!\.)\bv\d+\b")
 
 RAW = ("raw",)
 SIGNED_LR = 31  # Pac.linkAt s s.regs.gpr[30] s.regs.SP_EL0 (the signed return address at entry)
@@ -255,6 +258,7 @@ class Way:
         self.said, self.apart, self.inner = {}, {}, {}      # what a name v5 stands for; the text of a distance in an array -> (array, position)
         # What each field holds now, and the arrays.
         self.cur, self.changed = {}, set()
+        self.indexed = {}  # base plus scaled index, before adding the field offset
         for t in ways.writer.all:
             if t.struct:
                 for f, *_ in t.struct.fields:
@@ -302,7 +306,7 @@ class Way:
         return "".join(self.texts[:k])
 
     def pointer(self, text):
-        return pointer(text) is not None
+        return text in self.indexed or pointer(text) is not None
 
     def read(self, i, reg):
         """A proof of what a register holds in front of step i."""
@@ -348,6 +352,7 @@ class Way:
                     parts.append(f"{t.name} := {{ {vals} }}")
             elif t.struct:
                 new = [f"{self.w.name(f)} := {self.cur[t.name, f]}" for f, *_ in t.struct.fields if (t.name, f) in self.changed]
+                new.extend(f"{f}_count := by simp [m.{t.name}.{f}_count]" for f in t.struct.counts if (t.name, f) in self.changed)
                 if new:
                     old = f"y_{t.name}" if t.null else f"m.{t.name}"
                     value = f"{{ {old} with {', '.join(new)} }}"
@@ -796,13 +801,16 @@ class Way:
         lanes = lanes if isinstance(lanes, tuple) else (lanes,)
         store = row.tag.startswith("st")
         self.texts += [""] * (i + 1 - len(self.texts))
+        if rn == 31 and word in getattr(self.w.writer, "loose", ()):
+            raise self.gap(word, "--any-address for the stack is not supported")
         incoming = self.w.incoming_offset(self.frame, word) if rn == 31 else None
         if rn == 31 and incoming is None:
             if not self.w.stack:
                 raise self.gap(word, "a load or a store on the function's own stack. Say in the description how many bytes its caller lends it: "
                                      "`stack 32` behind the result, a multiple of 16")
             return self.own(i, word, row, step, values, snap, g)
-        where, far = pointer(values.get(rn, "")), None
+        by_index = self.indexed.get(values.get(rn, ""))
+        where, far = by_index[0] if by_index else pointer(values.get(rn, "")), None
         if incoming is not None:
             where = ("base", self.w.incoming.name, incoming - off)
         elif (self.m.constants or self.m.variables) and off is not None and wb is None and (start := self.number(values.get(rn, ""))) is not None:
@@ -843,7 +851,7 @@ class Way:
                 if (row.tag != "ldrReg" or where[2] or size != 8 or opt != 3 or shift != 3
                         or rm != self.m.indexed.reg or values.get(rm) != f"x{rm}" or self.path.words[0]):
                     raise self.gap(word, "use the original U64 index scaled by 8 from the start of the pointer table")
-            elif where[0] == "base":
+            elif where[0] == "base" and not self.w.writer.thing(where[1]).struct.counts:
                 raise self.gap(word, f"an index into the struct {where[1]}. That is not supported yet")
             if opt not in (2, 3, 6) or rm == 31 or row.tag not in ("ldrReg", "ldrhReg", "ldrbReg", "ldrswReg", "ldrshReg", "ldrsbReg", "strReg", "strhReg", "strbReg"):
                 raise self.gap(word, "a load or a store with this kind of index register. Only ldr, ldrh, ldrb, ldrsw, ldrsh, ldrsb, str, strh and strb are supported yet, with an index of 64 bits or of 32 bits (uxtw, sxtw)")
@@ -854,22 +862,70 @@ class Way:
         if where[1][-1] == "'" and row.tag.startswith(("ldrs", "ldurs")):
             raise self.gap(word, f"a load that keeps the sign, from {thing.name}, a constant. That is not supported yet")
         # Which field or element is it?
-        in_proof = None
+        in_proof = parts = None
+        count = len(lanes)
+        loose = word in getattr(self.w.writer, "loose", ())
+        align = 1 if loose else size
+        hint = (f" Give --any-address {word} to listing, paths and memory." if row.tag in listing.ANY_ADDRESS and not store
+                else " --any-address does not support this instruction.")
+        if loose and store:         # listing and paths can do it. The rules here ask for the alignment of a store.
+            raise self.gap(word, "--any-address for a store is not supported by memory yet")
+        if loose and (thing in self.m.constants or thing.fill or selected or where[0].startswith("var_")):
+            raise self.gap(word, "--any-address for a constant, a variable, an output area or a table of pointers is not supported")
+        inner = None
         if selected and off is None:
             fields, target, how, rule, extra = self.selected_address(i, word, rm, lines, g)
         elif where[0] in ("var_scalar", "var_struct", "var_array"):
             from tools.open_door import memory_variables
             target, how, rule, fields, extra, x = memory_variables.resolve_var_load(self, word, where, thing, off, size, lanes, store)
             a = where[1]
+        elif where[0] == "base" and (by_index or off is None):
+            if moved or len(lanes) != 1 or (store and not thing.writes) or swapped or (by_index and off is None):
+                raise self.gap(word, "unsupported access to an array inside a struct")
+            a = thing.name
+            total = where[2] + (off or 0)
+            field = next((f for f, b, o in thing.struct.fields if b == size and o == total and f in thing.struct.counts), None)
+            if not field:
+                raise self.gap(word, f"no array field of {size}-byte elements starts at offset {total} in {a}")
+            if by_index:
+                _, scale, inner = by_index
+                if scale != size:
+                    raise self.gap(word, f"the index counts {scale} bytes but {a}.{field} has elements of {size} bytes")
+                how = f"by rw [show baseOf {pre}.g {pre}.sp {rn} = {values[rn]} from base{word}, BitVec.add_assoc, BitVec.add_comm (BitVec.ofNat 64 ({size} * {inner})), BitVec.ofNat_add] <;> rfl"
+            else:
+                number = values.get(rm)
+                if not number or opt != 3 or 1 << shift != size or pointer(number):
+                    raise self.gap(word, f"the index must count whole elements of {a}.{field}")
+                inner = f"{atom(number)}.toNat"
+                if plain_byte:
+                    lines += [f"have index{word} : {pre}.g[{rm}] = {number} := {self.read(i, rm)}",
+                              f"have off{word} : IsaWitness.Release.Export.KitL1.rd64G {rm} {pre}.g = {number} := (WordResult.read64 (g := {pre}.g) {rm} (by decide)).trans index{word}"]
+                    step = f"(BitVec.shiftLeft_zero {atom(number)}).symm.trans (fieldShift _ 0)"
+                else:
+                    lines.append(f"have off{word} : regOffsetG {rm} {opt} {shift} {pre}.g = {number} <<< ({shift} : Nat) := index_offset (rm := {rm}) (k := {shift}) (by decide) (by decide) rfl ({self.read(i, rm)})")
+                    step = f"fieldShift {atom(number)} {shift}"
+                how = f"(congr_two (fun x y => x + y) base{word} (off{word}.trans ({step}))).trans (by rw [BitVec.ofNat_add, ← BitVec.add_assoc]" + (" <;> rfl)" if total else " <;> simp)")
+            fields, rule = [field], f"{a}_{field}"
+            target = f"{a}Block.base s + BitVec.ofNat 64 ({total} + {size} * {inner})"
+            extra = f" (i := {inner})"
+            in_proof = self.bind(f"in{word}", f"{inner} < {thing.struct.counts[field]}")
         elif where[0] == "base":
             total = where[2] + (0 if after else off)
-            fields, at = [], total
-            for _ in lanes:
-                f = next((f for f in thing.struct.fields if f[2] == at and f[1] == size), None)
-                if f is None:
-                    raise self.gap(word, f"bytes {at} to {at + size - 1} of {thing.name} are not one field of the struct line")
-                fields.append(f[0])
-                at += size
+            if any(f in thing.struct.counts and o < total + whole and total < o + b * thing.struct.counts[f] for f, b, o in thing.struct.fields):
+                raise self.gap(word, "an array inside a struct needs a whole element at an index")
+            try:
+                hit = memory_parts.field_parts(thing.struct.fields, total, size, len(lanes))
+            except ValueError as e:
+                raise self.gap(word, f"bytes {total} to {total+whole-1} of {thing.name} are not one field of the struct line: {e}")
+            fields = [lane[0].field for lane in hit]
+            if any(len(lane) != 1 or lane[0].width != size for lane in hit):
+                if self.w.fills or thing.null or any((thing.name, p.field) in self.m.position for lane in hit for p in lane):
+                    raise self.gap(word, f"bytes {total} to {total+whole-1} of {thing.name} are not one field of the struct line; parts with output areas, nullable structs or positions are not supported")
+                if store and (not thing.writes or len(lanes) != 1):
+                    raise self.gap(word, "a store of parts needs one register and a writable struct")
+                parts = hit
+            if thing.struct.align % align or total % align:
+                raise self.gap(word, f"bytes {total} to {total+whole-1} of {thing.name} need alignment {align}, but the struct gives {thing.struct.align} at offset 0.{hint}")
             target = f"{thing.name}Block.base s + BitVec.ofNat 64 {total}"
             how = f"congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}"
             if where[2]:
@@ -879,12 +935,25 @@ class Way:
             if incoming is not None:
                 how = incoming_addr
             rule = "_".join([thing.name, *fields])
+            if parts:
+                rule = memory_parts.struct_rule(self.w.writer, thing, parts, total, size, align, store)
             extra = self.exists(thing)
         else:
             a, x = where[1], where[2]
             base_back = where[3] if where[0] == "back" else 0
+            if not store and not a.endswith("'") and thing.length[0] == "until" and whole > thing.size:
+                raise self.gap(word, f"a load wider than one element of {a} with `until` is not supported")
             if thing.size != size:
-                raise self.gap(word, f"{size} bytes at a time from {a}, whose elements have {thing.size}. That is not supported yet")
+                reason = f"{size} bytes at a time from {a}, whose elements have {thing.size}."
+                if a.endswith("'") or size < thing.size or off is None or off < 0 or base_back or self.w.fills:
+                    raise self.gap(word, reason + " That is not supported yet")
+                count = whole // thing.size
+                if len(thing.length) == 1 and x.isdigit():
+                    start = int(x) * thing.size + (0 if after else off)
+                    if start + whole > thing.size * thing.length[0]:
+                        raise self.gap(word, f"bytes {start} to {start+whole-1} go past the end of {a}")
+                if not loose:
+                    raise self.gap(word, reason + f" The access needs alignment {size}, but the array gives {thing.size}.{hint}")
             if off is None:
                 number, rule, short = values.get(rm, ""), "index_offset", ""
                 if number and opt != 3:         # the low half of the register counts, made longer with zeros or with its sign
@@ -962,7 +1031,7 @@ class Way:
                         raise self.gap(word, "an address in front of the one in the register. That is not supported yet")
                     if a[-1] == "'" and off >= len(self.w.writer.bytes[thing.name][1]):
                         raise self.gap(word, f"a load {off} bytes behind the start of {thing.name}, which has {len(self.w.writer.bytes[thing.name][1])} bytes")
-                    delta = off // size
+                    delta = off // thing.size
                     net = delta - base_back
                     if not base_back and net >= 0:
                         how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans ({self.item(a)[0]}_add {self.item(a)[1]} {atom(x)} {delta})"
@@ -989,10 +1058,14 @@ class Way:
                             x = f"{x} - {k}"
             target, fields = self.pos(a, x)[1:-1], None
             rule = thing.name + ("_two" if len(lanes) == 2 else "")
+            if count != len(lanes):
+                rule = memory_parts.array_rule(self.w.writer, thing, size, len(lanes))
             extra = ""
         lines.append(f"have addr{word} : {address} = {target} := {how}")
         call = f"c.call {self.now}{extra} (p := {address}) addr{word}"
         indexed = where[0] not in ("base", "var_scalar", "var_struct")
+        if inner is not None:
+            call += " " + in_proof
         fill_found = None
         if not store and indexed and getattr(thing, "fill", False):
             if self.w.writer.is_prefix(thing):
@@ -1018,10 +1091,10 @@ class Way:
                     raise self.gap(word, f"a pair store (stp) into loop-filled outArray {thing.name} is not supported; only a loop writing one element after the other from 0 is supported")
                 call += " " + self.prefix_at_end(word, thing, x) + " " + self.inside(word, a, x, 0)
             else:
-                call += " " + (in_proof or self.inside(word, a, x, len(lanes) - 1))
+                call += " " + (in_proof or self.inside(word, a, x, count - 1))
         result = []
         if store:
-            lines += self.store(i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x if indexed else None, 0 if after else off)
+            lines += self.store(i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x if indexed else None, 0 if after else off, parts, inner)
             target = g(i)
         else:
             if where[0] == "base" and thing.fill:
@@ -1041,7 +1114,18 @@ class Way:
             lines.append(f"have acc{word} := load_{rule} {call}")
             raws, nice, proofs = [], [], []
             for j, rt in enumerate(lanes):
-                raw, text, proof = (self.shown(atom(fill_found[j][1]), size, sign_bits) if fill_found is not None else
+                if inner is not None:
+                    raw = f"({atom(self.cur[thing.name, fields[0]])}.getD {inner} 0)"
+                    raw, text, proof = self.shown(raw, size, sign_bits)
+                elif parts:
+                    raw = memory_parts.fields_value(parts[j], lambda f: atom(self.cur[thing.name, f]))
+                    raw, text, proof = self.shown(raw, size, sign_bits)
+                elif count != len(lanes):
+                    each = size // thing.size
+                    raw = memory_parts.elements_value(atom(self.cur[a]), plus(x, j * each), each, thing.size)
+                    raw, text, proof = self.shown(raw, size, sign_bits)
+                else:
+                    raw, text, proof = (self.shown(atom(fill_found[j][1]), size, sign_bits) if fill_found is not None else
                                     self.value(word, thing, fields[j] if fields else None, plus(x, j) if indexed else None, size, sign_bits))
                 raws.append(raw)
                 nice.append(text)
@@ -1051,7 +1135,10 @@ class Way:
             for name, raw in zip([f"d{word}"] if len(lanes) == 1 else [f"lo{word}", f"hi{word}"], raws):
                 self.data[name] = raw
             pre, post = snap(i), snap(i + 1)
-            lines += [f"have span{word} := acc{word}.1", f"have perm{word} : ReadOK s {pre}.V {address} {whole} {data} := acc{word}.2"]
+            span = f"acc{word}.1"
+            if loose and not parts and count == len(lanes):
+                span = f"(show SpanAt _ _ _ 1 from ⟨{span}.low, Nat.mod_one _, {span}.covers⟩)"
+            lines += [f"have span{word} := {span}", f"have perm{word} : ReadOK s {pre}.V {address} {whole} {data} := acc{word}.2"]
             result = list(zip(lanes, nice))
             target = g(i)
         # The registers behind it.
@@ -1221,7 +1308,7 @@ class Way:
             raise self.gap(word, f"loop writes outArray {thing.name} at constant index {x}; only a loop writing one element after the other from 0 is supported")
         return self.bind(f"atEnd{word}", f"{x} = {cur_ys}.length")
 
-    def store(self, i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x, step_off=0):
+    def store(self, i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x, step_off=0, parts=None, inner=None):
         lines, given, data = [], [], []
         letter = {8: "x", 4: "w", 2: "h", 1: "b"}[size]
         new = []
@@ -1299,6 +1386,14 @@ class Way:
             cur_ys = self.prefix[thing.name]
             self.prefix[thing.name] = f"[{new[0]}]" if cur_ys == "[]" else f"({cur_ys} ++ [{new[0]}])"
             self.prefix_stores[thing.name].append((word, x))
+        elif inner is not None:
+            key = thing.name, fields[0]
+            self.cur[key] = f"({atom(self.cur[key])}.set {inner} {atom(new[0])})"
+            self.changed.add(key)
+        elif parts:
+            for f, value in memory_parts.stored(parts[0], lambda f: atom(self.cur[thing.name, f]), atom(new[0])):
+                self.cur[thing.name, f] = value
+                self.changed.add((thing.name, f))
         else:
             for j, value in enumerate(new):
                 if fields:
@@ -1372,6 +1467,22 @@ class Way:
                 if ge := self.known_ge(at[3], at[2]):
                     return self.pos(at[1], f"{at[2]} - {at[3]}", k), f"congrArg (· - BitVec.ofNat 64 ({arr}.size * {k})) (itemAt_sub s {arr} {atom(at[2])} {at[3]} {ge})"
                 return self.pos(at[1], at[2], at[3] + k), f"itemAt_back_sub s {arr} {atom(at[2])} {at[3]} {k}"
+        # gcc adds the scaled index first, then gives the field offset in the load or store.
+        if tag in ("addShift", "addExtend") and f[0] and (f[1] == 0 if tag == "addShift" else f[2] in (2, 3)):
+            base = values.get(f[4], "")
+            at = pointer(base)
+            number = values.get(f[2] if tag == "addShift" else f[1], "")
+            if at and at[0] == "base" and not at[2] and self.w.writer.thing(at[1]).struct.counts and number and not pointer(number):
+                k = f[3]
+                if tag == "addExtend" and f[2] == 2:
+                    number = f"(BitVec.setWidth 64 (BitVec.setWidth 32 {atom(number)}))"
+                idx = f"{atom(number)}.toNat"
+                text = f"({base} + BitVec.ofNat 64 ({1 << k} * {idx}))"
+                self.indexed[text] = at, 1 << k, idx
+                shift = f"fieldShift {atom(number)} {k}"
+                if not k:
+                    shift = f"(BitVec.shiftLeft_zero _).symm.trans ({shift})"
+                return text, f"congrArg (fun z => {base} + z) ({shift})"
         if tag == "addShift" and f[0] and f[1] == 0 and max(f[2], f[4]) < 31 and (at := pointer(values.get(f[4], ""))) and at[0] in ("pos", "back"):
             return self.scaled(at, values.get(f[2], ""), f[3])
         if tag == "addShift" and f[0] and f[1] == f[3] == 0 and max(f[2], f[4]) < 31 and (at := pointer(values.get(f[2], ""))) and at[0] in ("pos", "back") and at[1][-1] != "'":
@@ -2182,7 +2293,9 @@ class Ways:
                 done, way, _ = self._reduce(idx)
                 texts = {}
                 for nm, _, shown in done.model:
-                    texts[nm] = replace(shown, texts)
+                    expr = replace(shown, texts)
+                    if len(expr) <= LONGEST:
+                        texts[nm] = expr
                 after = {r: replace(x, texts, True) for r, x in (done.values | way.spilled).items()}
                 reduced.append((idx, p, way, after))
         for t in prefixes:
@@ -2483,14 +2596,6 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
         words, cut = path.words[:path.before_ret], path.words[0]
         done, way, entry = self._reduce(index)
         regs, n, w = self.reg(cut), len(words), self.writer
-        texts = {}
-        for name, _, shown in done.model:
-            texts[name] = replace(shown, texts)
-            if len(texts[name]) > LONGEST:
-                raise Gap(cut, self.rows[cut].tag, "model", "one of the values that the code computes here is too long to write out")
-
-        def full(text):
-            return replace(text, texts)
 
         args = way.loaded(n)
         out = f"(path{index}.out img t{args})"
@@ -2601,36 +2706,109 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
         def answer(reg):
             return f"(show {done.g}[{reg}] = {done.values[reg]} from {done.read(reg, entry.rules, n)})"
 
-        after = {r: replace(x, texts, True) for r, x in (done.values | way.spilled).items()}
-        way.no_stack_escape(words[-1] if words else cut, full(memory))
+        raw_after = done.values | way.spilled
+        roots = list(way.binders)
+        if isinstance(path, Segment):
+            roots.append(memory)
+            for r in sorted(self.live[path.stop]):
+                if r not in raw_after:
+                    raise Gap(words[-1], self.rows[words[-1]].tag, "model", f"the tool does not know the value of x{r} at the end of this way")
+                roots.append(raw_after[r])
+            if self.fills:
+                for t in self.fills:
+                    if t.struct:
+                        roots.extend(val for _, _, _, val in way.ws[t.name])
+                    elif w.is_prefix(t):
+                        roots.append(way.prefix[t.name])
+                    else:
+                        roots.extend(val for _, val in way.ws[t.name])
+            shown_ret, why_ret, gives = None, None, None
+        else:
+            shown_ret, why_ret = None, None
+            if w.m.returns:
+                bits, r = w.m.returns
+                if r not in done.values:
+                    raise Gap(path.words[-1], "ret", "model", f"the tool does not know the value of x{r} at the return")
+                shown_ret, why_ret = way.spoken(path.words[-1], done.values[r]) if bits == 64 else way.low(done.values[r], bits)
+                roots.append(shown_ret)
+            gives = {"all": memory, "none": None}.get(w.kind, "{ " + ", ".join(
+                f"{t.name} := " + (way.cur[t.name] if not t.struct else self.struct_now(way, t)) for t in w.all if t.writes) + " }")
+            if gives:
+                roots.append(gives)
+        needed = set()
+        for s in roots:
+            needed.update(_VAR_RE.findall(s))
+        for name, _, sh in reversed(done.model):
+            if name in needed:
+                needed.update(_VAR_RE.findall(sh))
+        uses = {}
+        for s in [*roots, *(sh for nm, _, sh in done.model if nm in needed)]:
+            for nm in _VAR_RE.findall(s):
+                uses[nm] = uses.get(nm, 0) + 1
+        texts, named, escapes = {}, {}, set()
+        for name, _, sh in done.model:
+            expr = replace(sh, texts)
+            if len(expr) > LONGEST:
+                raise Gap(cut, self.rows[cut].tag, "model", "one of the values that the code computes here is too long to write out")
+            at = pointer(expr)
+            if (at and at[0] == "stack") or "below s " in expr or any(u in escapes for u in _VAR_RE.findall(expr)):
+                escapes.add(name)
+            if name in needed and uses.get(name, 0) >= 2 and len(expr) >= LONG:
+                named[name] = expr
+            else:
+                texts[name] = expr
+
+        def full(text):
+            return replace(text, texts)
+
+        def check_escape(word, text):
+            way.no_stack_escape(word, text)
+            if any(u in escapes for u in _VAR_RE.findall(text)):
+                way.no_stack_escape(word, "below s ")
+
+        def used_named(text):
+            if not named:
+                return []
+            got = set(_VAR_RE.findall(text)) & named.keys()
+            if not got:
+                return []
+            for nm in reversed(list(named)):
+                if nm in got:
+                    got.update(_VAR_RE.findall(named[nm]))
+            return [nm for nm in named if nm in got]
+
+        after = {r: replace(x, texts, True) for r, x in raw_after.items()}
+        check_escape(words[-1] if words else cut, full(memory))
         for r, val in after.items():
             if r >= OWN:
-                way.no_stack_escape(words[-1] if words else cut, val)
+                check_escape(words[-1] if words else cut, val)
         if isinstance(path, Segment):
             left, values = self.reg(path.stop), {}
             for r in sorted(self.live[path.stop]):
-                if r not in after:
-                    raise Gap(words[-1], self.rows[words[-1]].tag, "model", f"the tool does not know the value of x{r} at the end of this way")
                 if self.kinds[path.stop][r] == RAW:
-                    way.no_stack_escape(words[-1], after[r])
+                    check_escape(words[-1], after[r])
                 values[r] = after[r]
             if self.fills:
-                fill_vals = {}
+                fill_vals, raw_fill_vals = {}, {}
                 for t in self.fills:
                     if t.struct:
                         for _, _, fn, val in way.ws[t.name]:
                             fill_vals[t.name, fn] = full(val)
+                            raw_fill_vals[t.name, fn] = val
                     elif w.is_prefix(t):
                         fill_vals[t.name, None] = full(way.prefix[t.name])
+                        raw_fill_vals[t.name, None] = way.prefix[t.name]
                     else:
                         for eidx, val in way.ws[t.name]:
                             fill_vals[t.name, eidx] = full(val)
+                            raw_fill_vals[t.name, eidx] = val
             else:
-                fill_vals = None
+                fill_vals, raw_fill_vals = None, None
             if fill_vals:
                 for val in fill_vals.values():
-                    way.no_stack_escape(words[-1] if words else cut, val)
-            way.binders.append(f"(next : {self.at(path.stop, 'r', full(memory), values, fill_vals)})")
+                    check_escape(words[-1] if words else cut, val)
+            next_expr = self.at(path.stop, 'r', full(memory), values, fill_vals)
+            way.binders.append(f"(next : {next_expr})")
             for r in left:
                 k = self.kinds[path.stop][r]
                 at = pointer(done.values[r])
@@ -2642,6 +2820,9 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
                 else:
                     proof.append(f"have left{r} : {out}.g[{r}] = {done.values[r]} := {answer(r)}")
             proof.append(hide + " ".join(f"left{r}" for r in left))
+            if used_named(next_expr):
+                local_vals = {r: replace(raw_after[r], {}, True) for r in sorted(self.live[path.stop])}
+                proof.append(f"have next : {self.at(path.stop, 'r', memory, local_vals, raw_fill_vals)} := next")
             hlr_arg = "hlr' " if pass_hlr else ""
             if self.reached:
                 proof.append(f"exact next last {self.pass_on(True)} {hlr_arg}" + " ".join(f"left{r}" for r in left))
@@ -2650,18 +2831,14 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
                 proof += self.continue_at(next_, "w", "log", "rest")
             tells = f"on to instruction {path.stop}"
         else:
-            shown = None
+            shown = shown_ret
             if w.m.returns:
                 bits, r = w.m.returns
-                if r not in done.values:
-                    raise Gap(path.words[-1], "ret", "model", f"the tool does not know the value of x{r} at the return")
                 text = done.values[r]
-                way.no_stack_escape(path.words[-1], full(text))
-                shown, why = way.spoken(path.words[-1], text) if bits == 64 else way.low(text, bits)
+                check_escape(path.words[-1], full(text))
+                why = why_ret
                 proof.append(f"have value : reg {bits} {out}.g {r} = {shown} := " + ((f"({answer(r)}).trans ({why})" if why else answer(r)) if bits == 64 else
                              f"(reg_low _ {r} (by decide) (by decide)).trans ((congrArg (BitVec.extractLsb' 0 {bits}) {answer(r)}).trans ({why}))"))
-            gives = {"all": memory, "none": None}.get(w.kind, "{ " + ", ".join(
-                f"{t.name} := " + (way.cur[t.name] if not t.struct else self.struct_now(way, t)) for t in w.all if t.writes) + " }")
             same = []
             if w.kind == "some":
                 same = [way.bind(f"same_{t.name}", f"m.{t.name} = m0.{t.name}", " := by rfl") for t in w.all if not t.writes]
@@ -2670,6 +2847,9 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
             whole = f"({full(shown)}, {full(gives)})" if shown and gives else full(shown or gives)
             way.binders.append(f"(result : r = {whole})")
             proof.append(hide + ("value" if shown else ""))
+            if used_named(whole):
+                whole_local = f"({shown}, {gives})" if shown and gives else (shown or gives)
+                proof.append(f"have result : r = {whole_local} := result")
             proof.append("subst result")
             fix = {"all": "now'", "none": "(same ▸ now')", "some": f"(by simp only [After.on, {', '.join('← ' + x for x in same)}]; exact now')"}[w.kind]
             if self.reached:
@@ -2684,7 +2864,16 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
         if self.vectors:
             names += self.vector_names(cut).replace("(", "{").replace(")", "}")
         # What Lean finds itself stands last, so that an author gives the others in order.
-        body = "".join(f"\n    {full(b)}" for b in sorted(way.binders, key=lambda b: b.endswith(":= by rfl)")))
+        def format_binder(b):
+            fb = full(b)
+            ordered = used_named(fb)
+            if not ordered:
+                return f"\n    {fb}"
+            prefix, rest = fb.split(" : ", 1)
+            lets = "".join(f"\n      let {nm} : BitVec 64 := {named[nm]}" for nm in ordered)
+            return f"\n    {prefix} :{lets}\n      {rest}"
+
+        body = "".join(format_binder(b) for b in sorted(way.binders, key=lambda b: b.endswith(":= by rfl)")))
         head = (f"theorem way{index} (c : Ctx {'base ' if self.anywhere else ''}plan E s m0) {{r : {w.answer_type}}} {{m : Mem}}{names}{body} :\n    "
                 + self.at(cut, "r", "m", {r: self.text(cut, r) for r in self.live[cut]}))
         k = " key" if self.signed else ""
@@ -3598,10 +3787,13 @@ theorem prove {{model : {w.model}}} (h : ∀ {bi}{{plan : AccessPlan}} {{E : Env
 {last}""" + self.prove_at(start, args, address)
 
     def prove_at(self, start, args, address):
-        """For an array whose length stands in a register: `prove` says nothing about the register, so the author could not use that it is the length."""
+        """For an array whose length stands in a register, and for a `requires` on an argument: `prove` gives the registers new names, so the
+        author could not use that a register holds the length, or meets the condition."""
         w = self.writer
         counted = [t for t in w.m.arrays if not self.reached and t.length[0] == "x" and t.length[1] not in address]
-        if not counted and not w.m.indexed:
+        asked = req_numbers(w.m) if w.m.requires and not self.reached and not w.m.indexed else []
+        limited = [t for t in w.m.arrays if t.length[0] == "until" and t.length[2] is not None]
+        if not counted and not asked and not limited and not w.m.indexed:
             return ""
         bi, ba = ("{base : BitVec 64} ", "base ") if self.anywhere else ("", "")
         pieces = []
@@ -3622,6 +3814,15 @@ theorem Ctx.{t.name}_count (c : Ctx {ba}plan E s m0) : m0.{t.name}.length = s.re
 theorem Ctx.{t.name}_count (c : Ctx {ba}plan E s m0) : m0.{t.name}.length = {rhs} :=
   c.call.{t.name}_count.trans (congrArg ({proj}) ({reg_eq}))
 """)
+        if asked:
+            lets = "".join(f"let {nm} := " + (f"s.regs.gpr[{r}]" if b == 64 else f"BitVec.setWidth {b} s.regs.gpr[{r}]") + "; " for nm, b, r in asked)
+            rules = ", ".join(dict.fromkeys(f"arg_64 s {r} (by decide)" if b == 64 else f"arg_low s {r} (by decide) (w := {b}) (by decide)" for _, b, r in asked))
+            pieces.append(f"""/-- Your `requires`, with the registers themselves. -/
+theorem Ctx.required (c : Ctx {ba}plan E s m0) : (let m := m0; {lets}{w.m.requires}) := by
+  have h := c.call.required
+  rw [{rules}] at h
+  exact h
+""")
         lemmas = "".join(pieces)
         here = re.sub(r"\bx(\d+)\b", r"s.regs.gpr[\1]", start)
         if slot := w.m.indexed:
@@ -3634,7 +3835,8 @@ theorem prove_at {{model : {w.model}}} (h : ∀ {{plan : AccessPlan}} {{E : Env}
   show Ended plan E s m0 ({w.callm}) s
   {self.entry[0]}exact h ⟨{self.ctx_args}⟩ ix s (initial s) {self.entry[1]}
 """
-        return f"""{lemmas}/-- As `prove`, with the registers themselves in place of names for them. Use it with {' and '.join(f'`c.{t.name}_count`' for t in counted)}. -/
+        hints = [f"`c.{t.name}_count`" for t in counted] + ["`c.required`"] * bool(asked) + [f"`c.call.{t.name}_bound`" for t in limited]
+        return f"""{lemmas}/-- As `prove`, with the registers themselves in place of names for them. Use it with {' and '.join(hints)}. -/
 theorem prove_at {{model : {w.model}}} (h : ∀ {bi}{{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}} (_ : Ctx {ba}plan E s m0), {here}) : Claim model := by
   refine claim fun {{{ba}plan E s m0}} {'page lowBase ' if self.anywhere else ''}l good det start {'callees ' if w.m.calls else ''}{'canSign ' if self.signed else ''}{'low lr ' if self.jumps else ''}{'enabled ' if self.vectors else ''}call => ?_
   show Ended {ba}plan E s m0 ({w.callm}) s
@@ -3671,12 +3873,12 @@ def assumed_calls(elf, function, out, assumes):
     return fn, sites, whole
 
 
-def _load_fns(elf, names, other=None):
-    """`other`: reads the instructions that the usual reader does not know (vectors.decode)."""
+def _load_fns(elf, names, other=None, never=frozenset()):
+    """`other`: reads the instructions that the usual reader does not know (vectors.decode). `never`: the addresses of functions whose calls are left out."""
     from tools.open_door import listing, ranges, shifted
     from walk_gen.safety import linked
     if not shifted.movable(elf.read_bytes()):
-        return ranges.load_image(linked, elf, list(names), frozenset(), by_hand=True, other=other, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
+        return ranges.load_image(linked, elf, list(names), never, by_hand=True, other=other, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
     loaded = {f: listing.read(elf, f, selected=names) for f in names}
     found = {f: (pc, 4 * len(ws), None) for f, (_, pc, ws, _) in loaded.items()}
     words = {f: tuple(ws) for f, (_, _, ws, _) in loaded.items()}
@@ -3688,9 +3890,9 @@ def _load_fns(elf, names, other=None):
     return {f: linked._function(f, found[f][0], words[f], graph[f], True, other) for f in names}
 
 
-def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, anywhere=False):
+def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, anywhere=False, never=()):
     """For memory.py: section 6 of the file, from its writer. `calls`: the functions that the description names. Their own descriptions stand in
-    the heads of their Memory.lean in the folder `out`."""
+    the heads of their Memory.lean in the folder `out`. `never`: as for paths, the ways to a call of such a function are left out."""
     from tools.open_door import memory, shifted
     movable = shifted.movable(elf.read_bytes())
     if movable and not anywhere:
@@ -3699,6 +3901,12 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
         raise SystemExit(f"ERROR: {elf} has fixed load addresses: remove `anywhere` from the description")
     if calls and assumes:
         raise SystemExit("ERROR: `calls` and `assumes` in one function are not supported together yet")
+    if never and (assumes or movable):
+        raise SystemExit(f"ERROR: --never together with {'`assumes`' if assumes else 'a file that is loaded at any address'} is not supported yet")
+    gone = paths.reached(elf, function, list(calls), never)[2] if never else {}
+    shut, away = frozenset(i for f, i in gone if f == function), frozenset(a for _, a in gone.values())
+    if other := sorted({n for n, _ in gone.values()} - set(never)):
+        raise SystemExit(f"ERROR: {function} calls {other[0]}, too: name it behind `calls` if it has a proof, or give --never {other[0]} to leave out the ways to it")
     if assumes:
         fn, sites, whole = assumed_calls(elf, function, out, assumes)
         program = paths.program(fn.rows, sorted({0, *cuts, *sites, *(i + 1 for i in sites)}), frozenset(sites))
@@ -3708,7 +3916,7 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
         return assumed
     if not calls:
         try:
-            fn = _load_fns(elf, [function])[function]
+            fn = _load_fns(elf, [function], never=away)[function]
         except Gap as e:
             raise SystemExit(f"ERROR: {e}\nIf {function} calls a function of this program that has a proof of its own: write `stack N calls NAME` behind `returns`")
         has_sign = any(r.tag in ("paciasp", "autiasp") for r in fn.rows)
@@ -3716,12 +3924,12 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
             raise SystemExit(f"ERROR: {function} signs its return address (paciasp/autiasp), but the description does not say `signed`. Add `signed` to the description (WorksSigned)")
         if signed and not has_sign:
             raise SystemExit(f"ERROR: the description of {function} says `signed`, but {function} does not sign its return address (paciasp/autiasp)")
-        program = paths.program(fn.rows, sorted({0, *cuts}))
+        program = paths.program(fn.rows, sorted({0, *cuts}), never=shut)
         def leaf(writer):
             return Ways(writer, program, pc=fn.pc).emit()
         leaf.prepare = lambda writer: prepare_writer(writer, program)
         return leaf
-    order, sites, _ = paths.reached(elf, function, list(calls), allow_never=False)
+    order, sites, _ = paths.reached(elf, function, list(calls), never)
     callees = {}
     for c in calls:
         file = out / "OpenDoor" / c / "Memory.lean"
@@ -3730,6 +3938,8 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
         text = file.read_text(encoding="utf-8")
         source = text[len(memory.BEGIN):].split(memory.END)[0]
         callees[c] = memory.Writer(c, memory.read(source), source, memory.RULES)
+        if memory.memory_until.present(callees[c].m.arrays):
+            memory.stop(f"a call of {c} with `until` is not supported")
         callees[c].bytes = memory.written_bytes(text)
         if callees[c].m.assumes:
             raise SystemExit(f"ERROR: calls {c}: it has `assumes`, which is not supported behind `calls` yet")
@@ -3742,7 +3952,7 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
             raise SystemExit(f"ERROR: calls {c}: it {'calls other functions itself' if callees[c].m.calls else 'reads a table (`constants`)'}. "
                              f"That is not supported yet behind a function with `{'signed' if signed else 'anywhere'}`")
         callees[c].text()
-    image = _load_fns(elf, [*order, function])
+    image = _load_fns(elf, [*order, function], never=away)
     fn = image[function]
     signers = [f for f in (function, *order) if any(r.tag in ("paciasp", "autiasp") for r in image[f].rows)]
     signed_callees = [c for c in calls if callees[c].m.signed]
@@ -3756,7 +3966,7 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
         raise SystemExit(f"ERROR: the description of {function} says `signed`, but neither {function} nor any reached callee signs its return address (paciasp/autiasp)")
     jumps = {i for i in sites if fn.rows[i].tag == "jump"}
     successors = {i + 1 for i in sites if i not in jumps}
-    program = changed(paths.program(fn.rows, sorted({0, *cuts, *sites, *successors}), frozenset(sites)), keep_key=bool(function in signers))
+    program = changed(paths.program(fn.rows, sorted({0, *cuts, *sites, *successors}), frozenset(sites), never=shut), keep_key=bool(function in signers))
     callee_pcs = {c: image[c].pc for c in calls}
     def ways(writer):
         if jumps and any(callee.m.calls for callee in callees.values()):

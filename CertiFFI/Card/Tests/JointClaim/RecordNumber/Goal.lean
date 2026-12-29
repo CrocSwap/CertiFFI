@@ -1,9 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.JointClaim
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribed
 import CertiFFI.Card.Tests.JointClaim.RecordNumber.Code
 import CertiFFI.Card.Tests.JointClaim.RecordNumber.SizeCode
 /-! Our own example, `double record_number(const unsigned char *p)`: a record that may begin at ANY byte. Its first two bytes hold its size, these two included; behind them stands a text with a zero byte. The function returns what `strtod` makes of the text,
-and 0 if the size is under 3. ASSUMED, NOT PROVED: what `strtod` does, by a description of ours. The statement holds for EVERY function of a text in its place. (crypto-b87c) -/
+and 0 if the size is under 3. ASSUMED, NOT PROVED: what `strtod` does, by the description in LibraryDescribed.lean. The statement holds for EVERY function of a text in its place. (crypto-b87c) -/
 noncomputable section
 namespace CertiFFI.Card.Tests.RecordNumber
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Joint
@@ -27,14 +28,11 @@ theorem small_text : long small = some small.length ∧ text small = [52#8, 50#8
 /-- What stands behind the first zero byte is not read. -/
 theorem behind_zero : text [7#8, 0#8, 52#8, 0#8, 57#8, 57#8, 0#8] = [52#8, 0#8] := by decide
 
-/-- `double strtod(const char *text, char **end)` with `end` = NULL (x1 = 0): a number that depends on the text and on nothing else. It may set `errno` and change the library's own memory. In truth it depends on the locale, too: nobody calls `setlocale`. -/
-def strtodSays : Described := { arrays := [⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩], inputs := [⟨1, 0, 64, []⟩], library := true, answer := .void, float := some 64, allowed := fun c _ => c.x 1 = 0#64 }
-def strtodModel (strtod : Bytes8 → BitVec 64) (_ : Seen []) (m : Held [] strtodSays.arrays [] false []) : Gives .void (some 64) [] strtodSays.arrays [] := ⟨(), strtod m.arrays.1, ⟨(), ((), ()), (), (), (), ()⟩, []⟩
 /-- `strtod@plt`. 16384 bytes of stack; measured with glibc 2.39: at most 1328. -/
-def strtod : Assumption := { entry := .at_ 0x600, room := 16384, calls := [0x7d4], says := .described strtodSays }
+def strtod : Assumption := { entry := .at_ 0x600, room := 16384, calls := [0x7d4], says := .described Library.C.strtodSays }
 abbrev header : Header :=
   { code := fun base => code base, reaches := fun base => [Size.code base], coded := [record], vectors := .float [] (some 64), assumed := [strtod], free18 := true, kept := 18, answer := .void }
-def models (f : Bytes8 → BitVec 64) : Models header.assumed := (exactly (strtodModel f), ())
+def models (f : Bytes8 → BitVec 64) : Models header.assumed := (Library.C.strtodModel f, ())
 def value (f : Bytes8 → BitVec 64) (_ : header.Seen) (m : header.Held) : End header := .returns ⟨(), number f m.coded.1, ⟨(), (), (), (), (), ()⟩, []⟩
 theorem sound : header.sound 16400 = true := rfl
 /-- THE STATEMENT, for every load address, every complete record with a text, and every function `strtod` of a text. 16 bytes of stack of its own, and those of `strtod`. -/

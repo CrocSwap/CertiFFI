@@ -95,7 +95,89 @@ def vecShape : Listing.VecOp → Shape
   | .stpPre x => Shape.vectorPair x.opc x.rn x.imm false true
   | .stpPost x => Shape.vectorPair x.opc x.rn x.imm true true
 
+open IsaWitness.Forms.Impl.LdstKit in
+def Shape.multiple (rn : BitVec 5) (sz : StructureSize) (fmt : Option StructureShape)
+    (write : Bool) : Shape :=
+  match fmt with
+  | some f => .memory ⟨rn,0,f.repeats * (sz.elements * f.registers) * sz.lane.bytes,write,none⟩
+  | none => .unsupported
+
+open IsaWitness.Forms.Impl.LdstKit in
+def Shape.lanes {load : Bool} (rn : BitVec 5) (count : Nat)
+    (fmt : Option (SingleStructureFormat load)) : Shape :=
+  match fmt with
+  | some (.lane l _) => .memory ⟨rn,0,count * l.bytes,!load,none⟩
+  | _ => .unsupported
+
+open IsaWitness.Forms.Impl.LdstKit in
+def Shape.repeated (rn : BitVec 5) (count : Nat)
+    (fmt : Option (SingleStructureFormat true)) : Shape :=
+  match fmt with
+  | some (.replicate sz) => .memory ⟨rn,0,count * sz.lane.bytes,false,none⟩
+  | _ => .unsupported
+
+def moreShape : Listing.MoreOp → Shape
+  | .prfmImm _ => .noData
+  | .prfmReg _ => .noData
+  | .umsubl _ => .noData
+  | .ldrsbPre x => .memory ⟨x.Rn,LoadStore.LdrsbImmPre.offset x,1,false,none⟩
+  | .ldrshPre x => .memory ⟨x.Rn,LoadStore.LdrshImmPre.offset x,2,false,none⟩
+  | .ldrswPre x => .memory ⟨x.Rn,LoadStore.LdrswImmPre.offset x,4,false,none⟩
+  | .ldpswOffset x => .memory ⟨x.Rn,LoadStore.LdpswOffset.offset x,8,false,none⟩
+  | .ldpswPre x => .memory ⟨x.Rn,LoadStore.LdpswPre.offset x,8,false,none⟩
+  | .ldpswPost x => .memory ⟨x.Rn,0,8,false,none⟩
+  | .ldar x => .memory ⟨x.Rn,0,IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.LDAR.dsz x),false,none⟩
+  | .ldarb x => .memory ⟨x.Rn,0,1,false,none⟩
+  | .ldarh x => .memory ⟨x.Rn,0,2,false,none⟩
+  | .stlr x => .memory ⟨x.Rn,0,IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.STLR.dsz x),true,none⟩
+  | .stlrb x => .memory ⟨x.Rn,0,1,true,none⟩
+  | .stlrh x => .memory ⟨x.Rn,0,2,true,none⟩
+  | .ldapr x => .memory ⟨x.Rn,0,IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.LDAPR.dsz x),false,none⟩
+  | .dmb _ => .noData
+  | .isb _ => .noData
+  | .ld1 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld1.operands x) false
+  | .ld1MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld1MultiplePost.operands x) false
+  | .ld1Lane x => Shape.lanes x.rn 1 (SimdStructure.Ld1Lane.operands x)
+  | .ld1LanePost x => Shape.lanes x.rn 1 (SimdStructure.Ld1LanePost.operands x)
+  | .ld1R x => Shape.repeated x.rn 1 (SimdStructure.Ld1Lane.operands x)
+  | .ld1RPost x => Shape.repeated x.rn 1 (SimdStructure.Ld1LanePost.operands x)
+  | .ld2 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld2.operands x) false
+  | .ld2MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld2MultiplePost.operands x) false
+  | .ld2Lane x => Shape.lanes x.rn 2 (SimdStructure.Ld2Lane.operands x)
+  | .ld2LanePost x => Shape.lanes x.rn 2 (SimdStructure.Ld2LanePost.operands x)
+  | .ld2R x => Shape.repeated x.rn 2 (SimdStructure.Ld2Lane.operands x)
+  | .ld2RPost x => Shape.repeated x.rn 2 (SimdStructure.Ld2LanePost.operands x)
+  | .ld3 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld3.operands x) false
+  | .ld3MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld3MultiplePost.operands x) false
+  | .ld3Lane x => Shape.lanes x.rn 3 (SimdStructure.Ld3Lane.operands x)
+  | .ld3LanePost x => Shape.lanes x.rn 3 (SimdStructure.Ld3LanePost.operands x)
+  | .ld3R x => Shape.repeated x.rn 3 (SimdStructure.Ld3Lane.operands x)
+  | .ld3RPost x => Shape.repeated x.rn 3 (SimdStructure.Ld3LanePost.operands x)
+  | .ld4 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld4.operands x) false
+  | .ld4MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld4MultiplePost.operands x) false
+  | .ld4Lane x => Shape.lanes x.rn 4 (SimdStructure.Ld4Lane.operands x)
+  | .ld4LanePost x => Shape.lanes x.rn 4 (SimdStructure.Ld4LanePost.operands x)
+  | .ld4R x => Shape.repeated x.rn 4 (SimdStructure.Ld4Lane.operands x)
+  | .ld4RPost x => Shape.repeated x.rn 4 (SimdStructure.Ld4LanePost.operands x)
+  | .st1 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St1.operands x) true
+  | .st1MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St1MultiplePost.operands x) true
+  | .st1Lane x => Shape.lanes x.rn 1 (SimdStructure.St1Lane.operands x)
+  | .st1LanePost x => Shape.lanes x.rn 1 (SimdStructure.St1LanePost.operands x)
+  | .st2 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St2.operands x) true
+  | .st2MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St2MultiplePost.operands x) true
+  | .st2Lane x => Shape.lanes x.rn 2 (SimdStructure.St2Lane.operands x)
+  | .st2LanePost x => Shape.lanes x.rn 2 (SimdStructure.St2LanePost.operands x)
+  | .st3 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St3.operands x) true
+  | .st3MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St3MultiplePost.operands x) true
+  | .st3Lane x => Shape.lanes x.rn 3 (SimdStructure.St3Lane.operands x)
+  | .st3LanePost x => Shape.lanes x.rn 3 (SimdStructure.St3LanePost.operands x)
+  | .st4 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St4.operands x) true
+  | .st4MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.St4MultiplePost.operands x) true
+  | .st4Lane x => Shape.lanes x.rn 4 (SimdStructure.St4Lane.operands x)
+  | .st4LanePost x => Shape.lanes x.rn 4 (SimdStructure.St4LanePost.operands x)
+
 def shape : Listing.Op → Shape
+  | .more x => moreShape x
   | .vec x => vecShape x
   -- The kind follows from the word alone. A load or a branch written as `.plain` is unsupported.
   | .plain w => if (IsaWitness.Std.Cycle.classifyForm w).any IsaWitness.Std.Cycle.registerOnly then .noData else .unsupported

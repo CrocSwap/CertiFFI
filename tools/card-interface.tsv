@@ -971,6 +971,10 @@ IsaWitness.Release.Export.TwoRunPacVectors	route	Import only, no vocabulary or c
 IsaWitness.Release.Export.TwoRunPairMoved	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunPermute	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunShift	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TwoRunOrdered	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TwoRunPrfm	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TwoRunStepParts	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TwoRunStructure	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunVectorRest	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunFpValueRegisterBits	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.UserWriteBacked	route	Import only, no vocabulary or citation grant

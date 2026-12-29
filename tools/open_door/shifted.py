@@ -310,6 +310,23 @@ class File:
             return "which does not lie in any constant given with --constant"
         return "which does not lie in any load segment of the file"
 
+    def advice(self, target, joint):
+        """Where an address lies that a function takes with ADR or ADRP, and which option names it. A size stands here only if a symbol says it.
+        `joint`: the joint claim takes variables and calls that never come back in a file for any address, and the command can go on to it."""
+        # The section says whether it is code: read-only data often stands in one segment with the code.
+        inside = [(name, head[2]) for name, head in zip(self.section_names(), self.sections) if head[2] & 2 and head[3] <= target < head[3] + head[5]]
+        flags = next((flags for start, _, room, _, flags in self.loads if start <= target < start + room), None)
+        if flags is None or len(inside) != 1 or inside[0][1] & 4 or inside[0][0] in (".got", ".got.plt"):
+            return ""
+        named = sorted({(name, at, size) for name, at, size, _ in self.objects() if at <= target < at + size}, key=lambda x: (x[1], x[0]))
+        place = f". The address is {target:#x}" + (", in " + " or ".join(f"`{name}` ({size} bytes)" for name, _, size in named) if named else "")
+        if flags & W or any(start <= target < start + room for start, room in self.closed):
+            option = f"--variable {named[0][0]}" if len(named) == 1 else "--variable with one of these names"
+            return f"{place}, in memory that is written" + (f". If it is a variable, give {option}" if joint and named else "")
+        option = f"--constant {named[0][0]}" if len(named) == 1 else f"--constant NAME={target:#x}:BYTES, with its number of bytes" if not named else "--constant with one of these names"
+        never = ". If only calls that your claim leaves out need it, such as the text of an error message, name what they call with --never" if joint else ""
+        return f"{place}. If it is a table or text that is only read, give {option}{never}"
+
     def stub_slot(self, address):
         """The place that a linker stub at `address` (`[bti c;] adrp x16; ldr x17, [x16, #off]`) reads its target from, or None."""
         try:
@@ -496,9 +513,31 @@ def _adrp_use(word, rd):
     return None
 
 
+# Forms with a number in the instruction: (mask, value, first bits of the register fields). The other bits of the four fields belong to the number.
+NUMBER_FORMS = ((0x1f000000, 0x10000000, (0,)),             # ADR, ADRP
+                (0x1f800000, 0x12800000, (0,)),             # MOVZ, MOVN, MOVK
+                (0x1f800000, 0x11000000, (0, 5)),           # ADD, SUB with a number
+                (0x1f800000, 0x12000000, (0, 5)),           # AND, ORR, EOR with a number
+                (0x1f800000, 0x13000000, (0, 5)),           # SBFM, BFM, UBFM: shifts and bit fields
+                (0x3b000000, 0x39000000, (0, 5)),           # load or store, unsigned offset
+                (0x3b200000, 0x38000000, (0, 5)),           # load or store, signed offset, also with writeback
+                (0x3a000000, 0x28000000, (0, 5, 10)))       # load or store of a pair
+
+
+# Instructions that use a register which stands in none of the four places: CASP and RCWCASP (the second of each pair), LD64B, ST64B and their like (eight in a row),
+# MRRS, MSRR and SYSP (pairs). (mask, value). The library has no name for those that were tried, so `listing` refuses them as well. Later extensions of the
+# processor may have more of the kind: whoever gives the library a name for such an instruction looks here, too.
+MORE_REGS = ((0xbfa07c00, 0x08207c00), (0xbf20fc00, 0x19200c00), (0xfffffc00, 0xf83fd000), (0xfffffc00, 0xf83f9000), (0xffe0ec00, 0xf820a000), (0xffc00000, 0xd5400000))
+
+
 def _has_reg(word, rd):
-    """Whether any of the four 5-bit register fields (bits 0-4, 5-9, 10-14, 16-20) equals `rd`."""
-    return rd in (word & 31, (word >> 5) & 31, (word >> 10) & 31, (word >> 16) & 31)
+    """Whether a register field of `word` equals `rd`: of the forms above only the fields that hold a register, of every other word
+    all four places where one can stand (bits 0-4, 5-9, 10-14, 16-20). For the instructions in MORE_REGS always yes, and for a hint other than NOP
+    (PACIA1716, AUTIASP, XPACLRI and their like name no register) yes for x16, x17 and x30. So it may say yes too often; no too often only for an instruction that MORE_REGS lacks."""
+    if any(word & mask == value for mask, value in MORE_REGS) or word & 0xfffff01f == 0xd503201f != word and rd in (16, 17, 30):
+        return True
+    fields = next((at for mask, value, at in NUMBER_FORMS if word & mask == value), (0, 5, 10, 16))
+    return any((word >> at) & 31 == rd for at in fields)
 
 
 def _control(word):
@@ -517,6 +556,16 @@ def _find_adrp_use(words, i, rd):
         if _has_reg(other, rd):
             return _adrp_use(other, rd)
     return None
+
+
+def _address(words, i, at):
+    """The address that the ADR at `i` takes, or the ADRP at `i` with the ADD or load behind it. None if that isn't found."""
+    word = words[i]
+    disp = (((word >> 5 & (1 << 19) - 1) << 2 | word >> 29 & 3) ^ 1 << 20) - (1 << 20)
+    if not word >> 31:
+        return at + 4 * i + disp
+    use = _find_adrp_use(words, i, word & 31)
+    return use and (at + 4 * i & ~0xfff) + (disp << 12) + use[1]
 
 
 def _join_why(prefix, why):
@@ -542,6 +591,11 @@ def left_out(words, stops):
     while more := {i for i in goes if i not in out and all(j in out for j in goes[i])}:
         out |= more
     return out
+
+
+def signed_adr(word):
+    """The distance in ADR, and in pages in ADRP."""
+    return (((word >> 5 & (1 << 19) - 1) << 2 | word >> 29 & 3) ^ 1 << 20) - (1 << 20)
 
 
 def through_register(word):
@@ -581,10 +635,13 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
         pc_rel = word & 0x1f000000 == 0x10000000 and i not in lost
         if pc_rel and file is not None and word & 0x9f000000 == 0x90000000 and stack_guard.check_adrp(file, name, i, _find_adrp_use(words, i, word & 31), stack_guard.page(at, i, word), ranges, links):
             pc_rel = False
+        # `switch`: ADR takes the address of an instruction of this very function, to which BR then adds an entry of a table. Nothing is read there, and the step of ADR
+        # gives the address for every load address. Where the jump lands is the statement's business (`lands`).
+        if pc_rel and registers and word >> 31 == 0 and word & 31 != 31 and not (far := signed_adr(word)) & 3 and 0 <= i + far // 4 < len(words):
+            pc_rel = False
         if pc_rel and ranges:
             rd = word & 31
-            imm = (((word >> 5) & (1 << 19) - 1) << 2) | ((word >> 29) & 3)
-            disp = (imm ^ 1 << 20) - (1 << 20)
+            disp = signed_adr(word)
             if (word >> 31) == 0:
                 target = at + 4 * i + disp
                 need(rd < 31, f"instruction {i} of {name} (ADR) writes xzr, which is not supported")
@@ -612,5 +669,10 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
         for found, what in ((pc_rel, "takes an address in the program file (ADR or ADRP)"),
                             (word & 0x3b000000 == 0x18000000, "loads from a place beside the code"),
                             (call, "calls a function or jumps through a register"), (jump, "leaves the function by a plain branch (a tail call)")):
-            need(not found, f"instruction {i} of {name} {what}. For a file that is loaded at any address this is not supported yet")
+            more = ""
+            if found and pc_rel and file is not None and (target := _address(words, i, at)) is not None:
+                from tools.open_door import joint
+                more = file.advice(target, registers and {"anywhere", "guard", "vars"} <= joint.opened())
+            end = "an option must name it" if ", give --" in more else "this is not supported yet"
+            need(not found, f"instruction {i} of {name} {what}. For a file that is loaded at any address {end}{more}")
     return called

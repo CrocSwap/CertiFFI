@@ -20,10 +20,11 @@ import CertiFFI.Card.Entry.CallSafety.JointSeveral
 import CertiFFI.Card.Entry.CallSafety.JointStack
 import CertiFFI.Card.Entry.CallSafety.JointUnnamed
 import CertiFFI.Card.Entry.CallSafety.JointWrite
+import CertiFFI.Card.Entry.CallSafety.LocalIndex
 import CertiFFI.Card.Entry.CallSafety.WorksEnd
 
 /-
-What it checks: every constant that Lean lists in the 20 `Joint*` files and in `WorksEnd` stands on no axiom but `propext`, `Classical.choice` and
+What it checks: every constant that Lean lists in the 20 `Joint*` files, in `LocalIndex` and in `WorksEnd` stands on no axiom but `propext`, `Classical.choice` and
 `Quot.sound`. It stops with an error if one more comes in, if a file is not there, or if a file has no constant.
 It also checks that `KnownCall.tailOK`, on which every theorem about a jump at the end rests, holds for one target only.
 What it does not check: whether these theorems say what they should. No other regression reads that.
@@ -33,7 +34,7 @@ open Lean Elab Command
 /-- The modules under test. -/
 def joint : List String := ["Joint", "JointBranch", "JointCall", "JointCallBlocks", "JointData", "JointFollow", "JointFrame", "JointJump", "JointJumpArrays",
   "JointLocal",
-  "JointLocalStep", "JointLow", "JointMany", "JointPathAfter", "JointPathBlocks", "JointSecond", "JointSeveral", "JointStack", "JointUnnamed", "JointWrite", "WorksEnd"]
+  "JointLocalStep", "JointLow", "JointMany", "JointPathAfter", "JointPathBlocks", "JointSecond", "JointSeveral", "JointStack", "JointUnnamed", "JointWrite", "LocalIndex", "WorksEnd"]
 
 run_cmd do
   let env ← getEnv

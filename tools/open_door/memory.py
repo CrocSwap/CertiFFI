@@ -25,6 +25,9 @@ import pathlib
 import re
 from dataclasses import dataclass, field
 
+from tools.open_door import memory_until
+
+
 class _Bits(dict):
     def __missing__(self, ty):
         stop(f"unknown type {ty} (expected U8, U16, U32, U64 or I8, I16, I32, I64)")
@@ -300,6 +303,7 @@ class Struct:
     align: int
     fields: list          # (name, bytes, offset), in the order of the offsets
     signed: list          # the names of the I fields
+    counts: dict = field(default_factory=dict)  # repeated fields, including explicit count 1
 
 
 @dataclass
@@ -367,13 +371,17 @@ def read_struct(line):
     name, size, align, body = m[1], int(m[2]), int(m[3]), m[4]
     if name in TAKEN or name in LEAN or re.fullmatch(r"From\d+", name):
         stop(f"struct {name}: this file uses the name itself. Give the struct another name here; the name does not matter for the claim")
-    fields, signed = [], []
+    fields, signed, counts = [], [], {}
     for part in body.split(","):
         if re.search(r" @ -[1-9]\d*\s*$", part):
             stop(f"struct {name}: field offsets cannot be negative. A caller's slot cannot be below entry sp")
-        f = re.fullmatch(rf"\s*({NAME}) : ([UI]\d+) @ (\d+)\s*", part)
+        f = re.fullmatch(rf"\s*({NAME}) : ([UI]\d+) @ (\d+)(?: count (\d+))?\s*", part)
         if not f or f[2] not in BITS:
             stop(f"struct {name}: not a field: {part.strip()}. It looks like: cap : U32 @ 24")
+        if f[4]:
+            counts[f[1]] = int(f[4])
+            if not counts[f[1]]:
+                stop(f"struct {name}: count for {f[1]} must be positive")
         fields.append((f[1], BITS[f[2]] // 8, int(f[3])))
         signed += [f[1]] if f[2][0] == "I" else []
     if len({f[0] for f in fields}) != len(fields):
@@ -385,14 +393,16 @@ def read_struct(line):
             stop(f"struct {name}: field {n} at {o} overlaps the field before it")
         if o % b:
             stop(f"struct {name}: field {n} at {o} is not at a multiple of its size {b}")
-        end = o + b
+        if n + "_count" in (g for g, _, _ in fields) and n in counts:
+            stop(f"struct {name}: {n}_count is used for the length of {n}")
+        end = o + b * counts.get(n, 1)
     if end > size:
         stop(f"struct {name}: the last field ends at {end}, but the size is {size}")
     if size > 65536:
         stop(f"struct {name}: size {size} is larger than 65536, the limit of the library")
     if align not in (1, 2, 4, 8, 16) or size % align or any(b > align for _, b, _ in fields):
         stop(f"struct {name}: align {align} does not fit the size or a field")
-    return Struct(name, size, align, fields, signed)
+    return Struct(name, size, align, fields, signed, counts)
 
 
 def indexed_table(m, target, table, index, signs):
@@ -486,6 +496,11 @@ def read(text):
             signs[name] = s[2][0] == "I"
             t.length = (int(s[4] or 1), s[5])
             arrays.append(t)
+        elif " until " in what:
+            s = memory_until.argument(what, name, NAME, stop)
+            t = Thing(name, False, size=BITS[s[2]] // 8, length=("until", s[4]))
+            signs[name] = False
+            arrays.append(t)
         elif s := re.fullmatch(r"(ro|rw|out)Array ([UI]\d+) @ (x[0-7]) endAt x([0-7])", what):
             if s[1] == "out":
                 stop(f"{name}: an outArray with `endAt` is not supported yet. Give its length in a register")
@@ -515,6 +530,9 @@ def read(text):
         things[name] = t
     for t in arrays:
         if t.length[0] == "end":
+            continue
+        if t.length[0] == "until":
+            memory_until.resolve(t, numbers, signs, stop)
             continue
         factor, what = t.length
         if what.isdigit():
@@ -553,6 +571,7 @@ def read(text):
              "  or, if they have no proof: returns U32 @ x0 stack 32 assumes other, second\n"
              "  or, for a table of the program file: returns U32 @ x0 constants price : U16 length 4\n"
              "  or, for variables of the program: returns U64 @ x0 variables rw count : U64, ro limit : I32")
+    memory_until.combinations(arrays, structs, indexed, m, stop)
     position = {}
     for f, a in re.findall(rf"position ({NAME}\.{NAME}) in ({NAME})", m[3]):
         f = tuple(f.split("."))
@@ -587,6 +606,8 @@ def read(text):
             stop(f"{t.name}: a factor above 65536 is not allowed")
         if len(t.length) == 4 and (t.length[1:3] in places or t.length[1:3] in position):
             stop(f"{t.name}: its length {'.'.join(t.length[1:3])} is an address")
+        if t.length[0] == "until" and t.length[2] in held:
+            stop(f"{t.name}: its limit {t.length[1]} is in x{t.length[2]}, which holds an address")
         if t.length[0] == "x" and t.length[1] in held:
             stop(f"{t.name}: its length {t.length[2]} is in x{t.length[1]}, which holds an address")
     stack, calls, assumes = int(m[4] or 0), m[5].split(", ") if m[5] else [], m[6].split(", ") if m[6] else []
@@ -641,6 +662,9 @@ def read(text):
         stop("no struct and no array")
     if len(structs) > 8:
         stop(f"{len(structs)} structs: the library supports at most 8")
+    if any(t.struct and t.struct.counts for t in [*structs, *variables_]):
+        if calls or assumes or position or stack or variables_ or indexed or any(t.fill or t.null for t in things.values()) or any(t.incoming for t in structs):
+            stop("an array inside a struct with calls, stack, position, output areas, nullable arguments, variables, arguments at sp or a pointer from a table is not supported yet")
     result = Memory(structs, arrays, numbers, (BITS[m[1]], int(m[2])) if m[1] else None, position, requires, stack, calls, assumes, constants, signed, anywhere, variables_)
     if indexed:
         indexed_table(result, *indexed, signs)
@@ -674,6 +698,8 @@ def find(things, place, size, what):
     if t.fill:
         stop(f"{what}: {place[0]} is an outStruct and has no initial value to read")
     f = [f for f in t.struct.fields if f[0] == place[1]]
+    if place[1] in t.struct.counts:
+        stop(f"{what}: {'.'.join(place)} is an array, not a single number")
     if not f or (size and f[0][1] != size):
         stop(f"{what}: struct {t.struct.name} has no field {place[1]}" + (f" of {size} bytes" if size else ""))
     if not t.struct:
@@ -1039,6 +1065,7 @@ class Writer:
         mv.emit_claim(self) if mv else self.claim()
         if ways and hasattr(ways, "prepare"):
             ways.prepare(self)
+        self.part_rules = {}
         ways_out = ways(self) if ways else None
         mv.emit_objects(self) if mv else self.objects()
         mv.emit_call(self) if mv else self.call()
@@ -1048,6 +1075,8 @@ class Writer:
             self.selected_load(m.indexed)
         for i, t in enumerate(m.constants):
             self.table_steps(i, t)
+        for rule in self.part_rules.values():
+            self.put("", rule)
         self.finish_fill()
         mv.emit_finish(self) if mv else self.finish()
         mv.emit_guarantee(self) if mv else self.guarantee()
@@ -1084,6 +1113,9 @@ class Writer:
         if m.indexed:
             self.put("class Selection where", f"  ix : Fin {m.indexed.count}", "variable [sel : Selection]")
         done = set()
+        if any(t.struct.counts for t in m.structs):
+            from . import memory_inner
+            self.put(memory_inner.HELPERS, "")
         for t in self.all:
             if not t.struct:
                 continue
@@ -1098,6 +1130,11 @@ class Writer:
                 of = [x for x in self.all if x.of == (t.name, f)]
                 note = f"a position in `{a}`: 0 is the first element, {a}.length the place right behind the last one" if a else \
                     f"the address of `{of[0].name}`" + (", 0 for none" if of[0].null else "") if of else f"{b} bytes at {o}"
+                if f in t.struct.counts:
+                    count = t.struct.counts[f]
+                    self.put(f"  /-- {count} elements of {b} bytes at {o} -/", f"  {name(f)} : List (BitVec {8*b})",
+                             f"  {f}_count : {name(f)}.length = {count}")
+                    continue
                 self.put(f"  /-- {note} -/", f"  {name(f)} : " + ("Nat" if a else f"BitVec {8 * b}"))
         self.put("/-- What the function can reach. -/", "structure Mem where")
         for t in self.all:
@@ -1115,7 +1152,7 @@ class Writer:
         m = self.m
         self.put("", "/-! ## 2. The claim -/")
         for t in m.structs:
-            parts = ", ".join(f"⟨{o}, {b}, 1, []⟩" for _, b, o in t.struct.fields)
+            parts = ", ".join(f"⟨{o}, {b}, {t.struct.counts.get(f, 1)}, []⟩" for f, b, o in t.struct.fields)
             use = ".fill" if t.fill else ".update" if t.writes else ".read"
             self.put(f"abbrev {t.name}Block : Block := ⟨{self.place(t)}, {t.struct.size}, {t.struct.align}, [{parts}], "
                      f"{use}, {str(t.null).lower()}, false⟩")
@@ -1125,6 +1162,8 @@ class Writer:
             elif t.length[0] == "x":
                 _, r, _, k, b, signed = t.length
                 length = f".reg {r}" if k == 1 and b == 64 and not signed else f".computed (.reg {r} {b} {str(signed).lower()}) 0 1 {k}"
+            elif t.length[0] == "until":
+                length = memory_until.length(t)
             elif t.length[0] == "end":
                 length = f".endAt {t.length[1]}"
             else:
@@ -1142,8 +1181,9 @@ class Writer:
             starts = "".join(f"({a}0 : BitVec 64) " for a in self.bases(t))
             self.put(f"/-- `{t.name}` as it stands in memory, and back." + "".join(f" `{a}0`: the address of element 0 of `{a}`." for a in self.bases(t)) + " -/",
                      f"def {t.name}Cells {starts}(y : {y}) : Contents {t.name}Block.parts :=",
-                     "  (" + ", ".join(f"#v[{self.told(t, f, 'y')}]" for f, *_ in fs) + ", ())",
+                     "  (" + ", ".join(f"fieldVector y.{name(f)} y.{f}_count" if f in t.struct.counts else f"#v[{self.told(t, f, 'y')}]" for f, *_ in fs) + ", ())",
                      f"def {t.name}Of {starts}(c : Contents {t.name}Block.parts) : {y} :=", "  { " + ", ".join(
+                         f"{name(f)} := c{'.2'*i}.1.toList, {f}_count := by simp" if f in t.struct.counts else
                          f"{name(f)} := " + self.back(t, f, "c" + ".2" * i + ".1[0]") for i, (f, *_) in enumerate(fs)) + " }")
         xs = {t.name: "x" + ".2" * i + ".1" for i, t in enumerate(m.structs)} | {t.name: "ys" + ".2" * i + ".1" for i, t in enumerate(m.arrays)}
         self.xs = xs
@@ -1328,6 +1368,8 @@ class Writer:
         if m.constants:
             self.put("  /-- The bytes of the program file stand in memory. -/", "  file : FileData s 0 tables")
         self.put("variable {E : Env} {s : State} {m0 m : Mem} {V : Bytes}")
+        if memory_until.present(m.arrays):
+            self.put(memory_until.FACTS)
         for t in self.all:
             n = t.name
             if m.indexed and n == m.indexed.target:
@@ -1391,6 +1433,8 @@ class Writer:
                 rhs = f"{'' if k == 1 else f'{k} * '}(arg {b} s {r}).{conv}"
                 lemma = f"computed_reg_{'signed_' if signed else ''}count{'_one' if k == 1 else ''}"
                 self.put(f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = {rhs} := {lemma} call.{n}_given")
+        elif t.length[0] == "until":
+            self.put(memory_until.rules(t))
         elif t.length[0] == "end":
             self.put(f"/-- x{t.length[1]} holds the address right behind the last element of `{n}`. -/",
                      f"theorem Call.{n}_end (call : Call E s m0) : s.regs.gpr[{t.length[1]}] = itemAt s {n}Array m0.{n}.length := call.{n}_given.count")
@@ -1509,7 +1553,7 @@ class Writer:
                 names = [f"h{j}" for j, (sn, f) in enumerate(m.position) if sn == t.name]
                 if names:
                     self.put(f"    simp only [{t.name}Of] at {' '.join(names)}")
-                self.put(f"    simp only [{t.name}Cells, {t.name}Of, {''.join(n + ', ' for n in names)}WriteGen.one_eta]", "    rfl")
+                self.put(f"    simp only [{t.name}Cells, {t.name}Of, {''.join(n + ', ' for n in names)}WriteGen.one_eta{', fieldVector_back' if t.struct.counts else ''}]", "    rfl")
         cases = " <;> ".join(f"cases x{i}" for i in nulls)
         self.put(f"  have same : touched s (view s {px} {py}) = {self.lent} :: ({self.areas_of(px, py)}) := by",
                  f"    {cases + ' <;> ' if cases else ''}rfl",
@@ -1603,7 +1647,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
         n, S, k = t.name, t.struct, self.at[t.name]
         fimp = f" {self.fill_implicit()}" if self.fills else ""
         now_t = self.here()
-        pairs = [(i, a, c) for i, (a, c) in enumerate(zip(S.fields, S.fields[1:])) if a[1] == c[1] and a[1] in (4, 8) and a[2] + a[1] == c[2]]
+        pairs = [(i, a, c) for i, (a, c) in enumerate(zip(S.fields, S.fields[1:])) if a[0] not in S.counts and c[0] not in S.counts and a[1] == c[1] and a[1] in (4, 8) and a[2] + a[1] == c[2]]
         if t.fill:
             self.put("", f"/-! ### `{n}`: stores -/")
             for i, (f, b, o) in enumerate(S.fields):
@@ -1678,6 +1722,10 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
             given = f"(call.{n}_given y0 h0)"
         pre = [f"  obtain ⟨y0, h0⟩ := {n}_there now h"] if t.null else []
         for i, (f, b, o) in enumerate(S.fields):
+            if f in S.counts:
+                from . import memory_inner
+                memory_inner.rule(self, t, i, f, b, o)
+                continue
             v = self.cell(t, f, gives)
             self.put(f"theorem load_{n}_{f} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
                      f"    SpanAt (InAreas (touched s m0)) p {b} {b} ∧ ReadOK s V p {b} ({v}) := by", *pre,
@@ -1692,6 +1740,8 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
         if not t.writes:
             return
         for i, (f, b, o) in enumerate(S.fields):
+            if f in S.counts:
+                continue
             a = self.m.position.get((n, f))
             var, val = ("{k : Nat}", f"itemAt s {a}Array k") if a else (f"{{v : BitVec {8 * b}}}", "v")
             new = "k" if a else "v"
@@ -1930,7 +1980,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
                 pr.append(f"{lead}cases r.{t.name} <;> rfl")
             else:
                 es = [f"e_{t.name}_{f}" for (s, f), a in positions if s == t.name]
-                pr.append(f"{lead}simp only [{t.name}Of, {t.name}Cells]")
+                pr.append(f"{lead}simp only [{t.name}Of, {t.name}Cells{', fieldVector' if t.struct.counts else ''}]")
                 if es:
                     pr.append(f"{cont}cases h : r.{t.name}")
                     pr += [f"{cont}rw [h] at {e}" for e in es]
@@ -2143,6 +2193,9 @@ def example(opts, source, description, vector=False):
     writer.vector = vector
     if any(t.incoming for t in writer.m.structs):
         stop("--example cannot yet place a struct at sp. Write Example.lean by hand")
+    writer.loose = frozenset(opts.any_address)
+    if writer.loose and (writer.m.assumes or writer.m.constants or writer.m.variables):
+        stop("--example with --any-address and assumes, constants or variables is not supported")
     if writer.m.assumes:
         from tools.open_door import memory_ways
         fn, _, writer.assumes = memory_ways.assumed_calls(opts.elf, opts.function, opts.out, writer.m.assumes)
@@ -2154,8 +2207,8 @@ def example(opts, source, description, vector=False):
     writer.text()
     if not writer.m.assumes:
         from tools.open_door import memory_ways
-        order = paths.reached(opts.elf, opts.function, writer.m.calls, allow_never=False)[0] if writer.m.calls else []
-        image = memory_ways._load_fns(opts.elf, [*order, opts.function], vectors.decode if vector else None)
+        order, _, gone = paths.reached(opts.elf, opts.function, writer.m.calls, opts.never) if writer.m.calls or opts.never else ([], {}, {})
+        image = memory_ways._load_fns(opts.elf, [*order, opts.function], vectors.decode if vector else None, frozenset(a for _, a in gone.values()) if opts.never else frozenset())
         fn = image[opts.function]
     target = opts.out / "OpenDoor" / opts.function / "Example.lean"
     if slot := writer.m.indexed:
@@ -2239,15 +2292,22 @@ def main():
     parser.add_argument("--memory", required=True, type=pathlib.Path)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--elf", type=pathlib.Path, help="the program: write its ways as theorems about values, too. The file then needs Paths.lean")
+    parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
+                        help="load N may start at any address; give listing and paths the same numbers")
     parser.add_argument("--cut", type=int, action="append", default=[], help="the same cuts as for paths")
+    parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths: the ways to a call of this function are left out, and your proof must show that no run takes them")
     parser.add_argument("--example", action="store_true", help="with --elf: write Example.lean, one call that meets every condition, instead")
     parser.add_argument("--assumed", action="store_true", help="for a function without a proof: write only the words in which another theorem assumes something about it")
     parser.add_argument("--value", action="append", default=[], metavar="l.cap=5", help="with --example: a number in this call")
     parser.add_argument("--rules", default=RULES, help=argparse.SUPPRESS)
     opts = parser.parse_args()
     source = opts.memory.read_text(encoding="utf-8")
+    if opts.any_address and not opts.elf:
+        parser.error("--any-address needs --elf")
     if opts.cut and not opts.elf:
         parser.error("--cut needs --elf")
+    if opts.never and not opts.elf:
+        parser.error("--never needs --elf")
     from tools.open_door import listing, naming
     if opts.elf:
         data = opts.elf.read_bytes()
@@ -2259,12 +2319,20 @@ def main():
         description.calls[:] = calls
         named_in_file(data, description, opts.function)
         try:
-            listing.describe(opts.elf, opts.function, selected=calls)
+            report, _ = listing.describe(opts.elf, opts.function, selected=calls)
+            if memory_until.present(description.arrays):
+                memory_until.instructions(report, stop)
             for fn in calls:
                 if isinstance(fn, naming.Named):
                     listing.read(opts.elf, fn, selected=calls)
         except ValueError as exc:
             stop(str(exc))
+        if opts.any_address:
+            rows, _ = listing.rows_of(opts.function, listing.read(opts.elf, opts.function)[2])
+            try:
+                listing.any_address(rows, opts.any_address)
+            except ValueError as e:
+                parser.error(str(e))
         for line in naming.lines(data, [opts.function, *calls]):
             print(line)
         spans = calls if any(isinstance(c, naming.Span) for c in calls) else None
@@ -2294,15 +2362,18 @@ def main():
     if description.assumes and not opts.elf:
         stop("a function that `assumes` another one needs --elf: the claim names the addresses of its calls")
     if opts.elf and vector:
+        if opts.never:
+            stop("--never does not go together with a function that uses vector registers itself")
         from tools.open_door import memory_vectors
         print(memory_vectors.SCREEN)
         ways = memory_vectors.maker(opts.elf, opts.function, opts.cut)
     elif opts.elf:
         from tools.open_door import memory_ways
-        ways = memory_ways.maker(opts.elf, opts.function, opts.cut, opts.out, description.calls, description.assumes, signed=description.signed, anywhere=description.anywhere)
+        ways = memory_ways.maker(opts.elf, opts.function, opts.cut, opts.out, description.calls, description.assumes, signed=description.signed, anywhere=description.anywhere, never=opts.never)
     try:
         writer = Writer(opts.function, description, source, opts.rules)
         writer.vector = opts.elf is not None and vector
+        writer.loose = frozenset(opts.any_address)
         writer.assumes = getattr(ways, "assumes", {})
         writer.bytes = from_file(opts.elf, opts.function, description.constants, description.calls)
         if description.variables:

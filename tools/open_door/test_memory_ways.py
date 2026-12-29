@@ -707,6 +707,22 @@ class CallTests(unittest.TestCase):
         part = {**words, "reset_count": (*CALL["reset_count"][:2], 0x91002000, *CALL["reset_count"][2:])}
         self.refused(rows % "rw" + "\n  stack 16 calls zero_count", "not a part of one", words=part, callee=rows % "rw")
 
+    def test_a_condition_on_an_argument_reaches_the_proof(self):
+        # str xzr, [x0, x1, lsl #3]; ret. `prove` gives x1 a new name, so the condition on it was out of reach.
+        row = "memory (d : rwArray U64 @ x0 length 4) (idx : %s @ x1) returns void"
+        words = (0xF821781F, RET)
+        text = ways(row % "U64" + "\n  requires idx.toNat < 4", words)
+        self.assertIn("theorem Ctx.required (c : Ctx plan E s m0) : (let m := m0; let idx := s.regs.gpr[1]; idx.toNat < 4) := by", text)
+        self.assertIn("rw [arg_64 s 1 (by decide)] at h", text)
+        self.assertIn("From0 plan E s m0 (model m0 s.regs.gpr[1]) m0 s.regs.gpr[1]) : Claim model", text[text.index("theorem prove_at"):])
+        text = ways(row % "U32" + "\n  requires idx.toNat < 4", (0xF821581F, RET))
+        self.assertIn("let idx := BitVec.setWidth 32 s.regs.gpr[1]; idx.toNat < 4)", text)
+        # Without a condition on an argument nothing changes.
+        for rest in ("", "\n  requires m.d.length = 4"):
+            text = ways(row % "U64" + rest, words)
+            self.assertNotIn("prove_at", text)
+            self.assertNotIn("Ctx.required", text)
+
     def test_a_callee_gets_an_array_behind_a_field(self):
         # mov x1, x0; ldr x0, [x0, #8]; cbz x0, ret; ldr x0, [x1]; ldr x0, [x0]; ret
         words = {"zero_count": (0xAA0003E1, 0xF9400400, 0xB4000060, 0xF9400020, 0xF9400000, RET), "reset_count": CALL["reset_count"]}
@@ -3215,6 +3231,93 @@ class OutFillReadBackTests(unittest.TestCase):
         # Fixed-length outArray filled by a loop: loading stays refused with a clear sentence.
         loop_fix = (0xD2800002, 0xD503201F, 0xF8627803, 0xF8227801, 0x91000442, 0xF100205F, 0x54FFFF81, RET)
         self.refused_leaf(OUT_LEVEL8, loop_fix, "cannot load from a: a is an outArray", "filled by a loop", cuts=(2,))
+
+class CallThatNeverHappens(unittest.TestCase):
+    """`--never`: the ways to such a call are left out, as in `paths`. The statement stays the same."""
+    SOURCE = ("struct Item size 8 align 4 [ok : U32 @ 0, value : U32 @ 4]\n"
+              "memory (t : roStruct Item @ x0) returns U32 @ x0 requires m.t.ok ≠ 0#32")
+    # ldr w1,[x0]; cbz w1,4; ldr w0,[x0,#4]; ret; bl panic
+    WORDS = {"f": [0xb9400001, 0x34000061, 0xb9400400, RET, 0x94000001], "panic": [RET]}
+
+    def text(self, never=(), functions=None):
+        with tempfile.TemporaryDirectory() as folder:
+            elf = pathlib.Path(folder) / "f.elf"
+            elf.write_bytes(program(functions or self.WORDS))
+            return memory.Writer("f", memory.read(self.SOURCE), self.SOURCE, "R").text(memory_ways.maker(elf, "f", [], never=never))
+
+    def test_the_other_ways_are_written(self):
+        text = self.text(["panic"])
+        self.assertIn("result : r = m.t.value", text)
+        alone = memory.Writer("f", memory.read(self.SOURCE), self.SOURCE, "R").text()
+        claim = "/-! ## 3. "
+        self.assertEqual(text.split(claim)[0].split("## 1. ")[1], alone.split(claim)[0].split("## 1. ")[1])
+
+    def test_without_the_word_it_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.text()
+
+    def test_a_function_that_is_not_called(self):
+        with self.assertRaisesRegex(SystemExit, "no call of it in f"):
+            self.text(["abort"])
+
+    def test_another_call_must_be_named_too(self):
+        # ldr w1,[x0]; cbz w1,4; ldr w0,[x0,#4]; bl other; bl panic
+        words = {"f": [0xb9400001, 0x34000061, 0xb9400400, 0x94000003, 0x94000001], "panic": [RET], "other": [RET]}
+        with self.assertRaisesRegex(SystemExit, "f calls other, too: .* or give --never other"):
+            self.text(["panic"], words)
+
+
+class LongValueTests(unittest.TestCase):
+    SRC = "memory (d : rwArray U64 @ x0 length n) (n : U64 @ x1) (x : U64 @ x2) returns U64 @ x0"
+
+    def test_long_value_used_twice(self):
+        # ldr x3,[x0]; add x2,x2,x3; eor x2,x2,x2,lsr#3; add x2,x2,#17; add x0,x2,x2,lsl#2; ret
+        # v3 has length 63 (>= LONG = 60) and is used twice in x0 := v3 + (v3 <<< 2).
+        t = ways(self.SRC, [0xF9400003, 0x8B030042, 0xCA420C42, 0x91004442, 0x8B020840, RET])
+        head = heads(t)["way0"]
+        self.assertIn("let v3 : BitVec 64 := ((x2 + (m.d[0])) ^^^ ((x2 + (m.d[0])) >>> (3 : Nat))) + 17#64", head)
+        self.assertIn("r = (v3 + (v3 <<< (2 : Nat)), m)", head)
+        body = t[t.index("theorem way0"):t.index("\ntheorem prove")]
+        self.assertIn("let v3 : BitVec 64 := v2 + 17#64", body)
+        self.assertIn("have result : r = (v4, m) := result", body)
+        # Chain of 8 doubling rounds (as in mix30): base hits LONGEST, naming keeps every expression short.
+        chain = [0xF9400003, 0x8B030042]
+        for _ in range(4):
+            chain += [0xCA420C42, 0x91004442, 0x8B020842]  # eor lsr#3; add #17; add lsl#2
+        chain += [0xAA0203E0, RET]  # mov x0, x2; ret
+        t_chain = ways(self.SRC, chain)
+        head_chain = heads(t_chain)["way0"]
+        self.assertIn("let v3 : BitVec 64 :=", head_chain)
+        self.assertIn("let v6 : BitVec 64 :=", head_chain)
+        self.assertIn("let v9 : BitVec 64 :=", head_chain)
+        self.assertIn("let v12 : BitVec 64 :=", head_chain)
+
+    def test_short_value_used_twice(self):
+        # ldr x3,[x0]; add x2,x2,x3; eor x0,x2,x2,lsr#3; ret
+        # v1 = x2 + (m.d[0]) has length 14 (< LONG = 60) and is used twice: stays written out.
+        t = ways(self.SRC, [0xF9400003, 0x8B030042, 0xCA420C40, RET])
+        head = heads(t)["way0"]
+        self.assertNotIn("let v", head)
+        self.assertIn("r = ((x2 + (m.d[0])) ^^^ ((x2 + (m.d[0])) >>> (3 : Nat)), m)", head)
+        body = t[t.index("theorem way0"):t.index("\ntheorem prove")]
+        self.assertNotIn("let load0 :=", body)
+
+    def test_no_long_value(self):
+        # A simple way with no long value has no `let v` in the statement.
+        # ldr x3,[x0]; add x0,x2,x3; ret
+        t = ways(self.SRC, [0xF9400003, 0x8B030040, RET])
+        head = heads(t)["way0"]
+        self.assertNotIn("let v", head)
+        self.assertIn("r = (x2 + (m.d[0]), m)", head)
+        body = t[t.index("theorem way0"):t.index("\ntheorem prove")]
+        self.assertNotIn("let load0 :=", body)
+        self.assertNotIn("have result :", body)
+        # LONGEST still refuses a single-use chain longer than LONGEST characters.
+        # 500x (add x2, x2, #1): each step is used once, so nothing is named, and text exceeds LONGEST (4000).
+        too_long = [0x91000442] * 500 + [0xAA0203E0, RET]
+        with self.assertRaises(Exception) as stop:
+            ways(self.SRC, too_long)
+        self.assertIn("too long to write out", str(stop.exception))
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,13 @@ def numbers(w, given, start_addr=START):
     for t in m.arrays:
         if len(t.length) == 1:
             count[t.name] = t.length[0]
+        elif t.length[0] == "until":
+            _, nm, r = t.length
+            if r is not None:
+                regs[r] = w.asked.get(nm, 4)        # by itself the zero comes before the limit
+                if not 2 <= regs[r] < 1 << 64:
+                    stop(f"--example needs a U64 limit of at least 2 for {t.name}: the ordinary call needs two elements")
+            count[t.name] = 3 if r is None else min(3, regs[r])
         elif t.length[0] == "end":
             count[t.name] = given.pop(f"{t.name}.length", 3)
         elif t.length[0] == "x":
@@ -56,7 +63,11 @@ def numbers(w, given, start_addr=START):
     for (s, f), a in m.position.items():
         k = w.asked.get(f"{s}.{f}", min(1, count[a]))
         values[s, f] = at[a] + w.thing(a).size * k
-    return at, values, {n: [(7 * i + 9) % 256 for i in range(c)] for n, c in count.items()}, regs, here - start_addr
+    items = {n: [(7 * i + 9) % 256 for i in range(c)] for n, c in count.items()}
+    for t in m.arrays:
+        if t.length[0] == "until" and (t.length[2] is None or regs[t.length[2]] > count[t.name]):
+            items[t.name][-1] = 0
+    return at, values, items, regs, here - start_addr
 
 
 def fair(w, c):
@@ -216,7 +227,7 @@ def write(w, fn, asked, model="model", others=()):
             if at_ < STOP + 4 or at_ + len(raw) > START:
                 stop(f"--example: {n} stands at {at_:#x}. The example call is supported for constants from {STOP + 4:#x} to {START:#x}: write Example.lean by hand")
     large = call or total > 4096
-    use_pages = large and not signed
+    use_pages = not signed and (call or total > 64)     # Byte by byte the kernel walks the page tables for each byte: 2048 bytes take 11 GB, by pages 3.
     if total > 1 << 17:
         stop(f"the example call would have {total} bytes of data. {1 << 17} are supported: give a smaller length with --value")
     sp = base_data + -(-total // 16) * 16 + N if call else SP            # The lent stack bytes lie behind the data.
@@ -227,7 +238,8 @@ def write(w, fn, asked, model="model", others=()):
         o = at[t.name] - base_data
         if t.struct:
             for f, b, off in t.struct.fields:
-                data[o + off:o + off + b] = (values[t.name, f] % (1 << 8 * b)).to_bytes(b, "little")
+                copies = t.struct.counts.get(f, 1)
+                data[o + off:o + off + b*copies] = (values[t.name, f] % (1 << 8 * b)).to_bytes(b, "little") * copies
         else:
             for i, x in enumerate(items[t.name]):
                 data[o + t.size * i:o + t.size * (i + 1)] = x.to_bytes(t.size, "little")
@@ -246,7 +258,8 @@ def write(w, fn, asked, model="model", others=()):
     programs = " else\n  ".join(f"if {pc} ≤ i ∧ i < {pc + 4 * len(ws)} then wordByte [{', '.join(f'{x:#010x}' for x in ws)}] (i - {pc})" for pc, ws in code)
     programs += "".join(f" else\n  if {at_} ≤ i ∧ i < {at_ + len(raw)} then {n}_.bytes[i - {at_}]?.getD 0" for n, (at_, raw) in w.bytes.items())
     if large:       # Field by field.
-        spots = [(at[t.name] + o, b, values[t.name, f] % (1 << 8 * b)) for t in w.all if t.struct for f, b, o in t.struct.fields]
+        spots = [(at[t.name] + o + b*i, b, values[t.name, f] % (1 << 8 * b)) for t in w.all if t.struct
+                 for f, b, o in t.struct.fields for i in range(t.struct.counts.get(f, 1))]
         spots += [(at[t.name] + t.size * i, t.size, x) for t in w.all if not t.struct for i, x in enumerate(items[t.name])]
         stored = "/-- What the structs and arrays of this call hold. All other bytes are 0. -/\ndef spots : List (Nat × Nat × Nat) := [" + ", ".join(f"({a}, {b}, {x:#x})" for a, b, x in spots) + "]"
         shows = "((spots.find? fun p => decide (p.1 ≤ i ∧ i < p.1 + p.2.1)).elim 0 fun p => BitVec.ofNat 8 (p.2.2 >>> (8 * (i - p.1))))"
@@ -341,7 +354,7 @@ public import CertiFFI.Card.Entry.CallSafety.KnownCall
 public import CertiFFI.Card.Entry.CallSafety.PlatformStack
 public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 {'public import CertiFFI.Card.Walk.Pac.Machine' + chr(10) if signed else ''}{'public import CertiFFI.Card.Entry.CallSafety.AssumedExample' + chr(10) if assumes else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformConstants' + chr(10) if consts else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if use_pages else ''}
-/-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim, and the whole record of the library.
+/-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim{". With --any-address this gives a run, without Certified" if getattr(w, "loose", ()) else ", and the whole record of the library"}.
 Without such a call a claim can be true and empty. -/
 @[expose] public noncomputable section
 namespace OpenDoor.{w.name}
@@ -423,13 +436,23 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
             held, cells = "trivial", []
             for f, b, o in t.struct.fields:
                 v = f"{values[x, f] % (1 << 8 * b):#x}#{8 * b}"
+                if count := t.struct.counts.get(f):
+                    cells.append(f"Vector.replicate {count} {v}")
+                    out.append(f"""theorem {x}_{f} (i : Nat) (hi : i < {count}) :
+    Versions.wordView (memory start) ({x}Block.base start + BitVec.ofNat 64 ({o} + {b} * i)) {b}
+      ((Vector.replicate {count} {v})[i]) := by
+  rw [Vector.getElem_replicate, {x}_there, ← BitVec.ofNat_add]
+  have bytes : ∀ k : Fin {count}, ∀ j : Fin {b}, page ({a} + ({o} + {b} * k.val) + j.val) =
+      ({v}).extractLsb' (8 * j.val) 8 := by decide +kernel
+  exact (bytes_ (a := {a} + ({o} + {b} * i)) (n := {b}) (x := {v}) (inside (by omega) (by omega)) (bytes ⟨i, hi⟩)).bytes""")
+                    continue
                 cells.append(f"#v[{v}]")
                 if not t.fill:
                     out.append(f"""theorem {x}_{f} : Versions.wordView (memory start) ({x}Block.base start + BitVec.ofNat 64 {o}) {b} {v} := by
   rw [{x}_there, ← BitVec.ofNat_add]
   exact (bytes_ (a := {a + o}) (n := {b}) (x := {v}) (inside (by decide) (by decide)) (by decide +kernel)).bytes""")
             for f, *_ in reversed(t.struct.fields):
-                held = f"(Holds.field {x}_{f} {held})"
+                held = f"⟨{x}_{f}, {held}⟩" if f in t.struct.counts else f"(Holds.field {x}_{f} {held})"
             shown[x] = f"(some {x}_is)" if t.null else f"{x}_is"
             whole = f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} {whole_word(a, size)} := bytes_ (inside (by decide) (by decide)) {whole_eq(a)}"
             write_ = f"fun _ => by rw [{x}_there]; exact writable {x}_whole (by decide) (by decide) (by decide)" if t.writes else "fun h => absurd rfl h"
@@ -459,6 +482,9 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
         out.append(f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} {whole_word(a, size)} := bytes_ (inside (by decide) (by decide)) {whole_eq(a)}")
         if len(t.length) == 1:
             count = "rfl"
+        elif t.length[0] == "until":
+            from tools.open_door import memory_until
+            count = memory_until.example_count(t, items[x])
         elif t.length[0] == "end":
             count = f"number{t.length[1]}.trans (by show _ = {x}Array.place.address start + _; rw [{x}_there]; decide)"
         elif t.length[0] == "x":
@@ -497,7 +523,8 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
   · intro i hi
     have small : i < {k} := hi
     match i, small with
-""" + "\n".join(f"    | {i}, _ => exact {x}_{i}" for i in range(k)))
+""" + "\n".join(f"    | {i}, _ => exact {x}_{i}" for i in range(k))
+                + (f"\n    | more + {k}, no => exact absurd no (by omega)" if k > 15 else ""))      # From 16 cases on Lean does not see by itself that none is missing.
     xs = "(" + ", ".join([shown[t.name] for t in m.structs] + ["()"]) + ")"
     ys = "(" + ", ".join([shown[t.name] for t in m.arrays] + ["()"]) + ")"
     area = [(t.writes, w.lean(t) + (".base s" if t.struct else ".place.address s"), at[t.name], t.struct.size if t.struct else t.size * len(items[t.name]), t.name) for t in w.all]
@@ -524,7 +551,8 @@ end Example
 open Example""")
     # Outside of `Example`: Memory.lean has a theorem of the same name for a struct that may be NULL.
     there_ = " ".join(("Example." if t.struct and t.null else "") + f"{t.name}_there" for t in w.all)
-    if signed or anywhere:
+    # Certified asks for Code.aligned. With --any-address, give the concrete run instead.
+    if signed or anywhere or getattr(w, "loose", ()):
         ret_ans = f"Answer.bits {m.returns[1]} 0 {m.returns[0]}" if m.returns else "Answer.void"
         can_sign_ty, can_sign_arg = ("Claim.CanSign s → ", "⟨signing, ordinary⟩ ") if signed else ("", "")
         allowed_arg = f"(allowed_ {' '.join(f'number{r}' for r in known)})"

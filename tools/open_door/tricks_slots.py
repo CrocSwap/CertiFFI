@@ -6,13 +6,22 @@ names a slot of its own, and accept the honest ones. Slow (Lean), so not part of
 
 COMMAND as for tricks.py. `Selection` is the class that `memory` writes into Memory.lean. The theorems are small and say nothing about a program. The
 judge is asked only its question `--every-slot` about each `NAME.result`.
+
+The last trial is about the words: the statement that `memory` writes for a small program goes through the judge's own printer (`--left-out`), and the answer must
+say how to read `Selection.ix`. If the printer writes the condition in another way, `check` would leave that sentence out without an error. This one goes red.
 """
 import argparse
+import contextlib
+import io
 import json
 import pathlib
+import re
 import sys
+from unittest import mock
 
-from tools.open_door import check, tricks_common
+from tools.open_door import check, listing, memory, tricks_common
+from tools.open_door.test_memory_tables import PICK, RET
+from tools.open_door.test_open_door import program
 
 CLASS = "class Selection where\n  ix : Fin 3\n"
 BLOCK = "def block [Selection] : Nat := Selection.ix.val\n"
@@ -36,6 +45,36 @@ TRICKS = {      # name: (what stands in the namespace, the reason of the refusal
     "a_condition_on_the_slot": (CLASS + BLOCK + "theorem result [Selection] (_ : Selection.ix.val = 1) : Holds block := rfl", "has a condition behind [Selection]"),
     "another_variable_in_front": (CLASS + BLOCK + ONE + "theorem result (_ : Nat) : Holds block := rfl", "must begin with [Selection]"),
 }
+
+
+def words(command, folder):
+    """The lines about what is left out, as `check` prints them for the table in PICK."""
+    elf, text = folder / "f.elf", folder / "f.mem"
+    elf.write_bytes(program({"f": [0xf8617800, 0xb4000060, 0xf9400000, RET, 0xd2800000, RET]}))
+    text.write_text(PICK + " requires idx.toNat < 3", encoding="utf-8")
+    for tool, more in ((listing, ["--elf", str(elf)]), (memory, ["--memory", str(text)])):
+        with mock.patch.object(sys, "argv", ["tool", "--function", "f", "--out", str(folder), *more]), contextlib.redirect_stdout(io.StringIO()) as printed:
+            tool.main()
+    core = re.search(r"theorem result \[Selection\] : (.*) := \.\.\.", printed.getvalue())
+    if not core:
+        return f"memory prints no theorem with [Selection]: {printed.getvalue()[-1500:]}"
+    base = folder / "OpenDoor"
+    (base / "f" / "Said.lean").write_text("import OpenDoor.f.Memory\nnoncomputable section\nnamespace OpenDoor.f\nopen CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety "
+        "CertiFFI.Card.Entry.CallSafety.Claim.Memory\ndef model (m : Mem) (_idx : BitVec 64) : BitVec 64 := (m.cell.map Cell.value).getD 0\n"
+        f"def statement : Prop := ∀ [Selection], {core[1]}\nend OpenDoor.f\n", encoding="utf-8")
+    for f in (base / "f.lean", base / "f" / "Memory.lean", base / "f" / "Said.lean"):
+        _, said = check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
+        if not f.with_suffix(".olean").is_file():
+            return f"{f.name} does not compile: {said[:3000]}"
+    status, said = tricks_common.ask(command, folder, "--left-out", ["OpenDoor.f", "OpenDoor.f.Memory", "OpenDoor.f.Said"], "OpenDoor.f")
+    try:
+        found = json.loads(said.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        found = None
+    # A failure of the judge is no answer about the words. `leave_out_lines` would make an empty text of it.
+    if status or not isinstance(found, dict) or "failed" in found:
+        return f"NOT TRIED: the judge ended with {status}: {said[:3000] or 'no output'}"
+    return check.leave_out_lines(found) or f"no lines at all; the judge found {found}"
 
 
 def main():
@@ -64,6 +103,10 @@ def main():
         fine = reason in answers[name] if reason else answers[name] == ""
         bad += not fine
         print(f"{name}: {'ok' if fine else 'BAD'}, {answers[name] or 'accepted'}")
+    said = words(command, folder)
+    fine = "stands for any slot of the table" in said
+    bad += not fine
+    print(f"the words about a slot: {'ok' if fine else 'BAD'}, {said.strip()}")
     return int(bad > 0)
 
 

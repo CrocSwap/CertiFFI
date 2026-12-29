@@ -15,7 +15,8 @@ program still reads the whole proof in one run.
 
 The exit code is 0 if the proof is accepted, 4 if it is accepted, but its statement rests on an assumption (CONDITIONAL),
 1 if it is refused or something went wrong, and 2 for wrong options. The last line says the same for scripts:
-VERDICT: checked, VERDICT: conditional or VERDICT: refused. If the two don't agree, or the line is missing, nothing was
+VERDICT: checked, VERDICT: conditional or VERDICT: refused. VERDICT: not judged, also with code 1, means that Lean or
+the judging program ended before there was an answer: that is no judgment on the proof. If the two don't agree, or the line is missing, nothing was
 checked. None of these codes means a pass of the tool. Codes 0 and 4 mean that judge.lean has found:
 
 * a new kernel accepts every declaration of these files, and of Memory.lean if there is one, on top of the library;
@@ -115,6 +116,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import struct
 import subprocess
 import sys
@@ -170,7 +172,7 @@ HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JUDGE = pathlib.Path(__file__).resolve().with_name("judge.lean")
 sys.path.insert(0, str(ROOT))
-from tools.open_door import constants, listing, naming, sealed, shifted, stack_guard, stubs, variables, vectors  # noqa: E402
+from tools.open_door import constants, listing, more_forms, naming, sealed, shifted, stack_guard, stubs, variables, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
@@ -542,6 +544,17 @@ def ask_for_result(name, used):
                      "it can't be checked here.")
 
 
+def order_lines(codes):
+    """The agreed sentences about instructions that order accesses for other threads, and about prefetches, for each function that has one.
+    `codes`: {name: its instruction words}."""
+    out = []
+    for f, words in codes.items():
+        rows = listing.rows_of(f, words)[0]
+        if said := more_forms.sentences(row.form for row in rows if vectors.is_single(row)):
+            out += [f"ABOUT THE INSTRUCTIONS OF {listing.printed(f)}. Say this in your answer, too:", *(f"- {text}" for text in said)]
+    return out
+
+
 def vector_lines(claim, used, result):
     """What a proof about a function with vector registers does not cover (D4580). `used`: the functions that use them. The library's other
     claims promise that V0 to V31 are as before, and that is then proved."""
@@ -564,7 +577,7 @@ def vector_lines(claim, used, result):
 def limits(claim, assumed=(), shown=False, signed=False, room=(), system=(), exits=()):
     """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or "".
     `shown`: the judge has checked that the conditions can hold together; "but_assumed": all but those about assumed functions.
-    `room`: assumed functions at a fixed place, for which the example of the joint claim shows only that there is room for their code. `system`: assumed functions that may make system calls.
+    `room`: assumed functions at a fixed place, for which the example of the joint claim shows only that some instruction stands there. `system`: assumed functions that may make system calls.
     `exits`: functions at whose first instruction the statement may end."""
     lines = ["WHAT THIS DOES NOT COVER. Say it in your answer, too:"]
     if claim.startswith(CLAIMS) and claim.endswith("Satisfiable"):
@@ -577,7 +590,7 @@ def limits(claim, assumed=(), shown=False, signed=False, room=(), system=(), exi
                   "It does not say that every run goes this way."
                   + (" Shown is that at least one start state meets the other conditions. That the assumption can hold in such a state isn't shown." if shown == "but_assumed" else
                      " Shown is that at least one start state meets the conditions. It can be a special one, such as an empty array." if shown else "")
-                  + (f" For {listed(room)} it shows only that there is room for the code: not that code stands there in this call, and not that the assumption holds in it." if room else ""),
+                  + (f" For {listed(room)} it shows only that some instruction stands at the start of each: not that it is the real code, and not that the assumption holds in this call." if room else ""),
                   "- Interrupted calls. On Linux an interrupt can come at any time. For a call that is stopped by an interrupt, a page "
                   f"fault or a signal{' in the code that was compared' if system else ''}, this check shows nothing. That is a limit of the proof, not a fault found in the function."]
     else:
@@ -883,6 +896,8 @@ def follow(elf, assumed, given, never=(), book={}):
                     stop(c, g, i, "it uses a vector register. The assumption can promise that V0 to V31 are as before, and that is false if they are "
                                   "changed. Without the right to run vector instructions the call does not even return. Assumed functions with vector "
                                   "registers are not supported yet: prove this one, and give it with --callee.")
+                if op.startswith(vectors.SINGLE):
+                    stop(c, g, i, f"assumed functions with this instruction ({op.removeprefix(vectors.SINGLE)}) are not supported yet: prove this one, and give it with --callee.")
                 if op in SYSTEM:
                     stop(c, g, i, f"this is a system instruction ({op}). The assumption promises a run without such an instruction, so it would be false.")
                 if op in ("br", "blr"):
@@ -1059,10 +1074,8 @@ def written(elf, name, loose=(), asked=(), **more):
         raise SystemExit(f"ERROR: {exc}") from None
     if text is None:
         raise SystemExit("ERROR: the library has no name for an instruction of this function, so there is no listing")
-    count, = map(int, re.findall(r"^  count := (\d+)$", text, re.M))
-    line, = re.findall(r"^def width .*$", text, re.M)
-    known = {int(i): int(w) for i, w in re.findall(r"if i = (\d+) then (\d+) else", line)}
-    return text, [known.get(i, 1) for i in range(count)]
+    rows, _ = listing.rows_of(name, listing.read(elf, name, asked, **more)[2])
+    return text, listing.alignments(rows, listing.any_address(rows, loose))
 
 
 def loose_load(text):
@@ -1243,6 +1256,21 @@ def guards(data, edges, code):
     return stack_guard.slot(file) if reading else None, reading, reaches
 
 
+class NoAnswer(SystemExit):
+    """Never a yes, but no judgment on the proof either: the last line says `not judged`. Only for three cases: the judging program ended without its answer,
+    Lean's kernel gave up in it (also when it checks the author's own proof again), or the seal stopped Lean at a limit while it compiled a file. Everything else stays `refused`."""
+
+
+AGAIN = "This is no judgment on the proof. Possible reasons: it crashed, something ended it, or the computer had too little memory. Run it again; if it ends the same way, report it with this line."
+
+
+def how_it_ended(status):
+    """The exit status, or the name of the signal: SIGKILL, SIGSEGV and SIGABRT say different things."""
+    if status < 0:
+        return f"by signal {-status}" + (f" ({signal.Signals(-status).name})" if -status in {*signal.Signals} else "")
+    return f"with exit status {status}" + (f", which often stands for signal {status - 128}" if 128 < status < 160 else "")
+
+
 def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}, slot=None, guard_reads=(), callee_reaches={}, places=(), joint=None, imports_of=None):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
@@ -1279,9 +1307,11 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
     try:
         result = json.loads(text.strip().splitlines()[-1])
     except (IndexError, ValueError):
-        raise SystemExit("NOT CHECKED: the judging program broke off:\n" + quoted(sealed.plain(text[-3000:])))
-    if status != 0 or "failed" in result:
-        raise SystemExit("NOT CHECKED: " + (marked(result["failed"]) if "failed" in result else quoted(sealed.plain(text[-3000:]))))
+        result = None
+    if not isinstance(result, dict) or status and "failed" not in result:
+        raise NoAnswer(f"NOT CHECKED: the judging program ended {how_it_ended(status)}, without an answer. {AGAIN}" + (f"\nIts last words:\n{quoted(sealed.plain(text[-3000:]))}" if text.strip() else ""))
+    if "failed" in result:
+        raise (NoAnswer if str(result["failed"]).startswith("NO ANSWER: ") else SystemExit)("NOT CHECKED: " + marked(result["failed"]))
     return marked(result)
 
 
@@ -1290,6 +1320,10 @@ def compile_file(command, folder, file):
     print(f"{'FAILED' if status else 'ok    '} {file.relative_to(folder)}", flush=True)
     if status:
         print(f"What Lean says. Words of the file can be among it:\n{quoted(text)}")
+        # Both together come only from the seal, which kills Lean and then writes this line behind Lean's own words.
+        if status == -signal.SIGKILL and (stopped := re.search(r"\nLean was stopped: ([^\n]*)\.\n\Z", text)):
+            raise NoAnswer(f"NOT CHECKED: Lean was stopped while it compiled this file: {stopped[1]}. This is no judgment on the proof. "
+                           "--most-minutes and --most-memory set these limits.")
         writer = {"Paths": "paths", "Memory": "memory"}.get(file.stem) if file.parent != folder / "OpenDoor" else None
         raise SystemExit("NOT CHECKED: Lean does not accept this file" + (
             f". If `{writer}` wrote it with an older version of the library, your proof need not be at fault: run `{writer}` again"
@@ -1670,7 +1704,7 @@ def checked(opts, place):
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
     print(not_covered(data))
-    print("\n".join(vector_lines(result["claim"], used, opts.result) + limits(
+    print("\n".join(order_lines({f: function(data, f, opts.constant, order)[1] for f in (name, *names)}) + vector_lines(result["claim"], used, opts.result) + limits(
         result["claim"], result.get("assumed") or library or own or modelled, result.get("shown_by") in ("can_hold", "certified") or result.get("shown_by") == "but_assumed" and "but_assumed",
         any(c.get("claim") in SIGNED or c.get("signs") for c in result.get("callees", ())) or bool((result.get("guard") or {}).get("signs")))))
 
@@ -1725,6 +1759,9 @@ def leave_out_lines(found, guarded=False, joint=False, errno=False):
              *("  " + part for part in parts)]
     if any("Claim.arg" in part for part in parts):
         lines.append("  Here `Claim.arg 64 s 0` is the number in x0 when the function is called, all 64 bits of it; `Claim.arg 32 s 1` is the lower half of x1.")
+    # Only the form that `memory` writes for tab[idx], printed with or without the argument that Lean leaves out. With anything more beside it the author may say something about the slot itself.
+    if re.fullmatch(r"\(Claim\.arg 64 s ([0-7])\)\.toNat < \d+ ∧\s+\(Claim\.arg 64 s \1\)\.toNat = ↑(OpenDoor\.\w+\.Selection\.ix|\(@OpenDoor\.\w+\.Selection\.ix inst✝?\))", found.get("allowed") or ""):
+        lines.append("  `Selection.ix` stands for any slot of the table, and the theorem holds for each one. So the part behind ∧ leaves out no index that is a slot of the table; the part before it does leave out calls.")
     if guarded and found.get("allowed"):
         lines.append("  The first variable of `allowed` stands for the argument registers. If its name is x, `x 0` is the number in x0 when the function is called, all 64 bits of it, and so on up to `x 7`.")
     if joint and found.get("allowed"):
@@ -1769,7 +1806,7 @@ class Marked(io.TextIOBase):
 def command():
     """`main`, and behind everything else one line for scripts, however `main` ends. Wrong options and --help end without it."""
     out = Marked(sys.stdout)
-    why = None
+    why, answered = None, True
     try:
         with contextlib.redirect_stdout(out):
             code = main()
@@ -1777,7 +1814,7 @@ def command():
         if not isinstance(stop.code, str):
             out.finish()
             raise
-        why = stop.checked if isinstance(stop, naming.Differ) else stop.code
+        why, answered = stop.checked if isinstance(stop, naming.Differ) else stop.code, not isinstance(stop, NoAnswer)
     except BaseException:
         why = traceback.format_exc()
     out.finish()
@@ -1786,9 +1823,11 @@ def command():
         code = 1
     if code in (0, CONDITIONAL):
         print("Nobody has compared the statement with the request. Do that before you rely on this result.")
-    print("VERDICT: " + {0: "checked", CONDITIONAL: "conditional", 1: "refused"}[code], flush=True)
+    print("VERDICT: " + {0: "checked", CONDITIONAL: "conditional", 1: "refused" if answered else "not judged"}[code], flush=True)
     return code
 
 
 if __name__ == "__main__":
-    sys.exit(command())
+    # joint.py and others import this file. This copy only starts the imported one, or there would be two of everything here, and `command` would not know a `NoAnswer` of joint.py.
+    from tools.open_door import check
+    sys.exit(check.command())

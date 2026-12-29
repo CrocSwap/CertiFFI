@@ -17,9 +17,13 @@ Compilers often copy a struct through vector registers. gcc 13.3 with -O2 turns 
 - FCMP and FCMPE of two doubles, or of a double with zero. Their step asks for FPCR = 0, so the claim has to say it.
 - SCVTF from a vector register to a double, for example `scvtf d0, d0`, which reads a signed whole number of 64 bits. Not from a general register (`scvtf d0, x0`), not UCVTF, not for `float`. Its step also asks for FPCR = 0.
 
-Not among them: every other calculation with floating-point numbers, every other conversion, LD1 to LD4 and ST1 to ST4, and instructions that saturate, such as UQXTN: they also change FPSR.
+- Loads and stores by elements: LD1 to LD4 and ST1 to ST4 with whole registers or with one element of each, and LD1R to LD4R, which repeat one element; also with a move of the address register behind the access.
+
+Not among them: every other calculation with floating-point numbers, every other conversion, and instructions that saturate, such as UQXTN: they also change FPSR.
 
 **How the proof goes.** `paths` writes one theorem for each of these instructions: `vector0.step` for instruction 0. The ways between them are `pathK.body`, as in every other function. A way ends before such an instruction, and the next one starts behind it. The state in `vector0.step` has two parts: `x.core` is the state that you know from `pathK.body`, and `x.v` holds the vector registers. The step of a MOVI has no condition on memory. After it, the register holds the constant, which stands in the theorem as a number of 128 bits.
+
+**Loads and stores by elements (LD1 to LD4, ST1 to ST4).** All bytes that such an instruction touches lie behind each other, so its step asks for one `span` and one `perm`, for example 48 bytes for `ld3 {v0.16b-v2.16b}, [x1]`. The address may be any. In the step, the block counts as touched as a whole. Nothing says that the access happens in one piece. Say this in your answer if your function has one. What the registers hold after the load stands there as `MoreSteps.loaded`: it takes the elements in the order in which the architecture fills the registers, and each gets its piece of the number `d`, which is the whole block. `Simd.storeResult` is the memory after a store. For one element or a repeated one of a single register the step names `structureElemPut` or `repeatedLane`. There is no finished example with one of these yet, and no lemma that turns `loaded` into one number for each register.
 
 **A comparison of doubles** writes only the flags. The step names them as `compareFlags a b`, a function of the two numbers that Lean can compute (FpValueCompare.lean): N for less, Z and C for equal, C for greater, C and V if one of them is a NaN. +0 and -0 are equal. This step uses `SimdRecord.atFp` in the place of `Simd.atSnap`: the same, and FPCR = 0. So your statement needs the condition FPCR = 0, and your answer must say so: with another FPCR very small numbers can count as zero, and a program that was linked with `-ffast-math` starts with such an FPCR. For a way of ordinary instructions between two such steps, `SimdRecord.withFp` carries FPCR = 0 along. FPSR may change, and nothing is said about it. [bigger](examples/bigger) is a finished example: FCMPE, CSET and RET for `a > b`. Its statement names the two numbers as `readDouble (Simd.bank s) 0` and `1`, its condition `allowed` is FPCR = 0, and its lemma `selected_gt` turns the flags into the answer of C, also for a NaN.
 
@@ -32,6 +36,22 @@ SimdRecord.Contract.lift l keeps (fun _ l => path0.body l good det s P t) v
 ```
 
 [copy4](examples/copy4) shows the rest: it has one load, one store and the return. Its program is [wide.c](examples/wide.c); the first line says how to compile it. [clear8](examples/clear8) clears a struct of 64 bytes: one MOVI, two stores of 32 bytes and the return. Its proof keeps one list of facts from store to store, among them how many pieces of 16 bytes are already 0. So a larger struct needs only more lines of the same kind. [next4](examples/next4) adds 1 to four numbers of 32 bits: one load, one MOVI, one ADD, one store and the return. The step of an ADD says only that the register holds `addV` of the state before it, one number of 128 bits. The theorem `addV_lane` at the start of the example's `Proof.lean` turns that into one sum for each number: every sum wraps in its own width, and nothing carries over into the next number. It isn't in the library yet. Copy it from there; it holds for every form. `addV_high` says that the forms that fill only half of the register (`8b`, `4h` and `2s`) set the other half to 0.
+
+<a id="loops"></a>**Loops.** Import `CertiFFI.Card.Entry.CallSafety.VectorLoop`. As in chapter 9, you say what holds at the head of the loop, but here `I k` is a statement about the state after `k` rounds, counted upwards, and it can speak of vector registers and memory, too. `SimdRecord.Contract.counted` then asks for four ways:
+
+- `skip`: zero rounds, past the loop.
+- `enter`: from the start to the head, with `I 0` at its end.
+- `back`: a round that goes on, from `I i` to `I (i+1)`.
+- `last`: the round that leaves the loop.
+
+It gives the whole loop with its number of instructions. All rounds must have the same number of instructions, and the test must stand at the end of the round, as gcc writes it with -O2. For a search that stops at the first hit there is `firstStop`, with the fifth way `stop`. `repeatBody` is only the rounds, for a loop of another form.
+
+[fill4](examples/fill4) is a finished example: `str q0, [x0], #16` in each round, for every number of rounds. The parts of its proof: `Facts`, what holds at the head; `stored`, what one store does to it; `loop`, the four ways; `result`. Four things to know:
+
+1. A way of `paths` ends before each vector instruction. So a round is not one theorem but several, here `vector4.step` and then `path3.body` or `path4.body`, joined by `.seq`.
+2. The constant in q0 was made before the loop. `Facts` must say that it is still there.
+3. The branch compares two addresses. That they differ before the last round needs a proof: the array ends below 2^55, so no address wraps (`unequal`).
+4. The array of the claim has elements of 4 bytes, the store writes 16. `Versions.wordView.lane` takes the four numbers out of the 16 bytes.
 
 **Copying and clearing a struct: `memory` writes most of the proof.** For a function in which vector registers only carry bytes, [`memory --elf`](memory.md) writes the statement with `WorksVector`, says so in the file and on the screen, and writes one theorem for each vector instruction: `vec0` for instruction 0, beside `way0` for the ordinary ways. What a register holds stands in them as a number: `Bits.pair m.src.a m.src.b` after a load of two fields, `m.src.a` in the lower half. A store cuts it again: `q0.extractLsb' 0 64` is what goes into the first field of 8 bytes. A load of fewer than 16 bytes puts zeros above. For `ldp q0, q1, [x1]`, `stp q0, q1, [x0]`, `ret` this is the whole proof:
 
@@ -66,6 +86,13 @@ As always with `memory`, the statement asks that a struct that is written lies a
 
 In the example state both functions must be in memory. `Layout.plan` finds the address of a function from its instructions, so it needs a small case split, see `place` and `widths` in [Example.lean](examples/copy4_ok/Example.lean).
 
+<a id="pointer"></a>**A call through a pointer, with a double in a register.** This needs the [joint claim](joint-claim.md). Import `CertiFFI.Card.Entry.CallSafety.JointVectorJump`. It has two rules: `RestFp.blr` for a call (`blr x2`) and `RestFp.jump` for a jump at the end (`br x16`). Both hold only for a function that you describe without system calls (`quiet`). [keep](examples/keep) and [ask](examples/ask) are finished examples. Four things to know:
+
+1. Over the call only the lower halves of v8 to v15 are sure to be as before. So gcc keeps a double in d8 there, after it has saved the caller's d8. Your proof must say that d8 has its old value again at the return.
+2. Name `*to` as a block of the header, but not in the description of the function. Then the function may not change it. Say so in your answer.
+3. For the example call, vector instructions must be switched on in the start state. `PlatformVectorEntry` has such a state, `Platform.Linked.Fp.state`.
+4. The unknown function may return a double (`float := some 64`). `check` does not yet accept that it is given one (`floats`).
+
 **Words for your letter.** Put them beside the other points of chapter 11, and change the name:
 
 > `copy4` uses vector registers. The theorem holds only if the program may run vector instructions. Ordinary Linux programs may, most kernel code may not. After the call, d8 to d15 (the lower halves of v8 to v15) are as before. All the rest of the vector registers may hold anything, also copies of your data. If the data is secret, somebody has to clear them; the theorem does not say that this happens. A function that calls `copy4` and keeps something in another vector register over the call is not covered.
@@ -78,4 +105,4 @@ theorem every_run : type_of% (Claim.Memory.WorksVector.always result) := Claim.M
 
 If `result` is a `CertifiedVector`, write `Claim.Memory.CertifiedVector.everyRun` in both places. [every-run.md](every-run.md) says what you may tell the person, and that `check` does not show this second theorem.
 
-**Not covered.** Interrupted calls: the second way in [every-run.md](every-run.md) doesn't work for this claim yet. Loops with vector registers, floating-point arithmetic, and functions that call memcpy, memset or memcmp with `--library`. As with `Works`, the claim doesn't show that the function lowers SP before it writes below it.
+**Not covered.** Interrupted calls: the second way in [every-run.md](every-run.md) doesn't work for this claim yet. Floating-point arithmetic, and functions that call memcpy, memset or memcmp with `--library`. As with `Works`, the claim doesn't show that the function lowers SP before it writes below it.

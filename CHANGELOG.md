@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **`check --joint` names the memory that an assumed function keeps for itself.** One paragraph, OWN MEMORY, says for
+  which functions your statement leaves such memory open, and that nothing is said about its contents afterwards.
+- **Proofs by hand: reviewed descriptions of `strtod`, `getpriority`, `setpriority` and `epoll_ctl`.** The library has
+  them ready for the joint claim, in `CertiFFI/Card/Entry/CallSafety/LibraryDescribed.lean`. If your statement uses one
+  unchanged, `check` says that it is from the library's reviewed list. It is still an assumption: the result is
+  CONDITIONAL.
+- **Descriptions of a clock and a lock.** `LibraryDescribedLock.lean` describes `clock_gettime` (only CLOCK_MONOTONIC,
+  and only for a function that asks it at most once in each call), `pthread_mutex_lock` and `pthread_mutex_unlock` (only
+  an ordinary lock of glibc). They were read against the machine code of one library, glibc 2.39 of Ubuntu. `check` does
+  not call them reviewed. A theorem that uses them is CONDITIONAL. It covers only calls in which no other thread begins
+  to wait for the lock or takes it before `pthread_mutex_unlock` has come back, and it does not say that the lock keeps
+  other threads out. That the call of the lock comes back is assumed.
+- **`check` says when there was no judgment.** If the judging program ends without an answer, if Lean's kernel gives up
+  in it, or if the seal stops Lean at a limit of time or memory, the last line is now `VERDICT: not judged`, and the
+  message says how it ended. Before, it was `VERDICT: refused`, as for a wrong proof. The exit code is still 1.
+- **`check --joint` prints one more condition.** If an assumed function may change the memory of the C library, a call in
+  which an area of your statement shares a byte with that memory is not covered. The claim always demanded this; before,
+  `check` said it only in some cases. If you have such a result, look whether your answer says it.
+- **`check` names the limits of a proof about a table and an index.** For a statement with `[Selection]` (`tab[idx]` in
+  `memory`), the version before said only that nobody has checked what the statement leaves out, although `requires`
+  leaves out calls, for example with an index that is too large. Now it prints these limits after
+  `MAY LEAVE OUT INPUTS`. What `check` accepted as proved was not wrong. If you have such a result, look whether your
+  answer names this limit.
+- **Proofs by hand: less memory for the listing of a long function.** For a function with more than 256 instructions
+  `listing` now writes its theorems for 64 instructions at a time. For 1,037 instructions Lean needs 2.0 GB for this
+  file, 4.5 GB without the pieces. If your function has more than 256 instructions, run `listing` again with the same
+  options before `check`: a file from an older version is refused as "not what `listing` writes".
+  Other files of such a proof can still run out of memory. In tests with 301 and 340 instructions that happened at one
+  step of `Example.lean`, which we then wrote differently by hand; and 300 instructions on one path needed more than
+  8 GB for `Memory.lean`.
 - **Proofs by hand: the joint claim is open for much more.** Until now `check --joint` took a program with fixed
   addresses, one text and calls of `strlen`. Now one statement can also have arrays and structs, tables and variables of
   the program, your own called functions, a function that calls itself, `errno`, a stack guard, a signed return address,
@@ -22,9 +52,32 @@
   that the caller passes: to a function that the statement names, or to one that nobody knows and that you describe. A
   called function of the program, too, can be described in place of a proof. What you describe is assumed, so the
   result is CONDITIONAL.
+- **Proofs by hand: a description may name variables of the program.** If a called function that you describe reads or
+  changes a global variable, name it in `vars` of the description. The header must have the same variable, with the same
+  name, address, size and fields, and the description may change it only if the header says so, too. `check --joint`
+  prints which ones it reads and which it may change. That you named all of them is assumed; `check` can't see it.
+- **`check --joint` says two limits more exactly.** For an assumed function the example shows only that some instruction
+  stands at its start, not that it is the real code. And if your statement allows both NULL and a new block for the same
+  call, `check` says that it doesn't tell when NULL comes.
 - **Five new examples with the joint claim:** [given](docs/by-hand/examples/given) and
   [down](docs/by-hand/examples/down), and with a CONDITIONAL result [soft](docs/by-hand/examples/soft),
   [drop_pair](docs/by-hand/examples/drop_pair) and [copy_text](docs/by-hand/examples/copy_text).
+- **Proofs by hand: steps for more instructions.** Loads with acquire and stores with release (LDAR, LDARB, LDARH, LDAPR,
+  STLR, STLRB, STLRH), DMB, ISB, prefetches (PRFM), LDPSW, signed loads that move the pointer first, and UMSUBL
+  ([page](docs/by-hand/single-steps.md)); loads and stores by elements, LD1 to LD4, LD1R to LD4R and ST1 to ST4
+  ([page](docs/by-hand/vector-registers.md)). A function is still described for one thread, and `check` prints what your
+  answer must say about that and about prefetches.
+- **Proofs by hand: finished examples for more kinds of functions.** An array on the function's own stack at a computed
+  place ([page](docs/by-hand/local-arrays.md), example [digits](docs/by-hand/examples/digits)); a loop that writes
+  through a vector register in each round ([fill4](docs/by-hand/examples/fill4)); a `switch` that jumps through a table
+  in the program file ([combine](docs/by-hand/examples/combine), with the joint claim); and a store with release
+  ([publish](docs/by-hand/examples/publish)).
+- **`memory` knows more forms (proofs by hand):** an array that ends at zero, an array inside a struct, loads and stores
+  of a part of a field or of several fields at once, and a call that never happens (`--never`). See
+  [memory.md](docs/by-hand/memory.md).
+- **Two examples of a call through a pointer with doubles (proofs by hand):** [keep](docs/by-hand/examples/keep), a call
+  while a double waits in a register, and [ask](docs/by-hand/examples/ask), a jump at the end. The function behind the
+  pointer is described by you and assumed, so both results are CONDITIONAL.
 - **If you have a proof with `CertifiedJoint` from the version before,** compile it again. It may have to change in
   a few places, as the two Lean files of the example `text_size` did. The form may still grow.
 - **`check` now says which pointers must not be NULL (proofs by hand).** One line that begins with `NULL:` names them,

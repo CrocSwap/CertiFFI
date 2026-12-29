@@ -142,13 +142,13 @@ theorem pointer (s : State) : s.regs.gpr[0] = record.place.address s := by
 
 open OSWitness.Machine
 
-def input (ys : Bytes8) : Held [] strtodSays.arrays [] false [] := ⟨(), (ys, ()), (), (), (), (), ()⟩
+def input (ys : Bytes8) : Held [] Library.C.strtodSays.arrays [] false [] := ⟨(), (ys, ()), (), (), (), (), ()⟩
 
 theorem found {v : State} {ys : Bytes8} {room : Nat} {zs : Bytes8}
     (area : Library.Area room v (arg 64 v 0) ys)
     (endZ : ys = zs ++ [0]) (clean : 0#8 ∉ zs) (null : v.regs.gpr[1] = 0#64)
     (base : BitVec 64) (own : Own) (E : Env) :
-    strtodSays.Finds base own [] E v (input ys) := by
+    Library.C.strtodSays.Finds base own [] E v (input ys) := by
   have given : ArrayGiven ⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩ E v ys := by
     refine ⟨⟨zs, some 0#8, endZ, ?_, .inr ⟨(0, 0), List.mem_singleton.mpr rfl, Nat.le_refl _, Nat.le_refl _⟩⟩, ?_, Nat.mod_one _, fun _ => ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, fun h => absurd rfl h⟩
     · intro x m h
@@ -182,10 +182,10 @@ theorem found {v : State} {ys : Bytes8} {room : Nat} {zs : Bytes8}
 
 theorem owes (f : Bytes8 → BitVec 64) {v : State} {ys : Bytes8} {base : BitVec 64} {own : Own} {E : Env}
     (area : Library.Area 16384 v (arg 64 v 0) ys)
-    (finds : strtodSays.Finds base own [] E v (input ys))
+    (finds : Library.C.strtodSays.Finds base own [] E v (input ys))
     (fp : v.regs.FPCR = 0#64)
     (clear : ∀ q, Library.Stack 16384 v q ∨ Claim.bytes (arg 64 v 0) ys.length q → ¬ own.bytes [] q) :
-    (strtodSays.contract (exactly (strtodModel f)) header.library base own []).Owes 16384 E v := by
+    (Library.C.strtodSays.contract (Library.C.strtodModel f) header.library base own []).Owes 16384 E v := by
   refine ⟨?_, fun _ => fp, input ys, finds, ?_, ?_⟩
   · intro w m
     cases List.mem_singleton.mp m
@@ -220,8 +220,8 @@ theorem fair (f : Bytes8 → BitVec 64) : Each (fun a m => a.says.Fair m ∧ a.s
     change (c.x 1).extractLsb' 0 64 = (c'.x 1).extractLsb' 0 64 at eq
     have x : c.x 1 = c'.x 1 := by simpa using eq
     constructor
-    · change (fun o => o = strtodModel f c m) = (fun o => o = strtodModel f c' m')
-      unfold strtodModel
+    · change (fun o => o = Library.C.strtodAnswer f c m) = (fun o => o = Library.C.strtodAnswer f c' m')
+      unfold Library.C.strtodAnswer
       rw [same]
     · change (c.x 1 = 0#64) = (c'.x 1 = 0#64)
       rw [x]
@@ -308,7 +308,7 @@ theorem callOK (base : BitVec 64) :
 
 theorem onlyOwn {f : Bytes8 → BitVec 64} {base : BitVec 64} {own : Own} {v : State}
     (starts : own.Starts []) (q : BitVec 64)
-    (ch : (strtod.contract (exactly (strtodModel f)) header.caller base own []).Changes v q) :
+    (ch : (strtod.contract (Library.C.strtodModel f) header.caller base own []).Changes v q) :
     own.whole q := by
   rcases ch with (⟨_, h⟩ | ⟨E, m, _, a, mem, wr, _⟩) | h
   · exact (starts q).mpr h
@@ -524,10 +524,10 @@ theorem works (f : Bytes8 → BitVec 64) (base : BitVec 64) (baseLow : base.toNa
     have site9 : Layout.pc img.record_numberPC Steps.record_number.listing 9 = base + BitVec.ofNat 64 0x7d4 := atCall base
     rw [site9] at old
     rw [show site img 9 = _ from atCall base]
-    let contract := strtod.contract (exactly (strtodModel f)) header.caller base own []
+    let contract := strtod.contract (Library.C.strtodModel f) header.caller base own []
     have argFacts (v : State) (ent : PathCall.Entry E (base + BitVec.ofNat 64 0x600)
         (base + BitVec.ofNat 64 0x7d4) s w v) :
-        strtodSays.Finds base own [] E v (input (text xs)) ∧
+        Library.C.strtodSays.Finds base own [] E v (input (text xs)) ∧
         (v.regs.FPCR = 0#64 → contract.Owes 16384 E v) := by
       have pos : arg 64 v 0 = record.place.address s + 2#64 :=
         (ent.regs.regs 0 (by decide) (by decide)).trans addr
@@ -550,12 +550,12 @@ theorem works (f : Bytes8 → BitVec 64) (base : BitVec 64) (baseLow : base.toNa
       (fun v came due pay => (assumed .call 0x7d4 (List.mem_singleton.mpr rfl) [] v came due pay nofun).1)
       ⟨⟨_, rfl, rfl, rfl, rfl, List.mem_singleton.mpr rfl⟩, old.row, old.resume, old.stack, old.below, old.level⟩
       (fun v ent _ fp => (argFacts v ent).2 fp)
-      (Assumption.still (a := strtod) (value := exactly (strtodModel f)) (args := []) (result := some 64)
+      (Assumption.still (a := strtod) (value := exactly (Library.C.strtodAnswer f)) (args := []) (result := some 64)
         (signs := false) (library := true) (outside := .quiet) (allocates := false) (base := base) (own := own) (h := [])) ?_
     intro v t after ent _ gives _ _ behind saved
     rw [resume base]
     obtain ⟨out, eq, _, result, _⟩ := gives.1.2 E (input (text xs)) (argFacts v ent).1
-    change out = strtodModel f _ (input (text xs)) at eq
+    change out = Library.C.strtodAnswer f _ (input (text xs)) at eq
     subst out
     have changes : ∀ q, contract.Changes v q → own.whole q :=
       onlyOwn (f := f) (base := base) (v := v) starts

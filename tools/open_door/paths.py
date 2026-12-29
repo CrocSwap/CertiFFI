@@ -20,8 +20,11 @@ starts behind it: the called function returns to the caller of this one (PathCal
 --callee every call must be named: give --never NAME for one whose ways are to be left out (__stack_chk_fail, abort).
 Without a proof of the callee, --cut N at the call ends the way there and starts the next behind it.
 
+A `switch` that jumps through a table of the program file: name the table with --constant NAME=ADDRESS:BYTES. The entries are read from the file, and a
+way starts at each place to which one of them leads (jump_table.py).
+
 An instruction that uses a vector register is no part of a way: the way ends before it, and the next one starts behind it. Instruction N has the
-theorem `vectorN.step`. `SimdRecord.Contract.lift l keeps (fun _ l => pathK.body l ...) v` brings a way into the same form, and
+theorem `vectorN.step`. The same holds for some rare instructions on ordinary registers, such as LDAR or a barrier: `singleN.step`. `SimdRecord.Contract.lift l keeps (fun _ l => pathK.body l ...) v` brings a way into the same form, and
 `Contract.seq` joins the two.
 
 This is no pass: the statement and its proof are yours.
@@ -43,7 +46,7 @@ from walk_gen.safety.transfer import memory  # noqa: E402
 from walk_gen.encodings import decode  # noqa: E402
 from walk_gen.render import operand  # noqa: E402
 from walk_gen.safety.compose import ENCODINGS  # noqa: E402
-from tools.open_door import alignment, check, constants, listing, naming, ranges, shifted, stack_guard, stubs, vectors  # noqa: E402
+from tools.open_door import alignment, check, constants, jump_table, listing, more_forms, naming, ranges, shifted, stack_guard, stubs, vectors  # noqa: E402
 
 LIMIT = 64
 JOINT = ("Linux may load this file at any address, and the code uses a function whose behaviour is only assumed, a variable, a call or jump through a register, or a call of itself. Only the joint claim (CertifiedJoint) has room for that. "
@@ -84,7 +87,7 @@ def moves_sp(row):
     """`add` or `sub` of a constant with SP as its target, or a load or store that moves SP. Not `sub sp, sp, xN`."""
     if row.tag in ("addImm", "subImm"):
         return row.fields[1] == 31
-    if vectors.is_vector(row):          # It stands in no way.
+    if vectors.is_apart(row):           # It stands in no way.
         return False
     return row.tag.endswith(("Pre", "Post")) and memory(row)[0] == 31
 
@@ -123,10 +126,10 @@ NOP, SETS_FLAGS = 0xD503201F, 0xF10003FF      # the second: cmp sp, #0
 
 
 def program(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
-    """The vector instructions of `rows` must be in `calls`, too: no way goes through one, and `vectors.step` writes their steps."""
-    apart = frozenset(i for i, row in enumerate(rows) if vectors.is_vector(row))
+    """The vector instructions of `rows` and the single ones must be in `calls`, too: no way goes through one, and `vectors.step` writes their steps."""
+    apart = frozenset(i for i, row in enumerate(rows) if vectors.is_apart(row))
     if not apart <= frozenset(calls) or any(vectors.decode(i, rows[i].word) != rows[i] for i in apart):
-        raise ValueError("a vector instruction inside a way, or one that was not read from its word")
+        raise ValueError("a vector instruction or a single one inside a way, or one that was not read from its word")
     # Here another instruction stands in its place, which does the same to the flags: a NOP, or for a comparison one that writes them.
     rows = tuple(decode("paths", i, SETS_FLAGS if vectors.is_compare(row) else NOP, ENCODINGS) if i in apart else row for i, row in enumerate(rows))
     check_rows(rows)
@@ -142,19 +145,25 @@ def program(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
                    tuple(i for i in reached if rows[i].tag == "ret"), None, open_frame=True, keep_flags=keep)
 
 
-def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leaving={}):
+def kind(row):
+    """How the names of the theorem and the lines for the reader call an instruction that stands in no way."""
+    return "vector" if vectors.is_vector(row) else "single"
+
+
+def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leaving={}, switches={}, pc=0):
     """One line for each theorem: where it starts and ends, its instructions and the branches it takes. `calls` maps
-    the number of each call to the name of the called function. `outside`: {number: stubs.Stub} of those that go to another library. `leaving`: {number: address} of the jumps and calls at which the statement may end."""
+    the number of each call to the name of the called function. `outside`: {number: stubs.Stub} of those that go to another library. `leaving`: {number: address} of the jumps and calls at which the statement may end.
+    `switches`: {number: jump_table.Jump, or the reason why it was not read} of each `br`."""
     out = []
     for k, way in enumerate(ways):
         end = (f"the {'jump into' if rows[way.stop].tag in ('jump', 'br') else 'call of'} {calls[way.stop]} at {way.stop}" if isinstance(way, Segment) and way.stop in calls else
-               f"the vector instruction {way.stop}" if isinstance(way, Segment) and vectors.is_vector(rows[way.stop]) else
+               f"the {kind(rows[way.stop])} instruction {way.stop}" if isinstance(way, Segment) and vectors.is_apart(rows[way.stop]) else
                f"cut {way.stop}" if isinstance(way, Segment) else f"return at {way.words[-1]}")
         taken = ", ".join(f"{i} -> {j}" for i, j in way.edges) or "no branch"
         out.append(f"path{k}: from {way.words[0]} to {end}, instructions {' '.join(map(str, way.words))}; {taken}")
     for i, row in enumerate(rows):
-        if vectors.is_vector(row):
-            out.append(f"vector{i}: from {i} to {i + 1}, instruction {i} ({row.form} {', '.join(vectors.registers(row))})")
+        if vectors.is_apart(row):
+            out.append(f"{kind(row)}{i}: from {i} to {i + 1}, instruction {i} ({' '.join([row.form, ', '.join(vectors.registers(row))]).strip()})")
     for i, callee in sorted(calls.items()):
         if i in leaving:
             what, rule = ("a call (BL) of", "Joint.Rest.leaveCall in JointClaimExitCall.lean") if rows[i].tag == "bl" else ("a jump into", "Joint.Rest.leave in JointClaimExits.lean")
@@ -169,12 +178,17 @@ def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leavi
                            f"This step comes from that assumption. {'No way starts behind it' if rows[i].tag != 'bl' else f'The next way starts at {i + 1}'}")
                 continue
             out.append(f"call at {i}: {rows[i].tag} {stub}, through the stub at {stub.at:#x}, which reads its address from {stub.slot:#x}. The code of {callee} is not in this file, so what it does "
-                       f"is only assumed: the statement must say it. This step comes from that assumption. The next way starts at {i + 1}")
+                       f"is only assumed: the statement must say it. This step comes from that assumption. " + (f"The next way starts at {i + 1}" if rows[i].tag == "bl" else
+                       "No way starts behind it: the function ends with this jump. Its place stands in `jumps` of the assumption. For a function that may make system calls the step is HeapRest.tail in JointHeapTail.lean"))
+            continue
+        if isinstance(switches.get(i), jump_table.Jump):
+            out.append(jump_table.told(i, switches[i], pc))
             continue
         if rows[i].tag in ("br", "blr"):
             out.append(f"{'jump' if rows[i].tag == 'br' else 'call'} at {i}: {rows[i].tag}, to {callee}. No code is known for it, so what it does is only assumed: the statement must say it, "
                        f"and where the address comes from (`Entry.behind`). This step comes from that assumption. {'No way starts behind it' if rows[i].tag == 'br' else f'The next way starts at {i + 1}'}. "
-                       + "If it leads into the compared code instead, name the place in `lands` of the joint claim: the rules are in JointClaimLand.lean" + (", and `--cut` at that place starts a way there" if rows[i].tag == "br" else ""))
+                       + "If it leads into the compared code instead, name the place in `lands` of the joint claim: the rules are in JointClaimLand.lean" + (", and `--cut` at that place starts a way there" if rows[i].tag == "br" else "")
+                       + (f". Not read as a jump through a table: {switches[i]}" if i in switches else ""))
             continue
         rule = (f" (SignedCall.{'callWorksSignedKeepKey' if callee in signers else 'callWorksKeepKey'}, using " +
                 (f"word_key {i}" if signed_self else "Pac.keyOk_of_check") + " to keep Pac.SameKey)" if signers else "")
@@ -196,13 +210,10 @@ def unfit_stub(file, functions, wanted):
             to = start + 4 * (i + (word & (1 << 26) - 1) - ((word >> 25 & 1) << 26))
             if stubs.name(file, to) != wanted:
                 continue
-            if word >> 26 == 0b000101:
-                return (f"instruction {i} of {fn} jumps to its stub at the end (a tail call). That is not supported for a function of another library. The compiler option -fno-optimize-sibling-calls can avoid it; "
-                        "that is another program, so ask first")
             try:
                 stubs.at(file, to)
             except ValueError as why:
-                return f"instruction {i} of {fn} calls it, but {why}"
+                return f"instruction {i} of {fn} {'calls it' if word >> 31 else 'jumps to it at the end'}, but {why}"
     return ""
 
 
@@ -391,6 +402,14 @@ def by_register(i, word):
     return vectors.decode(i, word)
 
 
+def switch(fn, i, tables):
+    """What the `br` at instruction i does with a table of the file, or why it was not read."""
+    try:
+        return jump_table.read(fn.rows, fn.pc, i, tables, listing.Facts.writes)
+    except jump_table.Unread as why:
+        return str(why)
+
+
 def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}, library=(), places=(), described=(), exits=()):
     outside, links, leaving = {}, {}, {}
     order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving)
@@ -417,7 +436,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     for f in (name, *order):
         naming.agree(data, f, image[f].pc, len(image[f].words))
     fn = image[name]
-    apart = frozenset(i for i, row in enumerate(fn.rows) if vectors.is_vector(row))
+    apart = frozenset(i for i, row in enumerate(fn.rows) if vectors.is_apart(row))
     signers = [f for f in (name, *order) if any(row.tag in SIGNING for row in image[f].rows)]
     wrong = [c for c in cuts if not 0 < c < len(fn.rows)]
     if wrong:
@@ -432,7 +451,9 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     behind = {i: f"the function whose address is in x{fn.words[i] >> 5 & 31}" for i, row in enumerate(fn.rows) if row.tag in ("br", "blr") and shifted.through_register(fn.words[i])}
     sites |= behind
     calls, left = frozenset(sites) | apart, []
-    cuts = sorted({0, *cuts} | calls | {i + 1 for i in calls if (i in apart or fn.rows[i].tag in ("bl", "blr")) and i + 1 < len(fn.rows)})
+    tables = [(c.name, c.at, c.raw) for c in listing.constant_ranges(data, asked, [(f, image[f].pc, len(image[f].words)) for f in (*order, name)])]
+    switches = {i: switch(fn, i, tables) for i in behind if fn.rows[i].tag == "br"}
+    cuts = sorted({0, *cuts, *(j for s in switches.values() if isinstance(s, jump_table.Jump) for j in s.lands)} | calls | {i + 1 for i in calls if (i in apart or fn.rows[i].tag in ("bl", "blr")) and i + 1 < len(fn.rows)})
     if gone and not segments(fn.rows, cuts, calls, frozenset(gone)):
         bl = [i for i in gone if fn.rows[i].tag == "bl"]
         first = min(bl or gone)
@@ -447,13 +468,15 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
     # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.
     plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, edges_together=True, words_in_pieces=True, short_context=True, separate=any(moves_sp(r) or far_store(r) for r in fn.rows), keep_key=bool(name in signers and sites))
-    fn = replace(fn, widths=tuple(1 if i in loose or i in apart else w for i, w in enumerate(fn.widths)))
+    fn = replace(fn, widths=tuple(vectors.width(fn.rows[i]) if i in apart else 1 if i in loose else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     if shifted.movable(data):
         text = anywhere(text, name, fn.pc)
+    if len(fn.words) > listing.LONG:
+        text = as_listed(text, fn.rows, fn.widths)
     below = [c for c in order if any(map(vectors.is_vector, image[c].rows))]
     if apart or below:
-        text = with_vectors(text, name, fn.rows)
+        text = with_vectors(text, name, fn.rows, bool(below) or any(map(vectors.is_vector, fn.rows)))
     if any(row.tag in BY_HAND for row in fn.rows):
         # Written here and not by the generator, so that no certificate can import these steps.
         text = text.replace("\npublic import ", "\npublic import CertiFFI.Card.Entry.SignRetry\npublic import ", 1)
@@ -463,7 +486,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     used = frozenset(i for way in plan.paths for i in way.words) | apart
     warns = alignment.warnings(fn.rows, loose, listing.ANY_ADDRESS, used)
     told = [f"LINK: the loader writes an address into {slot:#x}: load address + {goes:#x}. The statement must name both numbers" for slot, goes in sorted(links.items())]
-    return told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving) + vector_calls(name, sites, below) + warns, target
+    return told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving, switches, fn.pc) + vector_calls(name, sites, below) + warns, target
 
 
 def anywhere(text, name, pc):
@@ -484,26 +507,29 @@ def anywhere(text, name, pc):
     return text
 
 
-def with_vectors(text, name, rows):
-    """The file with the vector instructions: their names in the list of instructions, one theorem for each, and the check for `Contract.lift`."""
+def as_listed(text, rows, widths):
+    """The file for a long function: walk_gen writes an array and a chain of tests, the listing has trees. Here stand the words of the listing."""
+    operations, chain = listing.trees(rows, widths)
+    begin, end, width = (text.find(s) for s in ("def opsArr : ", "\n\ndef listing : ", "\ndef width "))
+    if not 0 < begin < end < width or text.count("opsArr") != 3:
+        raise ValueError("the list of instructions is not as expected")
+    rest = text[text.index("\n", width + 1):]
+    return f"{text[:begin]}{operations}{text[end:width]}\ndef width (i : Nat) : Nat := {chain}1{rest}"
+
+
+def with_vectors(text, name, rows, lifted=True):
+    """The file with the instructions that stand in no way: their names in the list of instructions, one theorem for each, and for vector
+    instructions the check for `Contract.lift`. A function without them that calls one with them needs that check, too."""
     end = f"\nend OpenDoor.{name}.Steps.{name}\nend\n"
     if not text.endswith(end):
         raise ValueError("the end of the file is not as expected")
-    # A long function: walk_gen writes the list as an array, one entry a line. The last entry stands behind the array a second time.
-    long = "def opsArr : Array (Listing.Op) := #[\n"
-    if long in text:
-        old = [operand(row) for row in rows]
-        whole = long + "  " + ",\n  ".join(old) + "\n]\n"
-        if text.count(whole) != 1 or vectors.is_vector(rows[-1]):
-            raise ValueError("the list of instructions is not as expected")
-        text = text.replace(whole, long + "  " + ",\n  ".join(vectors.operand(row) if vectors.is_vector(row) else o for o, row in zip(old, rows)) + "\n]\n")
     for i, row in enumerate(rows):
-        if vectors.is_vector(row) and long not in text:
+        if vectors.is_apart(row) and len(rows) <= listing.LONG:         # In a longer function `as_listed` has written them.
             line = f"\n  | {i} => {operand(row)}\n"
             if text.count(line) != 1:
                 raise ValueError(f"the line of instruction {i} is not as expected")
             text = text.replace(line, f"\n  | {i} => {vectors.operand(row)}\n")
-    steps = [vectors.step(i, row) for i, row in enumerate(rows) if vectors.is_vector(row)]
+    steps = [vectors.step(i, row) for i, row in enumerate(rows) if vectors.is_apart(row)]
     keeps = """/-- No instruction here can switch vector instructions off. For `SimdRecord.Contract.lift`, which carries a `pathK.body` over
 to states with vector registers. -/
 theorem keeps : ((List.range listing.count).all fun i => SimdRecord.keepsVectors (listing.op i)) = true := by
@@ -511,7 +537,8 @@ theorem keeps : ((List.range listing.count).all fun i => SimdRecord.keepsVectors
 """
     signed = "public import CertiFFI.Card.Walk.OpStepSigned\n"      # It imports SimdCompare.lean and SimdConvert.lean.
     more = vectors.imports(rows).replace("public import CertiFFI.Card.Entry.CallSafety.SimdCompare\n", "" if signed in text else signed)
-    return f"public import CertiFFI.Card.Entry.CallSafety.SimdSteps\n{more}public import ".join(text.split("public import ", 1)).removesuffix(end) + "\n" + "\n".join([keeps, *steps]) + end
+    first = "public import CertiFFI.Card.Entry.CallSafety.SimdSteps\n" if lifted else ""
+    return f"{first}{more}public import ".join(text.split("public import ", 1)).removesuffix(end) + "\n" + "\n".join([keeps] * lifted + steps) + end
 
 
 def vector_calls(name, sites, below):
@@ -570,11 +597,15 @@ def closest(rows, loose=(), never=(), library=()):
     other = [a for a in f.accesses if "sp" not in a["source"]]      # Not the function's own stack.
     stores = [a for a in other if a["store"]]
     if any(vectors.is_vector(row) for row in rows):
+        if f.loop:
+            return "fill4"
         if any(vectors.is_compare(row) for row in rows):
             return "bigger"
         if any(vectors.is_vector(row) and row.form == "add" for row in rows):
             return "next4"
         return "clear8" if any(vectors.is_constant(row) for row in rows) else "copy4"
+    if any(vectors.is_single(row) and row.form in more_forms.ORDERED for row in rows):
+        return "publish"
     if any(row.tag in SIGNING for row in rows):                     # Its claim needs two more conditions, whatever else it does.
         return "unset" if other else "room"
     if "__stack_chk_fail" in never:

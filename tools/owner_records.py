@@ -34,7 +34,7 @@ def _default_store():
     cand = base / 'captures'
     if cand.is_dir():
         return cand
-    gb10 = Path('/home/doug/fleet/tools/enforce/cf-boundary/captures')
+    gb10 = Path.home() / 'fleet/tools/enforce/cf-boundary/captures'
     return gb10 if gb10.is_dir() else cand
 
 
