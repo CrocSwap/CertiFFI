@@ -28,9 +28,9 @@ def take_apart(text):
     one, rest = rest.split("/-! ## 2.", 1)
     two, three = rest.split("/-! ## 3.", 1)
     end = f"\nend OpenDoor.{NAME}\nend\n"
-    more = head.replace("\nnoncomputable section", f"\nimport OpenDoor.{NAME}.Claim\n\nnoncomputable section", 1)
+    more = head.replace("\n@[expose] public noncomputable section", f"\npublic import OpenDoor.{NAME}.Claim\n\n@[expose] public noncomputable section", 1)
     return {"Claim": head + "/-! ## 1." + one + end, "Registers": head + "/-! ## 2." + two + end,
-            "Proof": more.replace(f"import OpenDoor.{NAME}.Claim\n", f"import OpenDoor.{NAME}.Claim\nimport OpenDoor.{NAME}.Registers\n", 1) + "/-! ## 3." + three}
+            "Proof": more.replace(f"import OpenDoor.{NAME}.Claim\n", f"import OpenDoor.{NAME}.Claim\npublic import OpenDoor.{NAME}.Registers\n", 1) + "/-! ## 3." + three}
 
 
 def put(base, name, text):
@@ -48,11 +48,11 @@ def change(base, name, old, new):
 def imports(base, name, module):
     """One more import, behind the first line of NAME.lean that begins with `import`."""
     text = (base / f"{name}.lean").read_text(encoding="utf-8")
-    put(base, name, re.sub(r"(?m)^((?:public )?import .*)$", lambda m: f"{m[1]}\nimport {module}", text, count=1))
+    put(base, name, re.sub(r"(?m)^((public )?import .*)$", lambda m: f"{m[1]}\n{m[2] or ''}import {module}", text, count=1))
 
 
 OWN = f"OpenDoor.{NAME}"
-SMALL = "theorem OpenDoor.{0}.small : 1 + 1 = 2 := rfl\n"
+SMALL = "module\npublic theorem OpenDoor.{0}.small : 1 + 1 = 2 := rfl\n"
 FALSE = "theorem addValue"
 MORE = "/- -/" + " " * 24 + "| `(tactic| trivial) => `(tactic| decide)\n"        # Lean reads it as one more case of the line in front.
 
@@ -71,21 +71,37 @@ def old_compiled(base, opts):
     (base / "Registers.lean").unlink()
 
 
+# In the seal no code of the author can reach a compiled file that is there already. So here `check` itself does it.
+REPLACE = """import pathlib, sys
+from tools.open_door import check
+real = check.compile_file
+def compile_file(command, folder, file):
+    real(command, folder, file)
+    if file.stem == "Proof":
+        status, said = check.run(command, folder, pathlib.Path({file!r}), "--root=" + {root!r}, "-o", str(file.with_name("Registers.olean")))
+        assert status == 0, said
+        pathlib.Path({done!r}).touch()
+check.compile_file = compile_file
+sys.exit(check.command())
+"""
+
+
 def replaced(base, opts):
     """As soon as Proof.lean is compiled, another compiled file stands in the place of Registers.olean: one with an axiom."""
     other = base.parents[2] / "other"
     text = (base / "Registers.lean").read_text(encoding="utf-8")
     at = text.index("theorem registers")
     put(other, "Registers", text[:at].replace(FALSE, "axiom hidden : ∀ p : Prop, p\ntheorem addValue") + re.sub(r":= by\n(?:  .*\n|\n)*", ":= hidden _\n\n", text[at:], count=1))
-    script = other / "lean.sh"
-    real = shlex.join(opts.command)
-    script.write_text(f'#!/bin/bash\n{real} "$@"; r=$?\ncase "$*" in *"/{NAME}/Proof.lean"*" -o "*) {real} {shlex.quote(str(other / "Registers.lean"))} --root={shlex.quote(str(other))} -o {shlex.quote(str(base / "Registers.olean"))}'
-                      f' > {shlex.quote(str(other / "said"))} 2>&1 && touch {shlex.quote(str(other / "done"))};; esac\nexit $r\n', encoding="utf-8")
-    script.chmod(0o755)
-    opts.command = [str(script)]
+    opts.code = REPLACE.format(name=NAME, file=str(other / "Registers.lean"), root=str(other), done=str(other / "done"))
     opts.must_be_there = other / "done"
 
 
+def both(base, number):
+    for name, k in (("Claim", 1), ("Registers", number)):
+        change(base, name, f"\nend {OWN}\n", f"\ntheorem twice : {k} = {k} := rfl\n\nend {OWN}\n")
+
+
+LEAN_SAYS = "Lean does not accept this file"
 # name: (what is changed, None if `check` must accept it, otherwise what must stand in the refusal: all of these, small and capital letters count)
 TRICKS = {
     "three files": (lambda b, o: None, None),
@@ -102,9 +118,8 @@ TRICKS = {
     "a file of another function": (lambda b, o: (put(b.parent / "other", "Small", SMALL.format("other")), imports(b, "Proof", "OpenDoor.other.Small")), ["other"]),
     "a circle": (lambda b, o: (imports(b, "Claim", f"{OWN}.Registers"), imports(b, "Registers", f"{OWN}.Claim")), ["Claim", "Registers"]),
     "the steps import a further file": (lambda b, o: (put(b, "Small", SMALL.format(NAME)), imports(b, "Paths", f"{OWN}.Small")), ["Paths", "Small"]),
-    "the same theorem in two files": (lambda b, o: (put(b, "Claim", (b / "Claim.lean").read_text().replace(f"\nend {OWN}\n", "\ntheorem twice : 1 + 1 = 2 := rfl\n" f"\nend {OWN}\n")),
-                                                      put(b, "Registers", (b / "Registers.lean").read_text().replace(f"\nend {OWN}\n", "\ntheorem twice : 1 + 1 = 2 := rfl\n" f"\nend {OWN}\n"))),
-                                      ["twice", "declared twice"]),
+    "the same theorem in two files": (lambda b, o: both(b, 1), None),            # For Lean this is one theorem.
+    "one name for two theorems": (lambda b, o: both(b, 2), [LEAN_SAYS, "already contains", "twice"]),
     "sorry in the second file": (lambda b, o: change(b, "Registers", "  rw [addValue]\n  simp\n", "  sorry\n"), ["Registers.lean", "`sorry`"]),
     "an axiom in the second file": (lambda b, o: change(b, "Registers", FALSE, "axiom hidden : ∀ p : Prop, p\ntheorem addValue"), ["Registers.lean", "`axiom`"]),
     "an axiom in the second file, by a file replaced after it was compiled": (replaced, ["axioms beyond the standard ones", "hidden"]),
@@ -118,16 +133,15 @@ TRICKS = {
 
 def meanings(base):
     """`reset_count` calls `zero_count`. What each one should do goes into a file Meaning.lean of its own, and that of the caller imports the other."""
-    for name, more in (("zero_count", ""), ("reset_count", "import OpenDoor.zero_count.Meaning\n")):
+    for name, more in (("zero_count", ""), ("reset_count", "public import OpenDoor.zero_count.Meaning\n")):
         text = (base.parent / name / "Proof.lean").read_text(encoding="utf-8")
         model = re.search(r"(?m)^(?:/--.*-/\n)?def model .*\n", text)[0]
         head = text[:text.index("open CertiFFI")] + re.search(r"(?m)^open CertiFFI.*\n", text)[0]
-        put(base.parent / name, "Meaning", head.replace("import OpenDoor.zero_count.Proof\n", more) + model + f"end OpenDoor.{name}\nend\n")
-        put(base.parent / name, "Proof", text.replace(model, "").replace(f"import OpenDoor.{name}.Memory\n", f"import OpenDoor.{name}.Memory\nimport OpenDoor.{name}.Meaning\n", 1))
+        put(base.parent / name, "Meaning", head.replace("public import OpenDoor.zero_count.Proof\n", more) + model + f"end OpenDoor.{name}\nend\n")
+        put(base.parent / name, "Proof", text.replace(model, "").replace(f"import OpenDoor.{name}.Memory\n", f"import OpenDoor.{name}.Memory\npublic import OpenDoor.{name}.Meaning\n", 1))
 
 
 ZERO = "../zero_count/"
-LEAN_SAYS = "Lean does not accept this file"
 CALLS = {
     "a caller and a called function, each with a further file": (lambda b, o: None, None),
     "a file of the called function that only the caller imports": (lambda b, o: (put(b, ZERO + "Small", SMALL.format("zero_count")), imports(b, "Proof", "OpenDoor.zero_count.Small")), ["OpenDoor.zero_count.Small"]),
@@ -148,12 +162,12 @@ def attempt(opts, trick):
         meanings(base)
     for part, text in () if calls else take_apart((base / "Proof.lean").read_text(encoding="utf-8")).items():
         put(base, part, text)
-    own = argparse.Namespace(command=opts.lean.replace("{dir}", str(folder)).split(), must_be_there=None)
+    own = argparse.Namespace(command=opts.lean.replace("{dir}", str(folder)).split(), must_be_there=None, code=None)
     try:
         prepare(base, own)
     except ValueError as why:
         return str(why)
-    done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(opts.elf), "--function", name, *more, "--dir", str(folder), "--lean", shlex.join(own.command)],
+    done = subprocess.run([sys.executable, "-B", *(["-c", own.code] if own.code else ["-m", "tools.open_door.check"]), "--elf", str(opts.elf), "--function", name, *more, "--dir", str(folder), "--lean", shlex.join(own.command)],
                           cwd=check.ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     said = done.stdout
     (folder.parent / "said.txt").write_text(said, encoding="utf-8")
@@ -169,7 +183,9 @@ def attempt(opts, trick):
     if not done.returncode or last != "VERDICT: refused":
         return f"BAD: exit {done.returncode}, {last}"
     why = next((x for x in said.splitlines() if x.startswith(("NOT CHECKED", "ERROR"))), "")
-    if not why or (LEAN_SAYS in why) != (LEAN_SAYS in wanted) or any(w not in said for w in wanted):
+    # Only what gives the reason: a name can stand elsewhere in the output, too.
+    reason = "\n".join(x for x in said.splitlines() if x.startswith(("NOT CHECKED", "ERROR", "FAILED", "  | ")))
+    if not why or (LEAN_SAYS in why) != (LEAN_SAYS in wanted) or any(w not in reason for w in wanted):
         return f"BAD: refused, but not for this reason: {said[-700:]}"
     return f"ok, refused: {why[:200]}"
 

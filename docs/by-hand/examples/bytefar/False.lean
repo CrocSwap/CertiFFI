@@ -1,10 +1,11 @@
-import OpenDoor.bytefar
-import OpenDoor.bytefar.Paths
-import CertiFFI.Card.Entry.CallSafety.Guarded
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
-import CertiFFI.Card.Entry.CallSafety.WorksRules
-import OSWitness.Standard.V1CallLinuxDefs
+module
+public import OpenDoor.bytefar
+public import OpenDoor.bytefar.Paths
+public import CertiFFI.Card.Entry.CallSafety.Guarded
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+public import CertiFFI.Card.Entry.CallSafety.WorksRules
+public import OSWitness.Standard.V1CallLinuxDefs
 
 /-! A program that is wrong on purpose, and the proof that the claim is FALSE for it. `bytefar` is `bytesum` (examples/bytesum) with one number
 changed: the first loop ends at 10 and not at 9. So it runs one round more, and that round stores to byte 8 of the stack, one byte past the array.
@@ -14,7 +15,7 @@ There lies the lowest byte of the copy of the guard. What is stored is 0.
 `claim_false`: so `Claim.Guarded`, which holds for `bytesum`, is false for `bytefar`, whatever number of steps and whatever result one writes into it.
 
 Sections 1 to 4 are the proof of `bytesum`, with the round i = 8 added and without the result. How such a proof works: docs/by-hand/false-claim.md. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.bytefar
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

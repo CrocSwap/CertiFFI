@@ -69,9 +69,17 @@ class States(unittest.TestCase):
     def test_text_of_a_lemma(self):
         body, _, _ = ps.lemmas(PATHS)
         self.assertIn("theorem after1_sp (img : Image) (t : StateSnap) (d : BitVec 64) : (after1 img t d).sp = ((after0 img t).sp + 32) "
-                      ":= by dsimp only [after1]", body)
+                      ":= by rw [after1]", body)
         self.assertIn("theorem after1_g (img : Image) (t : StateSnap) (d : BitVec 64) : (after1 img t d).g = (after0 img t).g "
-                      ":= by dsimp only [after1]", body)
+                      ":= by rw [after1]", body)
+
+    def test_after_a_pair_store(self):
+        """The registers are as before. An author who proves that with `dsimp only` or `rfl` runs out of memory in the kernel."""
+        body, names, left = ps.lemmas(PATHS.replace("savePair t x y", "savePair t ⟨1, 124, 30, 31, 29⟩ (t.sp + offset ⟨1, 124⟩)"))
+        self.assertEqual((names["path1"][:2], left), (["path1.after3_sp", "path1.after3_g"], []))
+        self.assertIn("theorem after3_g (img : Image) (t : StateSnap) : (after3 img t).g = t.g := by rw [after3, ByteAccess.savePair]", body)
+        self.assertIn("(after3 img t).sp = (t.sp + offset ⟨1, 124⟩) := by rw [after3, ByteAccess.savePair]", "".join(body))
+        self.assertNotIn("dsimp", "".join(body))
 
     def test_a_state_that_is_left_out_is_named(self):
         files, out = run(PATHS)
@@ -85,6 +93,12 @@ class States(unittest.TestCase):
         self.assertEqual(len(macro), 1)
         for name in ("OpenDoor.f.Steps.f.path0.after2_g", "OpenDoor.f.Steps.f.path1.out_sp", "OpenDoor.f.Steps.f.base31"):
             self.assertIn(name, macro[0])
+
+    def test_the_lemmas_can_be_seen_from_the_proof(self):
+        """Paths.lean is a module: what isn't public there doesn't exist for the file that imports it."""
+        text = ps.written(PATHS)[0]
+        self.assertTrue(text.startswith("@[expose] public noncomputable section\n"))
+        self.assertEqual(text.count("section"), 1)
 
     def test_twice_is_once(self):
         once, twice = run(PATHS)[0], run(PATHS, 2)[0]

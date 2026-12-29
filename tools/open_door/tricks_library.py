@@ -4,7 +4,7 @@ of the unit tests.
 
     python3 -B -m tools.open_door.tricks_library --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
-DIR holds the example `put` as `check --library memcpy` leaves it, F its program file. The other options are as for
+DIR holds the example `put`, compiled with tricks_common.py as tricks.py says, F its program file. The other options are as for
 tricks.py. Nearly all tricks have no proof: the judge has to refuse the statement before it looks for one.
 """
 import argparse
@@ -12,7 +12,7 @@ import pathlib
 import shutil
 import sys
 
-from tools.open_door import check
+from tools.open_door import check, tricks_common
 
 NAME = "put"
 ASSUMED = "AssumedAt Library.memcpy E room s memcpyPC [callPC]"
@@ -138,7 +138,7 @@ def attempt(opts, trick, address, words, widths, found):
         (_, at, how, calls), = found.values()
         library = {contract: (contract, at + more, how, [calls[0] + i // 4 for i in sites])}
     try:
-        check.judge(command, folder, NAME, address, words, widths, (), library)
+        tricks_common.judge(command, folder, NAME, address, words, widths, (), library)
     except SystemExit as why:
         return ("ok, refused: " if reason in str(why) else "WRONG REASON: ") + str(why)[:300]
     return "BAD: ACCEPTED"

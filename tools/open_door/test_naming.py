@@ -16,6 +16,7 @@ from unittest import mock
 from . import check, listing, memory, naming, paths, states
 from .test_check import bl, deps
 from .test_open_door import ADD, PAGE, PC, RET
+from tools.open_door.test_check import judges, without_lean  # noqa: E402
 
 SUB = 0xCB010000                                   # sub x0, x0, x1
 LOCAL, GLOBAL = 0, 1
@@ -45,6 +46,10 @@ def program(rows, codes):
     table = (row(*[0] * 10) + row(0, 1, 6, PC, PAGE, len(code), 0, 0, 4, 0) + row(0, 2, 0, 0, sym, len(symbols), 3, 1, 8, 24)
              + row(0, 3, 0, 0, strings, len(names), 0, 0, 1, 0))
     return (head + load).ljust(PAGE, b"\0") + code + symbols + names + table
+
+
+def setUpModule():
+    without_lean()
 
 
 class NamingTests(unittest.TestCase):
@@ -305,7 +310,7 @@ class NamingTests(unittest.TestCase):
             (self.dir / "OpenDoor" / name).mkdir(parents=True, exist_ok=True)
             for part in check.PARTS:
                 (self.dir / "OpenDoor" / name / f"{part}.lean").write_text("-- nothing\n")
-        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else deps())) as run:
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if judges(a[0]) else deps())) as run:
             return *self.command(check, "--elf", self.elf, "--dir", self.dir, "--lean", "lean", *options), run
 
     def listings(self):

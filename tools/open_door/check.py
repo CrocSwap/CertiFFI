@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check a proof by hand: compile every file, then let a program of the tool judge the compiled result.
+"""Check a proof by hand: compile every file, sealed, then let a program of the tool judge what Lean has made of it.
 
     python3 -B -m tools.open_door.check --elf F --function NAME --dir DIR
 
@@ -58,7 +58,7 @@ program file has another name for it). It brings no files. The statement then as
 of the call, by the premise `Claim.Library.AssumedAt`, and ends with `EndedLibrary`. The check compares the address and all
 BLs to it with the program file, and asks for Example.can_hold. Without --library a statement that speaks of assumed library
 functions is refused. The verdict says CONDITIONAL and names the functions. Not together with --callee or --assumed.
-A call through the dynamic linker is refused: its first call may run the loader. Link the program with -static.
+A call through the dynamic linker is refused: its first call may run the loader. Link the program with -static. (With --joint it is allowed if the loader fills the table of addresses at the start and closes it for writing: -z relro -z now.)
 A program with fixed addresses that uses shared libraries is read, if every place that the loader writes lies outside its code (constants.py).
 
 Give --constant NAME for each table or text of the program file that the function reads, in the order in which the statement
@@ -69,6 +69,11 @@ another segment shares, and bytes of the code (constants.py). Without --constant
 words of the library is refused. Together with --callee, each proved callee may read a subset of these constants, and every constant is checked
 against the code of every called function too. Not yet together with --assumed or --library, or with --callee and --never at once. In a file that Linux may load at any address not together with --callee either.
 
+Give --joint if the statement is `Claim.Joint.CertifiedJoint`, one claim that holds everything a function needs at once. This version accepts a small part of it:
+a program with fixed addresses, one array of bytes that is only read and ends at the first 0 (perhaps NULL), one result in one register, and strlen, given with
+--library strlen, whose contract is assumed. A name of the claim that this version does not accept is refused, and the message says which.
+The example is docs/by-hand/examples/text_size.
+
 --assumed has a second form. If the description in NAME's Memory.lean says `assumes F`, the statement assumes F by a description of its own:
 DIR/OpenDoor/F/Memory.lean, which `memory --assumed` writes, and DIR/OpenDoor/F/Model.lean, in which the author says what F does. Give
 --assumed F for each, in the order of the description. The statement must be Memory.CertifiedWith (`memory --example` writes it), and this
@@ -76,8 +81,13 @@ script takes the address of F and all calls of it from the program file. The ver
 model with the code of F; what a plain look at that code shows is printed as a remark. Not together with --callee, --library, --constant or --never.
 
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
-Lean runs commands in a file while it compiles it. So this script runs the code of all these files on your computer. It
-refuses the usual words for that, but don't use it on files from somebody whom you don't trust.
+
+SEALED. Lean runs commands in a file while it compiles it, and somebody who looks for a way can hide such a command from the list of refused words.
+So Lean gets a new copy of the files, and before it starts, it gives up the network, new processes and every file but this copy, Lean, the
+library and the system's own libraries (sealed.py). It can write only into a new empty folder. The judging program runs outside, and reads only a text of what was compiled. This
+needs Linux 6.2 or later. Where it does not work, nothing starts, unless you write --not-sealed. Do that only with files that you trust. The seal protects your
+computer, not the proof: that is decided by Lean's kernel, and by the comparison with your program file. It protects only while this command runs:
+if you open a proof file in an editor or compile it yourself, its code runs without the seal.
 """
 import argparse
 import contextlib
@@ -85,9 +95,9 @@ import functools
 import hashlib
 import io
 import json
+import os
 import pathlib
 import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -95,6 +105,7 @@ import tempfile
 import traceback
 
 PARTS = ("Paths", "Proof", "Example")
+COMPILED = (".olean", ".olean.server", ".olean.private", ".ir", ".ir.sig")       # What Lean can write for one file.
 # No further file of the author has one of these names, also not with other capitals: on some computers that is the same file.
 RESERVED = ("Paths", "Memory", "Model", "Proof", "Example")
 MOST_BYTES = 16384      # Of all constants together. The judge gets them on its command line, where Linux allows 128 KiB for one argument.
@@ -142,7 +153,7 @@ HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JUDGE = pathlib.Path(__file__).resolve().with_name("judge.lean")
 sys.path.insert(0, str(ROOT))
-from tools.open_door import constants, listing, naming, shifted, stubs, vectors  # noqa: E402
+from tools.open_door import constants, listing, naming, sealed, shifted, stack_guard, stubs, variables, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
@@ -209,6 +220,10 @@ def imports(text):
 
 # Lake is asked for these without their names, or they come with Lean, or `only_own` looks at them.
 KNOWN = ("OpenDoor", "CertiFFI", "Init", "Std", "Lean", "Lake")
+EXPORT = pathlib.Path(__file__).resolve().with_name("as_text.lean")
+CLOSED = ("SEALED: while Lean works on these files, code in them has no network, can't start another process, can read only them, Lean, the library and the system's own libraries, and can write only "
+          "into a new empty folder.")
+OPEN = "NOT SEALED, as you asked with --not-sealed: Lean runs the code in these files with all your rights. Do this only with files that you trust."
 
 
 def current_library(files=()):
@@ -236,18 +251,105 @@ def current_library(files=()):
 
 
 def lean_command(folder, files=()):
-    """The lean of this checkout, with its built library and DIR on the search path."""
+    """The lean of this checkout and the folders of its built library."""
     current_library(files)
     done = subprocess.run(["lake", "env", "printenv", "LEAN", "LEAN_PATH"], cwd=ROOT, text=True, capture_output=True)
     if done.returncode != 0 or len(done.stdout.split()) != 2:
         raise SystemExit("ERROR: lake env failed in this checkout:\n" + done.stderr)
     lean, path = done.stdout.split()
-    return ["env", f"LEAN_PATH={path}:{folder}", lean]
+    return lean, path.split(":")
+
+
+def asked(command, folder):
+    """The program behind --lean and its folders of compiled modules, without DIR. The command itself, for example `lake env lean`, starts other programs, and in
+    the seal nothing can do that. So it runs once, here, on a file of this tool, and says what it would start."""
+    done = subprocess.run([*command, "--run", str(EXPORT)], cwd=ROOT, text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    lines = done.stdout.splitlines()
+    if done.returncode or len(lines) < 2:
+        raise SystemExit("ERROR: the command after --lean does not run lean:\n" + (done.stdout + done.stderr)[-3000:])
+    places = [(ROOT / place).resolve() for place in lines[-1].split(":") if place]
+    return lines[-2], [str(place) for place in places if place != folder]
+
+
+class Lean:
+    """Lean on files of somebody else: sealed, or with --not-sealed as an ordinary program. `path`: the library, never DIR."""
+    def __init__(self, program, path, closed=True, minutes=60, memory=12000):
+        self.program, self.path, self.closed, self.seconds, self.memory = program, path, closed, 60 * minutes, memory
+
+    def outside(self):
+        """The command for the judging program. It has the library on its path and no file of the author."""
+        # PURGE_DELAY: Lean gives memory back at once. For a long proof that is more than a gigabyte less.
+        return ["env", f"LEAN_PATH={':'.join(self.path)}", "MIMALLOC_PURGE_DELAY=0", self.program]
+
+    def start(self, folder, read, args, goal=None, names=()):
+        """Lean with `args(out)`, where `out` is a file in a new folder. It can read `folder` and `read`. If it ends well, the files `names` go beside `goal`."""
+        with tempfile.TemporaryDirectory() as new:
+            given = args(str(pathlib.Path(new) / goal.name) if goal else None)
+            if self.closed:
+                try:
+                    status, said = sealed.run(self.program, given, folder, new, [folder, *read], [*self.path, folder], self.seconds, self.memory,
+                                              {k: os.environ[k] for k in ("LEAN_NUM_THREADS",) if k in os.environ})
+                except sealed.NotSealed as why:
+                    raise SystemExit(f"NOT CHECKED: this computer can't seal Lean: {why}.\nLean runs code in a proof file while it compiles the file, so it was not "
+                                     "started. If you trust these files, for example because they are your own, add --not-sealed.") from None
+            else:
+                done = subprocess.run(["env", f"LEAN_PATH={':'.join([*self.path, str(folder)])}", self.program, *given], cwd=folder, stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                status, said = done.returncode, sealed.plain(done.stdout.decode("utf-8", "replace"))
+            if goal and not status:
+                try:
+                    sealed.take(new, names, goal.parent)
+                except sealed.NotSealed as why:
+                    raise SystemExit(f"NOT CHECKED: Lean left something behind that is no compiled file: {why}") from None
+            return status, said
+
 
 
 def run(command, folder, file, *more):
+    if isinstance(command, Lean):
+        goal, rest = None, list(more)
+        if "-o" in rest:
+            at = rest.index("-o")
+            goal = pathlib.Path(rest[at + 1])
+            del rest[at:at + 2]
+        return command.start(folder, [file], lambda out: [str(file), *rest, *(["-o", out] if goal else [])], goal, [goal.stem + end for end in COMPILED] if goal else ())
     done = subprocess.run([*command, str(file), *more], cwd=folder, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     return done.returncode, done.stdout
+
+
+def quoted(text):
+    """Words of Lean, each line with a mark in front: a message can hold any text of the author."""
+    return "\n".join("  | " + line for line in text.strip("\n").split("\n"))
+
+
+def as_text(command, folder, modules, goal):
+    """Write the constants of these compiled modules to `goal`, as text."""
+    if isinstance(command, Lean):
+        status, said = command.start(folder, [EXPORT], lambda out: ["--run", str(EXPORT), out, *modules], goal, [goal.name])
+    else:
+        status, said = run([*command, "--run"], folder, EXPORT, str(goal), *modules)
+    if status:
+        raise SystemExit(f"NOT CHECKED: Lean can't load the compiled files together:\n{quoted(said[-3000:])}")
+
+
+def imported(command, folder, file):
+    """The modules that a file imports, as Lean itself reads its head. This loads nothing and runs nothing of the file."""
+    status, text = run(command, folder, file, "--deps-json")
+    try:
+        answer, = json.loads(text.strip().splitlines()[-1])["imports"]
+        names = [row["module"] for row in answer["result"]["imports"]]
+        if status or answer["errors"]:
+            raise ValueError
+    except (IndexError, KeyError, TypeError, ValueError):
+        raise SystemExit(f"NOT CHECKED: Lean can't say what {file.relative_to(folder)} imports:\n{quoted(text[-3000:])}")
+    return names
+
+
+def for_judge(command, folder, modules, place, imports_of=None):
+    """What judge.lean reads in the folder `place`: the text of these modules, and what each imports."""
+    said = imports_of or {m: imported(command, folder, folder.joinpath(*m.split(".")).with_suffix(".lean")) for m in modules}
+    (place / "imports").write_text("".join(" ".join([m, *said[m]]) + "\n" for m in modules), encoding="utf-8")
+    as_text(command, folder, modules, place / "text")
 
 
 def passed_over(lines, i):
@@ -267,7 +369,7 @@ def proof_files(folder, name):
         if part in way:
             raise SystemExit(f"NOT CHECKED: these files import each other in a circle: {' -> '.join([*way[way.index(part):], part])}. Nothing was compiled")
         if not file.is_file():
-            raise SystemExit(f"ERROR: missing: {file}")
+            raise SystemExit(f"ERROR: missing: {file.relative_to(folder)}")
         way.append(part)
         for module in imports(file.read_text(encoding="utf-8")):
             other = module.removeprefix(f"OpenDoor.{name}.")
@@ -305,14 +407,12 @@ def sources(folder, name, parts=PARTS):
     memory = base / name / "Memory.lean"
     if not parts:           # Assumed by its description.
         files = [memory, base / name / "Model.lean"]
-    for old in memory.parent.glob("Memory.olean*"):
-        old.unlink()
     if len(parts) > 1:
         files += [*([memory] if memory.is_file() else []), *proof_files(folder, name)]
     more = further(folder, name, files)
     for file in files:
         if not file.is_file():
-            raise SystemExit(f"ERROR: missing: {file}")
+            raise SystemExit(f"ERROR: missing: {file.relative_to(folder)}")
         # NAME.lean is compared with what `listing` writes. Of the macro line that `paths` writes, only the whole line is passed over.
         lines = file.read_text(encoding="utf-8").split("\n")
         steps = file.parent == base / name and file.stem in ("Paths", *more)
@@ -367,19 +467,14 @@ def strangers(folder):
 def only_own(command, folder, files, whole=()):
     """Stop before Lean compiles anything, unless `files` import only each other and modules that don't stand in DIR. Loading a compiled
     module can run code of its author. Lean itself says what a file imports: --deps-json reads the head and loads nothing.
-    `whole`: the assumed functions whose Memory.lean `described` has compared to the last character. Only such a function's own Model.lean may import it."""
+    `whole`: the assumed functions whose Memory.lean `described` has compared to the last character. Only such a function's own Model.lean may import it.
+    Returns what each module imports. The judging program needs that, and must not take it from a compiled file."""
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     own = {file.relative_to(folder).with_suffix("").parts for file in files}
+    found = {}
     for file in files:
-        status, text = run(command, folder, file, "--deps-json")
-        try:
-            answer, = json.loads(text.strip().splitlines()[-1])["imports"]
-            names = [row["module"] for row in answer["result"]["imports"]]
-            if status or answer["errors"]:
-                raise ValueError
-        except (IndexError, KeyError, TypeError, ValueError):
-            raise SystemExit(f"NOT CHECKED: Lean can't say what {file.relative_to(folder)} imports:\n{text[-3000:]}")
+        names = found[".".join(file.relative_to(folder).with_suffix("").parts)] = imported(command, folder, file)
         for name in names:
             # A part in «» can hold a dot or a slash: `OpenDoor.«f.0»` and `OpenDoor.f.«0»` are two files.
             parts = tuple(a or b for a, b in re.findall(r"«([^»]*)»|([^.«»]+)", name))
@@ -391,6 +486,7 @@ def only_own(command, folder, files, whole=()):
             # `current_library` asks lake only for what `imports` finds. A module that it misses could be an old one.
             if parts[0] not in KNOWN and name not in imports(file.read_text(encoding="utf-8")):
                 raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name} in a form that this check can't read. Write it as `import {name}`, on a line of its own")
+    return found
 
 
 def through_registers(data, name, asked=(), callees=()):
@@ -405,8 +501,8 @@ CLAIMS = "CertiFFI.Card.Entry.CallSafety.Claim."
 # says more, `Memory.WhenInterrupted` is about interrupted calls, and a `Satisfiable` says nothing of a run.
 ONE_RUN = frozenset(CLAIMS + n for n in (
     "Scalar", "Exact", "Frame", "Calls", "Array", "ArrayLoop", "NumberLoop", "Tables", "TwoArrays", "Search", "SearchTwo", "Records",
-    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Memory.WorksWith", "Memory.CertifiedWith", "Guarded",
-    "Memory.WorksVector", "Memory.CertifiedVector", "FrameSigned", "Memory.WorksSigned"))
+    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Memory.WorksWith", "Memory.CertifiedWith", "Memory.WorksGuarded", "Memory.CertifiedGuarded", "Guarded",
+    "Memory.WorksVector", "Memory.CertifiedVector", "FrameSigned", "Memory.WorksSigned", "Memory.WorksVars", "Memory.CertifiedVars", "Joint.CertifiedJoint"))
 SIGNED = frozenset(CLAIMS + n for n in ("FrameSigned", "Memory.WorksSigned"))
 VECTOR = frozenset(CLAIMS + n for n in ("Memory.WorksVector", "Memory.CertifiedVector"))
 RESULTS = ("none", "integer", "pointer")
@@ -444,9 +540,10 @@ def vector_lines(claim, used, result):
             "- As a rule, a function that calls this one needs this claim text, too."]
 
 
-def limits(claim, assumed=(), shown=False, signed=False):
+def limits(claim, assumed=(), shown=False, signed=False, room=()):
     """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or "".
-    `shown`: the judge has checked that the conditions can hold together; "but_assumed": all but those about assumed functions."""
+    `shown`: the judge has checked that the conditions can hold together; "but_assumed": all but those about assumed functions.
+    `room`: assumed functions at a fixed place, for which the example of the joint claim shows only that there is room for their code."""
     lines = ["WHAT THIS DOES NOT COVER. Say it in your answer, too:"]
     if claim.startswith(CLAIMS) and claim.endswith("Satisfiable"):
         lines.insert(0, "This statement says only that a start state exists. It says nothing about what the function does.")
@@ -455,7 +552,8 @@ def limits(claim, assumed=(), shown=False, signed=False):
         lines += [f"- {'If the assumptions above hold, the' if assumed else 'The'} theorem says: for every call that meets its conditions {there} "
                   "It does not say that every run goes this way."
                   + (" Shown is that at least one start state meets the other conditions. That the assumption can hold in such a state isn't shown." if shown == "but_assumed" else
-                     " Shown is that at least one start state meets the conditions. It can be a special one, such as an empty array." if shown else ""),
+                     " Shown is that at least one start state meets the conditions. It can be a special one, such as an empty array." if shown else "")
+                  + (f" For {listed(room)} it shows only that there is room for the code: not that code stands there in this call, and not that the assumption holds in it." if room else ""),
                   "- Interrupted calls. On Linux an interrupt can come at any time. For a call that is stopped by an interrupt, a page "
                   "fault or a signal, this check shows nothing. That is a limit of the proof, not a fault found in the function."]
     else:
@@ -479,7 +577,7 @@ def limits(claim, assumed=(), shown=False, signed=False):
         "- The code is in memory at its address, with exactly the bytes in the file. All pages that the call uses are in memory "
         "when it begins, and those that it writes are writable.",
         "- No other thread, other process, signal handler or device changes the code, or memory that the function reads or writes."] + (
-        [f"- {'A called function' if claim not in SIGNED else 'The function, or one that it calls,' if signed else 'The function'} signs its return address. The chip signs with the method QARMA3, not with QARMA5 or a method of its maker, and neither the "
+        [f"- {'The function, or one that it calls,' if signed and (claim in SIGNED or claim in (CLAIMS + 'Memory.CertifiedGuarded', CLAIMS + 'Joint.CertifiedJoint')) else 'The function' if claim in SIGNED else 'A called function'} signs its return address. The chip signs with the method QARMA3, not with QARMA5 or a method of its maker, and neither the "
          "system nor the firmware stops these instructions. Read \"Branch protection\" in docs/MATRIX.md.",
          "- The return address is an ordinary one: all bits above the address space of the program are 0."] if claim in SIGNED or signed else [])
 
@@ -544,7 +642,8 @@ def library_calls(elf, name, chosen):
     calls = listing.describe(elf, name)[0]["calls"]
     for call in calls:
         at = call["address"]
-        # The table of symbols can give any name to a stub. What runs there is what the entry for the loader, or for the IFUNC, says.
+        # A second name at the stub does not count. For a function of another library the name comes from the entry for the loader. For an IFUNC the entry
+        # gives the address of its chooser, and the symbol table the name.
         names, stub = entries.get(at, set()), listing.linked._stub(data, sections, segments, picked, at)
         other = stubs.name(constants.Fixed(data), at) if constants.with_loader(data) and not stub else None
         if other is not None and (mine := sorted(wanted.keys() & {other, *names})):
@@ -559,6 +658,10 @@ def library_calls(elf, name, chosen):
             raise SystemExit(f"ERROR: instruction {call['index']} of {name} goes to {given} by a plain branch (a tail call). That isn't supported here")
         if address <= at < address + 4 * len(words):
             raise SystemExit(f"ERROR: {given} lies inside {name}")
+        try:
+            listing.in_memory(data, sections, segments, given, at, bool(stub))
+        except ValueError as why:
+            raise SystemExit(f"ERROR: --library {given}: {why}") from None
         how = "a function with this name" if not stub else "the linker's stub of an IFUNC with this name: the program picks the code when it starts"
         old = found.setdefault(given, (wanted[given], at, how, []))
         if old[1] != at:
@@ -910,10 +1013,10 @@ def own_assumptions(elf, name, found, gone, never, registers):
                         deeper_lines(report, name, gone, never) if any(x["recorded"] for x in found) else [])
 
 
-def written(elf, name, loose=(), asked=()):
-    """What listing.py writes for this function, and the alignment of each access in it."""
+def written(elf, name, loose=(), asked=(), **more):
+    """What listing.py writes for this function, and the alignment of each access in it. `more`: never and places, see listing.describe."""
     try:
-        _, text = listing.describe(elf, name, loose, asked)
+        _, text = listing.describe(elf, name, loose, asked, **more)
     except ValueError as exc:
         raise SystemExit(f"ERROR: {exc}") from None
     if text is None:
@@ -922,6 +1025,16 @@ def written(elf, name, loose=(), asked=()):
     line, = re.findall(r"^def width .*$", text, re.M)
     known = {int(i): int(w) for i, w in re.findall(r"if i = (\d+) then (\d+) else", line)}
     return text, [known.get(i, 1) for i in range(count)]
+
+
+def claims_open():
+    """The names in `claimsOpen` of judge.lean: claims beside the joint one that not every version supports."""
+    return set(re.findall(r"`(\w+)", re.search(r"^def claimsOpen : List Name := \[(.*)\]$", JUDGE.read_text(encoding="utf-8"), re.M)[1]))
+
+
+def claim_open(claim, what):
+    if claim not in claims_open():
+        raise SystemExit(f"ERROR: {what}: this check does not support that claim yet")
 
 
 def constants_of(data, asked, codes):
@@ -942,6 +1055,14 @@ def constants_of(data, asked, codes):
         return constants.read(data, wanted, codes)
     except ValueError as why:
         raise SystemExit(f"ERROR: --constant: {why}") from None
+
+
+def variables_of(data, asked, codes):
+    """The variables given with --variable, read from the program file."""
+    try:
+        return variables.read(data, [variables.asked(text) for text in asked], codes) if asked else []
+    except ValueError as why:
+        raise SystemExit(f"ERROR: --variable: {why}") from None
 
 
 def same_constants(data, files, name, found, exact=True):
@@ -1011,7 +1132,7 @@ def constant_lines(found, asked, moved=False):
             "so that the program can't write to them. The program itself, its start code or a debugger can change that, and this command does not check it."]
 
 
-def data_line(elf, name, compared=False, asked=()):
+def data_line(elf, name, compared=False, asked=(), slot=None, places=False):
     """A line for every function that computes the address of data in the program file, or None. It depends on the
     instructions only, so a proof cannot make it disappear."""
     report, _ = listing.describe(elf, name, asked=asked)
@@ -1020,7 +1141,10 @@ def data_line(elf, name, compared=False, asked=()):
         return None
     where = f"instruction {found[0]}" if len(found) == 1 else f"instructions {', '.join(found[:-1])} and {found[-1]}"
     return f"The code takes addresses in the program file ({where}). " + (
-        "Of the data there, only the constants named above were compared." if compared else "No data bytes were compared.")
+        ("Of the variables named above, only place and size were compared, not what they contain. " + ("Besides, only the constants named above were compared." if compared else
+                                                                                                    "No data bytes were compared.")) if places else
+        "Of the data there, only the constants named above were compared." if compared else "No data bytes were compared.") + (
+        f" Of the place at {slot:#x} the kernel has compared where it stands, not what the loader writes there." if slot is not None else "")
 
 
 def landing_lines(data):
@@ -1048,7 +1172,7 @@ def loader_lines(data, name):
             f"name {name}, a library that calls it by name can run other code, and this result is not about that."]
 
 
-def moved_lines(data, name, address):
+def moved_lines(data, name, address, slot=None, joint=False):
     """What is said and trusted besides, if Linux chooses the address of the file."""
     if not shifted.movable(data):
         return []
@@ -1058,10 +1182,24 @@ def moved_lines(data, name, address):
             f"TRUSTED FOR THIS, not proved: {shifted.TRUST}",
             (f"The file names the loader {loader}." if loader else "The file names no loader. A library is loaded by the loader of the program that uses it, and in a static program the start code of the program itself does this work.")
             + f" If Linux starts another loader, if the loader takes another library of the same name, or if another file takes over the name {name}, a call can run other code, and this result is not about it.",
-            "Example.can_hold shows that the conditions can hold for ONE load address, 0x10000000, which this script chose. It is an example, not a proof for all."]
+            *(["Example.can_hold shows that the conditions can hold for ONE load address, 0x10000000, which this script chose. It is an example, not a proof for all."]
+              if slot is None and not joint else [])]
 
 
-def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}):
+def guards(data, edges, code):
+    """(the slot, if one of the functions reads the stack guard; the functions that read it; {function: all functions that it reaches, each once}).
+    `code`: {function: (address, words)}, the function itself first, and each one before those that it calls. `edges`: what paths.reached says."""
+    reaches = {}
+    for fn in reversed(code):
+        reaches[fn] = list(dict.fromkeys(r for d in edges.get(fn, ()) for r in (*reaches[d], d)))
+    if not shifted.movable(data):
+        return None, [], reaches
+    file = shifted.File(data)
+    reading = [fn for fn, (at, words) in code.items() if stack_guard.used(file, at, words, shifted._find_adrp_use) is not None]
+    return stack_guard.slot(file) if reading else None, reading, reaches
+
+
+def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}, slot=None, guard_reads=(), callee_reaches={}, places=(), joint=None, imports_of=None):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:"
@@ -1069,28 +1207,45 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
             for c, a, ws, xs, p in callees]
     more += [f"library:{contract}:{at}:{','.join(str(address + 4 * i) for i in sites)}" for contract, at, _, sites in library.values()]
     more += ["anywhere"] if moved else []
+    if slot is not None:
+        more.append(f"guard:{slot}")
+        if callees:
+            more.append(f"guard-reads:{','.join(guard_reads or (name,))}")
+            for c, *_ in callees:
+                more.append(f"callee-reaches:{c}:{','.join(callee_reaches.get(c, ()))}")
     for f, (at, sites, writer) in modelled.items():
         returns = f"{writer.m.returns[1]}.{writer.m.returns[0]}" if writer.m.returns else "void"
         more.append(f"described:{f}:{at}:{writer.m.stack}:{returns}:{','.join(map(str, sites))}")
     more += [f"constant:{c.at}:{','.join(map(str, c.raw))}" for c in given]
+    more += [f"variable:{v.name}:{v.at}:{v.size}:{'rw' if v.can_write else 'ro'}" for v in places]
+    more += [joint] if joint else []
     more += [f"--alone:{fn}:{part}:{file}" for (fn, part), file in alone.items()]
     more += [f"files:{fn}:{','.join(names)}" for fn, names in added.items() if names]
-    status, text = run([*command, "--run"], folder, JUDGE, name, str(folder), str(address),
-                       ",".join(map(str, words)), ",".join(map(str, widths)), *more)
+    modules = [f"OpenDoor.{f}.{part}" for f in modelled for part in ("Memory", "Model")]
+    for fn, whole in (*((c, p) for c, *_, p in callees), (name, True)):
+        memory = (folder / "OpenDoor" / fn / "Memory.olean").is_file()
+        if memory and whole and (fn, "Memory") not in alone:
+            raise SystemExit(f"NOT CHECKED: the description in OpenDoor/{fn}/Memory.lean was not compiled alone")
+        parts = ["Paths", *(["Memory"] if memory else []), *added.get(fn, ()), "Proof", "Example"] if whole else ["Paths"]
+        modules += [f"OpenDoor.{fn}", *(f"OpenDoor.{fn}.{part}" for part in parts)]
+    with tempfile.TemporaryDirectory() as place:
+        for_judge(command, folder, modules, pathlib.Path(place), imports_of)
+        status, text = run([*(command.outside() if isinstance(command, Lean) else command), "--run"], ROOT, JUDGE, name, place, str(address),
+                           ",".join(map(str, words)), ",".join(map(str, widths)), *more)
     try:
         result = json.loads(text.strip().splitlines()[-1])
     except (IndexError, ValueError):
-        raise SystemExit("NOT CHECKED: the judging program broke off:\n" + text[-3000:])
+        raise SystemExit("NOT CHECKED: the judging program broke off:\n" + quoted(sealed.plain(text[-3000:])))
     if status != 0 or "failed" in result:
-        raise SystemExit(f"NOT CHECKED: {result.get('failed', text[-3000:])}")
-    return result
+        raise SystemExit("NOT CHECKED: " + (marked(result["failed"]) if "failed" in result else quoted(sealed.plain(text[-3000:]))))
+    return marked(result)
 
 
 def compile_file(command, folder, file):
     status, text = run(command, folder, file, "-o", str(file.with_suffix(".olean")))
     print(f"{'FAILED' if status else 'ok    '} {file.relative_to(folder)}", flush=True)
     if status:
-        print(text)
+        print(f"What Lean says. Words of the file can be among it:\n{quoted(text)}")
         writer = {"Paths": "paths", "Memory": "memory"}.get(file.stem) if file.parent != folder / "OpenDoor" else None
         raise SystemExit("NOT CHECKED: Lean does not accept this file" + (
             f". If `{writer}` wrote it with an older version of the library, your proof need not be at fault: run `{writer}` again"
@@ -1100,7 +1255,7 @@ def compile_file(command, folder, file):
 def compile_all(command, folder, files, memories, modelled, own):
     """Compile all files. Behind the listings, and before Lean reads any other file of the author, each description of a memory is compiled alone, those of
     called functions first. For an assumed function a stand-in with the type of its model follows. While this happens the compiled files must stand where
-    Lean looks for these modules; then they go to the folder `own`. Returns their places, for the judging program."""
+    Lean looks for these modules. A text of each goes to the folder `own`, and the compiled files are deleted. Returns the places of the texts, for the judging program."""
     listings = [file for file in files if file.parent == folder / "OpenDoor"]
     for file in listings:
         compile_file(command, folder, file)
@@ -1116,17 +1271,39 @@ def compile_all(command, folder, files, memories, modelled, own):
         source = own / "OpenDoor" / fn / f"{part}.lean"         # With --root the module has the name of the author's, and so do names that Lean makes.
         source.parent.mkdir(parents=True, exist_ok=True)
         source.write_text(text, encoding="utf-8")
-        alone[fn, part] = folder / "OpenDoor" / fn / f"{part}.olean"
-        status, said = run(command, folder, source, f"--root={own}", "-o", str(alone[fn, part]))
+        alone[fn, part] = own / "OpenDoor" / fn / f"{part}.text"
+        status, said = run(command, folder, source, f"--root={own}", "-o", str(folder / "OpenDoor" / fn / f"{part}.olean"))
         if status:
-            raise SystemExit(f"NOT CHECKED: Lean does not accept the description of the memory of {fn}:\n{said[-3000:]}")
-    for (fn, part), file in alone.items():
-        alone[fn, part] = own / "OpenDoor" / fn / file.name
-        shutil.move(file, alone[fn, part])
+            raise SystemExit(f"NOT CHECKED: Lean does not accept the description of the memory of {fn}:\n{quoted(said[-3000:])}")
+    for (fn, part), text in alone.items():
+        as_text(command, folder, [f"OpenDoor.{fn}.{part}"], text)
+    for fn, part in alone:
+        for end in COMPILED:
+            (folder / "OpenDoor" / fn / f"{part}{end}").unlink(missing_ok=True)
     for file in files:
         if file not in listings:
             compile_file(command, folder, file)
     return alone
+
+
+def judged(opts, folder, files, name, address, words, widths, callees, memories, modelled={}, **more):
+    """The part of a check in which Lean runs. Each way through `check` comes here, also the one of joint.py: nothing else starts Lean on files of the author, so none can forget the seal.
+    `more`: for `judge`."""
+    given_dir = opts.dir.resolve()
+    if found := strangers(given_dir):
+        raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
+    command = Lean(*(asked(opts.lean.split(), given_dir) if opts.lean else lean_command(folder, files)), not opts.not_sealed, opts.most_minutes, opts.most_memory)
+    print(OPEN if opts.not_sealed else CLOSED, flush=True)
+    with tempfile.TemporaryDirectory() as new:
+        # Lean sees only this copy of the files that are checked. So nothing that an earlier run left behind counts, and DIR stays as it is.
+        work, own = pathlib.Path(new).resolve() / "proof", pathlib.Path(new).resolve() / "alone"
+        copies = [work / file.relative_to(folder) for file in files]
+        for file, copy in zip(files, copies, strict=True):
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(file.read_bytes())
+        imports_of = only_own(command, work, copies, tuple(modelled))
+        alone = compile_all(command, work, copies, memories, modelled, own)
+        return judge(command, work, name, address, words, widths, callees, modelled=modelled, alone=alone, imports_of=imports_of, **more)
 
 
 def main():
@@ -1141,14 +1318,51 @@ def main():
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="a function that this one calls and that nobody has proved. If the description of your function says `assumes`, give the same names in the same order. Otherwise its claim is a premise of `result`, which must be Scalar, Calls or ArrayCalls")
     parser.add_argument("--library", action="append", default=[], metavar="NAME",
-                        help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name")
+                        help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name. With --joint: strlen, and no other")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a table or text of the program file that the statement names, in its order; NAME=ADDRESS:BYTES without a symbol")
+    parser.add_argument("--variable", action="append", default=[], metavar="NAME",
+                        help=argparse.SUPPRESS)              # Refused below: `claimsOpen` in judge.lean.
+    parser.add_argument("--joint", action="store_true",
+                        help="the statement is Claim.Joint.CertifiedJoint, the one claim that takes everything together. This version accepts a small part of it: fixed addresses, one text that is only read, a call of strlen (--library strlen). The rest is refused by its name")
     parser.add_argument("--result", choices=RESULTS, help="what the function returns by its declaration; needed if it uses vector registers")
-    parser.add_argument("--lean", help="a command that runs lean with DIR on its search path, in place of lake")
+    parser.add_argument("--lean", help="a command that runs lean with the library on its search path, in place of lake. It only says which lean and which library: options, programs and limits in it have no effect on the run. Put programs such as taskset or nice in front of python3")
+    parser.add_argument("--not-sealed", action="store_true", help="run the code in these files with all your rights; only for files that you trust")
+    parser.add_argument("--most-minutes", type=int, default=60, metavar="N", help="in the seal, stop Lean after this time for one file; 60 if not given")
+    parser.add_argument("--most-memory", type=int, default=12000, metavar="MB", help="in the seal, the memory that Lean can take for one file; 12000 if not given")
     opts = parser.parse_args()
-    folder, data = opts.dir.resolve(), opts.elf.read_bytes()
+    with tempfile.TemporaryDirectory() as new:
+        return checked(opts, pathlib.Path(new).resolve())
+
+
+def kept(source, folder, names):
+    """Copy to `folder` the Lean files of these functions that stand below `source`. Everything after this reads the copy, so a file that changes meanwhile
+    can't be tested in one version and compiled in another."""
+    for name in names:
+        base = source / "OpenDoor"
+        for file in [base / f"{name}.lean", *sorted((base / name).rglob("*.lean"))]:
+            if file.is_file():
+                copy = folder / file.relative_to(source)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    copy.write_bytes(file.read_bytes())
+                except OSError as why:
+                    raise SystemExit(f"NOT CHECKED: {file.relative_to(source)} can't be read: {why.strerror}") from None
+
+
+def checked(opts, place):
+    """The check itself. `place` is a new folder for the copies."""
+    given_dir, folder = opts.dir.resolve(), place / "given"
+    data = opts.elf.read_bytes()
+    opts.elf = place / "program" / opts.elf.name
+    opts.elf.parent.mkdir()
+    opts.elf.write_bytes(data)
+    folder.mkdir()
     name, opts.callee, opts.assumed, book = naming.take(data, opts.function, opts.callee, opts.assumed)
+    kept(given_dir, folder, dict.fromkeys([name, *opts.callee, *opts.assumed]))
+    from tools.open_door import joint
+    if opts.joint or shifted.movable(data) and "anywhere" in joint.opened() and joint.needed(opts):
+        return joint.answer(opts, folder, data, name, book)
     modelled = assumed_by_description(folder, name, opts.assumed)
     if modelled and (opts.callee or opts.library or opts.constant or opts.never):
         raise SystemExit(f"ERROR: {name} assumes {listed(modelled)} by a description. That doesn't go together with --callee, --library, --constant or --never yet")
@@ -1163,10 +1377,20 @@ def main():
     # The order of paths: what each one reaches comes before it.
     from tools.open_door import paths
     moved = shifted.movable(data)
-    if moved and (opts.assumed or modelled or opts.library or opts.never):
-        raise SystemExit("ERROR: --assumed, --library and --never are not supported yet for a file that is loaded at any address")
+    if moved and (opts.assumed or modelled or opts.library):
+        raise SystemExit("ERROR: --assumed and --library are not supported yet for a file that is loaded at any address")
     if moved and opts.constant and opts.callee:
         raise SystemExit("ERROR: --constant together with --callee is not supported yet for a file that is loaded at any address")
+    if stack_guard.FAIL in opts.callee:
+        raise SystemExit(f"ERROR: --callee {stack_guard.FAIL}: {stack_guard.FAIL} cannot be given with --callee; use --never {stack_guard.FAIL}")
+    if moved and opts.never:
+        claim_open("CertifiedGuarded", "--never is not supported yet for a file that is loaded at any address")
+    if opts.variable:
+        claim_open("CertifiedVars", "--variable")
+    if moved:
+        paths.only_guard(opts.never)
+    if opts.variable and (opts.callee or opts.assumed or opts.library or opts.never):
+        raise SystemExit("ERROR: --variable doesn't go together with --callee, --assumed, --library or --never yet")
     if opts.constant and (opts.assumed or opts.library):
         raise SystemExit("ERROR: --constant doesn't go together with --assumed or --library yet")
     if opts.constant and opts.callee and opts.never:
@@ -1182,12 +1406,15 @@ def main():
         from tools.open_door import memory_ways
         try:
             _, _, modelled = memory_ways.assumed_calls(opts.elf, name, folder, modelled)
+            for c, (at, *_) in modelled.items():              # Nobody reads its code. So this is the only place where its pages are looked at.
+                listing.in_memory(data, *listing.tables(data), c, at, False)
         except ValueError as why:
             raise SystemExit(f"ERROR: {name}: {why}") from None
-        order, gone = [], {}
+        order, gone, edges = [], {}, {}
     else:
         modelled = {}
-        order, _, gone = paths.reached(opts.elf, name, names, opts.never, opts.assumed, opts.constant, book=book)
+        edges = {}
+        order, _, gone = paths.reached(opts.elf, name, names, opts.never, opts.assumed, opts.constant, book=book, edges=edges)
     if opts.library and names:
         raise SystemExit("ERROR: --library doesn't go together with --callee or --assumed yet")
     used = [f for f in [name, *names] if uses_vectors(data, f, opts.constant, order)]
@@ -1221,8 +1448,12 @@ def main():
         memories[c] = described(some, c, "assumed")
         files += some
     address, words = function(data, name, opts.constant, order)
+    slot, direct_guarders, reaches_of = guards(data, edges, {name: (address, words), **{c: (at, ws) for c, at, ws, _, _ in reversed(callees)}})
+    if slot is not None:
+        claim_open("CertifiedGuarded", "a function that reads the stack guard")
     all_codes = [(name, address, len(words)), *((c, at, len(ws)) for c, at, ws, _, _ in callees)]
     given_bytes = constants_of(data, opts.constant, all_codes)
+    places = variables_of(data, opts.variable, all_codes)
     mine = sources(folder, name)
     files += mine
     memories[name] = described(mine, name, modelled or None)
@@ -1235,19 +1466,14 @@ def main():
     if mine[0].read_text(encoding="utf-8") != text:
         same_opts = "--any-address and --constant" if opts.constant else "--any-address"
         raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again, and give both the same {same_opts}")
-    command = opts.lean.split() if opts.lean else lean_command(folder, files)
-    only_own(command, folder, files, tuple(modelled))
-    for file in files:
-        # Nothing that an earlier run left behind may count.
-        for old in [*file.parent.glob(file.stem + ".olean*"), *file.parent.glob(file.stem + ".ir*")]:
-            old.unlink()
     full = [name, *(c for c in order if proved[c])]      # Those with a proof here.
     added = {fn: further(folder, fn, files) for fn in full}
-    with tempfile.TemporaryDirectory() as own:         # Outside DIR.
-        alone = compile_all(command, folder, files, memories, modelled, pathlib.Path(own))
-        result = judge(command, folder, name, address, words, widths, callees, library, followed, moved, given_bytes, modelled, alone, added)
+    result = judged(opts, folder, files, name, address, words, widths, callees, memories, modelled, library=library, followed=followed, moved=moved, given=given_bytes, added=added,
+                    slot=slot, guard_reads=direct_guarders, callee_reaches={c: reaches_of.get(c, ()) for c, *_ in callees}, places=places)
     if [x["function"] for x in result.get("described", ())] != list(modelled):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --assumed")
+    if len(result.get("variables", ())) != len(places):
+        raise SystemExit("NOT CHECKED: the judging program did not answer for each variable given with --variable")
     if len(result.get("library", ())) != len(library):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --library")
     own = own_assumptions(opts.elf, name, result.get("own", []), gone, opts.never, through_registers(data, name, opts.constant, order))
@@ -1299,7 +1525,8 @@ def main():
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
              "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
-    leaves = leave_out_lines(result.get("may_leave_out") or {})
+    leaves = leave_out_lines(result.get("may_leave_out") or {}, result["claim"] == CLAIMS + "Memory.CertifiedGuarded")
+    guard = [] if slot is None else stack_guard.lines(name, slot, result["guard"]["signs"], direct_guarders)
     if library:
         on = " and ".join(f"{func} at {at:#x}" for func, (_, at, _, _) in library.items())
         print(f"\nCHECKED, CONDITIONAL on {on}, NOT A PASS{nobody_proved(list(library))}\n"
@@ -1339,7 +1566,7 @@ def main():
                "is assumed below. Nobody has compared the statement with the request.\n" if own else
                f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement with the request.{leaves}\n") + "".join(x + "\n" for x in own) + f"{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
-        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address), *loader_lines(data, name), *register_lines(data, [name], opts.constant)]:
+        for line in [*constant_lines(given_bytes, opts.constant, moved), *guard, *variables.lines(places, result.get("variables", ())), *moved_lines(data, name, address, slot), *loader_lines(data, name), *register_lines(data, [name], opts.constant)]:
             print(line)
     else:
         if result.get("assumed"):
@@ -1370,12 +1597,12 @@ def main():
         for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
             print(f"  {c} at {at:#x}" + (f" in the file, base + {at:#x} in memory" if moved else "") + f", {len(ws)} instructions" + ("" if p else
                   ", ASSUMED, shown in Example.can_hold" if result.get("can_hold") else ", ASSUMED: its proof is not here"))
-        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address), *loader_lines(data, name),
+        for line in [*constant_lines(given_bytes, opts.constant, moved), *guard, *moved_lines(data, name, address, slot), *loader_lines(data, name),
                      *register_lines(data, [name, *(c for c, *_ in callees)], callees=order)]:
             print(line)
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
     for fn in (name, *(c for c, *_ in callees)):
-        if line := data_line(opts.elf, fn, bool(given_bytes), opts.constant if fn == name else ()):
+        if line := data_line(opts.elf, fn, bool(given_bytes), opts.constant if fn == name else (), slot if fn in direct_guarders else None, bool(places)):
             print(line if fn == name else line.replace("The code takes", f"The code of {fn} takes", 1))
     if unknown:
         print("\n".join(unknown))
@@ -1383,32 +1610,73 @@ def main():
         print("\n".join(chosen))
     if opts.any_address:
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
+    if opts.not_sealed:
+        print(OPEN)
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
     print(not_covered(data))
     print("\n".join(vector_lines(result["claim"], used, opts.result) + limits(
         result["claim"], result.get("assumed") or library or own or modelled, result.get("shown_by") in ("can_hold", "certified") or result.get("shown_by") == "but_assumed" and "but_assumed",
-        any(c.get("claim") in SIGNED for c in result.get("callees", ())))))
+        any(c.get("claim") in SIGNED or c.get("signs") for c in result.get("callees", ())) or bool((result.get("guard") or {}).get("signs")))))
 
     return CONDITIONAL if conditional else 0
 
 
-def leave_out_lines(found):
-    """The lines directly below the verdict if the statement can leave out inputs. `found`: what judge.lean says about `allowed`, `inputs` and the fields of `blocks`."""
+def area_lines(found):
+    """The lines on calls in which two areas share memory, a list, empty if the claim covers all of them. `found`: `areas` of what judge.lean says about conditions."""
+    if not found:
+        return []
+    start = "AREAS MUST LIE APART: the statement says nothing about a call in which "
+    if found == "unknown":
+        return [start + "an area that the function writes shares a byte with another area of the statement. The exceptions, if there are any, stand in `meet`. Two areas that are only read may overlap. This check could not read which areas these are. Say it in your answer, too."]
+    names = ["the stack that the function uses"] + [("" if x["name"].startswith(("each ", "another ", "the ")) else "the memory at ") + x["name"] for x in found["areas"]]
+    writes = [found["stack"]] + [x["writes"] for x in found["areas"]]
+    there = [i for i in range(len(names)) if i or found["stack"]]
+    free = {(m["first"], m["second"]): m["same"] for m in found["meet"]}
+    pairs = [(i, j) for i in there for j in there if i < j and (writes[i] or writes[j]) and free.get((i, j), True)]      # Not in it: what may overlap in any way.
+    written = [i for i in there if writes[i] and (any(i in p for p in pairs) or i and found["tables"])]
+    if not written:
+        return []
+    lines = [start + f"an area that the function writes ({listed([names[i] for i in written])}) shares a byte with another area of the statement"
+             + (", also with a table or a variable of the program" if found["tables"] else "") + ". Two areas that are only read may overlap."]
+    if any(i and (i, j) not in free for i, j in pairs) and not any(x["name"].startswith("each ") for x in found["areas"]):
+        lines.append("  So a call that gives the same pointer, other than NULL, for two of them, one of them written, is not covered" + (", but for these pairs:" if free else "."))
+    lines += [f"  {names[i]} and {names[j]} may {'be one and the same area, but not overlap in another way' if same else 'overlap in any way'}." for (i, j), same in free.items()]
+    return [*lines, "  Say it in your answer, too."]
+
+
+def leave_out_lines(found, guarded=False, joint=False):
+    """The lines directly below the verdict if the statement can leave out inputs. `found`: what judge.lean says about `allowed`, `inputs` and the fields of `blocks`.
+    `guarded`: the claim is Memory.CertifiedGuarded, whose conditions get the argument registers and not the whole state."""
     named = {"allowed": "", "inputs": "limits for bits of the argument registers: ", "fields": "limits for fields that the caller gives: "}
     parts = [(lead + found[key]).replace("\n", "\n  ") for key, lead in named.items() if found.get(key)]
+    apart = area_lines(found.get("areas"))
     if not parts:
-        return ""
+        return "".join("\n" + line for line in apart)
     several = len(parts) > 1
     lines = [f"MAY LEAVE OUT INPUTS: the statement says nothing about a call that does not meet {'all of these conditions' if several else 'this condition'}, not even that the function returns:",
              *("  " + part for part in parts)]
     if any("Claim.arg" in part for part in parts):
         lines.append("  Here `Claim.arg 64 s 0` is the number in x0 when the function is called, all 64 bits of it; `Claim.arg 32 s 1` is the lower half of x1.")
-    return "\n" + "\n".join([*lines, "Say in your answer, in plain words, which inputs that leaves out."])
+    if guarded and found.get("allowed"):
+        lines.append("  The first variable of `allowed` stands for the argument registers. If its name is x, `x 0` is the number in x0 when the function is called, all 64 bits of it, and so on up to `x 7`.")
+    if joint and found.get("allowed"):
+        lines.append("  `allowed` gets first the arguments, then the contents of the memory: with the first variable c, `c.x 0` is the number in x0 when the function is called, all 64 bits of it, and `c.v` the numbers in v0, v1, ... .")
+    return "\n" + "\n".join([*lines, "Say in your answer, in plain words, which inputs that leaves out.", *apart])
 
 
 ENDS = "\n\r\v\f\x1c-\x1e\x85\u2028\u2029"        # what some program may take for the end of a line
 FOREIGN = re.compile(rf"(?:^|(?<=[{ENDS}]))(?=[^\S{ENDS}]*VERDICT:)")
+
+
+def marked(answer):
+    """The answer of the judging program without control characters, and with a mark in front of each line that looks like a verdict. A name in the text that it reads can
+    hold any sign, also the end of a line."""
+    if isinstance(answer, str):
+        return re.sub(r"(?m)^(?=\s*(?:CHECKED|VERDICT)\b)", "> ", sealed.plain(answer))
+    if isinstance(answer, list):
+        return [marked(x) for x in answer]
+    return {k: marked(x) for k, x in answer.items()} if isinstance(answer, dict) else answer
 
 
 class Marked(io.TextIOBase):

@@ -1,12 +1,13 @@
-import OpenDoor.pick
-import OpenDoor.pick.Paths
-import CertiFFI.Card.Entry.CallSafety.StructRead
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
-import CertiFFI.Card.Entry.CallSafety.Constants
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
-import CertiFFI.Card.Entry.CallSafety.PlatformTable
+module
+public import OpenDoor.pick
+public import OpenDoor.pick.Paths
+public import CertiFFI.Card.Entry.CallSafety.StructRead
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+public import CertiFFI.Card.Entry.CallSafety.Constants
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+public import CertiFFI.Card.Entry.CallSafety.PlatformTable
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.pick
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

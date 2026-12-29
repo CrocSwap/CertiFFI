@@ -1,12 +1,13 @@
-import OpenDoor.ahead.Proof
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-import CertiFFI.Card.Entry.CallSafety.CompareValue
-import CertiFFI.Card.Entry.CallSafety.KnownCall
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+module
+public import OpenDoor.ahead.Proof
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
+public import CertiFFI.Card.Entry.CallSafety.KnownCall
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.ahead
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

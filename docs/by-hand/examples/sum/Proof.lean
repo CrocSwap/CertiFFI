@@ -1,11 +1,12 @@
-import OpenDoor.sum
-import OpenDoor.sum.Paths
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-import CertiFFI.Card.Entry.CallSafety.CompareValue
-import CertiFFI.Card.Entry.CallSafety.LoopEnd
+module
+public import OpenDoor.sum
+public import OpenDoor.sum.Paths
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
+public import CertiFFI.Card.Entry.CallSafety.LoopEnd
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.sum
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

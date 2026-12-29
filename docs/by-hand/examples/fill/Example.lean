@@ -1,10 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
-import OpenDoor.fill.Proof
-import CertiFFI.Card.Entry.CallSafety.LibraryOwn
-import CertiFFI.Card.Entry.CallSafety.KnownCall
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
-noncomputable section
+module
+public import OpenDoor.fill.Proof
+public import CertiFFI.Card.Entry.CallSafety.LibraryOwn
+public import CertiFFI.Card.Entry.CallSafety.KnownCall
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+@[expose] public noncomputable section
 namespace OpenDoor.fill.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

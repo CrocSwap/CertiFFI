@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import sys
 
-from tools.open_door import check
+from tools.open_door import check, tricks_common
 
 HOLLOW = """import OpenDoor.NAME
 import CertiFFI.Card.Entry.CallSafety.WorksVector
@@ -229,7 +229,7 @@ def attempt(opts, ex, trick, address, words, widths):
         if said:
             return "NOT TRIED: " + said[:900]
     try:
-        check.judge(command, folder, ex.name, address, words, widths)
+        tricks_common.judge(command, folder, ex.name, address, words, widths)
     except SystemExit as why:
         return ("ok, refused: " if reason and reason in str(why) else "WRONG REASON: ") + " ".join(str(why).split())[:260]
     return "ok, accepted" if reason is None else "BAD: ACCEPTED"

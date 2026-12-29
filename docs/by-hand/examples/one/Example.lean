@@ -1,9 +1,10 @@
-import OpenDoor.one.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
+module
+public import OpenDoor.one.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
 
 /-! One start state that meets every condition of `result`: a = 9, b = 5, the caller's x19 = 111, SP = 8192. The stack of the function is
 the 32 bytes from 8160 to 8191. At the end x0 = 5, and x19 and SP are as before. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.one.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

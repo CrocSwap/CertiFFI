@@ -1,12 +1,16 @@
-import CertiFFI.Card.Entry.CallSafety.CompareValue
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
-import CertiFFI.Card.Entry.CallSafety.StructRead
-import CertiFFI.Card.Entry.CallSafety.MemoryValues
+module
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+public import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
+public import CertiFFI.Card.Entry.CallSafety.StructRead
+public import CertiFFI.Card.Entry.CallSafety.MemoryValues
 
 /-! From the terms in Paths.lean to ordinary values. One example for each kind of instruction, on the left the term as the
 generator writes it. Change the register numbers, keep the proof. First 64-bit registers, then 32-bit registers and halfword loads. -/
+
+@[expose] public section
+
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 variable (g : Vector (BitVec 64) 31) (pc sp : BitVec 64)

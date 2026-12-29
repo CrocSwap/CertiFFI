@@ -1,7 +1,8 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
-import OpenDoor.next4.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+module
+public import OpenDoor.next4.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 
 /-! One call that meets every condition of `result` at once: the struct lies at 2^32 and each of its 16 bytes is 0xff, SP = 2^32 + 4096, and vector
 instructions may run. Only these 16 bytes may be written. -/
@@ -11,7 +12,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.next4.Example
 open OpenDoor.Quad (Four fields pack lane)
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Memory.WriteGen

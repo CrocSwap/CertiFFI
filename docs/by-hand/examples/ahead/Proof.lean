@@ -1,10 +1,11 @@
-import OpenDoor.ahead
-import OpenDoor.ahead.Paths
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-import CertiFFI.Card.Entry.CallSafety.CompareValue
+module
+public import OpenDoor.ahead
+public import OpenDoor.ahead.Paths
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.ahead
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

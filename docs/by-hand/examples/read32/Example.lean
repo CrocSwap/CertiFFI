@@ -1,8 +1,9 @@
-import OpenDoor.read32.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+module
+public import OpenDoor.read32.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 
 /-! One start state that meets every condition of `result`. The four bytes start at the odd address 4097. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.read32.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

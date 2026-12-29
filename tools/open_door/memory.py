@@ -565,10 +565,11 @@ HEAD = """/- Written by tools/open_door/memory.py from this description. Do not 
 {source}
 `Mem` is this memory in values. `Claim` is the statement for a model: the library's `Works`. The rest are theorems for its proof.
 They say nothing about the program. -/
-import OpenDoor.{name}
-import {rules}{more}
+module
+public import OpenDoor.{name}
+public import {rules}{more}
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.{name}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export
@@ -586,7 +587,8 @@ ASSUMED = """/- Written by tools/open_door/memory.py --assumed from this descrip
 {source}
 `Mem` is this memory in values. NOTHING IS PROVED about this function, and nobody has looked at its instructions: another theorem assumes what
 its description and a model say. -/
-import {rules}
+module
+public import {rules}
 
 """ + HEAD.split("\n\n", 1)[1]
 
@@ -639,7 +641,7 @@ def alone(name, writer):
 
 def stand_in(name, writer):
     """In the place of Model.lean of an assumed function: only the type of its model. No file of the author, and no proof of `check` ever uses it."""
-    return f"import OpenDoor.{name}.Memory\nnamespace OpenDoor.{name}\naxiom model : {writer.model}\nend OpenDoor.{name}\n"
+    return f"module\npublic import OpenDoor.{name}.Memory\n@[expose] public section\nnamespace OpenDoor.{name}\naxiom model : {writer.model}\nend OpenDoor.{name}\n"
 
 
 def compared(name, text, assumes=None):
@@ -660,7 +662,7 @@ def compared(name, text, assumes=None):
     if not text.startswith(BEGIN) or END not in text:
         stop("Memory.lean does not begin with a description. The command `memory` writes this file")
     source = text[len(BEGIN):text.index(END)]
-    rules = re.search(r"^import (CertiFFI\.\S+)$", text, re.M)
+    rules = re.search(r"^public import (CertiFFI\.\S+)$", text, re.M)
     m = read(source)
     def make_ways(rows=False, jumps=False, amounts=False, items=False, local=False):
         def w(writer):
@@ -872,7 +874,7 @@ class Writer:
         more += [AMOUNTS] if needs_amounts(m) or getattr(ways, "amounts", False) else []
         more += [f"OpenDoor.{c}.Memory" for c in m.calls] + [f"OpenDoor.{c}.Model" for c in m.assumes]
         more += [ITEMS] if self.uses_items else []
-        head = [HEAD.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules, more="".join(f"\nimport {x}" for x in more))]
+        head = [HEAD.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules, more="".join(f"\npublic import {x}" for x in more))]
         if m.assumes:
             head += ["open CertiFFI.Card.Entry.CallSafety.Claim", ""]
         self.out[:0] = head    # last, because only `ways` knows which call rules the text needs
@@ -1920,7 +1922,7 @@ def assumed(opts, description, source):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     print(f"wrote {target}\nWrite down what {opts.function} is assumed to do, as a model in OpenDoor/{opts.function}/Model.lean:\n"
-          f"  import OpenDoor.{opts.function}.Memory\n  namespace OpenDoor.{opts.function}\n  def model : {writer.model} := fun m ... => ...\n  end OpenDoor.{opts.function}\n"
+          f"module\npublic import OpenDoor.{opts.function}.Memory\n@[expose] public noncomputable section\nnamespace OpenDoor.{opts.function}\ndef model : {writer.model} := fun m ... => ...\nend OpenDoor.{opts.function}\n"
           "Nobody checks it against the program. If it is wrong, the theorem of the caller says nothing.")
 
 

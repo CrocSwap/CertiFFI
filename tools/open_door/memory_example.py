@@ -326,15 +326,16 @@ theorem ordinary : ∀ i, Pac.topBit start ≤ i → (start.regs.gpr[30]).getLsb
 
     def whole_eq(a):
         return f"(fun j => (Versions.pack_byte (fun j => page ({a} + j)) j.isLt).symm)" if large else "(by decide +kernel)"
-    out.append(f"""import OpenDoor.{w.name}.Proof
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
-import CertiFFI.Card.Entry.CallSafety.KnownCall
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
-{'import CertiFFI.Card.Walk.Pac.Machine' + chr(10) if signed else ''}{'import CertiFFI.Card.Entry.CallSafety.AssumedExample' + chr(10) if assumes else ''}{'import CertiFFI.Card.Entry.CallSafety.PlatformConstants' + chr(10) if consts else ''}{'import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if use_pages else ''}
+    out.append(f"""module
+public import OpenDoor.{w.name}.Proof
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
+public import CertiFFI.Card.Entry.CallSafety.KnownCall
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+{'public import CertiFFI.Card.Walk.Pac.Machine' + chr(10) if signed else ''}{'public import CertiFFI.Card.Entry.CallSafety.AssumedExample' + chr(10) if assumes else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformConstants' + chr(10) if consts else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if use_pages else ''}
 /-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim, and the whole record of the library.
 Without such a call a claim can be true and empty. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.{w.name}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

@@ -1,10 +1,11 @@
-import OpenDoor.room
-import OpenDoor.room.Paths
-import CertiFFI.Card.Entry.CallSafety.FrameSlots
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
+module
+public import OpenDoor.room
+public import OpenDoor.room.Paths
+public import CertiFFI.Card.Entry.CallSafety.FrameSlots
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
 
 /-! A function that signs its return address: `paciasp` at the start, `autiasp` before the return. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.room
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Saved
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

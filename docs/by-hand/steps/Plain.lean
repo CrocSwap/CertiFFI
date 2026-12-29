@@ -1,8 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 /- Single steps in plain words, joined with their record of accesses. Page: One proved step for each instruction.
    u64 five(struct box *s, u64 k) { return s->b + k; }     ldr x0,[x0,#8] ; add x0,x1,x0 ; ret -/
-import OpenDoor.five.Paths
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
+module
+public import OpenDoor.five.Paths
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+
+@[expose] public section
+
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Interrupt

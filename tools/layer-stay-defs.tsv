@@ -8,6 +8,9 @@ CertiFFI.Card.Entry.CallSafety.Access.WriteMap	arm
 CertiFFI.Card.Entry.CallSafety.Assembly.Context	os
 CertiFFI.Card.Entry.CallSafety.Claim.Agrees	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Declared	os
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.Call	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.Own	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.lane	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Kept	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.LowFloats	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.Order	arm

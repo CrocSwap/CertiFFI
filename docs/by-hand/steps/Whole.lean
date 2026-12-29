@@ -1,8 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 /- From two single steps to the finished function, and from there to interrupted runs.
    u64 five(struct box *s, u64 k) { return s->b + k; } -/
-import Plain
-import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
+module
+public import Plain
+public import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
+
+@[expose] public section
+
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Interrupt CertiFFI.Card.Rules.Release.Export

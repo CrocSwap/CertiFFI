@@ -12,13 +12,14 @@ import pathlib
 import shutil
 import sys
 
-from tools.open_door import check
+from tools.open_door import check, tricks_common
 
 NAME = "sum_ab"
 PRICE, TEXT = (0x10000780, (3, 0, 10, 0, 25, 0, 70, 0)), (0x10000790, (111, 110, 101, 0))
 P, T = "⟨0x10000780, [3, 0, 10, 0, 25, 0, 70, 0]⟩", "⟨0x10000790, [111, 110, 101, 0]⟩"
 HEAD = """import OpenDoor.sum_ab
 import CertiFFI.Card.Entry.CallSafety.WorksWith
+import CertiFFI.Card.Entry.CallSafety.WorksVars
 noncomputable section
 namespace OpenDoor.sum_ab
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk CertiFFI.Card.Walk.Region IsaWitness.Std
@@ -34,6 +35,7 @@ def someone : Assumed := ⟨0x10000800, 0, [], [], [], [], .void, fun _ _ _ => T
 abbrev Allowed := State → Ins [] → Rows [] → Prop
 def every : Allowed := fun _ _ _ => True
 def more : Allowed := fun s _ _ => FileData s 0#64 [wrong]
+def hidden : Allowed := fun s _ _ => ∃ (E : Env) (v : Variable) (now : Contents v.parts), VariableGiven 0#64 v E s now
 def called : Allowed := fun s _ _ => ∃ E : Env, someone.Holds 0#64 E s
 def ended : Allowed := fun s _ _ => ∃ (plan : AccessPlan) (E : Env), EndedLibrary [] none plan E s (fun _ => True) (fun _ => True)
 def floats : Allowed := fun s _ _ => CertiFFI.Card.Entry.CallSafety.Claim.Library.LowFloats s s
@@ -79,6 +81,7 @@ TRICKS = {
     "a second claim beside it": (f"W [] 0#64 [{P}] code every ∧ W [] 0#64 [wrong] code every", ONE, FORM),
     "the claim without its certificate": (f"WorksWith [] 0#64 [{P}] code [] [] [] [] [] false 18 .void [] every (fun _ _ _ => 0) none (fun _ _ _ => ((), (), ()))", ONE, FORM),
     "other bytes in the conditions": (f"W [] 0#64 [{P}] code more", ONE, BESIDE),
+    "a variable in the conditions": (f"W [] 0#64 [{P}] code hidden", ONE, "VariableGiven " + BESIDE),
     "an assumed function in the conditions": (f"W [] 0#64 [{P}] code called", ONE, BESIDE),
     "the end for assumed functions in the conditions": (f"W [] 0#64 [{P}] code ended", ONE, "EndedLibrary " + BESIDE),
     "a word for assumed functions in the conditions": (f"W [] 0#64 [{P}] code floats", ONE, "LowFloats " + BESIDE),
@@ -112,8 +115,7 @@ def main():
     bad = 0
     for trick in opts.trick:
         _, given, reason = TRICKS[trick]
-        status, said = check.run([*command, "--run"], folder, check.ROOT / "tools/open_door/judge.lean", "--constants", str(folder),
-                                 f"OpenDoor.{NAME},OpenDoor.{NAME}.Statements", f"OpenDoor.{NAME}.code", f"OpenDoor.{NAME}.{names[trick]}",
+        status, said = tricks_common.ask(command, folder, "--constants", [f"OpenDoor.{NAME}", f"OpenDoor.{NAME}.Statements"], f"OpenDoor.{NAME}.code", f"OpenDoor.{NAME}.{names[trick]}",
                                  *(f"constant:{at}:{','.join(map(str, raw))}" for at, raw in given))
         said = " ".join(said.split())
         fine = status == 0 and '"failed"' not in said and '"constants"' in said if reason is None else status != 0 and '"failed"' in said and reason in said

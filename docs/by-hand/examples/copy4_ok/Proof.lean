@@ -1,12 +1,13 @@
-import OpenDoor.copy4_ok
-import OpenDoor.copy4_ok.Paths
-import OpenDoor.copy4.Proof
-import CertiFFI.Card.Entry.CallSafety.FrameSlots
-import CertiFFI.Card.Entry.CallSafety.JointCallBlocks
-import CertiFFI.Card.Entry.CallSafety.SimdLift
-import CertiFFI.Card.Entry.CallSafety.SimdReturn
-import CertiFFI.Card.Entry.CallSafety.WorksVectorCall
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
+module
+public import OpenDoor.copy4_ok
+public import OpenDoor.copy4_ok.Paths
+public import OpenDoor.copy4.Proof
+public import CertiFFI.Card.Entry.CallSafety.FrameSlots
+public import CertiFFI.Card.Entry.CallSafety.JointCallBlocks
+public import CertiFFI.Card.Entry.CallSafety.SimdLift
+public import CertiFFI.Card.Entry.CallSafety.SimdReturn
+public import CertiFFI.Card.Entry.CallSafety.WorksVectorCall
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
 
 /-! A function that calls a function with vector registers: stp x29, x30, [sp, #-16]!; mov x29, sp; bl copy4; mov w0, #0; ldp x29, x30, [sp], #16; ret.
 It has no vector instruction of its own. But `copy4` changes q0 and q1, so this function can't have `Works` either. It needs `WorksVector`. -/
@@ -19,7 +20,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.copy4_ok
 open Claim.Memory Claim.Memory.WriteGen Steps.copy4_ok
 

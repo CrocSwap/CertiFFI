@@ -1,8 +1,9 @@
-import OpenDoor.unset.Proof
-import CertiFFI.Card.Walk.Pac.Machine
+module
+public import OpenDoor.unset.Proof
+public import CertiFFI.Card.Walk.Pac.Machine
 
 /-! One start state that meets every condition of `result`, with signing switched on: x0 points to the number -1. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.unset.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

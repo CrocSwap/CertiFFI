@@ -1,0 +1,132 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+import CertiFFI.Card.Entry.CallSafety.JointClaim
+import CertiFFI.Card.Entry.CallSafety.JointClaimFacts
+import CertiFFI.Card.Entry.CallSafety.LibraryByHand
+/-! Rules for a proof with the joint claim. Backwards: `Rest … h pc out` says "whoever stands at `pc` with the registers and memory of `out`, after the calls `h`, comes to a good end". Three steps:
+  `Rest.own`     own instructions, a `pathK.body` of the tool
+  `Rest.call`    over a BL to an assumed function, for EVERY answer that it may give
+  `Rest.finish`  the return
+and `Rest.ends` at the beginning. Only for functions without vector registers and exits, and for `quiet`. -/
+open IsaWitness.Release.Export.KitMem (InFootX Untagged)
+noncomputable section
+namespace CertiFFI.Card.Entry.CallSafety.Claim.Joint
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame
+open CertiFFI.Card.Entry.CallSafety.Claim.Memory
+open CertiFFI.Card.Entry.CallSafety.Claim.Library (Way LowFloats Home Site Behind Lent)
+open CertiFFI.Card.Rules.Release.Export
+open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView OSWitness.Machine
+set_option autoImplicit false
+
+variable {plan : AccessPlan} {E : Env} {scope : BitVec 64 → Prop} {fars : List Far} {Done : History → State → Prop} {s : State} {h : History} {pc : BitVec 64} {out : StateSnap}
+
+theorem low_trans {a b c : State} (x : LowFloats a b) (y : LowFloats b c) : LowFloats a c := fun r l u => (y r l u).trans (x r l u)
+theorem low_run {n : Nat} {a b : State} (r0 : Run E n a b) : LowFloats a b := by
+  intro r _ _
+  have own := congrArg (fun z : BitVec 128 => z.extractLsb' 0 64) (r0.vec r)
+  simp only [BitVec.extractLsb'_extractLsb'_of_le (show 0 + 64 ≤ 128 by decide)] at own
+  exact own
+
+/-- From the entry `s` we have come to `u`, not past our own return, and the lower halves of V8 to V15 are as at the entry. -/
+structure Sofar (E : Env) (s u : State) : Prop where
+  way : ∃ n, Way (Home E s) n s u
+  floats : LowFloats s u
+/-- Whoever stands at `pc` with registers and memory of `out`, after the calls `h`, comes to a good end. -/
+def Rest (plan : AccessPlan) (E : Env) (scope : BitVec 64 → Prop) (fars : List Far) (Done : History → State → Prop) (s : State) (h : History) (pc : BitVec 64) (out : StateSnap) : Prop :=
+  ∀ u, Sofar E s u → At E pc u → atSnap s out u → Sure false plan (fun _ => E) (fun _ => scope) fars s.regs.SP_EL0 Done h u
+
+theorem Rest.start (here : At E pc s) (snap : atSnap s out s) (rest : Rest plan E scope fars Done s [] pc out) : Sure false plan (fun _ => E) (fun _ => scope) fars s.regs.SP_EL0 Done [] s :=
+  rest s ⟨⟨0, fun _ k => ⟨[], [k], [], .nil _ _, rfl, fun _ h => by cases h⟩⟩, fun _ _ _ => rfl⟩ here snap
+
+/-- The same end, in the words of `Ends`. -/
+theorem Rest.start_vector {Good : History → State → Prop} (rest : Rest plan E scope fars Good s [] pc out) (here : At E pc s) (snap : atSnap s out s) :
+    Sure false plan (fun _ => E) (fun _ => scope) fars s.regs.SP_EL0 (fun h t => ((false : Bool) = true → Simd.Enabled t) ∧ Good h t) [] s :=
+  (Rest.start here snap rest).mono fun _ _ d => ⟨nofun, d⟩
+
+/-- The beginning: what `WorksJoint` asks of a function with assumed ones, without exits and vector registers, after its premises are there. With `quiet` the bytes that our own steps may touch are the described areas. -/
+theorem Rest.ends {H : Header} {all : List Area} {far : Far} {more : List Far} {Good : (full : Bool) → History → State → Prop} (here : At E pc s) (snap : atSnap s out s)
+    (rest : E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → Rest plan E (InAreas all) (far :: more) (Good true) s [] pc out) :
+    Ends false (far :: more) false none plan (fun _ => E) s (H.scope all) Good := by
+  intro _ low link
+  have same : H.scope all = fun _ => InAreas all := funext fun h => scope_quiet H all h
+  rw [same]
+  exact (rest low link).start_vector here snap
+
+/-- Own instructions. `path` is a `pathK.body` with its conditions filled in. -/
+theorem Rest.own {next : BitVec 64} {after : StateSnap} {n : Nat} (path : RecordedContractN plan E scope n pc next (atSnap s out) (atSnap s after))
+    (rest : Rest plan E scope fars Done s h next after) : Rest plan E scope fars Done s h pc out := by
+  intro u sofar here snap
+  obtain ⟨v, moved, there, snap', log⟩ := path u here snap
+  obtain ⟨m, way⟩ := sofar.way
+  exact .own (n := n) (t := v) ⟨moved, log⟩ (rest v ⟨⟨_, way.append (Library.quiet moved)⟩, low_trans sofar.floats (low_run moved)⟩ there snap')
+
+/-- A certified run whose end depends on the way, above all a call of a PROVED function: `PathCall.call` gives the run, its record and the place behind the BL; `after` is what its claim says there. -/
+theorem Rest.known (step : ∀ u, At E pc u → atSnap s out u → ∃ n v next after, Run E n u v ∧ Recorded plan E scope n u v ∧ At E next v ∧ atSnap s after v ∧ Rest plan E scope fars Done s h next after) :
+    Rest plan E scope fars Done s h pc out := by
+  intro u sofar here snap
+  obtain ⟨n, v, next, after, moved, log, there, snap', rest⟩ := step u here snap
+  obtain ⟨m, way⟩ := sofar.way
+  exact .own (n := n) (t := v) ⟨moved, log⟩ (rest v ⟨⟨_, way.append (Library.quiet moved)⟩, low_trans sofar.floats (low_run moved)⟩ there snap')
+
+/-- The return. `lr`: x30 holds again what it held at the entry. -/
+theorem Rest.finish (good : E.Safe) (det : CodeDet E.code) (ret : Return.RetRow plan E pc) (low : E.ret.toNat < 2^55) (link : s.regs.gpr[30] = E.ret) (lr : out.g[30] = s.regs.gpr[30])
+    (post : ∀ t, t.regs._PC = E.ret → LowFloats s t → atSnap s out t → Done h t) : Rest plan E scope fars Done s h pc out := by
+  intro u sofar here snap
+  obtain ⟨_, placed⟩ := ret.placed
+  obtain ⟨t, moved, stop, snap', log⟩ := Recorded.stepReturn (P := scope) (v := out) good det ret.code (by rwa [lr, link]) (lr.trans link) here snap placed
+  exact .own (t := t) ⟨moved, log⟩ (.done (post t stop (low_trans sofar.floats (low_run moved)) snap'))
+
+/-- What must be known of our function at a BL to the assumed function number `k`. Everything but `stack`, `below` and `level` is about the program file. -/
+structure CallSite (plan : AccessPlan) (E : Env) (fars : List Far) (s : State) (k : Nat) (pc target : BitVec 64) (room : Nat) (out : StateSnap) : Prop where
+  far : ∃ f, fars[k]? = some f ∧ f.outside = .quiet ∧ f.entry.pointer = false ∧ f.target = target ∧ pc ∈ f.places .call
+  row : Return.CallRow plan E pc target
+  resume : ∃ w, E.code (pc + 4#64) w
+  stack : ByteBudget E s (out.sp - BitVec.ofNat 64 room) room
+  below : out.sp.toNat < s.regs.SP_EL0.toNat
+  level : out.sp.toNat % 16 = 0
+
+/-- Over a BL. `assume` is `Assumption.Holds` for this place. `rest`: for EVERY entry `v` and EVERY return `d` that the contract allows. Behind the call you know x19 to x29, the stack pointer, the memory and what the contract gives. -/
+theorem Rest.call {k : Nat} {target : BitVec 64} {room : Nat} {c : Library.Contract} {signs : Bool} {distance : Nat} {own : Own} (good : E.Safe) (det : CodeDet E.code)
+    (assume : ∀ v, Comes .quiet own E s (.at_ distance) .call pc target v → Owed E s (.at_ distance) .call target room v → c.Owes room E v → Behaves .quiet signs .call c E room v)
+    (site : CallSite plan E fars s k pc target room out) (owes : ∀ v, PathCall.Entry E target pc s out v → c.Owes room E v)
+    (rest : ∀ v d w, PathCall.Entry E target pc s out v → c.Gives v d → w.g = d.regs.gpr → (∀ q, Untagged q → w.V q = memory d q) → Behind room out (c.Changes v) w →
+      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w) : Rest plan E scope fars Done s h pc out := by
+  intro u sofar here snap
+  obtain ⟨f, some, quiet, name, aim, place⟩ := site.far
+  obtain ⟨m, way⟩ := sofar.way
+  obtain ⟨v, ent⟩ := Return.enter (scope := scope) good det site.row ⟨(Run.refl E u).toSysRun, here, ⟨.refl _, snap.2⟩⟩
+  have entry : PathCall.Entry E target pc s out v := .ofEntered (u := u) ⟨ent.run, ent.log, ent.cursor, ⟨snap.1.trans ent.snap.1, ent.snap.2⟩, ent.bl⟩
+  have link : v.regs.gpr[30] = pc + 4#64 := by rw [ent.snap.2.1, Return.link_lr]
+  have height : v.regs.SP_EL0 = out.sp := ent.snap.2.2.1
+  have calls : Library.Calls E target u v := ⟨ent.run, ent.cursor, by rw [link, here.1]⟩
+  have goes : Goes E f.entry false target u v := by
+    cases e : f.entry with
+    | at_ d => exact calls
+    | behind p => rw [e] at name; exact absurd name (by simp [Entry.pointer])
+  have behaves := assume v ⟨m, u, way, here, calls, snap.1.trans ent.snap.1⟩
+    ⟨ent.cursor, by show ∃ w, E.code v.regs.gpr[30] w; rw [link]; exact site.resume, by rw [height]; exact (site.stack.carry snap.1).carry ent.snap.1, by rw [height]; exact site.level⟩ (owes v entry)
+  have below : v.regs.SP_EL0.toNat < s.regs.SP_EL0.toNat := by rw [height]; exact site.below
+  refine .far (how := .call) some (by decide) (by rw [here.1]; exact place) (by rw [aim]; exact goes) (fun _ => ent.log) below (by rw [quiet]; exact behaves.1) ?_
+  rw [quiet]
+  intro d came
+  obtain ⟨back, _⟩ : Library.Back c E room v d ∧ (signs = true → Pac.SameKey v d) := behaves.2 d came
+  obtain ⟨_, j, away⟩ := came
+  classical
+  let w : StateSnap := ⟨d.regs.gpr, out.sp, none, fun q => if Untagged q then memory d q else out.V q⟩
+  have plain : ∀ q, Untagged q → w.V q = memory d q := fun q h => ite_eq_left h
+  refine rest v d w entry back.gives rfl plain ⟨rfl, ?_, ?_⟩ d
+    ⟨⟨_, (way.append (Library.quiet ent.run)).append (Library.way_home good below away)⟩, low_trans (low_trans sofar.floats (low_run ent.run)) back.float⟩ (link ▸ back.ready)
+    ⟨snap.1.trans (ent.snap.1.trans back.walk), rfl, back.sp.trans height, trivial, fun q h => (plain q h).symm⟩
+  · intro j hj ge ne
+    refine (back.saved j hj ge ne).trans ?_
+    simp only [ent.snap.2.1]
+    exact Return.link_arg pc out ⟨j, hj⟩ ne
+  · intro q no far
+    by_cases h : Untagged q
+    · refine (plain q h).trans ((back.same q h no ?_).trans (ent.snap.2.2.2.2 q h))
+      unfold Library.Stack
+      rw [height]
+      exact far
+    · exact ite_eq_right h
+end CertiFFI.Card.Entry.CallSafety.Claim.Joint
+end

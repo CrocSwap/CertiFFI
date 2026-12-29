@@ -1,10 +1,11 @@
-import OpenDoor.set_b
-import OpenDoor.set_b.Paths
-import CertiFFI.Card.Entry.CallSafety.Claim
-import CertiFFI.Card.Entry.CallSafety.StoreListWords
-import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
+module
+public import OpenDoor.set_b
+public import OpenDoor.set_b.Paths
+public import CertiFFI.Card.Entry.CallSafety.Claim
+public import CertiFFI.Card.Entry.CallSafety.StoreListWords
+public import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.set_b
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

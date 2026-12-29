@@ -1,17 +1,18 @@
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
-import CertiFFI.Card.Entry.CallSafety.PlatformInverse
-import CertiFFI.Card.Entry.Interrupted
-import CertiFFI.Card.Tests.State.SynCoreStart
-import CertiFFI.Card.Tests.State.W11.ReadableStart
-import IsaWitness.Base.Tools.InputDecide
-import OpenDoor.draw.Example
-import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
-import CertiFFI.Card.Entry.CallSafety.RetryPlan
-import CertiFFI.Card.Interrupt.FetchAt
-import IsaWitness.Release.Instruction.Atomic.ReadBytePA
+module
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+public import CertiFFI.Card.Entry.CallSafety.PlatformInverse
+public import CertiFFI.Card.Entry.Interrupted
+public import CertiFFI.Card.Tests.State.SynCoreStart
+public import CertiFFI.Card.Tests.State.W11.ReadableStart
+public import IsaWitness.Base.Tools.InputDecide
+public import OpenDoor.draw.Example
+public import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
+public import CertiFFI.Card.Entry.CallSafety.RetryPlan
+public import CertiFFI.Card.Interrupt.FetchAt
+public import IsaWitness.Release.Instruction.Atomic.ReadBytePA
 
 /-! `AccessOK` at the start states of the handbook, for every mapping that passes three checks. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.StartEntry
 open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Platform.Linked
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary

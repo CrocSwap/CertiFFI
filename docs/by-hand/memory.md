@@ -8,7 +8,7 @@ It does not fit yet: a value on the function's own stack that is read with anoth
 
 ## The steps
 
-The example is this function. Lean has checked its proof, and `check` ends with `CHECKED, NOT A PASS`: the result is a Lean theorem, not a pass of the tool. All its files, with the letter: [examples/log_add](examples/log_add).
+The example is this function. Lean has checked its proof, and `check` ends with `CHECKED, NOT A PASS`: the result is a Lean theorem, not a pass of the tool. All its files, with the letter: [examples/log_add](examples/log_add). The program is [log.c](examples/log.c); its first lines say how to compile it.
 
 ```c
 struct log { struct count *full; uint64_t *buf; uint64_t *next; uint32_t cap; };
@@ -92,8 +92,9 @@ A pointer that walks down may end one element in front of the array. `memory` al
 **3. Write `Proof.lean`:** the model, and `prove` with one `wayK` for each way. The command prints the statement. Write it out, `check` wants to see the code in it.
 
 ```lean
-import OpenDoor.log_add.Memory
-noncomputable section
+module
+public import OpenDoor.log_add.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.log_add
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 
@@ -135,6 +136,8 @@ end OpenDoor.log_add
 python3 -B -m tools.open_door.memory --elf F --function log_add --memory log_add.mem --out DIR --example --value l.cap=5
 ```
 
+With `--example` the command writes only `Example.lean`. `Memory.lean` comes from the first run, without `--example`.
+
 If these numbers do not meet your `requires`, Lean refuses `Example.lean`. Then choose others with `--value`.
 
 **5.** `check` as in [chapter 11](README.md#11-the-last-step-and-what-to-tell-the-person). It writes `Memory.lean` again from your description and compares. So don't edit that file: change the description and run `memory` again.
@@ -144,8 +147,6 @@ If these numbers do not meet your `requires`, Lean refuses `Example.lean`. Then 
 `memory` can't use a called function that has a name of your own (`from`, chapter 1 of the [handbook](README.md)) yet: then write the proof of the caller by hand, as in [copy4_ok](examples/copy4_ok). It refuses a called function that gets a part of an array, the same struct or array twice, an array with another element size than in the caller, or a struct with a field that holds a position. It refuses a called function whose own description has a struct behind another struct (`@ l.full`); the caller may have one and hand it over. It also refuses a called function whose description has `requires` or `assumes`, a function that ends with a jump into another one and reaches one that calls others itself, a called function that reads a table (`constants`) and gets a struct or an array on the caller's own stack, a caller that needs a value which it kept in x0 to x17 over the call, and one that reads through a returned pointer. In all these cases write the proof by hand, as in [examples/copy4_ok](examples/copy4_ok). A function whose description has `stack` can't have a field with `position` yet: `memory` refuses it.
 
 A caller may hand a struct or an array on its own stack to a called function, also together with arrays that it got itself. Such a local array needs a fixed length. Before the call every field and every element must be written, except if the called function describes the struct as `outStruct` or the array as `outArray`. Two local areas in one call must lie apart, unless the called function only reads both.
-
-If `check` says `is declared twice` and names two `Memory.lean` files, Lean has written the same helper theorem of the library into two of these files. That is a limit of the check, also if all proofs are right. The library holds the helper theorems of all descriptions that we have tried, so you should not meet it. If you do, only one function can keep its description. If one of them stores a position, take that one: a statement by hand counts positions modulo 2^64 only, and `check` doesn't ask for more there. If more than one of them stores a position, say in your answer that for the others the position is only known modulo 2^64. For each other function write the statement and the proof by hand, without `Memory.lean`.
 
 ## Signed return addresses and any load address
 

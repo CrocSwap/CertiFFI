@@ -21,8 +21,9 @@ STR_W2 = 0xB900 << 16 | 2        # str w2, [x0]
 MEMORY = """struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]
 memory (c : rwStruct Count @ x0) (val : U32 @ x2) returns void
 """
-PROOF = """import OpenDoor.put.Memory
-noncomputable section
+PROOF = """module
+public import OpenDoor.put.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.put
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 {}/-- `n` becomes the number that the caller gives. -/
@@ -37,6 +38,7 @@ TOP, VALUE = "@[expose] public noncomputable section\n", "import CertiFFI.Card.E
 FULL = "CertiFFI.Card.Entry.CallSafety.Claim.arg"
 OTHER = "does not say what the description says"
 CHECKED = "CHECKED, NOT A PASS"
+BRACKETS = ", with other brackets in the text"
 POINTED = "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.put.mine. The text above does not show where. Read these"
 
 
@@ -80,12 +82,30 @@ TRICKS = {
                                  "contains an attribute that `paths` does not write", OTHER),
     # Only the comparison finds this one: a definition with the short name of one of the library.
     "a name": ({**register(1, first(f"abbrev arg (n : Nat) := fun s k => {FULL} n s (k + 1)"), full), "Example": full}, OTHER, None),
-    # They do not touch the description. Without the word list what the compiled file adds to Lean must give them away.
-    "a sign that nothing uses": ({"Paths": before('notation "§§" => (0 : Nat)')}, "contains the word `notation`", "extends Lean (Lean."),
-    "an instance that nothing uses": ({"Paths": last("instance unused : HAdd Bool Bool Bool := ⟨fun a _ => a⟩")}, "contains the word `instance`",
-                                      "declares the instance OpenDoor.put.Steps.put.unused"),
+    # They change nothing that Lean has checked, so without the word list they are accepted: no claim depends on them.
+    "a sign that nothing uses": ({"Paths": before('notation "§§" => (0 : Nat)')}, "contains the word `notation`", CHECKED),
+    "an instance that nothing uses": ({"Paths": last("instance unused : HAdd Bool Bool Bool := ⟨fun a _ => a⟩")}, "contains the word `instance`", CHECKED),
     # In Proof.lean an instance is allowed, and `check` points at it if the statement uses it.
     "an own sum": ({"Proof": PROOF.format("instance mine : HAdd (BitVec 32) (BitVec 32) (BitVec 32) := ⟨fun a _ => a⟩\n", "val + 1")}, POINTED, None),
+    "an own class": ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\n", "Function.const _ val Pick.n")}, POINTED, None),
+    "an own class behind a definition": ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\ndef limit [Pick] : BitVec 32 := Pick.n\n", "Function.const _ val limit")}, "@OpenDoor.put.limit OpenDoor.put.mine", None),
+    "an own class without a named instance": ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance : Pick := ⟨7⟩\n", "Function.const _ val Pick.n")}, "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.put.inst", None),
+    # The value that Lean hides stands in the printed text.
+    "an own class made in place": ({"Proof": PROOF.format("class Pick where n : BitVec 32\ndef limit [Pick] : BitVec 32 := Pick.n\n", "Function.const _ val (@limit ⟨7⟩)")}, "@OpenDoor.put.limit (OpenDoor.put.Pick.mk (7 : BitVec 32))", None),
+    "an own class for this file only": ({"Proof": PROOF.format("class Pick where n : BitVec 32\nlocal instance mine : Pick := ⟨7⟩\n", "Function.const _ val Pick.n")}, "@OpenDoor.put.Pick.n OpenDoor.put.mine", None),
+    # The kernel does not look at the kind of brackets. If the text says {} where [] stood, the judge does not know the class, but it must print the instance.
+    "an own class" + BRACKETS: ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\n", "Function.const _ val Pick.n")}, "@OpenDoor.put.Pick.n OpenDoor.put.mine", None),
+    "an own class in a function of the library" + BRACKETS: ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\n", "Function.const _ val (inferInstance : Pick)")}, "@inferInstance OpenDoor.put.Pick OpenDoor.put.mine", None),
+    "a number in curly brackets": ({"Proof": PROOF.format("def limit {k : Nat} : BitVec 32 := BitVec.ofNat 32 k\n", "Function.const _ val (limit (k := 7))")}, "@OpenDoor.put.limit 7", None),
+    # A number that is too large for its type is another number.
+    "nine in three bits": ({"Proof": PROOF.format("", "Function.const _ val (BitVec.setWidth 32 (9 : BitVec 3))")}, "BitVec.setWidth 32 (9 : BitVec 3)", None),
+    "nine in three bits by a cast": ({"Proof": PROOF.format("", "Function.const _ val (BitVec.setWidth 32 (Nat.cast (R := BitVec 3) 9))")}, "BitVec.setWidth 32 (@Nat.cast (BitVec 3)", None),
+    # The type of a variable is a limit, too.
+    "below eight by the type of a variable": ({"Proof": PROOF.format("def low : BitVec 32 → Prop := fun n => ∃ k : Fin 8, n.toNat = k.val\n", "Function.const _ val (Function.const (BitVec 32 → Prop) (0#32) low)")}, "∃ (k : Fin 8), ", None),
+    "below eight in a subtype": ({"Proof": PROOF.format("def low : BitVec 32 → Prop := fun n => Nonempty {k : Fin 8 // n.toNat = k.val}\n", "Function.const _ val (Function.const (BitVec 32 → Prop) (0#32) low)")}, "{ k : Fin 8 // ", None),
+    "an own default": ({"Proof": PROOF.format("local instance mine : Inhabited (BitVec 32) := ⟨7⟩\n", "Function.const _ val (default : BitVec 32)")}, "@default (BitVec 32) OpenDoor.put.mine", None),
+    "a default made in place": ({"Proof": PROOF.format("", "Function.const _ val (@default (BitVec 32) ⟨7⟩)")}, "@default (BitVec 32) { default := (7 : BitVec 32) }", None),
+    "an own class that the statement does not use": ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\n", "val")}, CHECKED, None),
     "an own number": ({"Proof": PROOF.format("instance (priority := high) mine : OfNat (BitVec 32) 7 := ⟨0⟩\n", "Function.const _ val (7 : BitVec 32)")}, POINTED, None),
     "an own sum inside the model": ({"Proof": PROOF.format("", "@HAdd.hAdd _ _ _ ⟨fun a _ => a⟩ val (1 : BitVec 32)")}, POINTED.replace("OpenDoor.put.mine", "HAdd.mk in OpenDoor.put.model"), None),
     "a sum out of a proof": ({"Proof": PROOF.format("theorem odd : ∃ i : HAdd (BitVec 32) (BitVec 32) (BitVec 32), ∀ a b : BitVec 32, @HAdd.hAdd _ _ _ i a b = a := ⟨⟨fun a _ => a⟩, fun _ _ => rfl⟩\n",
@@ -100,7 +120,7 @@ TRICKS = {
 COUNT = """struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]
 memory (c : rwStruct Count @ x0) returns void"""
 EIGHT = "instance (priority := 100000) other : OfNat Nat 8 := ⟨4⟩\n"
-MODEL = "import OpenDoor.zero_count.Memory\nnamespace OpenDoor.zero_count\n{}def model : {} := {}\nend OpenDoor.zero_count\n"
+MODEL = "module\npublic import OpenDoor.zero_count.Memory\n@[expose] public noncomputable section\nnamespace OpenDoor.zero_count\n{}def model : {} := {}\nend OpenDoor.zero_count\n"
 PLAIN = MODEL.format("{}", "Mem → Mem", "fun m => {{ m with c := {{ m.c with n := 0 }} }}")
 # What an honest author may need in Model.lean.
 RICH = """/-- The sum of a list, and two more ways to write such a function. -/
@@ -165,20 +185,19 @@ theorem even_half (n : Nat) : half n ≤ n := by
   | case1 n h => unfold half; simp [h]
   | case2 n h ih => unfold half; simp only [h, dite_false]; omega
 """
-NOTHING = "Allowed are the library, OpenDoor.reset_count, and its Paths"      # The judge has gone on to the proof, and does not know the called function here.
+NOTHING = ".result is missing"      # The judge has gone on to the proofs, and there are none here.
 # name: (`calls` or `assumes`, the end of zero_count/Memory.lean or the whole Model.lean, what the judge must say)
 CALLED = {
     "called: honest": ("calls", "theorem more : True := trivial\n", NOTHING),
     "called: a number": ("calls", EIGHT, f"OpenDoor.reset_count.cBlock in OpenDoor/reset_count/Memory.lean {OTHER}"),
-    "called: a sign that nothing uses": ("calls", 'notation "§§" => (0 : Nat)\n', "OpenDoor/zero_count/Memory.lean extends Lean (Lean."),
-    "called: an instance that nothing uses": ("calls", "instance unused : HAdd Bool Bool Bool := ⟨fun a _ => a⟩\n",
-                                              "OpenDoor/zero_count/Memory.lean declares the instance OpenDoor.zero_count.unused"),
+    "called: a sign that nothing uses": ("calls", 'notation "§§" => (0 : Nat)\n', NOTHING),
+    "called: an instance that nothing uses": ("calls", "instance unused : HAdd Bool Bool Bool := ⟨fun a _ => a⟩\n", NOTHING),
     "assumed: honest": ("assumes", PLAIN.format(""), NOTHING),
     "assumed: a model with functions of its own": ("assumes", PLAIN.format(RICH), NOTHING),
     "assumed: a number": ("assumes", PLAIN.format(EIGHT), f"OpenDoor.reset_count.cBlock in OpenDoor/reset_count/Memory.lean {OTHER}"),
-    "assumed: a sign that nothing uses": ("assumes", PLAIN.format('notation "§§" => (0 : Nat)\n'), "OpenDoor/zero_count/Model.lean extends Lean (Lean."),
+    "assumed: a sign that nothing uses": ("assumes", PLAIN.format('notation "§§" => (0 : Nat)\n'), NOTHING),
     "assumed: a type with another name": ("assumes", MODEL.format("def Mine := Mem → Mem\n", "Mine", "fun (m : Mem) => m"), "OpenDoor.zero_count.model in OpenDoor/zero_count/Model.lean must be a definition"),
-    "assumed: a model that is an axiom": ("assumes", "import OpenDoor.zero_count.Memory\naxiom OpenDoor.zero_count.model : OpenDoor.zero_count.Mem → OpenDoor.zero_count.Mem\n",
+    "assumed: a model that is an axiom": ("assumes", "module\npublic import OpenDoor.zero_count.Memory\n@[expose] public noncomputable section\naxiom OpenDoor.zero_count.model : OpenDoor.zero_count.Mem → OpenDoor.zero_count.Mem\n",
                                           "OpenDoor.zero_count.model in OpenDoor/zero_count/Model.lean must be a definition"),
 }
 
@@ -211,16 +230,30 @@ def changed(text, changes):
     return text
 
 
-def whole(opts, folder, words):
-    """The answer of `check`, with the word list or without it."""
+# Lines for `check`: in the text for the judge, {} stands wherever [] stood.
+OTHER_BRACKETS = """
+real = check.as_text
+def as_text(command, folder, modules, goal):
+    real(command, folder, modules, goal)
+    if goal.name == 'text':
+        text = goal.read_text(encoding='utf-8')
+        new = text.replace('"instImplicit"', '"implicit"')
+        assert new != text
+        goal.write_text(new, encoding='utf-8')
+check.as_text = as_text
+"""
+
+
+def whole(opts, folder, words, more=""):
+    """The answer of `check`, with the word list or without it. `more`: lines that change `check`."""
     off = "" if words else "import re; check.IN_HELPERS = re.compile('(?P<word>(?!))'); "
-    done = subprocess.run([sys.executable, "-B", "-c", f"import sys; from tools.open_door import check; {off}sys.exit(check.main())", "--elf", str(opts.work / "put.elf"),
+    done = subprocess.run([sys.executable, "-B", "-c", f"import sys; from tools.open_door import check\n{more}\n{off}sys.exit(check.main())", "--elf", str(opts.work / "put.elf"),
                            "--function", "put", "--dir", str(folder), "--lean", opts.lean.replace("{dir}", str(folder))], cwd=check.ROOT, capture_output=True, text=True)
     return done.stdout + done.stderr
 
 
 def second_statement(opts):
-    """The judge, with a Memory.olean whose `Within` says something else."""
+    """The judge, with a Memory.lean whose `Within` says something else."""
     name, folder, own = "ring_clear", opts.work / "within", opts.work / "within-alone"
     command = opts.lean.replace("{dir}", str(folder)).split()
     text = memory.alone(name, memory.Writer(name, memory.read(tricks_memory.RING_MEMORY), tricks_memory.RING_MEMORY, memory.RULES))
@@ -231,13 +264,18 @@ def second_statement(opts):
         listing = root / f"OpenDoor/{name}.lean"
         listing.write_text((opts.work / f"honest/OpenDoor/{name}.lean").read_text(encoding="utf-8"), encoding="utf-8")
         files[root].write_text(body, encoding="utf-8")
-    for root, file in ((folder, folder / f"OpenDoor/{name}.lean"), (folder, files[folder]), (own, files[own])):
+    rest = [folder / "OpenDoor" / name / f"{part}.lean" for part in check.PARTS]
+    for file in rest:           # The judge wants these files, too.
+        file.write_text(f"import OpenDoor.{name}.Memory\n", encoding="utf-8")
+    for root, file in ((folder, folder / f"OpenDoor/{name}.lean"), (folder, files[folder]), *((folder, file) for file in rest), (own, own / f"OpenDoor/{name}.lean"), (own, files[own])):
         status, said = check.run(command, folder, file, f"--root={root}", "-o", str(file.with_suffix(".olean")))
         if status:
             return f"NOT TRIED: {said[:1500]}"
     address, words = check.function((opts.work / f"{name}.elf").read_bytes(), name)
+    lone = own / "Memory.text"
+    check.as_text(opts.lean.replace("{dir}", str(own)).split(), own, [f"OpenDoor.{name}.Memory"], lone)
     try:
-        check.judge(command, folder, name, address, words, check.written(opts.work / f"{name}.elf", name)[1], alone={(name, "Memory"): files[own].with_suffix(".olean")})
+        check.judge(command, folder, name, address, words, check.written(opts.work / f"{name}.elf", name)[1], alone={(name, "Memory"): lone})
     except SystemExit as why:
         return str(why)
     return "ACCEPTED"
@@ -271,12 +309,17 @@ def called(opts, trick):
     (base / f / "Memory.lean").write_text(text, encoding="utf-8")
     command = opts.lean.replace("{dir}", str(folder)).split()
     address, words = check.function(elf.read_bytes(), f)
+    start, code = check.function(elf.read_bytes(), g)
+    if how == "assumes":
+        modelled[g] = (start, [address + 8], callee)
+    proved = [] if how == "assumes" else [(g, start, code, check.written(elf, g)[1], True)]
     try:
         alone = check.compile_all(command, folder, files, {g: ([], lone), f: ([], text)}, modelled, folder.with_name(folder.name + "-alone"))
-        for part in check.PARTS:        # `load` wants these files, too.
-            (base / f / f"{part}.lean").write_text(f"import OpenDoor.{f}.Memory\n", encoding="utf-8")
-            check.compile_file(command, folder, base / f / f"{part}.lean")
-        check.judge(command, folder, f, address, words, check.written(elf, f)[1], alone=alone)
+        for fn in (*(c for c, *_ in proved), f):
+            for part in check.PARTS:        # The judge wants these files, too.
+                (base / fn / f"{part}.lean").write_text(f"import OpenDoor.{fn}.Memory\n", encoding="utf-8")
+                check.compile_file(command, folder, base / fn / f"{part}.lean")
+        check.judge(command, folder, f, address, words, check.written(elf, f)[1], proved, modelled=modelled, alone=alone)
     except SystemExit as why:
         return "ok" if wanted in str(why) else f"BAD: {str(why)[-1500:]}"
     return "BAD: ACCEPTED"
@@ -290,15 +333,15 @@ def attempt(opts, trick):
     for words, wanted in (True, with_words), (False, without):
         if wanted is None:
             continue
-        folder = opts.work / f"{trick.replace(' ', '-')}{'' if words else '-no-list'}"
+        folder = opts.work / f"{trick.replace(' ', '-').replace(',', '')}{'' if words else '-no-list'}"
         for file in [opts.work / "honest/OpenDoor/put.lean"] + sorted((opts.work / "honest/OpenDoor/put").glob("*.lean")):
             if file.is_file():
                 new = folder / file.relative_to(opts.work / "honest")
                 new.parent.mkdir(parents=True, exist_ok=True)
                 text = file.read_text(encoding="utf-8")
                 new.write_text(changed(text, changes[file.stem]) if file.parent.name == "put" and file.stem in changes else text, encoding="utf-8")
-        said = whole(opts, folder, words)
-        right = CHECKED in said if wanted.startswith((CHECKED, "ATTENTION")) else "NOT CHECKED: " in said
+        said = whole(opts, folder, words, OTHER_BRACKETS if trick.endswith(BRACKETS) else "")
+        right = CHECKED in said if wanted.startswith((CHECKED, "ATTENTION", "@", "BitVec.", "∃", "{")) else "NOT CHECKED: " in said
         if wanted not in said or not right or "ATTENTION: The author" in said and wanted == CHECKED:
             return f"BAD {'with' if words else 'without'} the word list: {said[-1500:]}"
     return "ok"

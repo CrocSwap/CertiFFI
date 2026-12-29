@@ -1,13 +1,14 @@
-import OpenDoor.hexdigit
-import OpenDoor.hexdigit.Paths
-import CertiFFI.Card.Entry.CallSafety.AnywhereConstants
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-import CertiFFI.Card.Entry.CallSafety.MemoryValues
+module
+public import OpenDoor.hexdigit
+public import OpenDoor.hexdigit.Paths
+public import CertiFFI.Card.Entry.CallSafety.AnywhereConstants
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+public import CertiFFI.Card.Entry.CallSafety.MemoryValues
 
 /-! `hexdigit` in a shared library loaded at any page-aligned address below 2^54.
 Returns `hextab[x & 15]` from the 16-byte constant table `hextab` in the program file. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.hexdigit
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

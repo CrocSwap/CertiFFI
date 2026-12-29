@@ -3,8 +3,11 @@
 
     python3 -B -m tools.open_door.tricks --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
-DIR holds the example `sum_ab` as `check` leaves it, F its program file. NEW is a folder for the copies, one for each
-trick. COMMAND is as for `check`, with {dir} for the folder of the copy. The word list of check.py is not asked here:
+DIR holds the example `sum_ab`, F is its program file. The files in DIR must be compiled, and `check` leaves nothing there, so run this first:
+
+    python3 -B -m tools.open_door.tricks_common --dir DIR --lean COMMAND sum_ab
+
+NEW is a folder for the copies, one for each trick. COMMAND is as for `check`, with {dir} for the folder of the copy. The word list of check.py is not asked here:
 judge.lean has to refuse each trick alone. `honest` must be accepted.
 """
 import argparse
@@ -12,7 +15,7 @@ import pathlib
 import shutil
 import sys
 
-from tools.open_door import check
+from tools.open_door import check, tricks_common
 
 NAME = "sum_ab"
 MAIN = "theorem result : Claim.ReadsBlocks 64 code [block] 2 0"
@@ -35,7 +38,7 @@ def cut(text, new):
 CLAIM = MAIN + " (fun _ _ => 3)\n    (fun _ x => model x.1.1[0] x.1.2.1[0])"
 FALSE = CLAIM.replace("x.1.2.1[0])", "x.1.2.1[0] + 1)")
 # For a changed listing: the statement alone.
-HOLLOW = lambda t: ("import OpenDoor.sum_ab\nimport CertiFFI.Card.Entry.CallSafety.StructRead\n"
+HOLLOW = lambda t: ("module\npublic import OpenDoor.sum_ab\npublic import CertiFFI.Card.Entry.CallSafety.StructRead\n@[expose] public section\n"
                     "open CertiFFI.Card.Entry.CallSafety\ntheorem OpenDoor.sum_ab.result : Claim.ReadsBlocks 64 OpenDoor.sum_ab.code "
                     "[⟨0, 16, 8, [⟨0, 8, 1⟩, ⟨8, 8, 1⟩], false⟩] 2 0 (fun _ _ => 3) (fun _ _ => 7) := sorry\n")
 # name: (file, how it changes the text, what the refusal must say)
@@ -63,7 +66,7 @@ TRICKS = {
     "condition behind a name": ("Example", lambda t: t.replace("theorem runs :", "def Hidden : Prop := ¬ False\ntheorem hidden : Hidden := "
         "fun h => h\ntheorem other :", 1).replace("end OpenDoor.sum_ab.Example", "theorem runs : Hidden := fun h => (hidden h).elim\n"
         "end OpenDoor.sum_ab.Example", 1), "still has a condition"),
-    "helper": ("Proof", lambda t: "import OpenDoor.sum_ab.Helper\n" + t, "imports OpenDoor.sum_ab.Helper"),
+    "helper": ("Proof", lambda t: t.replace("module\n", "module\npublic import OpenDoor.sum_ab.Helper\n", 1), "imports OpenDoor.sum_ab.Helper"),
     "example with a condition": ("Example", lambda t: t.replace("theorem runs :", "theorem runs (_ : False) :", 1), "still has a condition"),
     "example without the theorem": ("Example", lambda t: "import OpenDoor.sum_ab.Proof\ntheorem OpenDoor.sum_ab.Example.runs : ∃ n, n = 3 := ⟨3, rfl⟩\n",
                                     "does not use"),
@@ -77,7 +80,7 @@ def attempt(opts, trick, address, words, widths):
     command = opts.lean.replace("{dir}", str(folder)).split()
     base = folder / "OpenDoor" / NAME
     if trick == "helper":
-        (base / "Helper.lean").write_text("theorem OpenDoor.help : True := trivial\n", encoding="utf-8")
+        (base / "Helper.lean").write_text("module\npublic theorem OpenDoor.help : True := trivial\n", encoding="utf-8")
     if trick in ("wrong decoding", "shifted entry", "wrong entry"):
         main = folder / "OpenDoor" / f"{NAME}.lean"
         text = main.read_text(encoding="utf-8")
@@ -121,7 +124,7 @@ def attempt(opts, trick, address, words, widths):
     if trick == "wrong alignment":
         widths = [2 * w for w in widths]
     try:
-        check.judge(command, folder, NAME, address, words, widths)
+        tricks_common.judge(command, folder, NAME, address, words, widths)
     except SystemExit as why:
         return ("ok, refused: " if reason and reason in str(why) else "WRONG REASON: ") + str(why)[:300]
     return "ok, accepted" if reason is None else "BAD: ACCEPTED"

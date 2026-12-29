@@ -2,6 +2,69 @@
 
 ## Unreleased
 
+- **Proofs by hand: one claim for functions that need several things at once, and calls of `strlen`.** Until now each
+  claim text covered only some things, and for a function that needed two of them together there was often none. The new
+  claim `CertifiedJoint` has a place for all of them. This version opens only a small part: a program with fixed
+  addresses, at most one text that is only read, ends with a zero byte and may be NULL, a number as the result, and
+  calls of `strlen`. `check --joint` refuses everything else and names it. Nobody has proved `strlen`: what it does is
+  assumed, so the result is CONDITIONAL and never a pass. The form may still grow: what you prove with it today may have
+  to be changed and compiled again later. See [joint-claim.md](docs/by-hand/joint-claim.md), with the example
+  `text_size`.
+- **Repaired: with `--library` and `--assumed`, `check` did not always look at the page that holds the called code
+  (proofs by hand).** In a static program a call of `memcpy`, for example, often goes to a small stub. If another load
+  segment touches the page with this stub, Linux can replace the page when it loads the program. Then other code stands
+  there than the file shows. For the code of your own function `check` has always refused such a file, but not for the
+  stub. In our trial with `--library` it accepted such a program, with `VERDICT: conditional`, and the program crashed
+  at this call. We had made that file on purpose; we have not seen a linker make one. Now `check` refuses such a file
+  for the stub, for a function given with `--library` whose code stands in the file, and for a function given with
+  `--assumed` that has only a description. Answers with `--library` or `--assumed` were always conditional. If you have
+  one for a program that somebody else built, run `check` again.
+- **Repaired: `check` did not always show every value in a condition (proofs by hand).** Nothing false was proved. But
+  Lean's printer leaves out some values, so a condition could contain a fixed value that the printed line did not show,
+  and the statement could look more general than it is. Now `check` prints these values, the type of a number where it
+  matters, and the type of a variable behind "there is" (`∃`). If you rely on an older answer, above all for a proof
+  that somebody else wrote, run `check` again and read the conditions.
+- **Repaired: a proof file could put a false line into the answer of `check` (proofs by hand).** If a name in the file
+  held the end of a line, the printed statement could contain a line that begins with `CHECKED, `. The exit code and the
+  last line, `VERDICT: ...`, come from `check` itself and were right. Now `check` puts the mark `> ` in front of such a
+  line. If you check proofs of others, look at the exit code and at the last line, as chapter 11 says.
+- **Proofs by hand: `check` now seals Lean off while it reads the files of a proof.** Lean runs code in a file while it
+  compiles it. Now such code has no network, can't start another process, can read only a copy of the proof, Lean, the
+  library and a few files of the system, and can write only into a new empty folder. This needs Linux 6.2 or later.
+  Where it does not work, `check` stops, unless you add `--not-sealed`; on the Mac that is always so for now. The
+  program that judges the proof no longer loads compiled files of the author. It reads their content as a text and sends
+  every declaration through a new kernel, as before. The seal protects your computer only while `check` runs, not when
+  you open a file in an editor. See [chapter 11](docs/by-hand/README.md#11-the-last-step-and-what-to-tell-the-person).
+- **Four smaller changes come with the seal (proofs by hand).** `check` leaves no compiled files in your folder any
+  more. `--lean COMMAND` only says which Lean and which library: options, limits and variables in it have no effect on
+  the run any more, and programs such as `taskset` or `nice` belong in front of `python3`. Two `Memory.lean` files may
+  hold the same helper theorem. What a file adds to Lean and nothing uses, such as a notation, is no longer reported,
+  for it changes no statement and no proof.
+- **Proofs by hand: checking needs less memory, and a `Memory.lean` from an older version must be written again.**
+  Nearly all examples, and the files that `memory` writes, now begin with `module`; `text_size` can't yet. Lean then
+  needs less memory: 1.7 GB in place of 4.6 GB for a file that we measured. The last step of `check` needs less, too:
+  6.4 to 8.1 GB for the examples of the handbook, before 8.1 to 9.8 GB; and 7.2 GB for a function of 340 instructions,
+  before 9.0 GB with the same files. What is proved, and what the claims say, does not change. `check` refuses a
+  `Memory.lean` from an older version: run `memory` again, without `--example`. Your `Proof.lean` and `Example.lean` can
+  stay as they are. If you write `Example.lean` again, too, `Proof.lean` must begin as
+  [sum_ab/Proof.lean](docs/by-hand/examples/sum_ab/Proof.lean) does: with `module`, `public import` and `@[expose]
+  public noncomputable section`. The same holds for further files that it imports.
+- **`check` now says which areas of memory must lie apart (proofs by hand).** If a function writes to one of several
+  areas, the statement says nothing about a call in which that area overlaps another one, for example if two pointers
+  are the same. That was so before, too, but `check` did not say it. Put it into your letter. Two claims, `Writes` and
+  `Updates`, say this in words of their own and get no such line.
+- **Repaired: a proof could not use by name the facts that `states` writes (proofs by hand).** A proof file that begins
+  with `module` could not use its tactic either. Now both work. `states` now also writes the facts after an instruction
+  that saves two registers and moves the stack pointer (`stp` with write-back); before, it left this state out and said
+  so. The facts stand in `Paths.lean`: to get the new ones, run `states` again.
+- **New: ten shared words for contracts (proofs by hand).** If several authors write contracts for the functions of one
+  program, the contracts fit together more easily when words like "text" or "heap" mean the same in all of them.
+  `docs/by-hand/Words.lean` has ten such definitions and lemmas for calls. Nobody has to use them, and no check asks for
+  them.
+- **New: a list of all functions and calls of a program (proofs by hand).** If several people or agents prove one program
+  together, they first need to know which functions it has and which one calls which. `docs/by-hand/program-map.py` reads
+  that from the program file. It proves nothing, and it doesn't say which function a pointer calls. See
+  [program-map.md](docs/by-hand/program-map.md).
 - **Proofs by hand: programs that use shared libraries.** `listing`, `paths`, `memory` and `check` now take such a
   program, too, if it has fixed addresses (`gcc -no-pie`; `readelf -h` shows the type EXEC). Its functions are proved as
   in a static program. A call of a function in another library is still not covered, nor is the stack guard of such a
@@ -31,14 +94,14 @@
   function at the end is still refused for these files.
 - **Repaired: one rule of `check` was too loose (proofs by hand).** `check` refuses words that let a file run code
   while Lean compiles it. But a `Paths.lean` that somebody had changed could still run code of its own on your
-  computer, in every public version of `check` since 26 December, when the command came. `paths` writes one fixed line
-  into this file, and `check` did not look whether the lines behind it added something to that line; the versions of
-  26 December and of the morning of 27 December (UTC) did not search this file at all. In our trials an added axiom
-  and a `sorry` were still refused. But code that runs on your computer can change what you can change there, also
-  Lean and `check`. Now the line must stand exactly as `paths` writes it, followed by a line that begins with `open`.
-  A `Paths.lean` that `paths` has written and nobody has changed is accepted as before. If you check proofs by others,
-  update. If you have already used `check` on files from somebody you don't trust, don't rely on that result: check
-  them again on a machine that you can throw away. As before, that is the only place for such files.
+  computer, in every public version of `check` since 26 December, when the command came. The versions of 26 December and
+  of the morning of 27 December (UTC) did not search this file at all. In our trials an added axiom and a `sorry` were
+  still refused. But code that runs on your computer can change what you can change there, also Lean and `check`. Now
+  `check` refuses such a file. A `Paths.lean` that `paths` has written and nobody has changed is accepted as before. If
+  you check proofs by others, update. If you have already used `check` on files from somebody you don't trust, don't
+  rely on that result. That run could have changed Lean and `check` on your computer. So install both anew, best on
+  another computer, and check the files again there, with a version of `check` that seals Lean off (see the entry
+  above).
 - **Proofs by hand: `check` takes a proof in several files.** Besides `Paths.lean`, `Memory.lean`, `Proof.lean` and
   `Example.lean` it now accepts further files in the folder of the function, if `Proof.lean` or `Example.lean` imports
   them. Each is checked like `Proof.lean`, and the answer names them. What must be proved has not changed. The last

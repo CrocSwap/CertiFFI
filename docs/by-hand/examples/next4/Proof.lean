@@ -1,17 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
-import OpenDoor.next4
-import OpenDoor.next4.Paths
-import IsaWitness.ModelIface.Core.Export.SailLib
-import CertiFFI.Card.Entry.CallSafety.SimdAdd
-import CertiFFI.Card.Entry.CallSafety.SimdReturn
-import CertiFFI.Card.Entry.CallSafety.WorksVectorEnd
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
+module
+public import OpenDoor.next4
+public import OpenDoor.next4.Paths
+public import IsaWitness.ModelIface.Core.Export.SailLib
+public import CertiFFI.Card.Entry.CallSafety.SimdAdd
+public import CertiFFI.Card.Entry.CallSafety.SimdReturn
+public import CertiFFI.Card.Entry.CallSafety.WorksVectorEnd
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
 
 section
 /-! What an ADD does to each number. The step in `Paths.lean` says that the register holds `addV`, one number of 128 bits. `addV_lane`: each of the
 numbers in it is the sum of the two numbers at the same place, in their own width. `addV_high`: the forms of 64 bits set the upper half to 0. Nothing
 here is special to `next4`, so you can copy this section for another function. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.Lanes
 open IsaWitness.Forms.Impl.Forms VectorArithmetic VectorLogical
 open IsaWitness.Forms.Impl.VectorLanes
@@ -140,7 +141,7 @@ open IsaWitness.Forms.Impl.Forms.VectorArithmetic (AddVector.Fields)
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.Quad
 open Claim.Memory Claim.Memory.WriteGen
 
@@ -246,7 +247,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.next4
 open Claim.Memory Claim.Memory.WriteGen Steps.next4 OpenDoor.Quad
 

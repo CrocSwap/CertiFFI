@@ -12,6 +12,8 @@ void zero_count(struct count *c);                          /* no proof */
 void reset_count(struct count *c) { zero_count(c); }
 ```
 
+Compile it with `gcc -O2 -fno-optimize-sibling-calls -static -no-pie`, and `zero_count` in a file of its own. Without the second option gcc ends `reset_count` with a jump into `zero_count` in place of a call, and this way doesn't fit.
+
 **1. Describe both functions.** Use the same struct line. `zero.mem`:
 
 ```
@@ -37,7 +39,9 @@ python3 -B -m tools.open_door.memory --function zero_count --memory zero.mem --o
 **3. Write its model** into `DIR/OpenDoor/zero_count/Model.lean`. This is the assumption. No tool can check it:
 
 ```lean
-import OpenDoor.zero_count.Memory
+module
+public import OpenDoor.zero_count.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.zero_count
 /-- Assumed: `n` and `last` are 0 afterwards, `id` stays. -/
 def model : Mem → Mem := fun m => { m with c := { m.c with n := 0, last := 0 } }
@@ -46,18 +50,20 @@ end OpenDoor.zero_count
 
 This file may import only `Memory.lean` of the same function, and hold only definitions and theorems. `check` refuses words that change how Lean reads a text or a number, such as `notation`, `instance` or an attribute.
 
-**4. Now your function**, after `listing`. The call stands at instruction 2, so cut there:
+**4. Now your function.** The call stands at instruction 2, so cut there:
 
 ```
+python3 -B -m tools.open_door.listing --elf F --function reset_count --out DIR
 python3 -B -m tools.open_door.paths  --elf F --function reset_count --cut 2 --out DIR
 python3 -B -m tools.open_door.memory --elf F --function reset_count --memory reset.mem --out DIR
 ```
 
-**5. Write `Proof.lean`.** The theorem is called `works` here, not `result`. Copy its statement from the output of the command. `callK` is the call at instruction K:
+**5. Write `DIR/OpenDoor/reset_count/Proof.lean`.** The theorem is called `works` here, not `result`. Copy its statement from the output of the command. `callK` is the call at instruction K:
 
 ```lean
-import OpenDoor.reset_count.Memory
-noncomputable section
+module
+public import OpenDoor.reset_count.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.reset_count
 open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory
 def model : Mem → Mem := fun m => { m with c := { m.c with n := 0, last := 0 } }
@@ -68,7 +74,13 @@ end OpenDoor.reset_count
 
 **6. The certificate.** The same command as in 4 with `--example` writes `Example.lean`. It holds `result`, which joins `works` with one call that meets all other conditions.
 
-**7.** `check --assumed zero_count`. Name every function behind `assumes`, in this order. The exit code is 4, the verdict says CONDITIONAL and shows the model.
+**7. Check it:**
+
+```
+python3 -B -m tools.open_door.check --elf F --function reset_count --assumed zero_count --dir DIR
+```
+
+Name every function behind `assumes`, in this order. The exit code is 4, the verdict says CONDITIONAL and shows the model.
 
 ## What is assumed besides the model
 

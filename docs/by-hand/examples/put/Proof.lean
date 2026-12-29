@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 /- CONDITIONAL on memcpy: assumed, not proved. `size_t put(char *to, const char *from, size_t n) { memcpy(to, from, n); return n; }`
 9 instructions, a stack frame of 32 bytes. Chapter 13 of docs/by-hand/README.md. -/
-import OpenDoor.put
-import OpenDoor.put.Paths
-import CertiFFI.Card.Entry.CallSafety.LibraryByHand
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-noncomputable section
+module
+public import OpenDoor.put
+public import OpenDoor.put.Paths
+public import CertiFFI.Card.Entry.CallSafety.LibraryByHand
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+@[expose] public noncomputable section
 namespace OpenDoor.put
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

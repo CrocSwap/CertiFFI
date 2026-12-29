@@ -1,8 +1,9 @@
-import OpenDoor.clear8
-import OpenDoor.clear8.Paths
-import CertiFFI.Card.Entry.CallSafety.SimdReturn
-import CertiFFI.Card.Entry.CallSafety.WorksVectorEnd
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
+module
+public import OpenDoor.clear8
+public import OpenDoor.clear8.Paths
+public import CertiFFI.Card.Entry.CallSafety.SimdReturn
+public import CertiFFI.Card.Entry.CallSafety.WorksVectorEnd
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
 
 /-! A struct of 64 bytes is cleared through one vector register: movi v0.4s, #0; stp q0, q0, [x0]; stp q0, q0, [x0, #32]; ret.
 `Works` can't be proved for this function, `WorksVector` can: q0 is changed. -/
@@ -14,7 +15,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.clear8
 open Claim.Memory Claim.Memory.WriteGen Steps.clear8
 

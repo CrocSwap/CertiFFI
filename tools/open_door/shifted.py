@@ -9,6 +9,8 @@ table. This script has read them all, and each lies in a segment that is not cod
 import functools
 import struct
 
+from tools.open_door import stack_guard, stubs
+
 TRUST = " ".join(__doc__.split("\n\n")[1].split())
 HOW = ("Linux may load this file at any address. Read docs/by-hand/any-address.md first: the statement begins with `Claim.Anywhere`, and for a function that signs its "
        "return address there are the claims FrameSigned and Memory.WorksSigned, which the list of claim texts does not name.")
@@ -128,7 +130,7 @@ class File:
 
     def changed(self, segments):
         """Refuse unless each entry of the relocation tables, found as the loader finds them, lies in a segment without code."""
-        self.relocations, self.tags = [], {}             # (place, kind, symbol, addend) of each entry; the table for the loader.
+        self.relocations, self.written, self.tags = [], [], {}    # (place, kind, symbol, addend); (start, size) of all that the loader writes.
         self.jump_slots, self.irelative = set(), {}      # The places with the address of a function of another file, and {place: chooser}.
         found = [s for s in segments if s[0] == DYNAMIC]
         need(len(found) == 1, "the file needs exactly one table for the loader")
@@ -189,6 +191,7 @@ class File:
 
     def outside(self, at, size):
         if size:
+            self.written.append((at, size))
             need(any(start <= at and at + size <= start + room and flags & W for start, _, room, _, flags in self.loads),
                  f"the loader writes {size} bytes at {at:#x}, which is code or not in a segment that can be written")
 
@@ -321,28 +324,47 @@ class File:
         slot = self.stub_slot(address)
         return tuple(sorted(self.choosers().get(self.irelative[slot], ()))) if slot in self.irelative else ()
 
-    def called(self, name, at, i, count, target, callees, path=()):
+    def called(self, name, at, i, count, target, callees, path=(), library=(), tail=False):
         """The function of this file that instruction `i` of `name` calls with a plain BL, one of `callees`. With `callees` None any function of
-        the file will do. ValueError for every other target. `path`: the calls that lead to `name`, itself last."""
-        begin, end = f"instruction {i} of {name} calls", "For a file that is loaded at any address this is not supported yet"
+        the file will do. ValueError for every other target. `path`: the calls that lead to `name`, itself last.
+        `tail`: the instruction is a plain B out of the function, a tail call: what it reaches returns to the caller of `name`.
+        `library`: the functions of other libraries that may be called through a stub, None for any. For such a call the answer is a Stub."""
+        begin, end = f"instruction {i} of {name} " + ("leaves the function by a plain branch (a tail call) to" if tail else "calls"), "For a file that is loaded at any address this is not supported yet"
         slot, section = self.stub_slot(target), self.section_at(target)
-        entries, choosers, stubs = self.known
+        entries, choosers, known_stubs = self.known
         by_chooser = slot in self.irelative or section == ".iplt" or target in choosers
         who = self.chooser_at(target) or sorted(choosers.get(target, ()))
         need(not by_chooser, f"{begin} {' or '.join(who) or f'the stub at {target:#x}'}, a function chosen by the loader (GNU_IFUNC). {end}")
-        need(slot not in self.jump_slots and section not in STUBS and target not in stubs,
+        by_stub = slot in self.jump_slots or section in STUBS or target in known_stubs
+        if by_stub and (library is None or library):
+            try:
+                stub = stubs.at(self, target)
+            except ValueError as why:
+                raise ValueError(f"{begin} a function of another library: {why}") from None
+            need(library is None or stub.name in library, f"{begin} {stub}, which was not given with --library. Give --library {stub.name} to allow this call")
+            need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
+            return stub
+        need(not by_stub,
              f"{begin} a stub for another library (@plt) at {target:#x}. For a file that is loaded at any address, only a direct call of a function in the same file is supported")
         names = sorted(entries.get(target, ()))
         need(names, f"{begin} {target:#x}, an address without a function name in this file. {end}")
         again = [n for n in names if n in path]
         need(target != at and not again, f"{begin} {(again or [name])[0]}, so the function calls itself ({' -> '.join([*path, (again or [name])[0]])}). This is not supported")
-        need(i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
+        need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
         if callees is None:
             return names[0]
         given = [n for n in names if n in callees]
         need(given, f"{begin} {' or '.join(names)}, which was not given with --callee. Give --callee {names[0]} to allow this call")
         need(len(given) == 1, f"{begin} {target:#x}, which has the names {', '.join(given)}: give only one of them with --callee")
         return given[0]
+
+    def on_code_pages(self, name, at, size):
+        """Refuse unless each page that `size` bytes at `at` touch holds code only, and the loader does not make it read-only. Another segment on such a page would replace it."""
+        for page in (4096, 65536):
+            touched = [load for load in self.loads if load[0] // page <= (at + size - 1) // page and (load[0] + max(load[2], 1) - 1) // page >= at // page]
+            need(len(touched) == 1 and touched[0][4] & 7 == R | X, f"{name} shares a page of {page} bytes with something that is not code")
+            need(not any(start // page <= (at + size - 1) // page and (start + max(room, 1) - 1) // page >= at // page for start, room in self.closed),
+                 f"the loader makes the pages of {name} read-only (RELRO), so the function could not run")
 
     def read_one(self, name):
         """Address and words of one function whose bytes in memory are those in the file, before its instructions are read."""
@@ -352,27 +374,26 @@ class File:
         need(section, f"{name} is not a function but a chooser (GNU_IFUNC): the loader calls it to learn which function runs")
         need(self.section_names()[section] not in STUBS, f"{name} is a linker stub ({self.section_names()[section]}), not a function")
         need(size and size % 4 == 0 and at % 4 == 0, f"{name} does not consist of whole instructions")
-        for page in (4096, 65536):
-            touched = [load for load in self.loads if load[0] // page <= (at + size - 1) // page and (load[0] + max(load[2], 1) - 1) // page >= at // page]
-            need(len(touched) == 1 and touched[0][4] & 7 == R | X, f"{name} shares a page of {page} bytes with something that is not code")
-            need(not any(start // page <= (at + size - 1) // page and (start + max(room, 1) - 1) // page >= at // page for start, room in self.closed),
-                 f"the loader makes the pages of {name} read-only (RELRO), so the function could not run")
+        self.on_code_pages(name, at, size)
         raw = self.bytes(at, size)
         head = self.sections[section]
         need(head[1] == 1 and head[2] & 4 and head[3] <= at and at + size <= head[3] + head[5] and
              self.data[head[4] + at - head[3]:head[4] + at - head[3] + size] == raw, f"{name} does not lie in one code section")
         return at, list(struct.unpack(f"<{size // 4}I", raw))
 
-    def function(self, name, callees=(), ranges=()):
+    def function(self, name, callees=(), ranges=(), library=(), never=(), links=None, registers=False):
         """Address in the file and words of one function. A plain BL may go to a function of the same file that is in `callees`, and each function
-        that is reached so passes every check of this file, too. `callees` None, for `listing`: any function of the file, and none is followed."""
+        that is reached so passes every check of this file, too. `callees` None, for `listing`: any function of the file, and none is followed.
+        `library`, `never`, `links`, `registers`: see `alone`."""
+        need(callees is None or stack_guard.FAIL not in callees,
+             f"{stack_guard.FAIL} cannot be given with --callee; use --never {stack_guard.FAIL}")
         done, path = {}, []
 
         def visit(one):
             if one not in done:
                 at, words = self.read_one(one)
                 path.append(one)
-                for other in alone(one, words, at, ranges, self, callees, tuple(path)):
+                for other in alone(one, words, at, ranges, self, callees, tuple(path), library, never, links, registers or callees is None):
                     if callees is not None:
                         visit(other)
                 path.pop()
@@ -444,24 +465,64 @@ def _join_why(prefix, why):
     return f"{prefix}, {why}" if why.startswith("which ") else f"{prefix} {why}"
 
 
-def alone(name, words, at=0, ranges=(), file=None, callees=(), path=()):
+def left_out(words, stops):
+    """The instructions from which every run comes to one of `stops`: only ways that a proof leaves out go through them."""
+    count, goes = len(words), {}
+    for i, word in enumerate(words):
+        far = lambda bits, low: i + ((word >> low & (1 << bits) - 1 ^ 1 << bits - 1) - (1 << bits - 1))
+        if word >> 26 == 0b000101:
+            goes[i] = [far(26, 0)]
+        elif word & 0xff000000 == 0x54000000 or word & 0x7e000000 == 0x34000000:       # B.cond, CBZ, CBNZ
+            goes[i] = [i + 1, far(19, 5)]
+        elif word & 0x7e000000 == 0x36000000:                                          # TBZ, TBNZ
+            goes[i] = [i + 1, far(14, 5)]
+        elif word & 0xfe000000 == 0xd6000000 and word >> 21 & 3 != 1:                  # RET, BR and what else leaves the function
+            goes[i] = [count]
+        else:
+            goes[i] = [i + 1]
+    out = set(stops)
+    while more := {i for i in goes if i not in out and all(j in out for j in goes[i])}:
+        out |= more
+    return out
+
+
+def through_register(word):
+    """Whether this is BLR or BR with one of x0 to x30, without a signature."""
+    return word & 0xFFDFFC1F == 0xD61F0000 and word >> 5 & 31 != 31
+
+
+def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=(), never=(), links=None, registers=False):
     """The first step of this: a function that uses only its arguments, its stack, and (when `ranges` is given) the named constants.
-    Refuse the rest by name. Without `ranges` a plain BL may go to one of `callees`: see File.called. The names of the called functions, each once."""
+    Refuse the rest by name. A plain BL, or a plain B out of the function, may go to one of `callees`: see File.called. The names of the called functions, each once.
+    `library`: functions of other libraries that may be called through a stub; None for any. `never`: functions whose calls no way of the proof reaches.
+    Code that leads only to such a call may take any address in the file. `links`: see stack_guard.check_adrp. `registers`: a plain BLR or BR may stand in the code. Only `listing` and
+    `paths`, which judge nothing, and the joint claim, whose statement must say what happens there, ask for that."""
     called = []
+    leaves = lambda i, word: word >> 26 == 0b000101 and not 0 <= i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000 < len(words)
+    goes = lambda i, word: stack_guard.target(at, i, word | 1 << 31 if leaves(i, word) else word)      # BL and B differ in the highest bit.
+    stops = {i for i, word in enumerate(words) if never and file is not None and (to := goes(i, word)) is not None
+             and {stubs.name(file, to), *file.known[0].get(to, ())} & set(never)}
+    lost = left_out(words, stops) if stops else frozenset()
     for i, word in enumerate(words):
         if ranges and word in SIGNING_WORDS:
             need(False, f"instruction {i} of {name} signs or checks its return address ({SIGNING_WORDS[word]}). "
                         "A function that signs its return address can't have --constant yet (Memory.WorksWith has no CanSign premise, "
                         "and Memory.WorksSigned has no constants). Build without pointer authentication (-mbranch-protection=none) "
                         "if you can change the build; otherwise this function is not supported yet")
-        plain = word >> 26 == 0b100101 and file is not None and not ranges
+        if i in stops or file is not None and (to := stack_guard.target(at, i, word)) is not None and stack_guard.fails(file, to):
+            continue
+        tail = leaves(i, word)
+        plain = word >> 26 == 0b100101 and file is not None and not (ranges and callees is not None and not callees and not library)
         if plain:
-            target = at + 4 * i + 4 * (((word & 0x3ffffff) ^ 0x2000000) - 0x2000000)
-            if (other := file.called(name, at, i, len(words), target, callees, path)) not in called:
+            other = file.called(name, at, i, len(words), goes(i, word), callees, path, library, tail)
+            if not isinstance(other, stubs.Stub) and other not in called:
                 called.append(other)
         call = not plain and word >> 26 == 0b100101 or word & 0xfe000000 == 0xd6000000 and word >> 21 & 0b11 != 0b10
-        jump = word >> 26 == 0b000101 and not 0 <= i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000 < len(words)
-        pc_rel = word & 0x1f000000 == 0x10000000
+        call = call and not (registers and through_register(word))
+        jump = not plain and tail
+        pc_rel = word & 0x1f000000 == 0x10000000 and i not in lost
+        if pc_rel and file is not None and word & 0x9f000000 == 0x90000000 and stack_guard.check_adrp(file, name, i, _find_adrp_use(words, i, word & 31), stack_guard.page(at, i, word), ranges, links):
+            pc_rel = False
         if pc_rel and ranges:
             rd = word & 31
             imm = (((word >> 5) & (1 << 19) - 1) << 2) | ((word >> 29) & 3)

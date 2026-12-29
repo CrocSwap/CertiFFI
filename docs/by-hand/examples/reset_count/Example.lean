@@ -1,13 +1,14 @@
-import OpenDoor.reset_count.Proof
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
-import CertiFFI.Card.Entry.CallSafety.KnownCall
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
-import CertiFFI.Card.Entry.CallSafety.PlatformPages
+module
+public import OpenDoor.reset_count.Proof
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
+public import CertiFFI.Card.Entry.CallSafety.KnownCall
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+public import CertiFFI.Card.Entry.CallSafety.PlatformPages
 
 /-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim, and the whole record of the library.
 Without such a call a claim can be true and empty. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.reset_count
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

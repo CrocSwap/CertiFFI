@@ -1,8 +1,9 @@
-import OpenDoor.draw.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+module
+public import OpenDoor.draw.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 
 /-! One start state that meets every condition of `result`. seed = 5, count = 3. The rounds give 26, 131, 656, so x0 = 656 at the end, after 15 instructions. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.draw.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

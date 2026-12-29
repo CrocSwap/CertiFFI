@@ -52,7 +52,9 @@ def main():
     folder = opts.dir.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     judge = pathlib.Path(__file__).with_name("judge.lean").read_text(encoding="utf-8")
-    text = judge.replace("import Lean\n", "import Lean\nimport CertiFFI.Card.Entry.CallSafety.Anywhere\nimport CertiFFI.Card.Entry.CallSafety.WorksWith\n", 1) + DEFS
+    # Without `module`, so that it sees all of the library. Then `public import` and `meta import` are not allowed.
+    text = re.sub(r"(?m)^(?:public |meta )+import ", "import ", judge.replace("module\n", "", 1))
+    text = text.replace("import Lean.Replay\n", "import Lean\nimport CertiFFI.Card.Entry.CallSafety.Anywhere\nimport CertiFFI.Card.Entry.CallSafety.WorksWith\nimport Lean.Replay\n", 1) + DEFS
     text += "".join(f"def t_{name} : Prop := {body}\n" for name, (body, _) in CASES.items()) + f"""end OpenDoor.w
 open Lean Meta in
 run_meta do
@@ -74,7 +76,7 @@ run_meta do
         raise SystemExit(done.stdout + done.stderr)
     bad = 0
     for name, (_, wanted) in CASES.items():
-        got = said[name]
+        got = {key: part for key, part in said[name].items() if key != "areas"}       # tricks_areas.py looks at these.
         right = set(got) == set(wanted) and all(part in got[key] for key, part in wanted.items())
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}: {got}")

@@ -11,7 +11,7 @@ import pathlib
 import shlex
 import subprocess
 
-from . import listing
+from . import listing, tricks_common
 
 WORDS, PLACE = (0x8B010000, 0xD65F03C0), 0x1230      # add x0, x0, x1; ret
 SUM = "(fun s => Claim.arg 64 s 0 + Claim.arg 64 s 1)"
@@ -316,13 +316,11 @@ def main():
             raise SystemExit(f"{name} does not compile:\n{done.stdout}{done.stderr}")
     wanted = {f"OpenDoor.w.{kind}_{n}": why for kind, some in (("t", CASES), ("c", CODES)) for n, (_, why) in some.items()}
     wanted |= {"OpenDoor.w.t_" + n.replace("+", "+OpenDoor.w."): why for n, why in EXAMPLES.items()}
-    judge = pathlib.Path(__file__).with_name("judge.lean")
-    done = subprocess.run([*lean, "--run", str(judge), "--anywhere", str(folder), "OpenDoor.w,OpenDoor.w.Proof", str(PLACE), ",".join(map(str, WORDS)), "1,1",
-                           "OpenDoor.w.code", *wanted], cwd=folder, capture_output=True, text=True)
+    _, answer = tricks_common.ask(lean, folder, "--anywhere", ["OpenDoor.w", "OpenDoor.w.Proof"], str(PLACE), ",".join(map(str, WORDS)), "1,1", "OpenDoor.w.code", *wanted)
     try:
-        said = {x["name"]: x["said"] for x in json.loads(done.stdout.strip().splitlines()[-1])}
+        said = {x["name"]: x["said"] for x in json.loads(answer.strip().splitlines()[-1])}
     except (IndexError, ValueError, TypeError):
-        raise SystemExit(f"the judge broke off:\n{done.stdout}{done.stderr}") from None
+        raise SystemExit(f"the judge broke off:\n{answer}") from None
     bad = 0
     for name, why in wanted.items():
         got = said[name]

@@ -1,8 +1,9 @@
-import OpenDoor.sum_ab.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+module
+public import OpenDoor.sum_ab.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 
 /-! One start state that meets every condition of `result`. a = 5, b = 7, so x0 = 12 at the end. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.sum_ab.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

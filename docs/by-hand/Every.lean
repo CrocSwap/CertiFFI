@@ -1,13 +1,14 @@
-import CertiFFI.Card.Entry.CallSafety.Anywhere
-import CertiFFI.Card.Entry.CallSafety.StepLimit
-import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
-import CertiFFI.Card.Entry.CallSafety.RetryPlan
-import CertiFFI.Card.Entry.CallSafety.WorksCleared
+module
+public import CertiFFI.Card.Entry.CallSafety.Anywhere
+public import CertiFFI.Card.Entry.CallSafety.StepLimit
+public import CertiFFI.Card.Entry.CallSafety.InterruptedClaim
+public import CertiFFI.Card.Entry.CallSafety.RetryPlan
+public import CertiFFI.Card.Entry.CallSafety.WorksCleared
 
 /-! From a finished proof to two stronger statements, for five claim texts. For `FrameSigned` and `WorksSigned`
 there is only the first one. Nothing about the instructions is proved again.
 `always`: every run without interruption. `interrupted`: the calls that Linux interrupts. See every-run.md. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace Every
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame

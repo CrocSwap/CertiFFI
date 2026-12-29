@@ -187,5 +187,35 @@ class SharedLibraries(unittest.TestCase):
             check.main()
 
 
+class PageOfAStub(unittest.TestCase):
+    """A later segment replaces each page that it touches, also if it is empty in the file. Then the stub is gone, though its bytes stand in the file."""
+
+    def with_segment(self, data, at, size=8):
+        """The file with a load segment of `size` bytes in memory and none in the file, in place of the mark for RELRO."""
+        data, count = bytearray(data), struct.unpack_from("<H", data, 56)[0]
+        old = [bytes(data[64 + 56 * i:120 + 56 * i]) for i in range(count)]
+        rest = [h for h in old[1:] if h[:4] != struct.pack("<I", shifted.RELRO)]                       # The mark for RELRO makes room behind the code: load segments stand in order.
+        data[64:64 + 56 * count] = b"".join([old[0], struct.pack("<IIQQQQQQ", 1, 6, at % ALIGN, at, at, 0, size, ALIGN), *rest])
+        return bytes(data)
+
+    def test_the_stub_of_a_static_program(self):
+        data = program(ifunc="memcpy", closed=((DATA, 8),))
+        def test(data, stub=True):
+            sections, segments = listing.tables(data)
+            listing.in_memory(data, sections, segments, "memcpy" if stub else "g", STUB if stub else TEXT + 0x200, stub)
+        test(data)
+        test(data, False)
+        for stub in (True, False):
+            with self.assertRaisesRegex(ValueError, ("the linker's stub of memcpy" if stub else "^g") + ": another load segment replaces this code"):
+                sections, segments = listing.tables(data)
+                listing.in_memory(self.with_segment(data, 0x1f00), sections, segments, "memcpy" if stub else "g", STUB if stub else TEXT + 0x200, stub)
+
+    def test_the_stub_of_a_program_with_a_loader(self):
+        data = program(closed=((DATA, 8),))
+        self.assertEqual(stubs.slot_of(constants.Fixed(program()), STUB), SLOT)
+        with self.assertRaisesRegex(ValueError, "the stub at .* shares a page of 65536 bytes with something that is not code"):
+            stubs.slot_of(constants.Fixed(self.with_segment(data, 0x3000)), STUB)
+
+
 if __name__ == "__main__":
     unittest.main()

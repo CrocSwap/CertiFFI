@@ -1,10 +1,11 @@
-import OpenDoor.draw
-import OpenDoor.draw.Paths
-import CertiFFI.Card.Entry.CallSafety.StructRead
-import CertiFFI.Card.Entry.CallSafety.CompareValue
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
+module
+public import OpenDoor.draw
+public import OpenDoor.draw.Paths
+public import CertiFFI.Card.Entry.CallSafety.StructRead
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.draw
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

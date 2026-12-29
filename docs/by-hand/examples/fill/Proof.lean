@@ -1,11 +1,12 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 /- CONDITIONAL on memset: assumed, not proved. `size_t fill(char *to, int c, size_t n) { memset(to, c, n); return n; }`
 9 instructions, a stack frame of 32 bytes. Chapter 13 of docs/by-hand/README.md. -/
-import OpenDoor.fill
-import OpenDoor.fill.Paths
-import CertiFFI.Card.Entry.CallSafety.LibraryByHand
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-noncomputable section
+module
+public import OpenDoor.fill
+public import OpenDoor.fill.Paths
+public import CertiFFI.Card.Entry.CallSafety.LibraryByHand
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+@[expose] public noncomputable section
 namespace OpenDoor.fill
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

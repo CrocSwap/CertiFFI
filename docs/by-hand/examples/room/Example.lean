@@ -1,8 +1,9 @@
-import OpenDoor.room.Proof
-import CertiFFI.Card.Walk.Pac.Machine
+module
+public import OpenDoor.room.Proof
+public import CertiFFI.Card.Walk.Pac.Machine
 
 /-! One start state that meets every condition of `result`, with signing switched on: n = 1000. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.room.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

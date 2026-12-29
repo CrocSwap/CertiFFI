@@ -42,8 +42,13 @@ def split(text):
     return out + [cur.strip()]
 
 
+PAIR = re.compile(r"ByteAccess\.savePair (\(after\d+ [^()]*\)|t) ⟨[\d, ]+⟩ (\(.*\))$", re.S)
+
+
 def parts(rhs):
     """What a state says of its stack pointer, memory, registers and flags; None for a form that is not known."""
+    if pair := PAIR.match(rhs):         # `stp x29, x30, [sp, #-32]!`: new memory and stack pointer, no flags, the registers as before
+        return {"sp": pair[2], "g": f"{pair[1]}.g"}
     if rhs.startswith("(⟨") and rhs.endswith("⟩ : StateSnap)"):
         rhs = rhs[1:-len(" : StateSnap)")]
     if rhs.startswith("⟨") and rhs.endswith("⟩"):
@@ -71,12 +76,15 @@ def lemmas(text):
                 left.append(f"{path[1]}.{name}")
                 continue
             args = " ".join(re.findall(r"\((\w+) :", binders))
+            # `rw`, not `dsimp only` or `rfl`: with those the kernel compares the two whole states first, and after a step that moves
+            # the stack pointer it runs out of memory there.
+            pair = ", ByteAccess.savePair" if PAIR.match(rhs) else ""
             for part, value in found.items():
                 value = re.sub(r"^\(+(after\d+ [^()]*)\)+\.(\w+)$", r"(\1).\2", value).replace("(t).", "t.")
                 # A new stack pointer is said, too. New registers, memory or flags are not.
                 if part != "sp" and not re.fullmatch(r"(t|\(+after\d+ [^()]*\)+)\." + part, value):
                     continue
-                body.append(f"theorem {name}_{part} {binders} : ({name} {args}).{part} = {value} := by dsimp only [{name}]")
+                body.append(f"theorem {name}_{part} {binders} : ({name} {args}).{part} = {value} := by rw [{name}{pair}]")
                 here.append(f"{path[1]}.{name}_{part}")
         body.append(f"end {path[1]}")
     return body, names, left
@@ -92,7 +100,8 @@ def written(text):
         raise SystemExit("ERROR: no namespace OpenDoor... before the first path")
     groups = [[*some, "base31"] for some in names.values() if some]
     tactic = "; ".join("(try simp only [" + ", ".join(f"{space}.{n}" for n in some) + "])" for some in groups)
-    return "\n".join(["noncomputable section", OPENS + "set_option linter.unusedVariables false", f"namespace {space}", *body,
+    # `public`: Paths.lean is a module. Without it the proof file can use neither the lemmas nor the tactic.
+    return "\n".join(["@[expose] public noncomputable section", OPENS + "set_option linter.unusedVariables false", f"namespace {space}", *body,
                       "theorem base31 (g : Vector (BitVec 64) 31) (sp : BitVec 64) : baseOf g sp 31 = sp := rfl", f"end {space}",
                       "/-- Writes the parts of a state of a path as those of the state before the path. -/",
                       f'macro "flat_{space.split(".")[1]}" : tactic => `(tactic| ({tactic}))', "end", ""]), sum(map(len, names.values())), left

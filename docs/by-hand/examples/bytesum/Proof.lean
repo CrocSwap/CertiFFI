@@ -1,12 +1,13 @@
-import OpenDoor.bytesum
-import OpenDoor.bytesum.Paths
-import CertiFFI.Card.Entry.CallSafety.Guarded
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
-import CertiFFI.Card.Entry.CallSafety.WorksRules
+module
+public import OpenDoor.bytesum
+public import OpenDoor.bytesum.Paths
+public import CertiFFI.Card.Entry.CallSafety.Guarded
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+public import CertiFFI.Card.Entry.CallSafety.WorksRules
 
 /-! The function bytesum: a loop writes a local array of 8 bytes, a second loop adds its elements. It is compiled with -fstack-protector-strong,
 so it also copies the stack guard behind the array and checks the copy before it returns. The statement is `Claim.Guarded` of the library. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.bytesum
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

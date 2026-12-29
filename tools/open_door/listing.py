@@ -17,6 +17,7 @@ from itertools import combinations
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 
 from ..walk_gen.encodings import decode, protection
@@ -24,7 +25,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import alignment, constants, naming, shifted, stubs, vectors
+from . import alignment, constants, naming, shifted, stack_guard, stubs, variables, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -49,6 +50,17 @@ def constant_ranges(data, asked, codes):
     return constants.read(data, wanted, codes)
 
 
+def ranges_of(data, asked, places, codes):
+    """(start, size) of the constants and of the variables that the caller names."""
+    given = [(c.at, len(c.raw)) for c in constant_ranges(data, asked, codes)] if asked else []
+    found = [(v.at, v.size) for v in variables.read(data, [variables.asked(text) for text in places], codes)] if places else []
+    for s, n in given:
+        for t, m in found:
+            if s < t + m and t < s + n:
+                raise ValueError(f"the constant at {s:#x} and the variable at {t:#x} overlap")
+    return given + found
+
+
 def tables(data):
     """Sections and segments of a program with fixed addresses. If it uses shared libraries, every place that the loader writes is read first, and none may be code."""
     if constants.with_loader(data):
@@ -56,18 +68,27 @@ def tables(data):
     return linked._tables(data, loader_read=constants.with_loader(data))
 
 
-def read(path, name, asked=()):
-    """The digest of the file, the address of the function, its words, and the names at other addresses."""
+def in_memory(data, sections, segments, name, at, stub):
+    """Refuse unless Linux maps at `at` what the file has there: the linker's stub, or else all of the function `name`. A later segment replaces every page that it touches, also
+    outside of its own addresses. The function that is compared has this test when it is read; one that is only assumed, and a stub, have it here alone."""
+    if stub:
+        base, = [place - start for start, _, end, place, _ in segments if start <= at and at + 16 <= end]
+        count = 5 if data[base + at:base + at + 4] == struct.pack("<I", 0xD503245F) else 4             # BTI C stands before the four if the program is built for BTI.
+        words, name = struct.unpack_from(f"<{count}I", data, base + at), f"the linker's stub of {name}"
+    else:
+        words = linked._words(data, name, linked._symbols(data, sections, {name})[name], segments)
+    loader.check(data, name, at, words)
+
+
+def read(path, name, asked=(), never=(), places=()):
+    """The digest of the file, the address of the function, its words, and the names at other addresses. `never`: see shifted.alone. `places`: variables, by name."""
     linked._ident(name)
     data = Path(path).read_bytes()
     if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
-        if asked:
-            file, at, words = shifted.raw_function(data, name)
-            found = constant_ranges(data, asked, [(name, at, len(words))])
-            shifted.alone(name, words, at, [(c.at, len(c.raw)) for c in found], file)
-            return sha256(data).hexdigest(), at, words, {}
-        file = shifted.File(data)
-        return sha256(data).hexdigest(), *file.function(name, None), file.entries()
+        file, at, words = shifted.raw_function(data, name)
+        ranges = ranges_of(data, asked, places, [(name, at, len(words))])
+        at, words = file.function(name, None, ranges, None, never, {} if places else None)
+        return sha256(data).hexdigest(), at, words, file.entries() | stubs.names(file, at, words) | stack_guard.names(file, at, words)
     sections, segments = tables(data)
     names = {}
     try:
@@ -556,9 +577,9 @@ def effects(row):
     return found
 
 
-def describe(path, name, loose=(), asked=()):
+def describe(path, name, loose=(), asked=(), never=(), places=()):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
-    digest, pc, words, names = read(path, name, asked)
+    digest, pc, words, names = read(path, name, asked, never, places)
     rows, gaps = rows_of(name, words)
     loose = any_address(rows, loose)
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
@@ -636,13 +657,23 @@ def main(argv=None):
                         help="the files are DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME.json")
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
                         help="the load at instruction N may start at any address, not only at a multiple of its size; may be repeated")
+    parser.add_argument("--never", action="append", default=[], metavar="NAME",
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--variable", action="append", default=[], metavar="NAME",
+                        help=argparse.SUPPRESS)
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a constant table or text of the program file (NAME, or NAME=ADDRESS:BYTES); needed for ADR/ADRP in files loaded at any address")
     args = parser.parse_args(argv)
     try:
         data = args.elf.read_bytes()
         args.function, *_ = naming.take(data, args.function)
-        report, text = describe(args.elf, args.function, args.any_address, args.constant)
+        from tools.open_door import joint
+        joint.only_open(shifted.movable(data), args.never, (), args.variable)
+        if args.never and not shifted.movable(args.elf.read_bytes()):
+            raise ValueError("--never is only for a file that is loaded at any address")
+        if args.variable and not shifted.movable(args.elf.read_bytes()):
+            raise ValueError("--variable is only for a file that is loaded at any address")
+        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable)
         chosen = naming.lines(data, [args.function])
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -667,15 +698,17 @@ def main(argv=None):
         fits = "possible if" if form["must_check"] else form["fits"]
         print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
-    rows, _ = rows_of(args.function, read(args.elf, args.function, args.constant)[2])
+    _, at, words, _ = read(args.elf, args.function, args.constant)
+    rows, _ = rows_of(args.function, words)
     for line in alignment.warnings(rows, any_address(rows, args.any_address), ANY_ADDRESS):
         print(line)
     if text is None:
         print(f"No Lean text, for the reasons above. Written: {here}.json")
         return 1
     print(f"Written: {here}.lean and {here}.json")
-    if shifted.movable(Path(args.elf).read_bytes()):
-        print(shifted.HOW)
+    if shifted.movable(data):
+        place = stack_guard.used(shifted.File(data), at, words, shifted._find_adrp_use)
+        print(stack_guard.how(place) if place is not None else shifted.HOW)
     print("\n".join(["This is a reading aid. Nothing is proved.", *go_on(report, library(args.elf, args.function))]))
     return 0
 

@@ -1,8 +1,9 @@
-import OpenDoor.total.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+module
+public import OpenDoor.total.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
 
 /-! One start state that meets every condition of `result`. count = 3, price = 7, and the 4 bytes between them are all ones. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.total.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

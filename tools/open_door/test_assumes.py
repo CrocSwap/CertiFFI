@@ -13,13 +13,18 @@ import tempfile
 import unittest
 from unittest import mock
 
-from tools.open_door import check, memory, memory_ways, test_memory_ways
+from tools.open_door import check, listing, memory, memory_ways, test_memory_ways
 from tools.open_door.test_check import compiler, deps, laid
 from tools.open_door.test_memory_ways import CALL, COUNT, RET, heads
 from tools.open_door.test_open_door import PC
+from tools.open_door.test_check import judges, without_lean  # noqa: E402
 
 PLAIN, CALLER = COUNT % "", COUNT % "" + "\n  stack 16 assumes zero_count"
 BL = PC + 4 * (len(CALL["zero_count"]) + 2)
+
+
+def setUpModule():
+    without_lean()
 
 
 class Assumes(unittest.TestCase):
@@ -149,6 +154,13 @@ class Assumes(unittest.TestCase):
                 return str(stop), run
         return out.getvalue(), run
 
+    def test_the_pages_of_an_assumed_function_are_looked_at(self):
+        with mock.patch.object(listing, "in_memory", side_effect=ValueError("zero_count: another load segment")) as asked:
+            said, run = self.checked("--assumed", "zero_count")
+        self.assertEqual(said, "ERROR: reset_count: zero_count: another load segment")
+        self.assertEqual(asked.call_args.args[-3:], ("zero_count", PC, False))
+        run.assert_not_called()
+
     def test_the_verdict_is_conditional_and_says_what_is_assumed(self):
         text, run = self.checked("--assumed", "zero_count")
         self.assertEqual(check.CONDITIONAL, self.code, text)
@@ -179,13 +191,38 @@ class Assumes(unittest.TestCase):
                           "reset_count/Paths.lean", "reset_count/Memory.lean", "reset_count/Proof.lean", "reset_count/Example.lean"], [f.split("/OpenDoor/")[1] for f, *_ in seen])
         self.assertEqual([False] + [True] * 3 + [False] * 6, [alone for _, _, alone, _ in seen])
         model, caller = seen[2][1], seen[3][1]
-        self.assertEqual("import OpenDoor.zero_count.Memory\nnamespace OpenDoor.zero_count\naxiom model : Mem → Mem\nend OpenDoor.zero_count\n", model)
+        self.assertEqual("module\npublic import OpenDoor.zero_count.Memory\n@[expose] public section\nnamespace OpenDoor.zero_count\naxiom model : Mem → Mem\nend OpenDoor.zero_count\n", model)
         self.assertIn("import OpenDoor.zero_count.Model\n", caller)
         self.assertNotIn("OpenDoor.reset_count.Paths", caller)
         # Nothing of this is left where the files of the author are compiled.
         self.assertEqual(["OpenDoor/reset_count.olean"], seen[4][3])
         alone = [a for a in run.call_args_list[-1].args if str(a).startswith("--alone:")]
         self.assertEqual(["zero_count:Memory", "zero_count:Model", "reset_count:Memory"], [":".join(a.split(":")[1:3]) for a in alone])
+
+    def test_all_parts_of_a_file_compiled_alone_go_together(self):
+        """Of a file with `module`, Lean writes three parts. The proofs are in `.olean.private`, so the text must be made while it is there. Then all must go."""
+        real, texts, left = compiler, [], []
+
+        def in_parts(answer):
+            def run(command, folder, file, *more):
+                if "-o" in more:
+                    out = pathlib.Path(more[more.index("-o") + 1])
+                    if texts and not any(str(x).startswith("--root=") for x in more):
+                        left.append(sorted(p.name for p in folder.rglob("Memory.olean*")))
+                    for part in (".server", ".private"):
+                        out.with_name(out.name + part).write_text("compiled")
+                return real(answer)(command, folder, file, *more)
+            return run
+
+        def as_text(command, folder, modules, goal):
+            goal.write_text("")
+            if len(modules) == 1:
+                file = folder.joinpath(*modules[0].split("."))
+                texts.append(sorted(p.name[len(file.name):] for p in file.parent.glob(file.name + ".olean*")))
+        with mock.patch(f"{__name__}.compiler", in_parts), mock.patch.object(check, "as_text", as_text):
+            self.checked("--assumed", "zero_count")
+        self.assertEqual([[".olean", ".olean.private", ".olean.server"]] * 3, texts)
+        self.assertEqual([], left[0])           # The first file of the author behind the descriptions: nothing of them is left.
 
     def test_the_option_must_name_what_the_description_assumes(self):
         for options in ((), ("--assumed", "other"), ("--assumed", "zero_count", "--assumed", "zero_count")):
@@ -275,6 +312,27 @@ class Assumes(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             self.caller(caller_src, {"zero_count": CALL["zero_count"], "reset_count": (RET,)}, (("zero_count", null_src),))
         self.assertNotIn("--never", str(stop.exception))
+
+
+class WhatPeopleAreToldToWrite(unittest.TestCase):
+    """`check` must not refuse the Model.lean that `memory --assumed` prints, or the one in the handbook, copied as they stand."""
+    def test_the_heads_of_model_files(self):
+        page = (check.ROOT / "docs/by-hand/assumed-functions.md").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as name:
+            folder, said = pathlib.Path(name).resolve(), io.StringIO()
+            (folder / "zero.mem").write_text(PLAIN, encoding="utf-8")
+            with contextlib.redirect_stdout(said), mock.patch.object(sys, "argv", ["memory", "--function", "zero_count", "--memory", str(folder / "zero.mem"), "--out", str(folder), "--assumed"]):
+                memory.main()
+            printed = said.getvalue().split("/Model.lean:\n")[1].split("Nobody checks it")[0]
+            shown = page.split("Model.lean`")[1].split("```lean\n")[1].split("```")[0]
+            for text in (printed, shown):
+                self.assertIn("public import OpenDoor.zero_count.Memory", text)
+                self.assertIn("def model :", text)
+                (folder / "OpenDoor/zero_count/Model.lean").write_text(text, encoding="utf-8")
+                check.sources(folder, "zero_count", ())
+                (folder / "OpenDoor/zero_count/Model.lean").write_text(text.replace("@[expose]", "  @[expose]"), encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "contains an attribute"):
+                    check.sources(folder, "zero_count", ())
 
 
 @unittest.skipUnless(os.environ.get("RB_LEAN") and os.environ.get("RB_LEAN_PATH"), "needs Lean")

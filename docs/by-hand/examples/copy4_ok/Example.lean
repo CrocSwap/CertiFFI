@@ -1,6 +1,7 @@
-import OpenDoor.copy4_ok.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+module
+public import OpenDoor.copy4_ok.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 
 /-! One call that meets every condition of `result` at once: `to` = 2^32, `from` = 2^32 + 64 with the numbers 10, 0x7e, 3 and 4, SP = 2^32 + 48,
 and vector instructions may run. Only 48 bytes may be written: the 32 at `to` and the 16 of stack right behind them. Both functions are in memory. -/
@@ -10,7 +11,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle IsaWitness.Std.UserView
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.copy4_ok.Example
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Memory.WriteGen
 

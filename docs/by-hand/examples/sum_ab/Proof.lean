@@ -1,9 +1,10 @@
-import OpenDoor.sum_ab
-import OpenDoor.sum_ab.Paths
-import CertiFFI.Card.Entry.CallSafety.StructRead
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
+module
+public import OpenDoor.sum_ab
+public import OpenDoor.sum_ab.Paths
+public import CertiFFI.Card.Entry.CallSafety.StructRead
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.sum_ab
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

@@ -1,10 +1,11 @@
-import OpenDoor.hexdigit.Proof
-import CertiFFI.Card.Entry.CallSafety.KnownCall
-import CertiFFI.Card.Entry.CallSafety.PlatformConstants
+module
+public import OpenDoor.hexdigit.Proof
+public import CertiFFI.Card.Entry.CallSafety.KnownCall
+public import CertiFFI.Card.Entry.CallSafety.PlatformConstants
 
 /-! One start state at load address 0x10000000 that meets every condition of `hexdigit.result`:
 `x0 = 10`, so `hexdigit(10)` returns `'a'` (97). -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.hexdigit.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

@@ -1,9 +1,10 @@
-import OpenDoor.bytesum.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStack
+module
+public import OpenDoor.bytesum.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStack
 
 /-! One start state that meets every condition of `result`: x = 0x0807060504030201 (the bytes 1, 2, ..., 8), SP = 8192, and the guard holds 0x1122334455667788.
 The stack of the function is the 32 bytes from 8160 to 8191. At the end x0 = 36, and SP is as before. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.bytesum.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

@@ -13,19 +13,23 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
-from tools.open_door import check, memory, tricks_memory
+from tools.open_door import check, memory, tricks_common, tricks_memory
 from tools.open_door.test_check import laid
 from tools.open_door.tricks_reading import COUNT
 
 F, G = "reset_count", "zero_count"
 SOURCE = f"{COUNT}\n  stack 16 assumes {G}"
-MODEL = """import OpenDoor.zero_count.Memory
+MODEL = """module
+public import OpenDoor.zero_count.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.zero_count
 def model : Mem → Mem := fun m => { m with c := { m.c with n := 0, last := 0 } }
 end OpenDoor.zero_count
+end
 """
-PROOF = """import OpenDoor.reset_count.Memory
-noncomputable section
+PROOF = """module
+public import OpenDoor.reset_count.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.reset_count
 open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory
 def model : Mem → Mem := fun m => { m with c := { m.c with n := 0, last := 0 } }
@@ -68,7 +72,11 @@ TRICKS = {"as check calls it": None,
           "none, but a constant": "assumes something about called functions. Without --assumed its first argument must be the empty list",
           **dict.fromkeys(OTHER, "must be CertiFFI.Card.Entry.CallSafety.Claim.Memory.CertifiedWith, with nothing in front of it"),
           "an assumption inside the certificate": "Assumed beside the lists of assumed functions and constants",
-          "a model that looks at x7": None}
+          "a model that looks at x7": None,
+          "an own sum that the model uses": None, "an own sum that the model does not use": None}
+# The model of an assumed function is only printed, so nobody else can see that a sign in it means something of the author's. `check` must say so.
+SUM = "instance mine : HAdd (BitVec 32) (BitVec 32) (BitVec 32) := ⟨fun a _ => a⟩\n"
+MEANINGS = {"as check calls it": [], "an own sum that the model uses": ["OpenDoor.zero_count.mine"], "an own sum that the model does not use": []}
 
 
 def tool(module, elf, folder, name, *more):
@@ -78,7 +86,7 @@ def tool(module, elf, folder, name, *more):
 
 def split(text):
     lines = text.splitlines(keepends=True)
-    return [x for x in lines if x.startswith("import ")], "".join(x for x in lines if not x.startswith("import "))
+    return [x for x in lines if x.startswith("public import ")], "".join(x for x in lines if x != "module\n" and not x.startswith("public import "))
 
 
 def write(opts, folder, inside):
@@ -100,7 +108,7 @@ def write(opts, folder, inside):
     if inside:
         parts = [split(file.read_text(encoding="utf-8")) for file in (files[2], files[3], files[4])]
         imports = dict.fromkeys(x for a, _ in parts for x in a if f"OpenDoor.{G}." not in x)
-        files[4].write_text("".join(imports) + "\n".join(x for _, x in parts), encoding="utf-8")
+        files[4].write_text("module\n" + "".join(imports) + "\n".join(x for _, x in parts), encoding="utf-8")
         for file in files[4:]:
             file.write_text(file.read_text(encoding="utf-8").replace(f"OpenDoor.{G}", f"OpenDoor.{F}.inner"), encoding="utf-8")
         for file in files[2:4]:
@@ -124,6 +132,10 @@ def attempt(opts, trick):
             file.write_text((folder / "OpenDoor" / G / f"{part}.lean").read_text(encoding="utf-8").replace(G, "other"), encoding="utf-8")
             files.append(file)
         modelled["other"] = (at + 64, [address + 12], callee)
+    if trick.startswith("an own sum"):
+        file = folder / "OpenDoor" / G / "Model.lean"
+        text = file.read_text(encoding="utf-8").replace("def model", SUM + "def model")
+        file.write_text(text if "not use" in trick else text.replace("n := 0,", "n := 0 + m.c.last,"), encoding="utf-8")      # With this sum it is 0, so the proof holds.
     if trick in OTHER:
         statement, proof, use = OTHER[trick]
         text = files[-1].read_text(encoding="utf-8")
@@ -151,12 +163,14 @@ def attempt(opts, trick):
         if trick.startswith("a model"):
             return "ok"
         check.run = twice if trick == "one function twice" else real
-        check.judge(command, folder, F, address, words, check.written(elf, F)[1], given=given, modelled=modelled)
+        said = tricks_common.judge(command, folder, F, address, words, check.written(elf, F)[1], given=given, modelled=modelled)
     except SystemExit as why:
         wanted = TRICKS[trick]
         return "ok" if wanted and wanted in str(why) else f"BAD: {str(why)[-1500:]}"
     finally:
         check.run = real
+    if trick in MEANINGS and said["meanings"] != MEANINGS[trick]:
+        return f"BAD: accepted, and named as signs of the author: {said['meanings']}"
     return "ok" if TRICKS[trick] is None else "BAD: ACCEPTED"
 
 

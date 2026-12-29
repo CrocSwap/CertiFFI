@@ -1,9 +1,10 @@
-import OpenDoor.mark.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+module
+public import OpenDoor.mark.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 
 /-! One start state that meets every condition of `result`. The 8 bytes between the two stores keep their value. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.mark.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

@@ -4,7 +4,7 @@ Slow (Lean), so not part of the unit tests.
 
     python3 -B -m tools.open_door.tricks_signed_calls --elf FILE --function NAME --dir DIR --work NEW --lean COMMAND
 
-DIR holds the function and the functions that it calls, compiled by `check`. The statement in DIR must have the form that `memory` writes,
+DIR holds the function and the functions that it calls, compiled with tricks_common.py as tricks.py says. The statement in DIR must have the form that `memory` writes,
 `theorem result : WorksSigned code [OpenDoor.G.code, ...] ... allowed ... := ...`. `{dir}` in COMMAND stands for the folder of each trial.
 In the wrong statements `allowed` is never true. So Lean accepts a proof of each, and only judge.lean can refuse it.
 """
@@ -16,7 +16,7 @@ import struct
 import subprocess
 import sys
 
-from . import check
+from . import check, tricks_common
 
 SIGNS, CHECKS, NOP = 0xD503233F, 0xD50323BF, 0xD503201F
 PROOF = "by\n  unfold WorksSigned CertiFFI.Card.Entry.CallSafety.Claim.Called; intros; contradiction\n"
@@ -57,7 +57,7 @@ def main():
 
     def judged(at, callees):
         try:
-            return "accepted: " + check.judge(opts.lean.replace("{dir}", str(at)).split(), at, name, address, words, widths, callees)["claim"]
+            return "accepted: " + tricks_common.judge(opts.lean.replace("{dir}", str(at)).split(), at, name, address, words, widths, callees)["claim"]
         except SystemExit as stop:
             return str(stop)
 

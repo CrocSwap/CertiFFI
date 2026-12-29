@@ -48,4 +48,13 @@ rw [← view] at mem rest h104
 
 **`(deterministic) timeout at whnf` at the word `theorem`, also in a loop that only reads:** run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths`. What it adds and how you use it stands in the table of chapter 12 in [README.md](README.md).
 
+**An example with a large table takes more than 12 GB:** don't prove with `decide +kernel` that its bytes can be read. That walks the page tables again for each byte. `Mapping.rangeOK_of_readPagesOK` in `PlatformConstants.lean` asks only once for each page. With a table of 2048 bytes Lean was stopped at 12 GB before, and needed 5.6 GB after.
+
+```lean
+public import CertiFFI.Card.Entry.CallSafety.PlatformConstants
+theorem range : mapping.rangeOK START SIZE = true := Platform.Linked.Mapping.rangeOK_of_readPagesOK (by decide +kernel)
+```
+
+The first line belongs to the imports. `mapping` is as in the examples; write numbers for `START` and `SIZE`.
+
 **How to find the line:** put `sorry` after the first half of the proof and measure, then halve again. If you have several cores, try several cuts at the same time.

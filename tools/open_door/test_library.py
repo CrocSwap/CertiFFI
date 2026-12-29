@@ -14,6 +14,7 @@ from . import check, listing, paths, tricks_library      # First: it puts tools/
 from .test_check import laid
 from .test_open_door import ADD, PC, RET
 from walk_gen.safety import test_flags
+from tools.open_door.test_check import judges, without_lean  # noqa: E402
 
 TWO = {"memcpy": (ADD, RET), "f": (ADD, ("bl", "memcpy"), ADD, ("bl", "memcpy"), RET)}
 F = PC + 8                                       # the address of f
@@ -21,6 +22,10 @@ ANSWER = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axi
           "library": [{"contract": "memcpy", "address": PC, "sites": [F + 4, F + 12], "premise": "AssumedAt memcpy E room s ...",
                        "room": "room", "about_room": ["room % 16 = 0"]}],
           "machine": ["E = mine"]}
+
+
+def setUpModule():
+    without_lean()
 
 
 class LibraryTests(unittest.TestCase):
@@ -48,7 +53,7 @@ class LibraryTests(unittest.TestCase):
             (self.dir / "OpenDoor" / name / f"{part}.lean").write_text("-- nothing\n")
         (self.dir / "OpenDoor" / f"{name}.lean").write_text(check.written(elf, name)[0])
         out, argv = io.StringIO(), ["check", "--elf", str(elf), "--function", name, "--dir", str(self.dir), *lean, *options]
-        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if "--run" in a[0] else '{"imports": [{"errors": [], "result": {"imports": []}}]}')) as run, \
+        with mock.patch.object(check, "run", side_effect=lambda *a: (0, json.dumps(answer) if judges(a[0]) else '{"imports": [{"errors": [], "result": {"imports": []}}]}')) as run, \
                 mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
             try:
                 self.code = check.main()
@@ -115,10 +120,10 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("linked with -static -no-pie", str(stop.exception))
 
     def test_lake_is_asked_for_what_the_four_files_import(self):
-        with mock.patch.object(check, "lean_command", return_value=["lean"]) as asked:
+        with mock.patch.object(check, "lean_command", return_value=("lean", [])) as asked:
             said, _ = self.check(TWO, "f", ["--library", "memcpy"], ANSWER, lean=())
         self.assertIn("CHECKED, CONDITIONAL on memcpy", said)
-        self.assertEqual([str(p.relative_to(self.dir)) for p in asked.call_args.args[1]],
+        self.assertEqual([str(p).split("/given/")[1] for p in asked.call_args.args[1]],
                          ["OpenDoor/f.lean", *(f"OpenDoor/f/{part}.lean" for part in check.PARTS)])
 
     def last_lines(self, data, name, cuts=(), *options):

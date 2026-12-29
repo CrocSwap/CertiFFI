@@ -93,6 +93,15 @@ The third part of an array says how many elements it has. Examples for a stateme
 | from x0 up to the address in x1, which is behind the last element | `⟨1, .reg 0, .endAt 1, .read⟩` |
 | a text from x0 that ends with a byte 0 | `⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩` |
 | the same, but at most as many bytes as x1 says | `⟨1, .reg 0, .upTo [(0, 0)] (some (.reg 1)), .read⟩` |
+| 256 bytes that begin 136 bytes behind the address in x0 | `⟨1, .after (.reg 0) 136, .fixed 256, .read⟩`, see below |
+
+**A place that is counted from a pointer (`.after`, `.before`) has the address 0 if the pointer is NULL,** in the example not 136. The function itself still reads at 136. So without a condition the statement can be false for NULL, and tests with ordinary calls don't show it. If your function doesn't check for NULL, put this into `allowed`, in place of `fun _ _ _ => True`:
+
+```lean
+fun s _ _ => (Claim.arg 64 s 0).toNat ≠ 0
+```
+
+Then the statement leaves out calls with NULL, and `check` says so. Tell the person that the pointer must not be NULL.
 
 `[(0, 0)]` are the values that end the text, from 0 to 0. **The element that ends it belongs to the list,** so a text of 3 letters gives a list of 4. With a limit the list may also end without it. In a proof write `Ranges.has [(0, 0)] n`, not `[(0, 0)].has n`, and open it with `simp [Ranges.has]`; `decide` alone can't do it. The comment at `Length` in `CertiFFI/Card/Entry/CallSafety/Works.lean` says exactly what each form means.
 

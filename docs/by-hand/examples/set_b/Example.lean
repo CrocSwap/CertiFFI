@@ -1,8 +1,9 @@
-import OpenDoor.set_b.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformOutput
+module
+public import OpenDoor.set_b.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 
 /-! One start state that meets every condition of `result`: p = 4096, v = 0x1122334455667788. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.set_b.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

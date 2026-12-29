@@ -1,0 +1,178 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+import CertiFFI.Card.Entry.CallSafety.JointClaim
+/-! What the form gives when parts are left out: the claims of today. -/
+noncomputable section
+namespace CertiFFI.Card.Entry.CallSafety.Claim.Joint
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep CertiFFI.Card.Walk.CalleeFrame
+open CertiFFI.Card.Entry.CallSafety.Claim.Memory
+open IsaWitness.Std IsaWitness.Std.Cycle
+set_option autoImplicit false
+
+/-! ## With `quiet` each sentence that has room for new memory is the sentence of today -/
+theorem atEnd_quiet : atEnd .quiet = fun _ => atState := rfl
+theorem stays_quiet (P : BitVec 64 → Prop) (s t : State) : Stays .quiet P s t = Walks (seeReset s) (seeReset t) := rfl
+/-- The wider sentence asks less. -/
+theorem StaysFor.ofWalks {P : BitVec 64 → Prop} {s t : State} (w : Walks (seeReset s) (seeReset t)) : StaysFor P s t := ⟨fun _ _ h => w.normal h, fun _ _ _ h => h.carry w⟩
+theorem outside_quiet (H : Header) (none : H.assumed = []) : H.outside = .quiet := by unfold Header.outside; rw [none]; rfl
+theorem allows_quiet (l : List Fresh) : Outside.Allows .quiet l = (l = []) := rfl
+/-- Nobody hands out blocks yet, also not `system`. -/
+theorem mine_quiet (H : Header) (h : History) : H.mine h = [] := by
+  induction h with
+  | nil => rfl
+  | cons c h ih =>
+    unfold Header.mine; split
+    · next a _ => rw [ih]; cases a.outside <;> rfl
+    · exact ih
+/-- With `quiet` our own steps may touch the described areas, after every chain of calls. -/
+theorem scope_quiet (H : Header) (all : List Area) (h : History) : H.scope all h = InAreas all := by unfold Header.scope; rw [mine_quiet]
+theorem Own.lasting_rooted {own : Own} (l : own.Lasting .quiet) : own.Rooted := fun u v _ => l u v
+/-- For the eight functions of today the contract is that of LibraryC.lean, at the library's bytes of the call. -/
+theorem strlen_known (own : Own) (v t : State) : ((Known.contract own .strlen).Gives v t ↔ (Library.C.strlen (own.bytes v)).Gives v t) ∧ ∀ room E, (Known.contract own .strlen).Owes room E v ↔ (Library.C.strlen (own.bytes v)).Owes room E v :=
+  ⟨Iff.rfl, fun _ _ => Iff.rfl⟩
+/-- MEMORY FIXES the contents of `coded`, and so their number. -/
+theorem CodedGiven.unique {c : CodedArg} (settled : c.Settled) {s : State} {xs ys : List (BitVec (1 * 8))} (x : CodedGiven c s xs) (y : CodedGiven c s ys) : xs = ys := by
+  have pre : ∀ {us vs : List (BitVec (1 * 8))}, CodedGiven c s us → CodedGiven c s vs → us.length ≤ vs.length → us = vs := by
+    intro us vs a b le
+    have start : us = vs.take us.length := by
+      apply List.ext_getElem
+      · rw [List.length_take, Nat.min_eq_left le]
+      · intro i h _
+        rw [List.getElem_take]
+        exact Option.some.inj ((a.bytes i h).symm.trans (b.bytes i (Nat.lt_of_lt_of_le h le)))
+    have same : us.length = vs.length := Option.some.inj ((settled us vs a.complete (by rw [start]; exact List.take_prefix _ _)).symm.trans b.complete)
+    rw [start, same, List.take_length]
+  rcases Nat.le_total xs.length ys.length with h | h
+  · exact pre x y h
+  · exact (pre y x h).symm
+
+section
+variable {base : BitVec 64} {f : Code} {reaches : List Code} {blocks : List Block} {arrays : List ArrayArg} {inputs : List RegBits} {meet : List (Nat × Nat × Meet)}
+  {free18 : Bool} {kept : Nat} {answer : Answer} {results : List RegBits}
+/-- A header with nothing but what `Works` has, and what `WorksVars` has. -/
+abbrev plain (f : Code) (reaches : List Code) (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) (meet : List (Nat × Nat × Meet))
+    (free18 : Bool) (kept : Nat) (answer : Answer) (results : List RegBits) : Header :=
+  { code := fun _ => f, reaches := fun _ => reaches, blocks, arrays, inputs, meet, free18, kept, answer, results }
+abbrev withVars (signs : Bool) (data : List Constant) (vars : List Variable) (f : Code) (reaches : List Code) (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) (meet : List (Nat × Nat × Meet))
+    (free18 : Bool) (kept : Nat) (answer : Answer) (results : List RegBits) : Header :=
+  { code := fun _ => f, reaches := fun _ => reaches, blocks, arrays, inputs, meet, free18, kept, answer, results, signs, data, vars }
+
+/-- EVERYTHING LEFT OUT: the public claim `Works`, for models that look at x0 to x7 and the contents. -/
+theorem works_plain {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat} {steps : Option (Args → Ins blocks → Rows arrays → Nat)}
+    {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays} :
+    WorksJoint (plain f reaches blocks arrays inputs meet free18 kept answer results) () base (fun c m => allowed c.x m.blocks m.arrays) (fun c m => stack c.x m.blocks m.arrays)
+        (steps.map fun k c m => k c.x m.blocks m.arrays)
+        (exactly fun c m => let r := value c.x m.blocks m.arrays; .returns ⟨r.1, (), ⟨r.2.1, r.2.2, (), (), (), ()⟩, []⟩) ↔
+      Works f reaches blocks arrays inputs meet free18 kept answer results (fun s => allowed (argsOf s)) (fun s => stack (argsOf s))
+        (steps.map fun k s => k (argsOf s)) (fun s => value (argsOf s)) := by
+  constructor
+  · rintro ⟨_, w⟩ plan E s l good det entry hi xs hx ys hy ha n all room apart
+    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ => False⟩ () ⟨xs, ys, (), (), (), (), ()⟩
+      ⟨nofun, trivial, nofun, ⟨nofun, nofun, trivial, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, trivial⟩, ha, room, by
+        simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, seen, all, n] using apart, nofun, nofun⟩
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Outside.Allows, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+      FloatResult.Holds, BlocksAfter, VariablesAfter, Option.map_map, Function.comp_def, seen, all, n] using r
+  · intro w
+    refine ⟨nofun, ?_⟩
+    rintro plan E s l good det entry own h ⟨xs, ys, zs, _, _, _, _⟩ ⟨_, _, _, ⟨_, _, _, _, hi, hx, hy, _, _, _, _, _⟩, ha, room, apart, _⟩
+    have r := w plan E s l good det entry hi xs hx ys hy ha room (by
+      simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, seen] using apart)
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Outside.Allows, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+      FloatResult.Holds, BlocksAfter, VariablesAfter, Option.map_map, Function.comp_def, seen] using r
+
+/-- Signing, tables and variables: `WorksVars`. -/
+theorem works_vars {signs : Bool} {data : List Constant} {vars : List Variable} {allowed : Args → Ins blocks → Rows arrays → Before vars → Prop}
+    {stack : Args → Ins blocks → Rows arrays → Before vars → Nat} {steps : Option (Args → Ins blocks → Rows arrays → Before vars → Nat)}
+    {value : Args → Ins blocks → Rows arrays → Before vars → answer.Value × Outs blocks × Results arrays × After vars} :
+    WorksJoint (withVars signs data vars f reaches blocks arrays inputs meet free18 kept answer results) () base (fun c m => allowed c.x m.blocks m.arrays m.vars)
+        (fun c m => stack c.x m.blocks m.arrays m.vars) (steps.map fun k c m => k c.x m.blocks m.arrays m.vars)
+        (exactly fun c m => let r := value c.x m.blocks m.arrays m.vars; .returns ⟨r.1, (), ⟨r.2.1, r.2.2.1, r.2.2.2, (), (), ()⟩, []⟩) ↔
+      WorksVars signs base data vars f reaches blocks arrays inputs meet free18 kept answer results allowed stack steps value := by
+  constructor
+  · rintro ⟨_, w⟩ plan E s l good det entry sign fd hi xs hx ys hy zs hz ha n out all room apart
+    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ => False⟩ () ⟨xs, ys, zs, (), (), (), ()⟩
+      ⟨sign, trivial, nofun, ⟨fd, nofun, trivial, trivial, hi, hx, hy, trivial, hz, trivial, trivial, trivial⟩, ha, room, by
+        simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, seen, all, n] using apart, nofun, nofun⟩
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Outside.Allows, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+      FloatResult.Holds, Option.map_map, Function.comp_def, seen, all, n, out] using r
+  · intro w
+    refine ⟨nofun, ?_⟩
+    rintro plan E s l good det entry own h ⟨xs, ys, zs, _, _, _, _⟩ ⟨sign, _, _, ⟨fd, _, _, _, hi, hx, hy, _, hz, _, _, _⟩, ha, room, apart, _⟩
+    have r := w plan E s l good det entry sign fd hi xs hx ys hy zs hz ha room (by
+      simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, seen] using apart)
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Outside.Allows, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+      FloatResult.Holds, Option.map_map, Function.comp_def, seen] using r
+/-- The stack guard: `WorksGuarded`. -/
+theorem works_guarded {signs : Bool} {slot : Nat} {data : List Constant} {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat}
+    {steps : Option (Args → Ins blocks → Rows arrays → Nat)} {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays} :
+    WorksJoint { plain f reaches blocks arrays inputs meet free18 kept answer results with signs, data, guard := some slot } () base (fun c m => allowed c.x m.blocks m.arrays)
+        (fun c m => stack c.x m.blocks m.arrays) (steps.map fun k c m => k c.x m.blocks m.arrays)
+        (exactly fun c m => let r := value c.x m.blocks m.arrays; .returns ⟨r.1, (), ⟨r.2.1, r.2.2, (), (), (), ()⟩, []⟩) ↔
+      WorksGuarded signs slot base data f reaches blocks arrays inputs meet free18 kept answer results allowed stack steps value := by
+  have file : ∀ {s : State} {g v : BitVec 64}, FileData s 0 (guardedData base slot g v data) ↔ FileData s 0 (guardedData base slot g v []) ∧ FileData s base data := by
+    intro s g v
+    rw [← fileData_placed (base := base)]
+    simp only [guardedData, FileData, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, and_assoc]
+  have two : ∀ {g v : BitVec 64}, constantAreas 0#64 (guardedData base slot g v data) = constantAreas 0#64 (guardedData base slot g v []) ++ constantAreas base data := by
+    intro g v; have a := guardedAreas (base := base) (slot := slot) (guard := g) (v := v) (data := data); have b := guardedAreas (base := base) (slot := slot) (guard := g) (v := v) (data := []); exact a.trans (by rw [show constantAreas 0#64 (guardedData base slot g v []) = _ from b]; rfl)
+  constructor
+  · rintro ⟨_, w⟩ g v eight plan E s l good det entry _ fd hi xs hx ys hy ha n all room apart
+    obtain ⟨sign, ha⟩ := ha
+    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ => False⟩ (g, v) ⟨xs, ys, (), (), (), (), ()⟩
+      ⟨sign, trivial, nofun, ⟨(file.mp fd).2, nofun, ⟨eight, (file.mp fd).1⟩, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, trivial⟩, ha, room, by
+        simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, seen, all, n, two] using apart, nofun, nofun⟩
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Outside.Allows, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+      FloatResult.Holds, VariablesAfter, Option.map_map, Function.comp_def, seen, EndedLibrary, all, n, two] using r
+  · intro w
+    refine ⟨nofun, ?_⟩
+    rintro plan E s l good det entry own ⟨g, v⟩ ⟨xs, ys, zs, _, _, _, _⟩ ⟨sign, _, _, ⟨fd, _, ⟨eight, gd⟩, _, hi, hx, hy, _, _, _, _, _⟩, ha, room, apart, _⟩
+    have r := w g v eight plan E s l good det entry nofun (file.mpr ⟨gd, fd⟩) hi xs hx ys hy ⟨sign, ha⟩ room (by
+      simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, seen, two] using apart)
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Outside.Allows, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+      FloatResult.Holds, VariablesAfter, Option.map_map, Function.comp_def, seen, EndedLibrary, two] using r
+end
+/-- `Sure` promises at least what a run in pieces promises: some way through leads to an end where `Done` holds. And it promises more: EVERY such way does. -/
+inductive Way1 (vectors : Bool) (plan : AccessPlan) (env : History → Env) (scope : History → BitVec 64 → Prop) (fars : List Far) : History → State → History → State → Prop
+  | nil (h : History) (s : State) : Way1 vectors plan env scope fars h s h s
+  | own {h h' : History} {n : Nat} {s t u : State} : OwnRun vectors plan (env h) (scope h) n s t → Way1 vectors plan env scope fars h t h' u → Way1 vectors plan env scope fars h s h' u
+  | far {h h' : History} {k : Nat} {f : Far} {how : How} {s v t u : State} : fars[k]? = some f → Goes (env h) f.entry how.jump f.target s v → Returns f.outside (env h) v t f.own →
+      Way1 vectors plan env scope fars (⟨k, v, t⟩ :: h) t h' u → Way1 vectors plan env scope fars h s h' u
+theorem Sure.way {vectors : Bool} {plan : AccessPlan} {env : History → Env} {scope : History → BitVec 64 → Prop} {fars : List Far} {top : BitVec 64} {Done : History → State → Prop} {h : History} {s : State}
+    (sure : Sure vectors plan env scope fars top Done h s) : ∃ h' t, Way1 vectors plan env scope fars h s h' t ∧ Done h' t := by
+  induction sure with
+  | done d => exact ⟨_, _, .nil _ _, d⟩
+  | own r _ ih => obtain ⟨h', t, w, d⟩ := ih; exact ⟨h', t, .own r w, d⟩
+  | far f _ _ g _ _ some _ ih => obtain ⟨t, back⟩ := some; obtain ⟨h', u, w, d⟩ := ih t back; exact ⟨h', u, .far f g back w, d⟩
+  | last f _ g _ _ _ some all => obtain ⟨t, back⟩ := some; exact ⟨_, t, .far (how := .last) f g back (.nil _ _), all t back⟩
+/-- What is proved of the end may be weakened. -/
+theorem Sure.mono {vectors : Bool} {plan : AccessPlan} {env : History → Env} {scope : History → BitVec 64 → Prop} {fars : List Far} {top : BitVec 64} {Done Done' : History → State → Prop} {h : History} {s : State}
+    (weaker : ∀ h t, Done h t → Done' h t) (sure : Sure vectors plan env scope fars top Done h s) : Sure vectors plan env scope fars top Done' h s := by
+  induction sure with
+  | done d => exact .done (weaker _ _ d)
+  | own r _ ih => exact .own r ih
+  | far f x p g l d some _ ih => exact .far f x p g l d some ih
+  | last f p g l d x some all => exact .last f p g l d x some fun t b => weaker _ _ (all t b)
+/-- The new words about a called function give those of today (`Library.Behaves`), and today's give the new ones if the called function has only one return. -/
+theorem behaves_old {c : Library.Contract} {E : Env} {room : Nat} {v : State} (b : Behaves .quiet false .call c E room v) : Library.Behaves c E room v := by
+  obtain ⟨⟨t, back, n, way⟩, each⟩ := b; exact ⟨n, t, back, way, (each t ⟨back, n, way⟩).1⟩
+theorem behaves_new {c : Library.Contract} {E : Env} {room : Nat} {v : State} (one : ∀ t u, Returns .quiet E v t → Returns .quiet E v u → t = u) (b : Library.Behaves c E room v) :
+    Behaves .quiet false .call c E room v := by
+  obtain ⟨n, t, back, way, holds⟩ := b; exact ⟨⟨t, back, n, way⟩, fun u other => one t u ⟨back, n, way⟩ other ▸ ⟨holds, nofun⟩⟩
+/-- One call in front of the history: for a listed one an answer more, for another one nothing. -/
+theorem replies_listed {e : Bool} {own : Own} {l : List Nat} {c : Call} {h : History} (here : c.number ∈ l) : repliesOf e own l (c :: h) = repliesOf e own l h ++ [⟨c.number, c.back.regs.gpr[0], c.back.regs.gpr[1], lane c.back 0 64, errnoIn e own c.back⟩] := ite_eq_left here
+theorem replies_other {e : Bool} {own : Own} {l : List Nat} {c : Call} {h : History} (other : c.number ∉ l) : repliesOf e own l (c :: h) = repliesOf e own l h := ite_eq_right other
+/-- With no list of calls there is nothing to show of the calls. -/
+theorem follows_none {H : Header} (none : H.listed = []) (base : BitVec 64) (own : Own) (E : Env) (value : H.Seen → H.Held → End H → Prop) (s : State) (m : H.Held) (h : History) : H.Follows base own E value s m h := by
+  unfold Header.Follows; split
+  · trivial
+  · next no => exact absurd none no
+/-- One lane of v`i` is what the recorded steps speak of. Rules should use this and never unfold `lane`. -/
+theorem lane_bank (s : State) (i : Fin 32) (w : Nat) (h : w ≤ 128) : lane s i.val w = (IsaWitness.Std.Simd.bank s i).extractLsb' 0 w := by
+  unfold lane
+  rw [dite_eq_left i.isLt]
+  have e : IsaWitness.Std.Simd.bank s i = (s.regs._Z[i]).extractLsb' 0 128 := by
+    first | exact IsaWitness.Std.Simd.bank_eq s i | (unfold IsaWitness.Std.Simd.bank; simp [IsaWitness.Forms.Impl.SimdReg.readV])
+  rw [e, BitVec.extractLsb'_extractLsb'_of_le (by omega)]
+  simp
+end CertiFFI.Card.Entry.CallSafety.Claim.Joint
+end

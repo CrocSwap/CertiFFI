@@ -1,8 +1,9 @@
-import OpenDoor.copy4
-import OpenDoor.copy4.Paths
-import CertiFFI.Card.Entry.CallSafety.SimdReturn
-import CertiFFI.Card.Entry.CallSafety.WorksVector
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
+module
+public import OpenDoor.copy4
+public import OpenDoor.copy4.Paths
+public import CertiFFI.Card.Entry.CallSafety.SimdReturn
+public import CertiFFI.Card.Entry.CallSafety.WorksVector
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
 
 /-! A struct of 32 bytes is copied through two vector registers: ldp q0, q1, [x1]; stp q0, q1, [x0]; ret.
 `Works` can't be proved for this function, `WorksVector` can: q0 and q1 are changed. -/
@@ -14,7 +15,7 @@ attribute [local instance] IsaWitness.Release.Export.SveV1Closed.step_StepFacts
 set_option autoImplicit false
 set_option maxRecDepth 20000
 set_option maxHeartbeats 2000000
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.copy4
 open Claim.Memory Claim.Memory.WriteGen Steps.copy4
 

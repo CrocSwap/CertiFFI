@@ -1,14 +1,15 @@
-import OpenDoor.unset
-import OpenDoor.unset.Paths
-import CertiFFI.Card.Entry.CallSafety.WorksWrite
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-import CertiFFI.Card.Entry.CallSafety.CompareValue
-import CertiFFI.Card.Entry.CallSafety.FrameSlots
-import CertiFFI.Card.Entry.CallSafety.MemoryValues
+module
+public import OpenDoor.unset
+public import OpenDoor.unset.Paths
+public import CertiFFI.Card.Entry.CallSafety.WorksWrite
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
+public import CertiFFI.Card.Entry.CallSafety.FrameSlots
+public import CertiFFI.Card.Entry.CallSafety.MemoryValues
 
 /-! A function of a program that Linux may load at any address, built with flags of Ubuntu packages. It signs its return address
 and reads a number behind a pointer. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.unset
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Saved
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

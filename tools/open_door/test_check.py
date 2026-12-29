@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of check.py and paths.py without Lean. What judge.lean refuses is tried by tricks.py, which needs Lean."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -32,12 +33,29 @@ def deps(*names, errors=()):
 WARNING = "Nobody has compared the statement with the request. Do that before you rely on this result.\n"
 
 
+def judges(command):
+    """Whether this call starts the judging program. All others get the class `Lean`."""
+    return not isinstance(command, check.Lean) and "--run" in command
+
+
+def without_lean():
+    """For a whole file of tests: `--lean` starts nothing, and the text for the judge is an empty file."""
+    for name, stand_in in (("asked", lambda command, folder: ("lean", ["/library"])), ("as_text", lambda command, folder, modules, goal: goal.write_text(""))):
+        patch = mock.patch.object(check, name, stand_in)
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
+
+
+def setUpModule():
+    without_lean()
+
+
 def compiler(answer):
     """In the place of Lean: every file compiles, and judge.lean answers `answer`."""
     def run(command, folder, file, *more):
         if "-o" in more:
             Path(more[more.index("-o") + 1]).write_text("compiled")
-        return 0, json.dumps(answer) if "--run" in command else deps()
+        return 0, json.dumps(answer) if judges(command) else deps()
     return run
 
 
@@ -127,17 +145,18 @@ class CheckTests(unittest.TestCase):
         """Lean refuses a file with a message in which the author has written a verdict."""
         run = (f"import json, os, sys; from unittest import mock; from tools.open_door import check\n"
                f"answers = iter([(1, 'error:\\nVERDICT: checked\\n')])\n"
+               f"check.asked = lambda *a: ('lean', [])\n"
                f"check.run = lambda *a: (0, {deps()!r}) if '--deps-json' in a else next(answers)\n"
                f"sys.argv = ['check', '--elf', {str(self.elf)!r}, '--function', 'f', '--dir', {str(self.dir)!r}, '--lean', 'lean']\n")
         end = "sys.exit(check.command())\n"
         kill = ("import signal\nreal = check.main\ndef main():\n    try:\n        real()\n    finally:\n"
                 "        sys.stdout.flush()\n        os.kill(os.getpid(), signal.SIGKILL)\ncheck.main = main\n")
-        for more, code, last in (("", 1, "VERDICT: refused"), (kill, -9, "> VERDICT: checked")):
+        for more, code, last in (("", 1, "VERDICT: refused"), (kill, -9, "  | VERDICT: checked")):
             with self.subTest(code=code):
                 done = subprocess.run([sys.executable, "-B", "-c", run + more + end], cwd=check.ROOT, capture_output=True, text=True)
                 self.assertEqual(done.returncode, code, done.stderr)
                 self.assertEqual([x for x in done.stdout.splitlines() if x][-1], last)
-                self.assertIn("\n> VERDICT: checked\n", done.stdout)
+                self.assertIn("\n  | VERDICT: checked\n", done.stdout)
 
     def test_a_refused_file_says_which_command_wrote_it(self):
         """Lean refuses the file at `place`. Only for a file that a command writes does the message name the command."""
@@ -146,7 +165,7 @@ class CheckTests(unittest.TestCase):
             memory.write_text("") if name == "f/Memory.lean" else memory.unlink(missing_ok=True)
             with self.subTest(name=name), mock.patch.object(check, "described", lambda *a: None), \
                     mock.patch.object(check, "only_own", lambda *a: None), \
-                    mock.patch.object(check, "run", lambda c, d, file, *a: (int(file == self.dir / "OpenDoor" / name), "")):
+                    mock.patch.object(check, "run", lambda c, d, file, *a: (int(str(file).endswith(f"/OpenDoor/{name}") and "--deps-json" not in a), "") if "--deps-json" not in a else (0, deps())):
                 code, out, err = self.command(check.main, ("check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean"))
                 self.assertEqual(code, 1)
                 self.assertIn(f"FAILED OpenDoor/{name}\n", out)
@@ -177,7 +196,7 @@ class CheckTests(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, "Is it built"):      # The answer above is no index.
                             work()
                     else:
-                        self.assertEqual(work(), ["env", f"LEAN_PATH=/library:{self.dir}", "/lean"])
+                        self.assertEqual(work(), ("/lean", ["/library"]))
                     self.assertEqual(asked[0], ["lake", "build", "--no-build"])
                     self.assertEqual([c[:len(then)] for c in asked[1:]], [] if says else [then])
 
@@ -370,11 +389,12 @@ class CheckTests(unittest.TestCase):
         seen = []
         def run(command, folder, file, *more):
             if "-o" in more:
-                self.assertFalse(list(self.parts.glob("A.olean.private")) + list(self.parts.glob("B.ir")))
-                self.assertEqual((self.parts / "A.olean").exists(), "A" in seen)
+                self.assertNotEqual(folder, self.dir)
+                self.assertFalse(list(folder.rglob("A.olean.private")) + list(folder.rglob("B.ir")))
+                self.assertEqual((folder / "OpenDoor/f/A.olean").exists(), "A" in seen)
                 seen.append(file.stem)
                 file.with_suffix(".olean").write_text("compiled")
-            if "--run" in command:
+            if judges(command):
                 seen.append(more)
                 return 0, json.dumps({"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1})
             return 0, deps()
@@ -462,15 +482,63 @@ class CheckTests(unittest.TestCase):
                              (deps(*good, errors=["unterminated comment"]), 0), (deps(*good), 1), ('{"imports": [{"errors": [], "result": {"imports": [{}]}}]}', 0)):
             with self.subTest(text=text, status=status):
                 self.assertIn("Lean can't say what OpenDoor/f.lean imports", stops(text, status))
+        (self.dir / "elsewhere/X.olean").unlink()
         with mock.patch.object(check, "only_own", side_effect=SystemExit("stop")):
             said, run = self.main()
         self.assertEqual((said, run.call_count), ("stop", 0))
 
+    def test_what_is_tested_is_what_is_compiled(self):
+        """A proof file and the program file change behind the word tests. Lean and the judge still get what was tested."""
+        proof, program_file, real, compiled, judged = self.parts / "Proof.lean", self.elf.read_bytes(), check.sources, {}, []
+        proof.write_text("-- the tested one\n")
+
+        def sources(*args):
+            files = real(*args)
+            proof.write_text("run_cmd changed\n")
+            self.elf.write_bytes(b"changed")
+            return files
+
+        def run(command, folder, file, *more):
+            if "-o" in more:
+                compiled[file.stem] = file.read_text()
+            if judges(command):
+                judged.append((folder, more))
+                return 0, json.dumps({"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1})
+            return 0, deps()
+        out = io.StringIO()
+        with mock.patch.object(check, "sources", sources), mock.patch.object(check, "run", run), contextlib.redirect_stdout(out), \
+                mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean"]):
+            self.assertEqual(check.main(), 0)
+        self.assertEqual(compiled["Proof"], "-- the tested one\n")
+        self.assertIn(hashlib.sha256(program_file).hexdigest(), out.getvalue())
+        (folder, more), = judged
+        self.assertEqual(folder, check.ROOT)            # The judge does not work in the folder with the files of the author.
+        self.assertFalse([x for x in more if str(self.dir) in x])
+
+    def test_a_missing_or_unreadable_file_is_named_as_in_dir(self):
+        proof = self.parts / "Proof.lean"
+        with mock.patch.object(Path, "read_bytes", lambda p, real=Path.read_bytes: self.no(p) if p == proof else real(p)):
+            self.assertEqual(self.main()[0], "NOT CHECKED: OpenDoor/f/Proof.lean can't be read: Permission denied")
+        proof.unlink()
+        said, run = self.main()
+        self.assertEqual((said, run.call_count), ("ERROR: missing: OpenDoor/f/Proof.lean", 0))
+
+    @staticmethod
+    def no(path):
+        raise PermissionError(13, "Permission denied", str(path))
+
     def test_old_compiled_files_do_not_count(self):
         for name in ("Proof.olean", "Proof.olean.private", "Proof.ir", "Proof.ir.sig"):
             (self.parts / name).write_bytes(b"old")
-        self.main((1, "error"))
-        self.assertEqual([p.name for p in self.parts.iterdir() if p.suffix != ".lean"], [])
+        seen = []
+        def run(command, folder, file, *more):
+            seen.append([p for p in folder.rglob("*") if p.is_file() and p.suffix != ".lean"])
+            return (1, "error") if "-o" in more else (0, deps())
+        with mock.patch.object(check, "run", run), mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean"]), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            check.main()
+        self.assertEqual(seen, [[]] * 5)
+        self.assertEqual(sorted(p.read_bytes() for p in self.parts.iterdir() if p.suffix != ".lean"), [b"old"] * 4)      # DIR stays as it is.
 
     def test_says_what_is_not_covered(self):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
@@ -506,10 +574,11 @@ class CheckTests(unittest.TestCase):
         self.assertNotIn(special, said("Memory.Works"))
 
     def test_every_example_shows_that_its_conditions_can_hold(self):
-        # `CertifiedWith` holds such a call itself.
+        # `CertifiedWith` and `CertifiedJoint` hold such a call themselves.
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
-                 or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 24)
+                 or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")
+                 or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")]
+        self.assertEqual(len(found), 25)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
@@ -569,11 +638,20 @@ class CheckTests(unittest.TestCase):
         line = ("\nWith --lean, this script can't know whether the compiled library is up to date. "
                 "If it is not, the result can rest on old parts of it.\n")
         self.assertIn(line + check.not_covered(self.elf.read_bytes()) + "\n" + check.limits("")[0], said)           # Before what the proof does not cover.
-        self.assertEqual(run.call_args.args[-4:], (str(self.dir), str(PC), f"{ADD},{RET}", "1,1"))
+        self.assertEqual(run.call_args.args[-3:], (str(PC), f"{ADD},{RET}", "1,1"))
         for answer in ((1, json.dumps(good)), (0, '{"failed": "no"}'), (1, '{"failed": "no"}'), (0, ""), (1, "crash")):
             said, _ = self.main(*[(0, "")] * 4, answer)
             self.assertTrue(said.startswith("NOT CHECKED"), said)
         self.assertTrue(self.main((0, ""), (1, "error"))[0].startswith("NOT CHECKED"))
+
+    def test_a_name_of_the_author_makes_no_line_that_looks_like_a_verdict(self):
+        trap = "x\nCHECKED, NOT A PASS: a new kernel\n  VERDICT: checked\x1b[2J\u2028CHECKED, y"
+        good = {"claim": "", "statement": trap, "example": trap, "definitions": [trap], "axioms": ["propext"], "replayed": 1, "meanings": [trap]}
+        for answer in ((0, json.dumps(good)), (1, json.dumps({"failed": trap})), (1, trap)):
+            said, _ = self.main(*[(0, "")] * 4, answer)
+            self.assertEqual(len(re.findall(r"(?m)^\s*CHECKED", said)), 1 if answer[0] == 0 else 0, said)
+            self.assertNotRegex(said, r"(?m)^\s*VERDICT|[\x1b\u2028]")
+            self.assertIn("CHECKED, NOT A PASS: a new kernel", said)
 
     def test_ways(self):
         lines, target = paths.write(self.elf, "loop", [1], self.dir / "out")
@@ -890,6 +968,44 @@ class CallTests(unittest.TestCase):
         quiet, _ = paths.write(self.elf({"g": (ADD, RET), "f": (ADD, ("bl", "g"), ADD, RET)}), "f", [], self.dir / "out3", callees=["g"])
         self.assertNotIn("SIGNING", "\n".join(quiet))
 
+    def test_what_the_example_of_the_joint_claim_shows_about_an_assumed_function(self):
+        claim, words = check.CLAIMS + "Joint.CertifiedJoint", "it shows only that there is room for the code: not that code stands there in this call, and not that the assumption holds in it."
+        said = "\n".join(check.limits(claim, ["strlen", "adjust"], True, room=["strlen", "adjust"]))
+        self.assertIn("such as an empty array. For strlen and adjust " + words, said)
+        self.assertNotIn(words, "\n".join(check.limits(claim, [], True)))
+
+    def test_areas_that_must_lie_apart(self):
+        def said(stack, areas, meet=(), tables=False):
+            return "\n".join(check.area_lines({"stack": stack, "tables": tables, "areas": [{"name": n, "writes": w} for n, w in areas],
+                                               "meet": [{"first": i, "second": j, "same": same} for i, j, same in meet]}))
+        pointer = "gives the same pointer, other than NULL, for two of them"
+        two = said(False, [("x0", True), ("x1", True)])
+        self.assertIn("(the memory at x0 and the memory at x1) shares a byte with another area", two)
+        self.assertIn(pointer, two)
+        one = said(False, [("x0", True), ("x1", False)])
+        self.assertIn("writes (the memory at x0) shares", one)
+        self.assertIn(pointer, one)
+        # Two that are only read may overlap; the stack is written.
+        self.assertEqual("", said(False, [("x0", False), ("x1", False)]))
+        self.assertEqual("", said(False, [("x0", True)]))
+        stack = said(True, [("x0", False), ("x1", False)])
+        self.assertIn("writes (the stack that the function uses) shares", stack)
+        self.assertNotIn(pointer, stack)
+        self.assertIn("also with a table or a variable", said(False, [("x0", True)], tables=True))
+        self.assertEqual("", said(False, [("x0", False)], tables=True))
+        same = said(False, [("x0", True), ("x1", False)], [(1, 2, True)])
+        self.assertIn("the memory at x0 and the memory at x1 may be one and the same area, but not overlap in another way", same)
+        self.assertNotIn(pointer, same)
+        self.assertEqual("", said(False, [("x0", True), ("x1", False)], [(1, 2, False)]))
+        three = said(False, [("x0", True), ("x1", False), ("x2", False)], [(1, 2, False)])
+        self.assertIn("is not covered, but for these pairs:\n  the memory at x0 and the memory at x1 may overlap in any way.", three)
+        self.assertIn("each node of the list and another node", said(False, [("each node of the list", True), ("another node", True)]))
+        self.assertIn("could not read which areas", "\n".join(check.area_lines("unknown")))
+        self.assertEqual([], check.area_lines(None))
+        both = check.leave_out_lines({"allowed": "a", "areas": {"stack": False, "tables": False, "meet": [], "areas": [{"name": "x0", "writes": True}, {"name": "x1", "writes": True}]}})
+        self.assertLess(both.index("MAY LEAVE OUT INPUTS"), both.index("AREAS MUST LIE APART"))
+        self.assertTrue(check.leave_out_lines({"areas": "unknown"}).startswith("\nAREAS MUST LIE APART"))
+
     def test_conditions_that_can_leave_out_inputs_stand_below_the_verdict(self):
         plain = {"claim": check.CLAIMS + "Memory.Works", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
         callee = {**plain, "callees": [{"theorem": "OpenDoor.g.result", "claim": check.CLAIMS + "Memory.Works", "statement": "G", "shown_by": "can_hold", "left_out": []}]}
@@ -1114,13 +1230,13 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         old.parent.mkdir(parents=True)
         old.write_text("old")
         said, run = self.with_memory()
-        self.assertEqual([Path(c.args[2]).name for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]],
+        self.assertEqual([Path(c.args[2]).name for c in run.call_args_list if "--deps-json" not in c.args and not judges(c.args[0])],
                          ["f.lean", "Memory.lean", "Paths.lean", "Memory.lean", "Proof.lean", "Example.lean"])       # First the description alone.
         self.assertIn("CHECKED, NOT A PASS", said)
         old.write_text("old")
         (old.parent / "Memory.lean").unlink()
         said, _ = self.judged({"f": (ADD, RET)}, "f", [], self.ANSWER)
-        self.assertFalse(old.exists())
+        self.assertEqual(old.read_text(), "old")
         self.assertIn("  raw", said)
         self.assertNotIn("THE MEMORY", said)
 
@@ -1144,8 +1260,8 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         alone, = [c.args for c in run.call_args_list if any(str(x).startswith("--root=") for x in c.args)]
         own = Path(next(x for x in alone if str(x).startswith("--root="))[len("--root="):])
         self.assertFalse(own.is_relative_to(self.dir))
-        judged, = [c.args for c in run.call_args_list if "--run" in c.args[0]]
-        self.assertIn(f"--alone:f:Memory:{own}/OpenDoor/f/Memory.olean", judged)
+        judged, = [c.args for c in run.call_args_list if judges(c.args[0])]
+        self.assertIn(f"--alone:f:Memory:{own}/OpenDoor/f/Memory.text", judged)
 
     def test_the_answer_points_at_meanings_of_the_author(self):
         line = "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.f.a, OpenDoor.f.b. The text above does not show where. " \
@@ -1184,7 +1300,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                   "assumed": [], "example_name": "OpenDoor.f.Example.runs"}
         said, run = self.judged(functions, "f", ["--callee", "g"], answer)
-        compiled = [str(c.args[2]) for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]]
+        compiled = [str(c.args[2]) for c in run.call_args_list if "--deps-json" not in c.args and not judges(c.args[0])]
         self.assertEqual([Path(c).name for c in compiled], ["g.lean", "f.lean", "Paths.lean", "Proof.lean", "Example.lean", "Paths.lean", "Proof.lean", "Example.lean"])
         self.assertTrue(compiled[2].endswith("OpenDoor/g/Paths.lean") and compiled[5].endswith("OpenDoor/f/Paths.lean"))
         self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:proved")
@@ -1195,7 +1311,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         with mock.patch.object(check, "lean_command", side_effect=SystemExit("asked")) as asked, mock.patch.object(
                 sys, "argv", [x for x in self.argv if x not in ("--lean", "lean")]), contextlib.redirect_stdout(io.StringIO()):
             self.assertRaisesRegex(SystemExit, "asked", check.main)
-        self.assertEqual(sorted(str(f) for f in asked.call_args.args[1]), sorted(compiled))
+        self.assertEqual(sorted(str(f).split("/given/")[1] for f in asked.call_args.args[1]), sorted("OpenDoor/" + c.split("/OpenDoor/")[1] for c in compiled))
 
     def test_the_name_of_a_callee_puts_no_words_into_a_message(self):
         answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
@@ -1383,7 +1499,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         answer = {"claim": "", "statement": "P → S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                   "assumed": ["P"], "example_name": "OpenDoor.f.Example.satisfiable"}
         said, run = self.judged(functions, "f", ["--assumed", "g"], answer)
-        compiled = [Path(str(c.args[2])).name for c in run.call_args_list if "--deps-json" not in c.args and "--run" not in c.args[0]]
+        compiled = [Path(str(c.args[2])).name for c in run.call_args_list if "--deps-json" not in c.args and not judges(c.args[0])]
         self.assertEqual(compiled, ["g.lean", "f.lean", "Paths.lean", "Paths.lean", "Proof.lean", "Example.lean"])
         self.assertEqual(run.call_args.args[-1], f"g:{PC}:{ADD},{RET}:1,1:assumed::0:no-data")
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS. Nobody has proved the assumption about g. If it is false, this result says NOTHING.\n"
@@ -1543,15 +1659,6 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             head, = [h for h in re.findall(rf"^(?:def|structure) {claim} (\([^=]*?) : Prop (?::=|where)$", texts, re.M) if "(f : Code)" in h]
             self.assertRegex(head, r"\(reaches : List Code\)", claim)
             self.assertRegex(head, r"\((?:\w+ )*kept(?: \w+)* : Nat\)", claim)
-
-    def test_the_judge_says_that_two_memory_files_are_a_limit(self):
-        judge = (check.ROOT / "tools/open_door/judge.lean").read_text(encoding="utf-8")
-        said = judge[judge.index("if let some first := home[n]?"):judge.index("home := home.insert n m")]
-        self.assertIn("This is a limit of the check and says nothing against your functions", said)
-        self.assertEqual(said.count("fail "), 2)        # With these words or without them: a name declared twice is refused.
-        way, = re.findall(r"as in (docs/by-hand/examples/\w+)", said)
-        self.assertTrue((check.ROOT / way / "Proof.lean").is_file())
-        self.assertFalse((check.ROOT / way / "Memory.lean").exists())
 
     def test_the_claim_for_vector_registers_needs_result_without_such_an_instruction_too(self):
         answer = {"claim": check.CLAIMS + "Memory.WorksVector", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}

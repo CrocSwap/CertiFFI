@@ -43,9 +43,9 @@ class NamedConstantTests(unittest.TestCase):
     def test_reached_gets_the_names_and_the_constants(self):
         name, callees, _, book = naming.take(self.data, CALLER, [CALLEE])
         seen, real = [], paths.listing.describe
-        def describe(path, fn, loose=(), asked=()):
+        def describe(path, fn, loose=(), asked=(), **more):
             seen.append((str(fn), tuple(asked)))
-            return real(path, fn, loose, asked)
+            return real(path, fn, loose, asked, **more)
         with mock.patch.object(paths.listing, "describe", describe):
             order, sites, left = paths.reached(self.elf, name, callees, asked=["price"], book=book)
         self.assertEqual((order, sites, left), (["h_own"], {2: "h_own"}, {}))

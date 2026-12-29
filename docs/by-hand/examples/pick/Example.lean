@@ -1,9 +1,10 @@
-import OpenDoor.pick.Proof
-import CertiFFI.Card.Entry.CallSafety.PlatformStruct
-import CertiFFI.Card.Entry.CallSafety.PlatformTable
+module
+public import OpenDoor.pick.Proof
+public import CertiFFI.Card.Entry.CallSafety.PlatformStruct
+public import CertiFFI.Card.Entry.CallSafety.PlatformTable
 
 /-! One start state that meets every condition of `result`. x0 = 18, so entry 18 & 15 = 2 comes out. -/
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.pick.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

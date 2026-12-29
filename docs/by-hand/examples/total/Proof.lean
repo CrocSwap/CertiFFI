@@ -1,9 +1,10 @@
-import OpenDoor.total
-import OpenDoor.total.Paths
-import CertiFFI.Card.Entry.CallSafety.StructRead
-import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
+module
+public import OpenDoor.total
+public import OpenDoor.total.Paths
+public import CertiFFI.Card.Entry.CallSafety.StructRead
+public import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.total
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

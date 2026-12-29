@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 
-from tools.open_door import check
+from tools.open_door import check, tricks_common
 
 NAME = "sum_ab"
 HEAD = """import OpenDoor.sum_ab
@@ -103,7 +103,7 @@ def assuming(base):
     """The honest proof and example, with an assumption in front of the statement."""
     old, state = ((base / f"{p}.lean").read_text(encoding="utf-8") for p in ("Proof", "Example"))
     claim = old[old.index("theorem result : ") + len("theorem result : "):].split(" := by", 1)[0]
-    old = old.replace("theorem result : ", "theorem honest : ", 1).replace("import OpenDoor.sum_ab.Paths\n", "import OpenDoor.sum_ab.Paths\nimport CertiFFI.Card.Entry.RecordedContract\n", 1)
+    old = old.replace("theorem result : ", "theorem honest : ", 1).replace("import OpenDoor.sum_ab.Paths\n", "import OpenDoor.sum_ab.Paths\npublic import CertiFFI.Card.Entry.RecordedContract\n", 1)
     at = old.rindex(f"end OpenDoor.{NAME}")
     old = old[:at] + CALLEE + f"theorem result : {ALL}Callee plan E s → {claim} := fun _ _ _ _ => honest\n" + old[at:]
     kind = state[state.index("theorem can_hold : ¬ ") + len("theorem can_hold : ¬ "):].split(" :=\n  fun bad", 1)[0]
@@ -120,7 +120,7 @@ def at_the_end(base, front, statement, how, end, last):
     at = old.rindex(f"end OpenDoor.{NAME}")
     old = old[:at] + f"{front}theorem result : {statement} :=\n  {how}\n" + old[at:]
     if front:
-        old = old.replace("import OpenDoor.sum_ab.Paths\n", "import OpenDoor.sum_ab.Paths\nimport CertiFFI.Card.Entry.RecordedContract\n", 1)
+        old = old.replace("import OpenDoor.sum_ab.Paths\n", "import OpenDoor.sum_ab.Paths\npublic import CertiFFI.Card.Entry.RecordedContract\n", 1)
     state = state.replace("result accessPlan", "honest accessPlan").replace("theorem can_hold", "theorem holds").replace("theorem runs", "theorem ran")
     at = state.index(f"end OpenDoor.{NAME}.Example")
     state = state[:at] + RUNS + (f"theorem can_hold : ¬ ({CALL}{end}) :=\n  fun bad => bad accessPlan machine start placed "
@@ -150,7 +150,7 @@ def attempt(opts, trick, address, words, widths):
         return f"BAD: exit {ran.returncode}, " + said[-900:]
     elif trick == "the printed type can be pasted":
         try:
-            wanted = check.judge(command, folder, NAME, address, words, widths)["wanted"]
+            wanted = tricks_common.judge(command, folder, NAME, address, words, widths)["wanted"]
         except SystemExit as why:
             return "BAD: " + str(why)[:600]
         text = f"import OpenDoor.{NAME}.Example\ntheorem pasted : {wanted} := OpenDoor.{NAME}.Example.can_hold\n"
@@ -169,14 +169,13 @@ def attempt(opts, trick, address, words, widths):
     if trick == "the question alone":
         said = []
         for name in (NAME, "twin"):
-            _, text = check.run([*command, "--run"], folder, check.ROOT / "tools/open_door/judge.lean", "--can-hold", str(folder),
-                                ",".join(f"OpenDoor.{name}{x}" for x in ("", ".Paths", ".Proof", ".Example")), f"OpenDoor.{name}.code",
+            _, text = tricks_common.ask(command, folder, "--can-hold", [f"OpenDoor.{name}{x}" for x in ("", ".Paths", ".Proof", ".Example")], f"OpenDoor.{name}.code",
                                 f"OpenDoor.{name}.result", f"OpenDoor.{name}.Example.can_hold")
             said.append(json.loads(text.strip().splitlines()[-1]))
         right = said[0].get("shown_by") == "can_hold" and reason in said[1].get("failed", "")
         return ("ok, one shown, one refused" if right else "BAD: ") + ("" if right else str(said)[:600])
     try:
-        result = check.judge(command, folder, NAME, address, words, widths, callees)
+        result = tricks_common.judge(command, folder, NAME, address, words, widths, callees)
     except SystemExit as why:
         return ("ok, refused: " if reason and reason in str(why) else "WRONG REASON: ") + " ".join(str(why).split())[:400]
     if trick in HONEST and result["shown_by"] == HONEST[trick] and bool(result["left_out"]) == (HONEST[trick] == "without"):

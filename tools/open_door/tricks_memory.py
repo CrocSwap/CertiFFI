@@ -6,7 +6,7 @@ Slow (a minute for each), so not part of the unit tests.
     python3 -B -m tools.open_door.tricks_memory --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
 F is made from docs/by-hand/examples/log.c, see its head. --prepare writes the examples `log_put`, which stores a position, and
-`log_add` into DIR and runs `check` on both. The other options are as for tricks.py.
+`log_add` into DIR, runs `check` on both and compiles them there. The other options are as for tricks.py.
 
 Memory.lean states `Claim M`, which counts positions modulo 2^64, and `Within M`: each position is one in its array. `result`
 must be the first and `position` the second, for one M. `model` in most tricks stores a position that is 2^61 elements too
@@ -25,7 +25,7 @@ import shutil
 import subprocess
 import sys
 
-from tools.open_door import check
+from tools.open_door import check, tricks_common, tricks_sealed
 from tools.open_door.test_check import RET, laid
 
 NAME, CALLER = "log_put", "log_add"
@@ -35,8 +35,9 @@ struct Count size 8 align 4 [n : U32 @ 0, last : U32 @ 4]
 memory (l : rwStruct Log @ x0) (c : rwStruct Count @ l.full or null) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @ x1)
   returns U32 @ x0 position l.next in d
 """
-HEAD = """import OpenDoor.log_put.Memory
-noncomputable section
+HEAD = """module
+public import OpenDoor.log_put.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.log_put
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 """
@@ -163,7 +164,7 @@ theorem result : {statement or RING_CLAIM.format('model')} := by
 
 def ring_vector(name, head, model):
     """The claim for vector registers. No call meets the condition, so it is proved for every model: the refusal must come from `position`."""
-    return (HEAD.replace("log_put", name).replace("noncomputable", "import CertiFFI.Card.Entry.CallSafety.WorksVector\nnoncomputable", 1) +
+    return (HEAD.replace("log_put", name).replace("@[expose]", "public import CertiFFI.Card.Entry.CallSafety.WorksVector\n@[expose]", 1) +
             f"def told (a b : Nat) (m : Mem) : After := {{ r := {{ m.r with first := a, next := b }} }}\n"
             f"theorem result : {head} code [] blocks arrays [] [] false 18 (.void) [] (fun _ _ _ => False) (fun _ _ _ => 0) none (value (told {model[0]} {model[1]})) := by\n"
             f"  unfold {head} Claim.Called\n  intros\n  contradiction\n"
@@ -231,9 +232,19 @@ TRICKS = {
     CALLEE + "wider condition": (other(claim(allowed="wider"), "by rw [widerIs]; exact goodResult"), "OpenDoor.log_put.Example.can_hold does not say"),
     # Both functions have a Memory.lean. No name is declared twice, so the judge comes as far as in "honest".
     CALLEE + "both described": (PROOF, "OpenDoor.log_add.Example.can_hold is missing"),
-    # A name of the library in both files, with two statements. Such a name is refused, whatever it says.
-    CALLEE + "both described, one name twice": (PROOF, "In one check, give only one function a Memory.lean"),
+    # A name of the library in both files, with two statements: Lean itself does not load both. With one statement it is one theorem, and that is honest: Lean
+    # writes a helper theorem of the library into each file that needs it.
+    CALLEE + "both described, one name twice": (PROOF, "environment already contains 'CertiFFI.Card.Entry.CallSafety.Claim.Memory.twice'"),
+    CALLEE + "both described, one theorem in both": (PROOF, "OpenDoor.log_add.Example.can_hold is missing"),
 }
+# The files are those of "no position", so a claim is proved whose position is 2^61 elements too far. Then code of the author takes `Within` out of the text, too. The
+# judge must not take that as a sign that there is nothing to prove. It is asked three times: as it is; without the comparison of the descriptions, which finds this, too,
+# so that only the question about `position` is left; and with that question put to the text. The last one must accept, or this trial would show nothing.
+LEFT_OUT = "Within is missing in the text"
+SAME, FROM = "    sameDescription wanted new fn part\n", "wanted.contains (ns ++ `Within)"
+JUDGES = (("as it is", (), "OpenDoor/log_put/Memory.lean does not declare OpenDoor.log_put.Within"), ("only the question", ((SAME, ""),), MISSING),
+          ("the question put to the text", ((SAME, ""), (FROM, "new.contains (ns ++ `Within)")), None))
+TRICKS[LEFT_OUT] = (far(), MISSING)
 # A stand-in for a function that calls log_put: log_add does not, but for the judge it is enough that its statement names the code.
 # The statement allows no call and so says nothing. That is not the question here.
 CALLER_PROOF = """import OpenDoor.log_add
@@ -303,8 +314,12 @@ def described_pair(opts, file, code, first, second):
 
 
 def whole(opts, elf, name, *more):
-    return subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", name, *more, "--dir", str(opts.dir),
-                           "--lean", opts.lean.replace("{dir}", str(opts.dir))], cwd=check.ROOT).returncode
+    command = opts.lean.replace("{dir}", str(opts.dir))
+    status = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", name, *more, "--dir", str(opts.dir),
+                             "--lean", command], cwd=check.ROOT).returncode
+    if not status:          # The trials want the compiled files, and `check` leaves none.
+        tricks_common.compile_there(command.split(), opts.dir, [*more[1::2], name])
+    return status
 
 
 def example(name):
@@ -317,7 +332,7 @@ def callee_example(opts, name):
     front, record, _ = text.partition("/-- The whole record of the library")
     if not record:
         sys.exit(f"ERROR: the example of {name} looks different now")
-    return front + f"end OpenDoor.{name}\nend\n" + example(name).split("\n", 1)[1]
+    return front + f"end OpenDoor.{name}\n" + example(name).split("\n", 1)[1] + "end\n"      # Before the last `end`: in a file with `module` the section makes it public.
 
 
 def attempt(opts, trick):
@@ -328,7 +343,7 @@ def attempt(opts, trick):
     command = opts.lean.replace("{dir}", str(folder)).split()
     files = [(own, "Proof", proof)]
     if reason:          # The example that `memory` writes expects an honest proof.
-        files.append((own, "Example", callee_example(opts, own) if trick.startswith(CALLEE) else example(own)))
+        files.append((own, "Example", callee_example(opts, own) if trick.startswith(CALLEE) or trick == LEFT_OUT else example(own)))
     else:
         files.append((own, "Example", None))
     callees = []
@@ -336,11 +351,11 @@ def attempt(opts, trick):
         if "both described" not in trick:
             for old in (folder / "OpenDoor" / CALLER).glob("Memory.*"):
                 old.unlink()
-        if "one name twice" in trick:
+        if ", one " in trick:
             def twice(name, k):
                 text = (opts.dir / "OpenDoor" / name / "Memory.lean").read_text(encoding="utf-8")
-                return (name, "Memory", text + f"theorem CertiFFI.Card.Entry.CallSafety.Claim.Memory.twice : {k} = {k} := rfl\n")
-            files = [twice(own, 1), *files, twice(CALLER, 2)]
+                return (name, "Memory", text + f"public theorem CertiFFI.Card.Entry.CallSafety.Claim.Memory.twice : {k} = {k} := rfl\n")
+            files = [twice(own, 1), *files, twice(CALLER, 2 if "name twice" in trick else 1)]
         files.append((CALLER, "Proof", CALLER_PROOF))
         files.append((CALLER, "Example", example(CALLER)))
         callees = [(own, *described(opts, own), True)]
@@ -354,14 +369,46 @@ def attempt(opts, trick):
         if not f.with_suffix(".olean").is_file():
             return f"NOT TRIED: {name}/{f.name} does not compile: {said[:1500]}"
     name = CALLER if callees else own
+    if trick == LEFT_OUT:
+        return left_out(opts, command, folder)
     try:
-        result = check.judge(command, folder, name, *described(opts, name), callees)
+        result = tricks_common.judge(command, folder, name, *described(opts, name), callees)
     except SystemExit as why:
         return ("ok, refused: " if reason and reason in str(why) else "WRONG REASON: ") + str(why)[:400]
     positions = [p["theorem"] for p in result["positions"]]
     if reason is None:
         return "ok, accepted" if positions == [f"OpenDoor.{own}.position"] else f"BAD: accepted with the second statements {positions}"
     return "BAD: ACCEPTED"
+
+
+def left_out(opts, command, folder):
+    whole, judge = check.as_text, check.JUDGE
+
+    def as_text(command, folder, modules, goal):
+        whole(command, folder, modules, goal)
+        if goal.name == "text":
+            text = tricks_sealed.Text(goal.read_text(encoding="utf-8"))
+            assert f"OpenDoor.{NAME}.result" not in text.without(f"OpenDoor.{NAME}.Within")
+            goal.write_text(str(text), encoding="utf-8")
+    try:
+        check.as_text = as_text
+        for who, changes, reason in JUDGES:
+            text = judge.read_text(encoding="utf-8")
+            for a, b in changes:
+                assert text.count(a) == 1, a
+                text = text.replace(a, b)
+            check.JUDGE = folder / "judge.lean"
+            check.JUDGE.write_text(text, encoding="utf-8")
+            try:
+                tricks_common.judge(command, folder, NAME, *described(opts, NAME))
+                said = None
+            except SystemExit as why:
+                said = str(why)
+            if (said is None) != (reason is None) or reason and reason not in said:
+                return f"BAD, the judge {who}: {(said or 'ACCEPTED')[:600]}"
+    finally:
+        check.as_text, check.JUDGE = whole, judge
+    return "ok, refused twice, and accepted where it must be"
 
 
 def described(opts, name):

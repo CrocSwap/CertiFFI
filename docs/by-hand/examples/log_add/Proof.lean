@@ -1,5 +1,6 @@
-import OpenDoor.log_add.Memory
-noncomputable section
+module
+public import OpenDoor.log_add.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.log_add
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 

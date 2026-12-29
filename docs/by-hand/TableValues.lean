@@ -1,10 +1,14 @@
 /- For proofs by hand (docs/by-hand): how code finds an entry of a table in the program file, from the terms
 in Paths.lean to ordinary values. Library only. The examples at the end are lines for Values.lean. -/
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
-import CertiFFI.Card.Entry.CallSafety.Table
-import CertiFFI.Card.Entry.CallSafety.TransferOps
-import CertiFFI.Card.Walk.OpStepLoadReg
-import CertiFFI.Card.Walk.WordResult
+module
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+public import CertiFFI.Card.Entry.CallSafety.Table
+public import CertiFFI.Card.Entry.CallSafety.TransferOps
+public import CertiFFI.Card.Walk.OpStepLoadReg
+public import CertiFFI.Card.Walk.WordResult
+
+@[expose] public section
+
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false

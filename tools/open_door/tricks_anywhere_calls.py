@@ -10,7 +10,7 @@ import pathlib
 import shlex
 import subprocess
 
-from . import listing
+from . import listing, tricks_common
 from .tricks_anywhere import BASE, CODE, FORM, PLACE, SUM, WORDS
 
 HEAD = """module
@@ -130,16 +130,13 @@ def main():
     for name, src in files:
         (folder / (name + ".lean")).write_text(src, encoding="utf-8")
         subprocess.run([*lean, name + ".lean", "-o", name + ".olean"], cwd=folder, check=True)
-    mods = "OpenDoor.w,OpenDoor.inc,OpenDoor.other,OpenDoor.leaf,OpenDoor.uncompared,OpenDoor.w.Proof"
-    judge = pathlib.Path(__file__).with_name("judge.lean")
+    mods = ["OpenDoor.w", "OpenDoor.inc", "OpenDoor.other", "OpenDoor.leaf", "OpenDoor.uncompared", "OpenDoor.w.Proof"]
     bad = 0
     for callees, wanted in groups.items():
-        done = subprocess.run([*lean, "--run", str(judge), "--anywhere", str(folder), mods,
-                               str(PLACE), ",".join(map(str, WORDS)), "1,1", "OpenDoor.w.code", *callees, *wanted],
-                              cwd=folder, capture_output=True, text=True)
-        if done.returncode:
-            raise SystemExit(done.stdout + done.stderr)
-        said = {x["name"]: x["said"] for x in json.loads(done.stdout.strip().splitlines()[-1])}
+        status, answer = tricks_common.ask(lean, folder, "--anywhere", mods, str(PLACE), ",".join(map(str, WORDS)), "1,1", "OpenDoor.w.code", *callees, *wanted)
+        if status:
+            raise SystemExit(answer)
+        said = {x["name"]: x["said"] for x in json.loads(answer.strip().splitlines()[-1])}
         for name, why in wanted.items():
             got = said[name]
             right = got.startswith("accepted: ") if why is None else got.startswith("refused: ") and why in got

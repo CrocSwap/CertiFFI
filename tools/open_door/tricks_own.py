@@ -13,7 +13,7 @@ import pathlib
 import shutil
 import sys
 
-from tools.open_door import check
+from tools.open_door import check, tricks_common
 
 NAME = "sum_ab"
 HEAD = """import OpenDoor.sum_ab
@@ -121,8 +121,7 @@ def attempt(opts, trick):
             return f"NOT TRIED: {f.name} does not compile: {said[:1500]}"
     try:
         # `W` allows no call, so `check` refuses all these statements (can_hold). Here the judge is asked only what it finds.
-        _, said = check.run([*command, "--run"], folder, check.ROOT / "tools/open_door/judge.lean", "--assumptions", str(folder),
-                            ",".join(f"OpenDoor.{NAME}{x}" for x in ("", ".Paths", ".Proof", ".Example")), f"OpenDoor.{NAME}.result")
+        _, said = tricks_common.ask(command, folder, "--assumptions", [f"OpenDoor.{NAME}{x}" for x in ("", ".Paths", ".Proof", ".Example")], f"OpenDoor.{NAME}.result")
         own = json.loads(said.strip().splitlines()[-1])["own"]
     except (KeyError, IndexError, ValueError):
         return "BAD: " + said[-600:]

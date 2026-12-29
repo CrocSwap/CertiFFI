@@ -1,10 +1,11 @@
-import OpenDoor.read32
-import OpenDoor.read32.Paths
-import CertiFFI.Card.Entry.CallSafety.Claim
-import CertiFFI.Card.Entry.CallSafety.StructRead
-import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
+module
+public import OpenDoor.read32
+public import OpenDoor.read32.Paths
+public import CertiFFI.Card.Entry.CallSafety.Claim
+public import CertiFFI.Card.Entry.CallSafety.StructRead
+public import CertiFFI.Card.Entry.CallSafety.VersionSnapshots
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.read32
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep

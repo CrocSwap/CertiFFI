@@ -1,11 +1,15 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 /- The end state of single steps in plain words, one line for each frequent kind.
    pick5: cmp x0,x1 ; add x1,x1,#5 ; mov x2,#7 ; csel x0,x1,x2,lo      keep5: mov x2,x0 ; str x1,[x2,#8] -/
-import OpenDoor.pick5.Paths
-import OpenDoor.keep5.Paths
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
-import CertiFFI.Card.Entry.CallSafety.CompareValue
-import CertiFFI.Card.Entry.CallSafety.StoreMapValue
+module
+public import OpenDoor.pick5.Paths
+public import OpenDoor.keep5.Paths
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
+public import CertiFFI.Card.Entry.CallSafety.CompareValue
+public import CertiFFI.Card.Entry.CallSafety.StoreMapValue
+
+@[expose] public section
+
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
 set_option autoImplicit false

@@ -1,10 +1,11 @@
-import OpenDoor.one
-import OpenDoor.one.Paths
-import CertiFFI.Card.Entry.CallSafety.Claim
-import CertiFFI.Card.Entry.CallSafety.FrameSlots
-import CertiFFI.Card.Entry.CallSafety.LoopScalar
+module
+public import OpenDoor.one
+public import OpenDoor.one.Paths
+public import CertiFFI.Card.Entry.CallSafety.Claim
+public import CertiFFI.Card.Entry.CallSafety.FrameSlots
+public import CertiFFI.Card.Entry.CallSafety.LoopScalar
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.one
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
