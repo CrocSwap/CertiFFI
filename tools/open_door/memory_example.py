@@ -26,6 +26,8 @@ def numbers(w, given, start_addr=START):
     for t in m.arrays:
         if len(t.length) == 1:
             count[t.name] = t.length[0]
+        elif t.length[0] == "end":
+            count[t.name] = given.pop(f"{t.name}.length", 3)
         elif t.length[0] == "x":
             _, r, nm, k, b, signed = t.length
             val = w.asked.get(nm, 3)
@@ -47,6 +49,8 @@ def numbers(w, given, start_addr=START):
         here += t.struct.size if t.struct else t.size * count[t.name]
         if t.reg is not None:
             regs[t.reg] = at[t.name]
+            if not t.struct and t.length[0] == "end":
+                regs[t.length[1]] = here
         else:
             values[t.of] = at[t.name]
     for (s, f), a in m.position.items():
@@ -186,6 +190,9 @@ theorem file_ : FileData start 0#64 {named} := by
 
 def write(w, fn, asked, model="model", others=()):
     """`others`: (name, image) of each function that this one calls."""
+    if w.m.variables:
+        from tools.open_door import memory_variables
+        return memory_variables.write_example(w, fn, asked, model=model)
     from tools.open_door.memory import stop
     w.asked = dict(asked)
     signed, anywhere = w.m.signed, w.m.anywhere
@@ -196,7 +203,8 @@ def write(w, fn, asked, model="model", others=()):
     base_data = 0x5000 if (signed and not w.m.constants and low_code >= 1 << 20) else START
     at, values, items, regs, total = numbers(w, dict(asked), base_data)
     N, call = w.m.stack, bool(w.m.stack)
-    assumes, kind = list(w.m.assumes), "Satisfiable code"
+    assumes, kind = list(w.m.assumes), "SatisfiableVector code" if w.vector else "Satisfiable code"
+    enabled = ["enabled", "enabled : Simd.Enabled s", "Simd.Enabled s → "] if w.vector else ["", "", ""]
     if assumes:
         kind = f"SatisfiableWith {w.list} 0 [] code"
     consts, extra = w.m.constants, []
@@ -451,6 +459,8 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
         out.append(f"theorem {x}_whole : ReadOK start (memory start) (BitVec.ofNat 64 {a}) {size} {whole_word(a, size)} := bytes_ (inside (by decide) (by decide)) {whole_eq(a)}")
         if len(t.length) == 1:
             count = "rfl"
+        elif t.length[0] == "end":
+            count = f"number{t.length[1]}.trans (by show _ = {x}Array.place.address start + _; rw [{x}_there]; decide)"
         elif t.length[0] == "x":
             _, r, _, f, b, len_signed = t.length
             if f == 1 and b == 64 and not len_signed:
@@ -512,6 +522,8 @@ theorem allowed_ {{s : State}} {' '.join(f'(n{r} : arg 64 s {r} = {regs[r]:#x}#6
   decide +kernel""" if m.position or m.requires else 'trivial'}
 end Example
 open Example""")
+    # Outside of `Example`: Memory.lean has a theorem of the same name for a struct that may be NULL.
+    there_ = " ".join(("Example." if t.struct and t.null else "") + f"{t.name}_there" for t in w.all)
     if signed or anywhere:
         ret_ans = f"Answer.bits {m.returns[1]} 0 {m.returns[0]}" if m.returns else "Answer.void"
         can_sign_ty, can_sign_arg = ("Claim.CanSign s → ", "⟨signing, ordinary⟩ ") if signed else ("", "")
@@ -526,14 +538,14 @@ theorem small_of {{s : State}} (ok : allowed s structs_ arrays_)
     Small blocks arrays allowed (fun _ _ _ => {N}) s structs_ arrays_ := by
   refine ⟨ok, ?_⟩; rw [there]; dsimp only; decide
 theorem small_ : Small blocks arrays allowed (fun _ _ _ => {N}) start structs_ arrays_ :=
-  small_of {allowed_arg} (areas_ {' '.join(f'{n}_there' for *_, n in area)})""" if anywhere else ""
+  small_of {allowed_arg} (areas_ {there_})""" if anywhere else ""
         out.append(f"""theorem apart_of {{s : State}} (sp : s.regs.SP_EL0 = {sp}#64)
     (there : areas s blocks structs_ ++ arrayAreas s arrays arrays_ =
       [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}]) :
     ApartAll [] (⟨true, below s {N}, {N}⟩ :: (areas s blocks structs_ ++ arrayAreas s arrays arrays_)) := by
   {apart}
 theorem apart_ : ApartAll [] (⟨true, below start {N}, {N}⟩ :: (areas start blocks structs_ ++ arrayAreas start arrays arrays_)) :=
-  apart_of stackPointer (areas_ {' '.join(f'{n}_there' for *_, n in area)}){small_defs}
+  apart_of stackPointer (areas_ {there_}){small_defs}
 /-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
 it says about the end, and then `¬`. -/
 theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called {code_ref} [{reach}] plan E s <| {can_sign_ty}(∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) →
@@ -560,14 +572,31 @@ end
 #print axioms OpenDoor.{w.name}.Example.can_hold
 {'#print axioms OpenDoor.' + w.name + '.Example.on' + chr(10) if signed else ''}""")
         return "\n".join(out)
+    if w.vector:
+        out.append("""
+/-- In this call the program may run vector instructions. -/
+theorem Example.enabled : Simd.Enabled start := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro h
+    change true = false at h
+    cases h
+  · intro _ _
+    rfl
+  · intro _ h
+    change true = false at h
+    cases h
+  · rfl
+  · intro h
+    change false = true at h
+    cases h""")
     out.append(f"""
-theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} (loaded : Claim.Loaded plan E [{', '.join(names)}]) (safe : E.Safe) (det : CodeDet E.code)
+theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} {f"({enabled[1]}) " if w.vector else ""}(loaded : Claim.Loaded plan E [{', '.join(names)}]) (safe : E.Safe) (det : CodeDet E.code)
     (at0 : At E (Layout.pc code.pc code.text 0) s) (low : E.ret.toNat < 2^55) (link : s.regs.gpr[30] = E.ret) (given : All E s blocks structs_)
     (supply : Supply E s arrays arrays_) (ok : allowed s structs_ arrays_) (sp : s.regs.SP_EL0 = {sp}#64){f' (room : StackGiven {N} E s)' if call else ''}{f' (far : E.ret = {STOP:#x}#64)' if assumes else ''}{f' (file : FileData s 0#64 {named})' if consts else ''}
     (there : areas s blocks structs_ ++ arrayAreas s arrays arrays_ =
       [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}]) :
     {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} := by
-  refine ⟨plan, E, s, structs_, arrays_, loaded, safe, det, at0, low, link, {'(fun _ h => nomatch h), ' if assumes else 'file, ' if consts else ''}(fun _ h => nomatch h), given, supply, ok, by rw [sp]; decide,
+  refine ⟨plan, E, s, structs_, arrays_, {"enabled, " if w.vector else ""}loaded, safe, det, at0, low, link, {'(fun _ h => nomatch h), ' if assumes else 'file, ' if consts else ''}(fun _ h => nomatch h), given, supply, ok, by rw [sp]; decide,
     {'fun _ => room' if call else 'fun h => absurd rfl h'}, rfl, ?_, ?_, ?_, {'⟨?_, ?_, ?_⟩, ?_' if assumes else '⟨?_, ?_, ?_⟩, nofun' if consts else '?_, ?_, ?_'}⟩{chr(10) + '  all_goals try simp only [show constantAreas 0 [] = [] from rfl, List.append_nil]' if assumes else ''}
   · rw [there]; decide
   · {apart}
@@ -577,19 +606,19 @@ theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} (loaded :
   · exact {'⟨' + ', '.join(['fun h => by first | decide | (revert h; decide)'] * len(m.arrays) + ['trivial']) + '⟩' if m.arrays else 'trivial'}{f"""
   · rw [there]; show LeavesRoom _ _ _ (⟨true, below s {N}, {N}⟩ :: _); rw [below, sp]; exact .of far (by decide +kernel)""" if assumes else ''}
 theorem Example.satisfiable : {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} :=
-  satisfiable_of placed safe (Platform.Linked.det checked) entered stopLow link {all_} {supply}
-    (allowed_ {' '.join(f'number{r}' for r in known)}) stackPointer {'room_ ' if call else ''}{'rfl ' if assumes else 'file_ ' if consts else ''}(areas_ {' '.join(f'{n}_there' for *_, n in area)})
+  satisfiable_of {"Example.enabled " if w.vector else ""}placed safe (Platform.Linked.det checked) entered stopLow link {all_} {supply}
+    (allowed_ {' '.join(f'number{r}' for r in known)}) stackPointer {'room_ ' if call else ''}{'rfl ' if assumes else 'file_ ' if consts else ''}(areas_ {there_})
 {assumed_end(w) if assumes else constants_end(w, model, reach) if consts else f"""/-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
 it says about the end, and then `¬`. -/
 theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [{reach}] plan E s <|
     (∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) → ∀ xs, All E s blocks xs → ∀ ys, Supply E s arrays ys → allowed s xs ys →
     (({N} : Nat) ≠ 0 → StackGiven {N} E s) → ApartAll [] (⟨true, below s {N}, {N}⟩ :: (areas s blocks xs ++ arrayAreas s arrays ys)) →
-    E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False := by
+    {enabled[2]}E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False := by
   intro bad
-  obtain ⟨plan, E, s, xs, ys, loaded, safe, det, start, low, link, inputs, given, supply, ok, _, stack, _, _, apart, _⟩ := Example.satisfiable
-  exact bad plan E s loaded safe det start inputs xs given ys supply ok stack apart low link
+  obtain ⟨plan, E, s, xs, ys, {"enabled, " if w.vector else ""}loaded, safe, det, start, low, link, inputs, given, supply, ok, _, stack, _, _, apart, _⟩ := Example.satisfiable
+  exact bad plan E s loaded safe det start inputs xs given ys supply ok stack apart {"enabled " if w.vector else ""}low link
 /-- The whole record of the library: the claim, the check of its header, and one ordinary call. -/
-theorem Example.runs : Certified code [{reach}] blocks arrays [] [] false 18 ({f'.bits {m.returns[1]} 0 {m.returns[0]}' if m.returns else '.void'}) [] [] [] allowed (fun _ _ _ => {N}) {N} none (value {model}) where
+theorem Example.runs : Certified{"Vector" if w.vector else ""} code [{reach}] blocks arrays [] [] false 18 ({f'.bits {m.returns[1]} 0 {m.returns[0]}' if m.returns else '.void'}) [] [] [] allowed (fun _ _ _ => {N}) {N} none (value {model}) where
   sound := by decide +kernel
   aligned := by decide +kernel
   bounded := fun _ _ _ _ _ _ _ _ => ⟨Nat.le_refl {N}, rfl⟩

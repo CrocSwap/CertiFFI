@@ -4,7 +4,7 @@ For structs, arrays, pointers that stand in a struct, and pointers into an array
 
 It does not fit yet: a value on the function's own stack that is read with another size than it was written, or with an index register, a local variable whose address is stored in memory or returned, values on its own stack together with an assumed function, a load that keeps the sign from the function's own stack or from a table in the program file, a load or store with an index register and `sxtx`, an index register of 32 bits that counts bytes, an array whose length is only the distance of two pointers, a load at a computed place inside a struct, a load of 2, 4 or 8 bytes at once from an array of smaller elements (compilers join comparisons of neighbouring bytes this way), an array whose length stands in memory with the high byte first (big-endian; `Works` has no form for that either), a list of structs, calls of functions outside your program. The command refuses these and names the instruction. Then use [followed-pointer.md](followed-pointer.md).
 
-**Vector registers.** With `--elf` the command refuses a function that uses them, and names the instruction. Without `--elf` it still writes the statement and the rules for the memory. Write `WorksVector` in place of `Works` in `Proof.lean` and leave the rest of the printed statement as it is. Then prove the ways and the example by hand, see [vector-registers.md](vector-registers.md). If a field has `position`, `check` refuses this for now.
+**Vector registers.** If the function only copies or clears structs through them, the command writes the proof as for every other function, with the statement `WorksVector` in place of `Works`, and says so. It refuses the rest and names the instruction. Without `--elf` it still writes the statement and the rules for the memory; then write `WorksVector` in place of `Works` in `Proof.lean` yourself, and prove the ways by hand. If a field has `position`, `check` refuses this for now. Both are in [vector-registers.md](vector-registers.md).
 
 ## The steps
 
@@ -30,6 +30,7 @@ memory (l : roStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @
 | `@ x0`, `@ l.buf` | the address is in this register, or in this field |
 | `or null` behind the place of a struct | the pointer may be NULL. The model gets `none` or `some …`. An array behind it then has no elements, `[]`; its length must stand in a field of the same struct |
 | `length l.cap`, `length 2 * l.cap`, `length n`, `length 16` | a field, an argument of 32 or 64 bits, a multiple of one of them, a fixed number. With I32 or I64 a negative number means no elements |
+| `endAt x1` | in place of a length: x1 holds the address right behind the last element, as in `f(p, end)`. See "A loop that walks with a pointer" |
 | `position l.next in d` at the end | this field points to an element of `d`, or right behind the last one. In the model it is the number of the element |
 | `returns void`, `returns U32 @ x0` | the function gives nothing back, or a number of this type in x0. The register belongs to it |
 | `signed` behind `returns …`, and behind `stack …` and `calls …` if you have them | the function signs its return address, or it calls one that does, see [Signed return addresses and any load address](#signed-return-addresses-and-any-load-address) |
@@ -144,9 +145,22 @@ If these numbers do not meet your `requires`, Lean refuses `Example.lean`. Then 
 
 **With `--callee`** the caller and the called functions can each have a `Memory.lean`. A finished example is [examples/reset_count](examples/reset_count), which calls [zero_count](examples/zero_count). **A struct that the caller hands over needs the same `struct` line in both descriptions. So name in both all fields that one of the two functions uses.** In the description of the caller write `stack 32 calls zero_count` behind the result: in the same line, or in the next one with spaces in front. The number is all bytes below the stack pointer that the function and everything it calls use, a multiple of 16. The function may also keep values on its stack beside the call: numbers of 8, 16, 32 or 64 bits, addresses, places in an array. `Memory.lean` calls them `own1`, `own2` and so on, and you write nothing for them in the description. This also fits in a function without a call: then write `stack 16` alone, with your number. Several functions: `calls clear, first`. If a called function calls others itself, name those behind `calls`, too. A called function that takes and returns only numbers needs this file, too. Its description names no struct and no array: `memory (a : U32 @ x0) (b : U32 @ x1) returns U32 @ x0`. Run `paths` and `memory` for the called functions first, then for the caller; give `paths` and `check` one `--callee NAME` for each called function. For each call `memory` writes a theorem, for example `call4` for the `BL` at instruction 4. In your proof you give it the `result` of the called function, `call4 c OpenDoor.zero_count.result (...)`, and what follows the call stands in the brackets. If the called function gets an array whose length stands in a register, the proof of its length comes first: `call6 c OpenDoor.clear.result c.a_count.symm (...)`. If the array stands behind a field of a struct, write what follows as `(next := ...)`. The theorem in `Memory.lean` shows what it wants. The called function may also be the last step, as in `return first(x);`, where the compiler writes a plain jump. For the jump at instruction 5 `memory` writes `jump5`, and nothing follows it: `jump5 c OpenDoor.first.result rfl`. The `rfl` proves that your model gives what the called function gives; if Lean refuses it, prove this step, for example with `(by simp [model, h])`. If your function makes no other call and neither of the two uses the stack, write `stack 0 calls first`. If the result of the called function is wider than yours, it is cut; a narrower one is refused. Such a jump into an assumed function is refused, too.
 
-`memory` can't use a called function that has a name of your own (`from`, chapter 1 of the [handbook](README.md)) yet: then write the proof of the caller by hand, as in [copy4_ok](examples/copy4_ok). It refuses a called function that gets a part of an array, the same struct or array twice, an array with another element size than in the caller, or a struct with a field that holds a position. It refuses a called function whose own description has a struct behind another struct (`@ l.full`); the caller may have one and hand it over. It also refuses a called function whose description has `requires` or `assumes`, a function that ends with a jump into another one and reaches one that calls others itself, a called function that reads a table (`constants`) and gets a struct or an array on the caller's own stack, a caller that needs a value which it kept in x0 to x17 over the call, and one that reads through a returned pointer. In all these cases write the proof by hand, as in [examples/copy4_ok](examples/copy4_ok). A function whose description has `stack` can't have a field with `position` yet: `memory` refuses it.
+For a called function with a name of your own, write that name behind `calls` and give the whole choice with `--callee` as in chapter 1 of the [handbook](README.md). `memory` refuses a called function that gets a part of an array, the same struct or array twice, an array with another element size than in the caller, or a struct with a field that holds a position. It refuses a called function whose own description has a struct behind another struct (`@ l.full`); the caller may have one and hand it over. It also refuses a called function whose description has `requires` or `assumes`, a function that ends with a jump into another one and reaches one that calls others itself, a called function that reads a table (`constants`) and gets a struct or an array on the caller's own stack, a caller that needs a value which it kept in x0 to x17 over the call, and one that reads through a returned pointer. In all these cases write the proof by hand, as in [examples/copy4_ok](examples/copy4_ok). A function whose description has `stack` can't have a field with `position` yet: `memory` refuses it.
 
 A caller may hand a struct or an array on its own stack to a called function, also together with arrays that it got itself. Such a local array needs a fixed length. Before the call every field and every element must be written, except if the called function describes the struct as `outStruct` or the array as `outArray`. Two local areas in one call must lie apart, unless the called function only reads both.
+
+## Arguments that the caller leaves on the stack
+
+If the first eight integers come in x0 to x7, the caller can leave the ninth at `sp` and the tenth eight bytes further on. Put these arguments in one `roStruct` at the stack pointer **as it was at the call**. For a function that returns the ninth argument you can write
+
+    struct Slots size 16 align 16 [ninth : U32 @ 0]
+    memory (args : roStruct Slots @ sp) returns U32 @ x0
+
+In the model write `m.args.ninth`. It takes four bytes. The caller may leave anything in the other four bytes of that place. For a tenth argument of eight bytes add `, tenth : U64 @ 8` before `]`. Offsets are 0, 8, 16 and so on. Give the area `align 16` and round its size up to a multiple of 16. All those bytes must be readable and lie apart from every area the function writes.
+
+If the function takes 16 bytes for itself, write `stack 16` behind the result as usual. These bytes lie below the arguments. The tenth argument is now at `[sp, #24]`. Keep `@ 8` in the description.
+
+Use this for direct loads at fixed offsets from `sp`, of the size you wrote. With `--elf`, `memory` refuses stores into the caller's places, loads that also move `sp` there and loads that take padding with the value. Leave out `or null`, `calls` and `assumes`. Write `Example.lean` by hand here. `--example` cannot yet put a struct at `sp`.
 
 ## Signed return addresses and any load address
 
@@ -182,6 +196,98 @@ memory (box : rwStruct Meter @ x0) (n : U32 @ x1) returns U32 @ x0 constants pri
 **If the function calls others,** name in its description every table that it or a called function reads, each once, also a table that only a called function reads: `… stack 32 calls price_of constants price : U16 length 4`. The order may differ from that in the called function. `check` needs all tables and all called functions: `--callee price_of --constant price`.
 
 `memory` refuses `constants` together with `assumes` or `position`, and in a file that Linux loads at any address. If the function itself jumps to another one at its end, neither it nor a function behind `calls` may have `constants`. It also refuses two tables that share bytes, a table whose address is no multiple of the entry size, entries that the code reads with another size, two at once (`ldp`) or with a sign (`ldrsw`, `ldrsh`, `ldrsb`), and a table whose address is a value or stands in a comparison. All tables together may have at most 16,384 bytes.
+
+## Variables of the program
+
+If the function reads or changes global or `static` variables of the program, name them at the end of the description, behind `returns`, `stack` and `constants` and in front of `requires`. So far this works only for programs with fixed addresses, linked with `-static -no-pie`, that still have their symbol table, and not for a function that signs its return address.
+
+```
+memory (x : U32 @ x0) returns U64 @ x0 variables rw count : U64, rw last : U32
+```
+
+Write `rw` if the function may change the variable, `ro` if it only reads it. The name is the one in the program file. If you want another name, or the file has the name twice, write `rw n = count.0 : U64` or `rw n = count@0x1988 : U64`. The type is `U8` to `U64`, `I8` to `I64`, the name of a `struct` line, or a number type with `length 8`. The function needs no arguments: `memory returns U64 @ x0 variables ro count : U64`.
+
+In your model each variable is a field of `Mem`: `m.count`, and `m.table` for an array, a list. `memory` needs `--elf` here. Your theorem in `Proof.lean` is called `works`; `Example.lean` then holds `result`. Give `check` every variable, in the order of the description: `--variable count --variable last`, or with its address: `--variable count=0x1988`. `check` compares address and size with the program file.
+
+**Example.** `tick` adds 1 to `count`, stores `x` in `last` and returns the new `count`. This is the model:
+
+```lean
+def model (m : Mem) (x : BitVec 32) : BitVec 64 × Mem :=
+  (m.count + 1#64, { count := m.count + 1#64, last := x })
+```
+
+`Memory.lean` holds the text of the statement for it. The proof is `prove fun c _ => way0 c rfl`.
+
+**Your model must give each array variable a list of the right length.** If the list is too short, the missing elements count as 0; if it is too long, the rest is dropped. `List.set` keeps the length. With `prove`, Lean accepts no other length.
+
+`memory` refuses `variables` together with `calls`, `assumes` or `position`, and in a file that Linux loads at any address. `check` refuses them in a function that signs its return address. `memory` also refuses a type whose size is not that in the program file, `rw` for a variable in read-only memory, a store into an `ro` variable, variables that overlap, thread-local variables such as `errno`, a symbol without a size, a program without a symbol table (`strip`), a variable in the loader's table (the GOT), and a load or store that is not one field of the struct or one element of the array.
+
+**Tell the person what the statement does not say:**
+
+- **Nobody else changes the variables during the call.** That is an assumption about other threads, signal handlers and devices. `count += 1` is not one step: if two threads do it, one of the two can get lost.
+- **Interrupted runs** are not covered.
+- **What a variable contains at the start of the program** is not in the statement. It holds for any content at the call. If the function needs a certain content, that is a `requires`. The statement then says nothing about calls with another content, and you must say so.
+- **Pointers into the variables.** A call is not covered if an argument points into a variable that the function may change, or if memory that the function may change, by an argument or on its stack, overlaps one of the variables.
+- **A pointer that stands in a variable** (`head->next`) is only a number here. What it points to is not covered, and can't be described yet.
+
+## A loop that walks with a pointer
+
+`while (p < end) sum += *p++;` gets an end pointer in place of a length:
+
+```
+memory (d : roArray U64 @ x0 endAt x1) returns U64 @ x0
+```
+
+**What the claim then says:** x1 is the address of `d` plus 8 times the number of its elements, and `d` ends at or below 2^55. So the
+statement says nothing about a call where the end lies in front of the start, or not a whole number of elements behind it. If both
+addresses are equal, `m.d` is `[]`, and that call is covered. Say this to the person. `check` prints it, too.
+
+**In the ways** a register that walks through `d` is the number of an element: `From4 … x0 x2` says that x2 holds the address of element
+`x2` of `d`. The end pointer has no name, because it is always `m0.d.length`. `p < end` becomes `x2 < m.d.length`. If the code moves
+the end pointer itself (`*--end`), it becomes such a number, too, and begins with `m0.d.length`.
+
+**The proof** goes by induction on the rounds that are left. This is all of it for the sum, with the loop cut at instruction 4:
+
+```lean
+def model (m : Mem) : BitVec 64 := m.d.foldl (· + ·) 0#64
+
+theorem loop (c : Ctx plan E s m0) (k : Nat) : ∀ (i : Nat) (sum : BitVec 64), i + k + 1 = m0.d.length →
+    From4 plan E s m0 ((m0.d.drop i).foldl (· + ·) sum) m0 sum i := by
+  induction k with
+  | zero =>
+    intro i sum last
+    refine way3 c (by omega) (by omega) ?_
+    rw [List.drop_eq_getElem_cons (by omega), List.drop_eq_nil_of_le (by omega)]; rfl
+  | succ k more =>
+    intro i sum rest
+    refine way2 c (by omega) (by omega) ?_
+    rw [List.drop_eq_getElem_cons (by omega)]
+    exact more (i + 1) _ (by omega)
+```
+
+In `result`, use `by_cases empty : m0.d.length ≤ 0` for the test in front of the loop, and `loop c (m0.d.length - 1) 0 _` for the rest.
+For a loop that writes, let `loop` speak of a list `done ++ todo`, and for one that goes down, of `m0.d.take (i + 1)`.
+
+If a way asks for `inK : m0.d.length < m.d.length`, the code reads behind the end. No proof can give you that.
+
+**Not supported:** an `outArray` with `endAt`, two arrays that end at one register, `variables` together with `endAt`, a call of a
+function that has an `endAt` itself, and a pointer into the array as the result.
+
+## Two indexes and an array of pointers
+
+For `a[row * width + col]`, give the length of the whole array in elements. Write one `requires` at the end. Put spaces at the start of each continuation line. Join conditions with `∧`.
+
+    memory (a : roArray U64 @ x0 length n) (n : U64 @ x1)
+      (width : U64 @ x2) (row : U64 @ x3) (col : U64 @ x4) returns U64 @ x0
+      requires col.toNat < width.toNat ∧ row.toNat * width.toNat + col.toNat < n.toNat
+
+The first test keeps the column in its row. The last test bounds the element. Put `toNat` on each number before multiplying. A test after the machine multiplication could accept a product that wrapped. For a straight `madd` and scaled word load as above, `read0` proves the bound and that the index did not wrap. Keep the product and sum in that order in the last test. If the condition is written in another way, there is no `read0`, and `way0` asks you for the bound of the machine's own number. For the model `m.a[row.toNat * width.toNat + col.toNat]?.getD 0` use `prove_at fun c => read0 c rfl`. The default 0 is never used. This rule covers a single way with a 64-bit result and length, without a stack or calls.
+
+For a byte table in the program file use the total size, for example `constants jumps : U8 length 1024` for four rows of 256 bytes. The ways recognise `add` with `uxtb` for the column and `ldrb` with the row offset. With `ubfiz` shifting the low two bits of the row left by eight, the bound follows from the instructions.
+
+For `tab[idx]->value` describe the table as `(tab : roArray U64 @ x0 length 3)`, the index as `(idx : U64 @ x1)` and the target as `(cell : roStruct Cell @ tab[idx])`. Give the `struct Cell` line as usual. End with `requires` and the bound `idx.toNat < 3`. Use `or null` after `tab[idx]` if the function also works for a null entry. Then `m.cell` is an option. The table must be readable. Only the selected entry needs a target. The two read areas may overlap.
+
+Use `theorem result [Selection]` and `prove_at fun c ix => …`. Give `ix` to the way that loads the pointer. The statement covers every slot. `--example --value idx=1` chooses one for the example. Use a fixed length from 1 to 16, one read-only table and one read-only target. The load uses the original index scaled by eight. Give only the index bound in `requires`. Leave out stack, calls, constants, position, signed and anywhere. Check the proof in Lean. Support for this family of statements in `check` has not been tested.
 
 ## What helps in the proof
 

@@ -479,6 +479,30 @@ class OpenDoorTests(unittest.TestCase):
         self.assertTrue(last.endswith(" --function f --dir out --callee g --callee h --never abort"))
         self.assertIn("examples/sum_ab. With --callee the check accepts only the nine claims named in chapter 11, not a statement of your own. Then run: ", last)
         self.assertNotIn("the nine claims", paths.go_on(rows, "p.elf", "f", "out", (), (), ["abort"]))
+        for more, words in (dict(needs=True), "--joint"), (dict(exits=["stop"]), "--exit stop --joint"), (dict(described=["h"]), "--assumed h --joint"):
+            with self.subTest(more=more):
+                last = paths.go_on(rows, "p.elf", "f", "out", (), ["g"], **more)
+                self.assertTrue(last.endswith(f" --function f --dir out --callee g {words}"), last)
+                self.assertNotIn("the nine claims", last)
+
+    def test_a_segment_with_nothing_in_the_file(self):
+        """Only variables that start as 0: the linker may give an offset behind the end of the file. With bytes in the file that stays refused."""
+        data = program({"f": self.EXAMPLES["draw"]})
+        ph, count = struct.unpack_from("<Q", data, 32)[0], struct.unpack_from("<H", data, 56)[0]
+        for size, fine in (0, True), (8, False):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as folder:
+                more = bytearray(data + data[ph:ph + 56 * count] + struct.pack("<IIQQQQQQ", 1, 6, 0x20000000, 0x90000000, 0x90000000, size, 40, 8))
+                struct.pack_into("<Q", more, 32, len(data))
+                struct.pack_into("<H", more, 56, count + 1)
+                elf = Path(folder) / "p.elf"
+                elf.write_bytes(more)
+                with mock.patch("sys.argv", ["listing", "--elf", str(elf), "--function", "f", "--out", folder]), \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+                    try:
+                        code = listing.main() or 0
+                    except SystemExit as stop:
+                        code = stop.code
+                self.assertEqual(code in (0, None), fine, said.getvalue())
 
     def test_which_advice_other_calls_get(self):
         call = lambda *names, tail=False: dict(index=3, address=0x40, names=list(names), tail=tail)

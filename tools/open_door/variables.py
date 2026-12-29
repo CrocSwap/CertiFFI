@@ -81,7 +81,7 @@ class StaticFile:
         need(self.loads, "the file has no load segment")
         end = 0
         for at, fsz, msz, place, flags in self.loads:
-            need(at >= end and fsz <= msz and at + msz < END and place + fsz <= len(data)
+            need(at >= end and fsz <= msz and at + msz < END and (not fsz or place + fsz <= len(data))
                  and (at - place) % 4096 == 0,
                  "the load segments overlap, are out of order or don't fit the file")
             need(not (flags & X and flags & W), "a load segment can be written and executed")
@@ -167,10 +167,10 @@ def _overlaps_relro(file, at, size):
     return False
 
 
-def _shares_page(file, at, size):
-    """Whether another load segment has bytes on one of the 64 KiB pages of the variable: then the rights of that segment can hold there."""
-    return len([1 for start, _, room, _, _ in file.loads
-                if start // PAGE <= (at + size - 1) // PAGE and (start + max(room, 1) - 1) // PAGE >= at // PAGE]) != 1
+def _on_its_pages(file, at, size):
+    """The load segments on the 64 KiB pages of the variable, its own included: the rights of each of them can hold there."""
+    return [load for load in file.loads
+            if load[0] // PAGE <= (at + size - 1) // PAGE and (load[0] + max(load[2], 1) - 1) // PAGE >= at // PAGE]
 
 
 def one(file, name, written=None, address=None):
@@ -204,7 +204,9 @@ def one(file, name, written=None, address=None):
              f"{name} goes beyond the file bytes of its load segment")
 
     in_relro = _overlaps_relro(file, at, size)
-    shared = _shares_page(file, at, size)
+    near = _on_its_pages(file, at, size)
+    need(all(load[4] & R for load in near), f"{name} shares a page of {PAGE} bytes with a segment that cannot be read, so it may be that it cannot be read")
+    shared = len(near) != 1
     is_rodata = sec_name == ".rodata" or sec_name.startswith(".rodata.")
     is_relro_sec = sec_name == ".data.rel.ro" or sec_name.startswith(".data.rel.ro.")
     is_data_or_bss = (

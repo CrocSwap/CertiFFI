@@ -127,7 +127,7 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
     if ranges:
         if kind == "add" and any(s <= target < s + n for s, n in ranges):
             return False
-        if kind == "load" and any(s <= target and target + width <= s + n for s, n in ranges):
+        if kind in ("load", "vector load") and any(s <= target and target + width <= s + n for s, n in ranges):
             return False
     hits = _overlapping_relocs(file, target, width)
     if not hits:
@@ -140,6 +140,8 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
         if target != guard_slot or width != 8:
             raise ValueError(f"instruction {i} of {name} loads {width} bytes at {target:#x} from the stack guard slot ({guard_slot:#x}); "
                              "an 8-byte load of the whole slot is required")
+        if kind != "load":
+            raise ValueError(f"instruction {i} of {name} loads the stack guard slot ({guard_slot:#x}) into a vector register; only LDR of a general register is supported")
         return True
     r_at, r_kind, r_num, _ = hits[0]
     if links is not None and r_kind == RELATIVE and kind == "load":

@@ -17,12 +17,13 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Numbers only? The short way | 2 | **a pass**, and you are done |
 | Choose the claim text | 3, 4 | the statement |
 | From the program file to Lean | 5 | `NAME.lean`, `Paths.lean` |
+| [Try it first](#try-it-first) | after 5 | a call that differs, if one turns up |
 | The proof | 6 to 9 | `Proof.lean` |
 | The example state | 10 | `Example.lean` |
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Twenty-five complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill` and `zero_count` have a letter. Lean has checked all of them. The results of `put`, `fill` and `text_size` are CONDITIONAL.
+Thirty-one complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill` and `zero_count` have a letter. Lean has checked all of them. The results of `put`, `fill`, `text_size`, `soft`, `copy_text` and `drop_pair` are CONDITIONAL.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -45,22 +46,29 @@ Twenty-five complete examples are in [examples](examples). Each has a proof and 
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
 | [clear8](examples/clear8) | `*p = (struct eight){0};` for a struct of 64 bytes ([clear.c](examples/clear.c)) | a struct that is cleared through a vector register, see [vector-registers.md](vector-registers.md) |
 | [next4](examples/next4) | `p->a += 1;` and the same for `b`, `c` and `d`, four numbers of 32 bits ([next4.c](examples/next4.c)) | four sums at once in a vector register, see [vector-registers.md](vector-registers.md) |
+| [bigger](examples/bigger) | `return a > b;` for two doubles ([bigger.c](examples/bigger.c)) | a comparison of doubles that arrive in d0 and d1, also with NaN, see [vector-registers.md](vector-registers.md) |
 | [copy4_ok](examples/copy4_ok) | `copy4(to, from); return 0;` | a function that calls another one, here one with vector registers, see [vector-registers.md](vector-registers.md) |
 | [reset_count](examples/reset_count) | `zero_count(c); return c->last;` | a function that saves `x19`, `x29` and `x30` and calls another function of the same program, with the command `memory`, see [memory.md](memory.md) |
 | [zero_count](examples/zero_count) | `c->last = c->n; c->n = 0;` | the called function of `reset_count`, without a letter of its own ([count.c](examples/count.c)) |
 | [put](examples/put) | `memcpy(to, from, n); return n;` | a call of memcpy. The result is CONDITIONAL, see [chapter 13](#13-a-call-of-memcpy-memset-or-memcmp-a-conditional-result) |
 | [fill](examples/fill) | `memset(p, c, n); return n;` | the same for memset, without a letter of its own |
 | [text_size](examples/text_size) | `return s ? strlen(s) + 1 : 0;` ([library.c](examples/library.c)) | a call of `strlen`, and a text that may be NULL. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
+| [given](examples/given) | `return f(x) + 1;` ([given.c](examples/given.c)) | a call through a pointer that the caller passes. The result holds only for calls that pass one named function of the same file. Joint claim, a program that Linux loads at any address |
+| [down](examples/down) | `return n ? n + down(n - 1) : 0;`, in assembly ([down.c](examples/down.c)) | a function that calls itself, proved by induction, and a stack that depends on n. Joint claim, a program that Linux loads at any address |
+| [soft](examples/soft) | `int r = step(fd); if (r != 0 && errno == 13) errno = 1; return r;` ([soft.c](examples/soft.c)) | a call that makes a system call and can fail, and `errno`. The result is CONDITIONAL, see [system-calls.md](system-calls.md) |
+| [copy_text](examples/copy_text) | a copy of a text in new memory, or NULL ([heap.c](examples/heap.c)) | calls of `strlen`, `malloc` and `memcpy`; the new block that belongs to the caller at the end. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
+| [drop_pair](examples/drop_pair) | `free(p->text); free(p);` ([heap.c](examples/heap.c)) | the pair and its text, two blocks that the caller hands over and that are given back; the pointer to the text may be NULL. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 
-[bytefar](examples/bytefar/False.lean) is not one of the twenty-five. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the thirty-one. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
 | Page | For |
 |---|---|
 | [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler, and a wrong program that the guard misses |
-| [memory.md](memory.md) | Structs, arrays, pointers and constant tables with the command `memory`: it writes the statement and proves the loads and stores. The way without it: [followed-pointer.md](followed-pointer.md) |
+| [memory.md](memory.md) | Structs, arrays, pointers, constant tables and [global variables](memory.md#variables-of-the-program) with the command `memory`: it writes the statement and proves the loads and stores. The way without it: [followed-pointer.md](followed-pointer.md) |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
+| [lists.md](lists.md) | lists and search trees whose nodes are joined by pointers: general facts for a proof by hand, with four examples |
 | [assumed-functions.md](assumed-functions.md) | a called function that nobody has proved: write down what it does, and prove yours under this condition |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
 | [vector-registers.md](vector-registers.md) | functions that load or store vector registers, clear memory through them, or add whole numbers in them |
@@ -68,7 +76,8 @@ Pages for one subject each:
 | [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |
 | [single-steps.md](single-steps.md) | one proved step for each instruction |
 | [slow-proofs.md](slow-proofs.md) | Lean needs minutes, or does not come to an end |
-| [joint-claim.md](joint-claim.md) | one claim for several things at once; so far for a text and a call of `strlen` |
+| [joint-claim.md](joint-claim.md) | one claim for several things at once: for example texts, memory that is reserved or given back, and calls of functions of the C library |
+| [system-calls.md](system-calls.md) | a function that calls something with a system call, and `errno` |
 | [false-claim.md](false-claim.md) | how to show that a claim is wrong |
 | [Words.lean](Words.lean) | ten shared words for the contracts of several functions, for example what a text is or what a callback may change. Nobody has to use them |
 | [program-map.md](program-map.md) | a list of all functions of a program and all calls between them, for whoever divides a program among several authors |
@@ -84,11 +93,15 @@ For a function that writes one struct the tool can answer `PROVISIONAL`, with ex
 If it refuses, **read the reason first.** There are two kinds.
 
 - **A gap:** no `certify` line fits, or the message says that this kind of code isn't supported. Example: `scalar code with a loop needs a loop clause`. Go on with chapter 2: for a function on numbers it ends in a real pass. Take the long way only if chapter 2 doesn't fit.
-- **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why. The branch protection that compilers add (`paciasp`, `autiasp`, `bti`) is not meant here: that refusal is a gap, see [Branch protection](../MATRIX.md#branch-protection). A program without a fixed address is a gap, too, for functions that use nothing but their arguments, the memory that these point to, and their own stack: see [any-address.md](any-address.md).
+- **A protection:** the refusal is there to protect the person. Examples: a constant that doesn't fit its type, code that is writable or shares a page with other data, a function below 0x8000. **Never go around these by hand.** Change the program, or stop and say why. The branch protection that compilers add (`paciasp`, `autiasp`, `bti`) is not meant here: that refusal is a gap, see [Branch protection](../MATRIX.md#branch-protection). A program without a fixed address is a gap, too, for functions that use nothing but their arguments, the memory that these point to, and their own stack: see [any-address.md](any-address.md). A function that reads or changes a global or `static` variable is a gap, too: see [Variables of the program](memory.md#variables-of-the-program).
 
 Don't change a check in the tool or in the library. If a command below refuses your function, don't stop at once: go through [Before you stop](#before-you-stop).
 
-Some function names can't be used in Lean, such as `quorem.isra.0`, and sometimes a program has two functions of one name. Then choose a name of your own and say which function you mean: `--function 'quorem_isra from "quorem.isra.0"'`. If two functions share the name, add `in "FILE"`, the source file under which the symbol table lists it. If that is not enough, add `at 0x...` instead; the command is then valid for this build only. `--callee` and `--assumed` take the same words. Say in the letter which function of the program file it is. A copy or a piece that the compiler made is not the function in the source. A name of your own does not work yet for a file that Linux loads at any address, nor in `memory` for a called or an assumed function.
+If Lean can't use a name, write `--function 'quorem_isra from "quorem.isra.0"'`. If two functions share a name, say which one you mean with `--function 'step_1 from "step" in "left.c"'`. Use the source file as the table of symbols gives it. In place of `in "left.c"` you can write `at 0x660` for this build only. Even when Linux chooses where to load the file, give the number from `readelf -Ws`. Check the address, size and file that the command prints. Say in the letter which function you chose. A copy that the compiler made can take different arguments from the original.
+
+For a call, use the same words after `--callee` in `paths`, `listing` or `memory`. In the memory description write just `calls step_1`. Write the files for `step_1` first. If the same code has several names, use any one of them throughout. The commands stop if their sizes disagree. `--assumed` also takes `from` where the check supports it. A function assumed by a memory description still needs its own unambiguous name.
+
+If the function has no name, find both ends in the instructions. Write `--function 'total_1 at 0x7e0 to 0x80c'` or give the same choice after `--callee`. The first address belongs to the function. The second is just past its last instruction, which must leave the function. Both addresses must be multiples of four. A jump out must land at the start of another function. The listing says that a person chose the range. Check both ends again for every build.
 
 **If the function calls others.** Without further options `paths` leaves out every way that comes to a call. Its first lines name each such way, the branches on it and the called function. There is no theorem for a way that is left out. So your statement needs a condition that excludes the inputs that go there, or your proof must show that no input does. Say in your letter which calls are left out, and for which inputs your theorem therefore says nothing.
 
@@ -103,7 +116,7 @@ Some function names can't be used in Lean, such as `quorem.isra.0`, and sometime
   - Tell the person in the first line: the result is CONDITIONAL, on which function, and that nobody has proved the assumption.
 - **You need only the part before or behind the call:** `--cut N`, where the call is instruction N. One way ends there and the next starts behind it. The step over the call is yours to prove.
 
-For memcpy, memset and memcmp of the C library see chapter 13. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) A function may also end with a plain jump (`b`) into another function. Give that function with `--callee` and prove it first. It returns to the caller of your function, so its end is your end: the step is `PathCall.jumpWorksAll` in `JointJumpArrays.lean`. Before the jump, x30 must hold the return address again, and the stack must be given back. Neither of the two functions may use vector registers. Not supported here: with `--callee`, recursion, a branch with a condition into another function, and a call to an address that has no name in the ELF file; such a jump together with `--assumed` or `--library`, except into a function given with `--never`; and in every case calls and jumps through a register, vector instructions other than [loads, stores and MOVI](vector-registers.md), and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
+For memcpy, memset and memcmp of the C library see chapter 13. (The tool itself also accepts some calls, see [Several functions](../MATRIX.md#several-functions-and-calls-between-them).) A function may also end with a plain jump (`b`) into another function. Give that function with `--callee` and prove it first. It returns to the caller of your function, so its end is your end: the step is `PathCall.jumpWorksAll` in `JointJumpArrays.lean`. Before the jump, x30 must hold the return address again, and the stack must be given back. Neither of the two functions may use vector registers. Not supported here: with `--callee`, recursion, a branch with a condition into another function, and a call for which you have neither a name nor a range; such a jump together with `--assumed` or `--library`, except into a function given with `--never`; and in every case calls and jumps through a register, vector instructions other than [loads, stores and MOVI](vector-registers.md), and an instruction that the library has no rule for. `listing` or `paths` refuses these and says so.
 
 ### Before you stop
 
@@ -190,6 +203,8 @@ It prints the claim texts that it knows with `possible`, `possible if`, `weaker`
 
 **Loops are fine.** The text says nothing about how the code works. `draw` uses `ReadsBlocks` with a loop.
 
+**If the function calls `malloc`, `free` or `strlen`, or needs several of these things at once,** take the joint claim: [joint-claim.md](joint-claim.md).
+
 **If no text fits, write a statement of your own.** First send it to the person in plain words, and ask. If you can't ask, you may go on. Then the first paragraph of the letter gives this statement in plain words, says that nobody has agreed to it, and says what the request asks for and this statement does not say. Never call the result agreed, or a pass.
 
 A statement of your own must say all of this. What is missing must be named in the letter:
@@ -266,19 +281,67 @@ You don't need to write a step for each instruction yourself. The library has ab
 
 ### Loads at any address
 
-`listing` and `paths` ask for an address that is a multiple of the size. That is right for fields of a struct. Code that reads files or messages often loads a number from any address, for example with `memcpy`. Then give `listing`, `paths` and `check` the number of the instruction that loads, as the listing counts them:
+`listing` and `paths` ask for an address that is a multiple of the size. That is right for fields of a struct. Code that reads files or messages often loads a number from any address, for example with `memcpy`. Then give `listing`, `paths` and `check` the number of the instruction that loads or stores, as the listing counts them:
 
 ```
 python3 -B -m tools.open_door.listing --elf F --function NAME --any-address 0 --out work
 ```
 
-It works for `ldr` of 32 or 64 bits with a constant offset or with post-increment, and for `ldp` with a constant offset. The offset must be a multiple of the size. A load at an odd distance, for example `memcpy(&v, p + 1, 4)`, becomes `ldur`, and that is refused, like every other kind of load with this option. Compilers also join two byte reads into one `ldrh` or `ldurh`, sometimes at an odd distance. Then `listing` asks for an alignment that C doesn't promise. If two such loads start from one pointer, at an even and at an odd distance, no call meets both conditions. `listing` and `paths` then print a WARNING with the two instructions. That way can't be proved with these files. The listing's theorem about alignment is then called `aligned_except` and names the exceptions.
+It works for loads of 16, 32 or 64 bits with a constant offset (`ldr`, `ldrh`, `ldrsh`, `ldrsw`, and `ldur`, `ldurh`, `ldursh`, `ldursw` for an odd distance such as `memcpy(&v, p + 1, 4)`), for the same loads with an index register (`ldr w0, [x0, x1, lsl #2]`), for `ldr` with post-increment, for `ldp` with a constant offset, and for the stores `str` and `stur` of 32 or 64 bits with a constant offset. Every other kind of load or store is refused with this option, for example `ldrh` with post-increment and `strh`. Compilers also join two byte reads into one `ldrh` or `ldurh`, sometimes at an odd distance. Without the option, `listing` asks for an alignment that C doesn't promise. If two such loads start from one pointer, at an even and at an odd distance, no call meets both conditions. `listing` and `paths` then print a WARNING with the two instructions. That way can't be proved with these files. The listing's theorem about alignment is then called `aligned_except` and names the exceptions.
 
 Don't leave the alignment condition in when a caller can pass any address: the proof is then right, but it says nothing about those calls.
 
 ### The stack
 
 `paths` reads loads and stores of one register of 32 or 64 bits on the stack: `str` and `ldr` with a constant offset, `stur`, `ldur`, and a register that is saved with write-back, as in `str x19, [sp, #-32]!` … `ldr x19, [sp], #32`; also pairs with `stp` and `ldp`. For 1 and 2 bytes on the stack it writes the steps of `strb`, `ldrb`, `strh` and `ldrh` with a constant offset, and of `sturb`, `ldurb`, `sturh`, `ldurh`, `ldursb` and `ldursh`. It also writes the step of `str` that moves SP afterwards, and `str` with write-back may store `xzr`. Refused on the stack: `strb`, `ldrb` and `strh` that move SP, `strb` and `ldrb` with an index register, `ldr` that moves SP before, and `ldr xzr, [sp], #16`. Each one adds a condition `stackOK … 31` to the path: SP is a multiple of 16 there. If a distance is no multiple of 16, the proof gets stuck at the next access on the stack: that is the program, not you. Say in the letter how many bytes below SP must be there and writable, and that SP is a multiple of 16. A proof doesn't show that the function lowers SP before it writes below it. C's calling rules forbid such writes, because a signal handler can overwrite these bytes at any time. Our claims don't cover signal handlers. So look at the code yourself.
+
+## Try it first
+
+A mistake in a model can cost a day of proof. Give the compiled function and your model the same calls first. One difference tells you where to look. Many agreements prove nothing.
+
+Use a little-endian AArch64 Linux machine with gcc, Python 3 and Lean on the path. **Only use files you trust.** This runs the program's own instructions and your Lean text. A separate process and a time limit help with crashes and loops. They do not protect you from hostile code. Loading a shared library can run its constructors.
+
+The trial needs a description for `memory`. It cannot take a statement of your own.
+
+Suppose `mid` adds two unsigned numbers of 32 bits and halves the sum. Write `mid.mem` as in [memory.md](memory.md).
+
+```
+struct Pair size 8 align 4 [a : U32 @ 0, b : U32 @ 4]
+memory (pair : roStruct Pair @ x0) returns U32 @ x0
+```
+
+Write `Model.lean` with just your definitions. Leave off the imports, namespace and proof. The command supplies the same structures as `memory`. Use the very `model` you mean to give to `Claim`.
+
+```lean
+def model (m : Mem) : BitVec 32 :=
+  BitVec.ofNat 32 ((m.pair.a.toNat + m.pair.b.toNat) / 2)
+```
+
+```
+python3 -B -m tools.open_door.try_model --elf F --function mid --memory mid.mem --model Model.lean --dir work --calls 20000 --seed 1
+```
+
+For `a = 1` and `b = 4294967295` the machine can give 0 where this model gives 2147483648. The sum in the program wraps **before** the division. Now look at the request, not at the program. If the average was asked for, the program is wrong: say so. Only if the request wants the sum to wrap, change the model.
+
+| Exit | Meaning |
+|---|---|
+| 1 | A difference. The command tries shorter arrays and smaller numbers before it prints the call. A fault or a call that does not return in two seconds counts too. If a smaller call hangs or the trial runs out of time, you get the best difference so far. Look at the description as well as the program and the model. |
+| 0 | For example, `20000 calls, no difference. This is no proof.` Then come the greatest array length tried (in elements), the number rejected by `requires`, and counts for empty arrays, NULL and the most frequent results. Numbers print as unsigned bit patterns. If every call gave one and the same result, the command says so. Exit 0 here has nothing to do with exit 0 of `check`. In the letter these calls do not count as a proof. |
+| 2 | Could not try, or too few candidates met the conditions. The command tries up to 50 times the requested count and reports how many qualified. For a typing error in `Model.lean`, look for Lean’s message and the line in your file. |
+
+**Never change the model only because the program gives something else.** Then the proof would only say that the program does what it does.
+
+The defaults are 2000 calls and seed 1. The first calls include limits of the types, equal arguments, short lengths and positions at either end. For variable arrays the command also offers lengths around 16, 32 and 64, both in elements and in bytes. For eight-byte elements it tries 7, 8 and 9 around 64 bytes. A short run can stop before these cases. Conditions may rule them out.
+
+Then come random calls. One in four draws counts up to 200 before multiplication, limited by the space and field width. Shorter counts are more likely. The other calls use 0 through 16. Signed lengths can also be negative. Fixed lengths stay fixed. On about half of the random calls with arrays, plain fields and arguments come from zero through one past an array length in that call. Use an array of `U8` for bytes of text. Include a terminating zero in its length if the function can read that far. The generator does not promise a zero byte.
+
+Lean runs once. It computes `requires` and the model. A condition must be decidable by computation. A long enumeration can time out. For each accepted call the command places every area just before an inaccessible page, then just behind one. Addresses can change. Both placements must meet the conditions. The command compares the requested result bits, fields, arrays, unnamed bytes, x19 through x29, sp and d8 through d15. It puts arbitrary bits in unused argument registers and above narrow arguments. Before each call it fills a separate stack below sp with a changing nonzero byte. This stack has at least 65536 bytes and covers the declared `stack` size.
+
+**A difference that says nothing.** `requires` cannot speak about single elements. If your request needs a sorted array or a zero at the end, the trial cannot be told so: a difference on such a call says nothing. Look at the call first.
+
+**What can slip through.** A read can jump over a guard page. A store of the same value leaves no trace. This compares the final contents. It cannot tell whether an `outArray` was read before it was filled, or how much stack was used. Areas always lie apart in the trial. A statement may allow read-only areas to overlap. The trial never tries that. Other memory and other lengths may behave differently. A seed does not fix the addresses chosen by Linux. The command does not list unexecuted instructions. Tracing individual steps would cost too much time.
+
+Use a fixed static program, a shared library or a dynamic program. The last runs the trial before `main`. Give direct calls in the same file with `stack … calls …`. Give tables of a fixed program with `constants`. In a file that Linux loads at any address, the trial refuses `constants` and a function that ends with a jump to another function. The trial takes the load address from the file and loader. It does not decide whether you need `signed` or `anywhere` for the proof. It refuses unknown instructions (for example loops that the compiler turned into vector code, usual from `-O3` on), indirect calls, stubs, system calls, `tpidr_el0`, recursion, `assumes`, variables of the program, arguments at `sp`, an array that ends at a pointer, a pointer picked from a table by an index, and a function that both makes a call and takes a table address itself. An area has room for 65536 bytes. The limits are two seconds for one native call and 55 seconds for the trial.
 
 ## 6. One load and one return
 
@@ -521,13 +584,13 @@ This state is built from page tables that we chose. It is a state of the library
 python3 -B -m tools.open_door.check --elf F --function NAME --dir work
 ```
 
-If the function, or one that it calls, uses vector registers, `check` also asks what the function returns: add `--result none`, `--result integer` or `--result pointer`, see [vector-registers.md](vector-registers.md). For the examples `copy4`, `clear8` and `next4` it is `none`, for `copy4_ok` `integer`.
+If the function, or one that it calls, uses vector registers, `check` also asks what the function returns: add `--result none`, `--result integer` or `--result pointer`, see [vector-registers.md](vector-registers.md). For the examples `copy4`, `clear8` and `next4` it is `none`, for `copy4_ok` and `bigger` `integer`.
 
 The check command needs 6.5 to 8 GB of memory, even for small functions, which is more than compiling needs. On one slow core it took 2.5 minutes for a function with one way through it and 5.5 minutes for one with four. If it stops for lack of memory, it has neither accepted nor refused your proof.
 
 The command first asks `lake` whether the whole library is built and up to date, and stops if it is not. In that case build it again, see [Building](../BUILDING.md#building). If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path. The command then can't know whether the library is up to date, and says so.
 
-With `--callee` every function, also a leaf, needs one of the nine claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.WorksSigned`, `Memory.Chained`, `Memory.Certified`, `Memory.WorksVector` and `Memory.CertifiedVector`, for example `Calls ... f [] ...`, without premises. Take `Memory.WorksSigned` for a function that signs its return address, and for one that reaches such a function. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame`, `Guarded` or a statement that begins with `∀` is refused.
+Without `--joint`: with `--callee` every function, also a leaf, needs one of the nine claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.WorksSigned`, `Memory.Chained`, `Memory.Certified`, `Memory.WorksVector` and `Memory.CertifiedVector`, for example `Calls ... f [] ...`, without premises. Take `Memory.WorksSigned` for a function that signs its return address, and for one that reaches such a function. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame`, `Guarded` or a statement that begins with `∀` is refused. With `--joint` the called function needs no claim of its own: `check` compares its code, and your proof goes through it, see [joint-claim.md](joint-claim.md).
 
 It compiles your files. Your folder stays as it is: `check` leaves no compiled files in it. Then a program of its own reads the compiled result as a text, without your macros and notations: a new Lean kernel checks every declaration of your files again, on top of the library, and the program compares the instructions with those in the program file. It compares the instructions of your function and, with `--callee`, those of the functions that you name. It compares data that the function reads from the file only if you name it with `--constant`, see [program-data.md](program-data.md). It does not compare the code of any other function that they call. If your statement names such code, it is refused. The command prints your statement, the definitions that it uses, the example and the axioms, then a line `CHECKED, NOT A PASS: …`, and at the end what the proof does not cover. That part belongs in your letter. Without a line that begins with `CHECKED, ` nothing is checked, and the message says why. If it goes on with `CONDITIONAL`, the statement rests on an assumption. The lines behind it say whether somebody has proved it. For scripts: look at the exit code and at the last line. They must agree: 0 and `VERDICT: checked`, 4 and `VERDICT: conditional`, 1 and `VERDICT: refused`. With anything else, nothing was checked. Code 2 means wrong options. None of these codes means a pass. If your code has `adr` or `adrp`, one more line comes before that part: `The code takes addresses in the program file (…). No data bytes were compared.` With `--constant` it ends with `Of the data there, only the constants named above were compared.` This line can be missing although the code reads such data, for example when the address comes in a register or is built from numbers. Allowed are only the axioms `propext`, `Classical.choice` and `Quot.sound`. `sorryAx` means that something is not proved. `Proof.lean` and `Example.lean` may import only the library, `OpenDoor.NAME`, its `Paths`, its `Proof` and further files as described below. Words such as `macro`, `#eval` or `axiom` are refused, also in a comment.
 
@@ -619,7 +682,7 @@ The code of these functions is in the C library, and nobody has proved it here. 
 
 What is assumed stands in `CertiFFI/Card/Entry/CallSafety/LibraryCalls.lean`: read `AssumedAt` and `memcpy` there first. In short: each call that your function really makes comes back, without a system call and without an interrupt on the way; it gives the result that the C standard describes; it keeps x19 to x29, the stack pointer, the lower halves of v8 to v15 and the page tables; in memory it changes only the target and `room` bytes below the stack pointer. So it assumes that errno and the library's own memory stay the same. The C standard promises neither. `room` can be a number that you choose. In `put` it stays open: the theorem holds for every multiple of 16 for which the assumption is true.
 
-**When you can't use it.** The program must be linked with `-static`. In a dynamically linked program the first call may run the loader, and then the assumption is false. The tool refuses it. For `strlen` see [joint-claim.md](joint-claim.md). Other functions of the C library can't be used yet. It also doesn't work if the call is the last thing that the function does, as in `return memcpy(to, from, n);`: with `-O2` the compiler often makes a plain branch of it (a tail call), and the tool refuses that. The compiler option `-fno-optimize-sibling-calls` can avoid it. That is another program: ask first.
+**When you can't use it.** The program must be linked with `-static`. In a dynamically linked program the first call may run the loader, and then the assumption is false. The tool refuses it. It also doesn't work if the call is the last thing that the function does, as in `return memcpy(to, from, n);`: with `-O2` the compiler often makes a plain branch of it (a tail call), and the tool refuses that. The compiler option `-fno-optimize-sibling-calls` can avoid it. That is another program: ask first. For other functions of the C library, such as `strlen` or `malloc`, for a dynamically linked program and for a call at the end, see the joint claim in [joint-claim.md](joint-claim.md).
 
 1. Files: `listing` as in chapter 5. For `paths` give a cut at each BL: `--cut 4` if instruction 4 is the `bl memcpy`. One way ends before the call, the next begins behind it.
 2. Statement: this is a statement of your own, see [chapter 4](#4-which-claim-text-fits) first. Copy `Owes` and `Puts` from [put/Proof.lean](examples/put/Proof.lean). It must have this form, with `plan`, `E` and `s` bound by `∀`:

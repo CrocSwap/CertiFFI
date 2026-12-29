@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from ..encodings import decode, protection
 from ..ct1 import decode_bitmasks_valid
 from ..kernel_encodings import ALL_ENCODINGS
-from ..emit_block import OFFSET_LOADS, _emit_step_info
+from ..emit_block import LOOSE_INDEXED, LOOSE_LOADS, LOOSE_STORES, OFFSET_LOADS, _emit_step_info
 from . import loop_memory, loop_pair, loop_paths, loop_window
 from .loop_skeleton import discover, Unsupported
 from .transfer import memory
@@ -113,12 +113,22 @@ def scalar_imports(program):
         imports.append("CertiFFI.Card.Walk.OpStepNop")
     if tags & extra:
         imports.append("CertiFFI.Card.Walk.OpStepShiftSelect")
+    if "clz" in tags:
+        imports.append("CertiFFI.Card.Walk.OpStepClz")
+    pairs = [step.word for block in program.blocks for step in block.steps if step.tag in loop_pair.TAGS]
+    if pairs and program.open_frame and any(loop_pair.moved(program.rows[i]) for i in pairs):
+        imports.append("CertiFFI.Card.Walk.OpStepPairMoved")
     if tags & {"rbit", "rev16", "andsImm", "smulh", "eonShift"}:
         imports.append("CertiFFI.Card.Walk.OpStepLogic")
     if tags & {"strPre", "ldpPre", "ldrPre", "ldrbPre", "ldrhPre", "strbPre", "strhPre", "strhPost"}:
         imports.append("CertiFFI.Card.Walk.OpStepPre")
-    if tags & {"ldrsbPost", "ldrshPost", "ldrswPost", *OFFSET_LOADS}:
+    # OpStepSigned brings Walk/LoadAnyAddress.lean, too.
+    if tags & {"ldrsbPost", "ldrshPost", "ldrswPost", *OFFSET_LOADS} or any(program.rows[i].tag in LOOSE_LOADS for i in program.byte_aligned_loads):
         imports.append("CertiFFI.Card.Walk.OpStepSigned")
+    if any(program.rows[i].tag in LOOSE_INDEXED for i in program.byte_aligned_loads):
+        imports.append("CertiFFI.Card.Walk.IndexedAnyAddress")
+    if any(program.rows[i].tag in LOOSE_STORES for i in program.byte_aligned_loads):
+        imports.append("CertiFFI.Card.Walk.StoreAnyAddress")
     return tuple(imports)
 
 
@@ -156,7 +166,7 @@ def _step(i, row, *, frame=False):
     mem = memory(row)
     t = row.tag
     entry = TABLE.get(t)
-    if entry is None:
+    if entry is None or t == "clz" and frame != loop_memory.OPEN_FRAME:       # CLZ: only for proofs by hand
         raise ValueError(f"no recorded step theorem for {t}")
     if entry.mode == "system":
         raise ValueError("system step requires DIT/SSBS envelope")
@@ -173,7 +183,7 @@ def _step(i, row, *, frame=False):
     elif t in SIGNING:
         rule = f"Recorded.{t}At"
     elif entry.mode == "memory" and t in loop_pair.TAGS:
-        loop_pair.access(row)
+        loop_pair.access(row, frame == loop_memory.OPEN_FRAME)
         rule = "loop_pair.render"
     elif entry.mode == "memory":
         if mem is None:

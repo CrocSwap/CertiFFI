@@ -3,6 +3,7 @@
 import unittest
 
 from ..encodings import Row
+from . import loop_pair
 from .loop_memory import access, effective, result, step
 
 
@@ -76,6 +77,21 @@ class MemoryTests(unittest.TestCase):
             blob = proof + result + "".join(str(n) for n in needs)
             self.assertIn("absurd h (by decide)", blob)       # fast stack discharge; Lean gives up on the slow form for ldp/stp
             self.assertNotIn("intro h; contradiction", blob)
+
+    def test_pairs_that_move_their_pointer(self):
+        # Only a proof by hand takes them: LDP and STP of 32-bit registers, and LDP that moves an ordinary pointer after the load.
+        for row, rule in ((op("ldpPost", 0, 1, 3, 0, 2), "stepLdpPostWTimed"), (op("ldpPost", 1, 2, 5, 0, 4), "stepLdpPostXTimed"),
+                          (op("ldpPre", 0, 1, 7, 0, 6), "stepLdpPreWTimed"), (op("stpPost", 0, 1, 3, 1, 2), "stepStpPostWTimed")):
+            with self.subTest(row=row):
+                self.assertTrue(loop_pair.moved(row))
+                with self.assertRaises(ValueError):
+                    loop_pair.access(row)
+                self.assertIn(rule, "".join(map(str, loop_pair.render(0, row, "a", "b", "all", wide=True))))
+        for row in (op("ldp", 0, 1, 3, 0, 2), op("ldpPost", 1, 2, 30, 31, 29), op("stpPre", 0, 126, 3, 1, 2), op("stpPre", 1, 126, 3, 1, 2)):
+            with self.subTest(row=row):
+                self.assertFalse(loop_pair.moved(row))
+        with self.assertRaises(ValueError):                                   # STP that moves an ordinary pointer first stays out.
+            loop_pair.access(op("stpPre", 1, 126, 3, 1, 2), True)
 
     def test_sp_slot_needs_a_frame(self):
         for tag in ("ldrU", "strU", "ldur", "stur"):

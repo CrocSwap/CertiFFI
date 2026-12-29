@@ -3,8 +3,10 @@
 import unittest
 
 from ..compose_cases import listing
-from .compose import compose, Gap
+from ..encodings import decode
+from .compose import ENCODINGS, Gap, _step, compose
 from .compose_listing import emit
+from .loop_memory import OPEN_FRAME
 
 
 class ScalarForms(unittest.TestCase):
@@ -74,6 +76,16 @@ class ScalarForms(unittest.TestCase):
             self.assertIn(f"Reversal.Byte.value {shape} 4#5", source)
             self.assertIn("import CertiFFI.Card.Walk.OpStepLogic", source)
             self.check_form(("rev16", sf, 4, 31), [4], [], "Rev16")
+
+    def test_count_zeros_only_by_hand(self):
+        # clz x3, x0; clz w5, w1; clz x0, xzr: only the paths of a proof by hand take them.
+        for word, reads, write in ((0xdac01003, {0}, 3), (0x5ac01025, {1}, 5), (0xdac013e0, set(), 0)):
+            row = decode("test", 0, word, ENCODINGS)
+            step = _step(0, row, frame=OPEN_FRAME)
+            self.assertEqual((step.reads, step.writes, step.access), (reads, {write}, None))
+            self.assertEqual(step.rule, "stepClzTimed")
+            with self.assertRaisesRegex(ValueError, "no recorded step theorem for clz"):
+                _step(0, row)
 
     def test_adr(self):
         self.check_form(("adr", 3, -1, 31), [], [], "Adr")

@@ -46,7 +46,8 @@ def _tables(data, loader_read=False):
             "<IIQQQQQQ", _slice(data, ph, ps * pn)):
         require(loader_read or kind not in (2, 3), "expected static ELF without runtime relocation")
         if kind == 1:
-            require(size <= memsz and off + size <= len(data) and va + memsz <= 2**64,
+            # A segment with no bytes in the file, only variables that start as 0: its offset names nothing and may lie behind the end.
+            require(size <= memsz and (not size or off + size <= len(data)) and va + memsz <= 2**64,
                     "invalid load segment")
             require(align <= 1 or (align & (align - 1) == 0 and (va - off) % align == 0),
                     "incongruent load segment")

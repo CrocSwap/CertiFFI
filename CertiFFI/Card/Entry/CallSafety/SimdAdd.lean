@@ -1,7 +1,18 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Entry.CallSafety.SimdMoves
+public import CertiFFI.Card.Entry.CallSafety.StepArith
+public import CertiFFI.Card.Entry.CallSafety.StepBits
+public import CertiFFI.Card.Entry.CallSafety.StepCompare
+public import CertiFFI.Card.Entry.CallSafety.StepElement
+public import CertiFFI.Card.Entry.CallSafety.StepFmov
+public import CertiFFI.Card.Entry.CallSafety.StepIndexed
+public import CertiFFI.Card.Entry.CallSafety.StepMoved
+public import CertiFFI.Card.Entry.CallSafety.StepPermute
+public import CertiFFI.Card.Entry.CallSafety.StepShift
+public import CertiFFI.Card.Entry.CallSafety.StepVectorRest
 
+/-! The recorded step of vector ADD. The generated files of `paths` get the steps in the ten files `Step...` through this one. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.Simd
 open CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Rules.Release.Export.SvebM1b

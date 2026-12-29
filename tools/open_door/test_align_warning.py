@@ -94,6 +94,21 @@ class AlignWarningTests(unittest.TestCase):
         self.assertIn("--any-address 0", self.lines(DROPPED)[0])
         self.assertEqual(self.lines(DROPPED, loose=[0]), [])
 
+    def test_which_loads_can_go_without_the_condition(self):
+        # ldur x2, [x0, #6]; ldurh w2, [x0, #9]; ldrh w1, [x0, #6]; ldursw x2, [x0, #1]; ldrsh w2, [x0, #2]
+        # ldrh w1, [x0, x2]; ldr w0, [x0, x1, lsl #2]; ldrsw x10, [x0, x1, lsl #2]; ldrsh x8, [x0, x1]
+        # str x1, [x0]; stur x2, [x0, #6]
+        for word in (0xF8406002, 0x78409002, 0x79400C01, 0xB8801002, 0x79C00402, 0x78626801, 0xB8617800, 0xB8A1780A, 0x78A16808, 0xF9000001, 0xF8006002):
+            with self.subTest(hex(word)):
+                rows, _ = listing.rows_of("f", (word, 0xD65F03C0))
+                self.assertEqual(listing.any_address(rows, [0]), {0})
+        # ldurb w2, [x0, #1]; ldrb w1, [x0, x2]; strh w1, [x0]; ret
+        for word in (0x38401002, 0x38626801, 0x79000001, 0xD65F03C0):
+            with self.subTest(hex(word)):
+                rows, _ = listing.rows_of("f", (word, 0xD65F03C0))
+                with self.assertRaisesRegex(ValueError, "is not a load or store that this is supported for"):
+                    listing.any_address(rows, [0])
+
     def test_no_advice_for_the_stack(self):
         self.assertNotIn("--any-address", self.lines(WARN["own_stack"][0])[0])
 

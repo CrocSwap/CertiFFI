@@ -11,6 +11,7 @@ every C compiler may do it. `WorksVector` is `Works` with another promise about 
 * Afterwards the lower 64 bits of V8 to V15 are as before (the C calling convention), and vector instructions are still enabled.
 * Nothing is said about V0 to V7, V16 to V31 and the upper halves of V8 to V15. They can hold copies of the data that the function worked with, also of secret data.
 * So nothing is said about a result in V0 either. A function that returns `double`, `float` or a vector must not use this claim: a wrong result would not be seen.
+* Nothing is said about FPCR and FPSR. For example, a comparison of doubles where one is a NaN can set a bit in FPSR.
 * As with `Works`, nothing is said about interrupted runs.
 A function with `Works` has `WorksVector` too, if a computed check of its instructions says yes (`Works.vector`, `vectorsKept`). -/
 @[expose] public noncomputable section

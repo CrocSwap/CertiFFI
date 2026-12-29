@@ -9,13 +9,25 @@ from .transfer import memory
 TAGS = frozenset(("ldp", "stp", "ldpPost", "ldpPre", "stpPre", "stpPost"))
 
 
-def access(row):
+def moved(row):
+    """True for the pairs of OpStepPairMoved.lean: LDP that moves an ordinary pointer after the load, and 32-bit pairs that move their pointer.
+
+    Only for proofs by hand (loop_memory.OPEN_FRAME). STP that moves its pointer first is not among them: the claim asks
+    for a multiple of 16 there, and an ordinary pointer rarely is one.
+    """
+    _, lane, _, _, wb = memory(row)
+    return wb is not None and row.tag != "stpPre" and (lane == 4 or row.tag == "ldpPost" and memory(row)[0] != 31)
+
+
+def access(row, wide=False):
+    """`wide`: accept the pairs of `moved`, too."""
     t = row.tag
     rn, lane, regs, off, wb = memory(row)
     # No frame ends with a pre-indexed load, so LDP pre-index is for ordinary base registers.
-    if t not in TAGS or (t in ("ldpPost", "stpPre") and rn != 31) or (t == "ldpPre" and rn == 31):
+    more = wide and t in TAGS and moved(row)
+    if t not in TAGS or not more and (t in ("ldpPost", "stpPre") and rn != 31) or (t == "ldpPre" and rn == 31):
         raise Unsupported(f"{t} needs a supported pair base")
-    if wb is not None and lane != 8:
+    if wb is not None and lane != 8 and not more:
         raise Unsupported(f"{t} needs 64-bit writeback lanes")
     if t.startswith("ld") and 31 in regs:
         raise Unsupported(f"{t} needs ordinary load destinations")
@@ -23,13 +35,14 @@ def access(row):
 
 
 def alignment(row):
-    return 16 if row.tag == "stpPre" else access(row)[1]
+    return 16 if row.tag == "stpPre" else memory(row)[1]
 
 
-def render(i, row, pre, post, scope, byte_aligned=False, far=False):
-    """Return new data binders, required facts, outgoing snapshot and one recorded step. `far`: see loop_memory.far_store."""
-    rn, lane, (rt, rt2), off, wb = access(row)
+def render(i, row, pre, post, scope, byte_aligned=False, far=False, wide=False):
+    """Return new data binders, required facts, outgoing snapshot and one recorded step. `far`: see loop_memory.far_store. `wide`: see access."""
+    rn, lane, (rt, rt2), off, wb = access(row, wide)
     tag = row.tag
+    more = wide and moved(row)
     if byte_aligned and tag != "ldp":
         raise Unsupported("byte alignment requires LDP with an offset")
     wr = tag.startswith("st")
@@ -46,13 +59,15 @@ def render(i, row, pre, post, scope, byte_aligned=False, far=False):
     word = "X" if lane == 8 else "W"
     method = {"ldp": f"Ldp{word}", "stp": f"Stp{word}Half", "stpPre": "StpPre",
               "stpPost": "StpPost", "ldpPost": "LdpPostFlags", "ldpPre": "LdpPre"}[tag]
+    if more:
+        method = tag[0].upper() + tag[1:] + word
     needs = [f"(span{i} : SpanAt {scope} {address} {size} {1 if byte_aligned else alignment(row)})"]
     stack = "(fun h => absurd h (by decide))"
     if rn == 31:
         stack = f"stack{i}"
         needs.append(f"({stack} : stackOK {sp} 31)")
     concrete_sp = f"({stack} rfl)"
-    params = "" if tag == "ldpPost" else f" (b := {address})"
+    params = "" if tag == "ldpPost" and not more else f" (b := {address})"
     if wr:
         needs.append(f"(perm{i} : WriteNormalOK E s {address} {size})")
         recorded = f"perm{i}"
@@ -75,7 +90,8 @@ def render(i, row, pre, post, scope, byte_aligned=False, far=False):
         value = f"({pair} lo{i} hi{i})"
         needs.append(f"(perm{i} : ReadOK s {view} {address} {size} {value})")
         recorded = f"⟨rfl,{value},perm{i}⟩"
-        side = (f"rfl (by decide) (by decide) rfl (by decide) (by decide) {concrete_sp} perm{i}"
+        side = (f"rfl (by decide) (by decide) rfl {stack} perm{i}" if more else
+                f"rfl (by decide) (by decide) rfl (by decide) (by decide) {concrete_sp} perm{i}"
                 if tag == "ldpPost" else f"rfl (by decide) (by decide) (by decide) (by decide) rfl {stack} perm{i}"
                 if tag == "ldpPre" else f"rfl (by decide) (by decide) (by decide) rfl {stack} perm{i}")
         for r, name in ((rt, f"lo{i}"), (rt2, f"hi{i}")):

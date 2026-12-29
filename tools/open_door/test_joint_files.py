@@ -4,6 +4,7 @@ import contextlib
 import io
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
 from unittest import mock  # noqa: F401
@@ -28,10 +29,10 @@ def to_data(at, rn=1, pc=TEXT):
     return adrp(rn, (at >> 12) - (pc >> 12))
 
 
-def file(words=None, *, now=True, closed=((DATA, ALIGN),), number=3, kind=JUMP_SLOT, addend=0, symbols=None, more=(), stub_words=None, relocations=None, objects=None, tags=()):
+def file(words=None, *, now=True, closed=((DATA, ALIGN),), number=3, kind=JUMP_SLOT, addend=0, symbols=None, more=(), stub_words=None, relocations=None, objects=None, tags=(), g=(ADD, RET)):
     """f calls strlen through its stub, then g, and adds to the variable `count`."""
     words = words or (bl(TEXT, LEN_STUB), bl(TEXT + 4, G), to_data(COUNT), ldr_uoff(3, 2, 1, COUNT & 0xfff), RET)
-    funcs = [("f", F, words, 0x12, 1), ("g", G, (ADD, RET), 0x12, 1), ("strlen_stub_bytes", LEN_STUB, stub_words or stub(LEN_STUB, LEN_SLOT), 0x12, 1)]
+    funcs = [("f", F, words, 0x12, 1), ("g", G, g, 0x12, 1), ("strlen_stub_bytes", LEN_STUB, stub_words or stub(LEN_STUB, LEN_SLOT), 0x12, 1)]
     return test_stack_guard.guarded_program(
         funcs, relocations=((SLOT, GLOB_DAT, 1, 0), (LINK, RELATIVE, 0, COUNT)) if relocations is None else relocations,
         jmprel=((FAIL_SLOT, JUMP_SLOT, 2, 0), (LEN_SLOT, kind, number, addend), *more),
@@ -110,8 +111,10 @@ class Functions(unittest.TestCase):
 
     def test_a_tail_call_through_a_stub(self):
         jump = lambda at, to: bl(at, to) & 0x7fffffff
-        for library in (("strlen",), ("memcpy",), ()):
-            self.refused(r"leaves the function by a plain branch \(a tail call\)\. For a file that is loaded at any address this is not supported yet", file((ADD, jump(TEXT + 4, LEN_STUB))), library=library)
+        data = file((ADD, jump(TEXT + 4, LEN_STUB)))
+        self.assertEqual(self.read(data)[0], F)
+        self.refused(r"a plain branch \(a tail call\) to strlen .*which was not given with --library", data, library=("memcpy",))
+        self.refused(r"a plain branch \(a tail call\) to a stub for another library", data, library=())
         data = file((ADD, jump(TEXT + 4, G)))
         self.assertEqual(self.read(data, never=("g",), callees=())[0], F)          # Left out, as a call is.
 
@@ -181,8 +184,31 @@ class Commands(unittest.TestCase):
 
     def test_paths_over_a_stub_and_a_call(self):
         said = self.go(paths.main, "--library", "strlen", "--callee", "g", "--variable", "count")
+        self.assertTrue(said.rstrip().endswith(" --callee g --library strlen --variable count --joint"), said[-400:])
+        self.assertNotIn("the nine claims", said)
         self.assertIn(f"call at 0: bl strlen (the file doesn't say from which library), through the stub at {LEN_STUB:#x}, which reads its address from {LEN_SLOT:#x}", said)
         self.assertIn("call at 1: bl g. Not in the file: prove this step from the claim of g", said)
+
+    def test_a_function_of_the_file_that_the_statement_describes(self):
+        def asked(*options, opened=frozenset({"anywhere", "vars", "guard", "assumed.described"})):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(joint, "opened", return_value=opened), contextlib.redirect_stdout(io.StringIO()) as out:
+                (Path(folder) / "p.so").write_bytes(file())
+                with mock.patch.object(sys, "argv", ["paths", "--elf", str(Path(folder) / "p.so"), "--function", "f", "--library", "strlen", "--variable", "count", "--out", folder, *options]):
+                    try:
+                        paths.main()
+                    except SystemExit as stop:
+                        return str(stop)
+                self.assertTrue((Path(folder) / "OpenDoor/f/Paths.lean").is_file())
+                return out.getvalue()
+        said = asked("--assumed", "g")
+        for words in ("path0: from 2 to return at 4", "call at 0: bl strlen", f"call at 1: bl g, at {G:#x} in the file. What it does is only assumed: the statement must describe it",
+                      "The next way starts at 2", "--library strlen --variable count --assumed g --joint", "Give `check` the same options and --joint."):
+            self.assertIn(words, said)
+        with mock.patch.object(listing, "describe", side_effect=lambda *a, real=listing.describe, **k: (lambda r, t: ({**r, "calls": [{**c, "names": [*c["names"], "___errno_location"] if "g" in c["names"] else c["names"]} for c in r["calls"]]}, t))(*real(*a, **k))):
+            self.assertIn(f"--assumed g: at {G:#x} stands __errno_location. Give --library __errno_location", asked("--assumed", "g"))
+        self.assertIn("g is given with --assumed and once more", asked("--assumed", "g", "--callee", "g"))
+        self.assertIn("--assumed exit: it does not come back", asked("--assumed", "exit"))
+        self.assertIn("--assumed: this check does not support that claim yet", asked("--assumed", "g", opened={"anywhere", "vars", "guard"}))
 
     def test_what_is_missing_or_too_much_is_named(self):
         self.assertIn("add --library strlen", self.go(paths.main, "--callee", "g", "--variable", "count"))

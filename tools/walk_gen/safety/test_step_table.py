@@ -10,13 +10,17 @@ from ..kernel_encodings import ALL_ENCODINGS
 from .compose import BY_HAND, SIGNING, Gap, _step, compose, scalar
 from .compose_listing import emit
 from .linked import _page_row
+from .loop_memory import OPEN_FRAME
+from .loop_pair import moved
 from .scalar import operation
 from .step_table import TABLE
 from .transfer import memory, writes, writes_flags
 
 
 WALK = Path(__file__).resolve().parents[3] / "CertiFFI/Card/Walk"
-NO_STEP = {"br", "blr", "clz"}
+NO_STEP = {"br", "blr"}
+# The steps of OpStepPairMoved.lean have no row in TABLE: `loop_pair.moved` chooses them, only for the paths of a proof by hand.
+PAIRS_BY_HAND = {"stepLdpPostX", "stepLdpPostW", "stepLdpPreW", "stepStpPostW"}
 # Names in the library for instructions with vector registers. The certificate tool refuses them all; see tools/open_door/vectors.py.
 VECTORS = {"ldpV", "ldpVPost", "stpV", "ldrVPost", "strVPost", "strVReg", "vec", "plain"}
 
@@ -45,7 +49,14 @@ class Coverage(unittest.TestCase):
         for path in (*(p for p in WALK.glob("OpStep*.lean") if not p.name.startswith("OpStepVector")), WALK / "Divide.lean", WALK / "Pac/Empty.lean", WALK / "Pac/Function.lean"):
             names = re.findall(r"\btheorem\s+(step\w+)", path.read_text())
             rules.update(name.removesuffix("Timed") for name in names)
-        self.assertEqual(rules, {name for entry in TABLE.values() for name in entry.rules})
+        table = {name for entry in TABLE.values() for name in entry.rules}
+        self.assertFalse(PAIRS_BY_HAND & table)
+        self.assertEqual(rules, table | PAIRS_BY_HAND)
+        pair = example("ldpPost")       # its pointer is X1, not SP
+        self.assertTrue(moved(pair))
+        with self.assertRaisesRegex(ValueError, "needs a supported pair base"):
+            _step(0, pair)
+        self.assertEqual(_step(0, pair, frame=OPEN_FRAME).rule, "loop_pair.render")
         for module, prefix, name in (("IndexedLoad", "IndexedRead", "stepIndexedLoad"),
                                      ("Unscaled", "OffsetRead", "stepOffsetLoad")):
             text = (WALK / (module + ".lean")).read_text()
@@ -98,7 +109,7 @@ class Coverage(unittest.TestCase):
         texts = {str(p.relative_to(tools)): p.read_text() for p in tools.rglob("*.py")}
         asking = {name for name, text in texts.items() if "load_image" in text and any(map(asks, ast.walk(ast.parse(text))))}
         # The files of open_door only: what they write goes through Lean and `check`, and is no certificate. No file of the generator may ask.
-        self.assertEqual(asking, {"open_door/paths.py", "open_door/memory_ways.py", "open_door/test_check.py", "open_door/test_shared_libraries.py"})
+        self.assertEqual(asking, {"open_door/paths.py", "open_door/memory_ways.py", "open_door/test_check.py", "open_door/test_shared_libraries.py", "open_door/ranges.py"})
         self.assertEqual([a for a in sorted(asking) if not a.startswith("open_door/")], [])
 
     def test_sturb_reached_and_dead(self):
@@ -130,6 +141,16 @@ class Coverage(unittest.TestCase):
                 elif entry.mode == "call":
                     with self.assertRaisesRegex(ValueError, "callee contract"):
                         _step(0, row)
+                elif tag == "clz":
+                    # Only the paths of a proof by hand take it. No certificate has it.
+                    with self.assertRaisesRegex(ValueError, "no recorded step theorem for clz"):
+                        _step(0, row)
+                    with self.assertRaisesRegex(Gap, "no recorded step theorem for clz"):
+                        compose([row, example("ret")])
+                    step = _step(0, row, frame=OPEN_FRAME)
+                    self.assertEqual((step.rule, step.access), ("stepClzTimed", None))
+                    self.assertIn("stepClz", entry.rules)
+                    self.assertEqual((step.flags_in, step.flags_out), (entry.flags_in, entry.flags_out))
                 elif entry.mode == "sign":
                     self.assertIn(tag, SIGNING)
                     self.assertEqual(_step(0, row).rule, f"Recorded.{tag}At")
@@ -159,6 +180,10 @@ class Coverage(unittest.TestCase):
             with self.subTest(tag=tag):
                 row = example(tag)
                 values = {reg: f"x{reg}" for reg in entry.reads(row, None)}
+                if tag == "clz":        # refused by name, as in test_recorded_steps
+                    with self.assertRaisesRegex(Gap, "missing register value reduction"):
+                        operation(0, row, "g", values)
+                    continue
                 expr, proof = operation(0, row, "g", values)
                 self.assertTrue(expr.strip())
                 self.assertTrue(proof.strip())

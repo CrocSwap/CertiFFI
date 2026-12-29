@@ -23,18 +23,25 @@ PLAIN = {
     "cbz": "CompareValue.cbzX, cbzW", "cbnz": "CompareValue.cbnzX, cbnzW",
     "ccmpImm": "CompareValue.compare_eq, both, either", "ccmpReg": "CompareValue.compare_eq, both, either",
 }
+# Lemmas that CertiFFI takes from IsaWitness. The script asks that CertiFFI or the tool uses them under this full name.
+TAKEN = {"Transfer": ("IsaWitness.Release.Export.Entry.CallSafety.Transfer.", ["loadW"])}
 # System registers: the step theorems are for these only.
 ONLY = {"mrs": "DIT only", "msr": "DIT only", "msrImm": "DIT and SSBS only"}
 
 
 def lemmas(space):
     texts = [(root / f"CertiFFI/Card/Entry/CallSafety/{f}.lean").read_text() for f in FILES[space]]
-    return set(re.findall(r"^(?:theorem|def) ([A-Za-z0-9_]+)", "\n".join(texts), re.M))
+    prefix, names = TAKEN.get(space, ("", []))
+    users = [root / "tools/walk_gen/safety/loop_memory.py"]
+    taken = {name for name in names if any(prefix + name in path.read_text() for path in users)}
+    return taken | set(re.findall(r"^(?:theorem|def) ([A-Za-z0-9_]+)", "\n".join(texts), re.M))
 
 
 def main():
     known = set()
     for path in (root / "CertiFFI/Card").rglob("*.lean"):
+        if path.name.startswith(("Step", "Simd")):      # vector instructions, some with the name of an ordinary one: REV16, CLZ
+            continue
         known |= set(re.findall(r"(?:theorem|lemma|def|abbrev) (step[A-Z][A-Za-z0-9]*)", path.read_text()))
     have = {space: lemmas(space) for space in FILES}
     for kind, text in PLAIN.items():

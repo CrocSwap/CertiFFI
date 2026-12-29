@@ -276,6 +276,16 @@ class Assumes(unittest.TestCase):
             self.assertIn(part, text)
         self.assertIn("no code that this look can read", check.look(elf, "missing", 0)[0])
 
+    def test_the_look_for_system_calls_does_not_enter_functions_that_never_come_back(self):
+        from tools.open_door import joint
+        svc = 0xD4000001
+        elf = self.lay({"leaf": (svc, RET), "__stack_chk_fail": (svc, RET), "f": (("bl", "__stack_chk_fail"), RET), "g": (("bl", "f"), ("bl", "leaf"), RET), "h": (0xD63F0020, RET)}, ())
+        self.assertEqual(joint.seen_calls(elf, "f", False), ([], True))
+        self.assertEqual(joint.seen_calls(elf, "g", False), (["instruction 0 of leaf"], True))
+        self.assertEqual(joint.seen_calls(elf, "h", False), ([], False))
+        self.assertIn("The assumption allows that", "\n".join(check.look(elf, "leaf", 0, True)))
+        self.assertIn("A system call", "\n".join(check.look(elf, "f", 0)))
+
     def test_the_look_adds_the_stack_along_the_calls(self):
         PUSH, POP = 0xA9BE7BFD, 0xA8C27BFD                # stp x29, x30, [sp, #-32]! and back
         elf = self.lay({"leaf": (PUSH, POP, RET), "f": (PUSH, ("bl", "leaf"), ("bl", "leaf"), POP, RET), "own": (PUSH, ("bl", "own"), POP, RET)}, ())

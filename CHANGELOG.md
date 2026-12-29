@@ -2,14 +2,65 @@
 
 ## Unreleased
 
+- **Proofs by hand: the joint claim is open for much more.** Until now `check --joint` took a program with fixed
+  addresses, one text and calls of `strlen`. Now one statement can also have arrays and structs, tables and variables of
+  the program, your own called functions, a function that calls itself, `errno`, a stack guard, a signed return address,
+  and a file that Linux loads at any address. Not every two of these go together: `check --joint` refuses what is not
+  open and names it. For some pieces there is no finished example yet; the table in
+  [joint-claim.md](docs/by-hand/joint-claim.md) says for which. As before, a proof by hand is never a pass.
+- **Proofs by hand: `malloc`, `calloc` and `free`.** A statement can now say which new blocks a function leaves to its
+  caller and which blocks of the caller it gives back. What the three functions do is assumed, not proved, so such a
+  result is CONDITIONAL. Two of the assumptions matter most. The heap must be in order at the call. And new memory must be
+  there at once: Linux brings in most pages of new memory only when they are first touched, and such a call is not
+  covered. For new memory that is the usual case. `realloc` is still refused.
+- **Proofs by hand: called functions that make system calls.** You describe such a function yourself, with everything
+  that it and Linux may write. Nobody has proved the description, and `check` can't see that something is missing in it.
+  See [system-calls.md](docs/by-hand/system-calls.md). Of the C library, `check --joint --library` now also takes
+  `strcmp`, `strchr`, `memcmp`, `memcpy`, `memmove`, `memset` and `__errno_location`, assumed like `strlen`.
+- **Proofs by hand: an end that is no return, and calls through a pointer.** A function may end in a call of `exit`,
+  for example; that the called function never comes back is not proved. And a call or jump may go through a pointer
+  that the caller passes: to a function that the statement names, or to one that nobody knows and that you describe. A
+  called function of the program, too, can be described in place of a proof. What you describe is assumed, so the
+  result is CONDITIONAL.
+- **Five new examples with the joint claim:** [given](docs/by-hand/examples/given) and
+  [down](docs/by-hand/examples/down), and with a CONDITIONAL result [soft](docs/by-hand/examples/soft),
+  [drop_pair](docs/by-hand/examples/drop_pair) and [copy_text](docs/by-hand/examples/copy_text).
+- **If you have a proof with `CertifiedJoint` from the version before,** compile it again. It may have to change in
+  a few places, as the two Lean files of the example `text_size` did. The form may still grow.
+- **`check` now says which pointers must not be NULL (proofs by hand).** One line that begins with `NULL:` names them,
+  also pointers that are read out of memory. The conditions themselves have not changed; they were harder to see.
+- **Try a model before you prove it (proofs by hand).** The new command `try_model` gives the compiled function and your
+  model the same calls and prints a call on which they differ. Many calls without a difference prove nothing. It runs the
+  program's own instructions: use it only with files you trust. See
+  [Try it first](docs/by-hand/README.md#try-it-first).
+- **Global variables (proofs by hand).** `memory` can now describe variables that a function reads or changes, in programs
+  with fixed addresses. See [Variables of the program](docs/by-hand/memory.md#variables-of-the-program).
+- **`memory` knows more forms (proofs by hand):** a length given by an end pointer (`endAt`), arguments that the caller
+  leaves on the stack, a pointer picked from a table by an index, and functions that copy or clear structs through vector
+  registers.
+- **Lists and search trees (proofs by hand).** The library has general facts about nodes that are joined by pointers. For
+  whole functions on trees there is no claim yet. See [lists.md](docs/by-hand/lists.md).
+- **More vector instructions have a proved step (proofs by hand),** among them most of those on whole numbers, and the
+  comparison of two doubles. Other calculations with floating-point numbers have none. The list is in
+  [vector-registers.md](docs/by-hand/vector-registers.md), the example is [bigger](docs/by-hand/examples/bigger).
+- **Names and addresses (proofs by hand).** You can choose which of two functions with one name you mean, also in a file
+  that Linux loads at any address, and give a function without a name by its first and last address. More kinds of loads,
+  and stores of 4 or 8 bytes, may use an address that is no multiple of their size.
+- **A few more instructions (proofs by hand).** `paths` now writes the steps of `clz`, of `ldp` with an ordinary pointer
+  that it moves after the load, and of 32-bit pairs that move their pointer. `stp` that moves an ordinary pointer first
+  is still refused.
+- **Repaired: some small programs were refused as a whole.** If all variables of a program start as 0, the linker may
+  write a load segment without bytes in the file and give it an offset behind the end of the file. Then `listing`, `paths`
+  and the tool refused every function of the program with "invalid load segment". Now the offset counts only if the
+  segment has bytes in the file.
 - **Proofs by hand: one claim for functions that need several things at once, and calls of `strlen`.** Until now each
-  claim text covered only some things, and for a function that needed two of them together there was often none. The new
-  claim `CertifiedJoint` has a place for all of them. This version opens only a small part: a program with fixed
-  addresses, at most one text that is only read, ends with a zero byte and may be NULL, a number as the result, and
-  calls of `strlen`. `check --joint` refuses everything else and names it. Nobody has proved `strlen`: what it does is
-  assumed, so the result is CONDITIONAL and never a pass. The form may still grow: what you prove with it today may have
-  to be changed and compiled again later. See [joint-claim.md](docs/by-hand/joint-claim.md), with the example
-  `text_size`.
+  claim text covered only some things, and for a function that needed two of them together there was often none. The
+  new claim `CertifiedJoint` has a place for all of them. At first it was open only for a small part (for more see the
+  entries above): a program with fixed addresses, at most one text that is only read, ends with a zero byte and may be
+  NULL, a number as the result, and calls of `strlen`. `check --joint` refused everything else and named it. Nobody
+  has proved `strlen`: what it does is assumed, so the result is CONDITIONAL and never a pass. The form may still
+  grow: what you prove with it today may have to be changed and compiled again later. See
+  [joint-claim.md](docs/by-hand/joint-claim.md), with the example `text_size`.
 - **Repaired: with `--library` and `--assumed`, `check` did not always look at the page that holds the called code
   (proofs by hand).** In a static program a call of `memcpy`, for example, often goes to a small stub. If another load
   segment touches the page with this stub, Linux can replace the page when it loads the program. Then other code stands

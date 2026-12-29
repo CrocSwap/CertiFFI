@@ -38,7 +38,7 @@ class Fixed(shifted.File):
         need(self.loads, "the file has no load segment")
         end = 0
         for at, size, room, place, flags in self.loads:
-            need(at >= end and size <= room and at + room < END and place + size <= len(data) and (at - place) % 4096 == 0,
+            need(at >= end and size <= room and at + room < END and (not size or place + size <= len(data)) and (at - place) % 4096 == 0,
                  "the load segments overlap, are out of order or don't fit the file")
             need(not flags & X or not flags & W, "a load segment can be written and executed")
             end = at + room

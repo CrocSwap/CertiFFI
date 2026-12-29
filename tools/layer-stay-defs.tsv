@@ -9,7 +9,8 @@ CertiFFI.Card.Entry.CallSafety.Assembly.Context	os
 CertiFFI.Card.Entry.CallSafety.Claim.Agrees	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Declared	os
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.Call	arm
-CertiFFI.Card.Entry.CallSafety.Claim.Joint.Own	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.PreservesHigh	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.ReturnState.finish	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.lane	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Kept	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.LowFloats	arm
@@ -226,6 +227,12 @@ CertiFFI.Card.Walk.Pair32.pairWRegs	arm
 CertiFFI.Card.Walk.Pair32.siteStpOffW	arm
 CertiFFI.Card.Walk.Pair32.siteStpOffWHalf	arm
 CertiFFI.Card.Walk.PairGuard	arm
+CertiFFI.Card.Walk.PairMoved.Completed	arm
+CertiFFI.Card.Walk.PairMoved.ReadEnd	arm
+CertiFFI.Card.Walk.PairMoved.Registers	arm
+CertiFFI.Card.Walk.PairMoved.Stored	arm
+CertiFFI.Card.Walk.PairMoved.pairGpr	arm
+CertiFFI.Card.Walk.PairMoved.pairX	arm
 CertiFFI.Card.Walk.Ran	arm
 CertiFFI.Card.Walk.Region.hasRC	arm
 CertiFFI.Card.Walk.RegionRelLoop.LockstepCert	arm
@@ -233,6 +240,7 @@ CertiFFI.Card.Walk.RegionRelLoop.PairTrace	arm
 CertiFFI.Card.Walk.RetGuard	arm
 CertiFFI.Card.Walk.ScopedBuffer	os
 CertiFFI.Card.Walk.Simd.Frame	arm
+CertiFFI.Card.Walk.Simd.compareRight	arm
 CertiFFI.Card.Walk.Site.siteStpOffHalf	arm
 CertiFFI.Card.Walk.Small	arm
 CertiFFI.Card.Walk.StoreAccess	arm
@@ -247,6 +255,7 @@ CertiFFI.Card.Walk.View	arm
 CertiFFI.Card.Walk.Walks	arm
 CertiFFI.Card.Walk.WriteGuard	arm
 CertiFFI.Card.Walk.WriteHalfGuard	arm
+CertiFFI.Card.Walk.WriteNormalGuard	arm
 CertiFFI.Card.Walk.carryVal	arm
 CertiFFI.Card.Walk.cmpOp	arm
 CertiFFI.Card.Walk.compareU	arm

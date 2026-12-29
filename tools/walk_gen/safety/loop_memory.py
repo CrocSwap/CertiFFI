@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """One recorded scalar memory step. No loop or instruction-order assumptions."""
-from ..emit_block import OFFSET_LOADS, SIGNED_OFFSETS
+from ..emit_block import LOOSE_INDEXED, LOOSE_LOADS, LOOSE_STORES, OFFSET_LOADS, SIGNED_OFFSETS
 from .transfer import memory
 from .loop_skeleton import Unsupported
 from . import word_checks
@@ -168,9 +168,9 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
     method = "LdrPostNormal" if row.tag == "ldrPost" else row.tag[0].upper() + row.tag[1:]
     if byte_aligned:
-        if row.tag not in ("ldrU", "ldrPost"):
-            raise Unsupported("byte alignment requires an immediate LDR of 32 or 64 bits")
-        method = "LdrPostNormal" if row.tag == "ldrPost" else "LdrUNormal"
+        if row.tag not in LOOSE_LOADS | LOOSE_INDEXED | LOOSE_STORES | {"ldrU", "ldrPost"}:
+            raise Unsupported("byte alignment requires a load of 2, 4 or 8 bytes with a constant offset or an index register, LDR with post-increment, or a store of 4 or 8 bytes with a constant offset")
+        method = method.removesuffix("Normal") + "Normal"
     operand = "" if write else f" ({data})"
     ix = f"some {row.fields[0]}" if off is None else "none"
     if rn == 31 and stack is None:
@@ -188,28 +188,28 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     (by decide) ({span}) ({perm})"""
     width = "(by unfold Table.Width; decide)"
     al = "(IsaWitness.Release.Export.Walk.Table.alignedByte _)" if size == 1 else f"(beq_iff_eq.mpr ({span}).aligned)"
-    permission = f"({perm}).toWriteOK" if write else f"({perm})"
+    permission = f"({perm}).toWriteOK" if write and not byte_aligned else f"({perm})"
     record = "recordAt"
     if row.tag == "ldrReg" or _extended(row):
         rm, opt, shift = _index(row)
         record = "recordIndexed"
         ix = f"some (.extended {rm} {opt} {shift})"
-        if row.tag == "ldrReg" and rn != 31:
+        if row.tag == "ldrReg" and rn != 31 and not byte_aligned:
             side = ["(by decide) (by decide) (by decide) (by decide)", f"({addr_eq})"]
         else:
             side = ["(by decide)", hsp, f"({addr_eq})"]
             if row.tag in INDEX_LOAD or row.tag in ("ldrbReg", "ldrReg"):
-                method = "IndexedLoad"
+                method = "IndexedLoadNormal" if byte_aligned else "IndexedLoad"
                 fields = f"(IndexedRead.{row.tag} {fields})"
         if row.tag == "strbReg":
             method = "StrbRegExt"  # One byte needs no width and no alignment.
             side.append(permission)
         else:
-            side += [width, al, permission]
+            side += [width, *([] if byte_aligned else [al]), permission]
     elif row.tag in OFFSET_LOADS:
-        method = "OffsetLoad"
+        method = "OffsetLoadNormal" if byte_aligned else "OffsetLoad"
         fields = f"(OffsetRead.{row.tag} {fields})"
-        side = [f"({addr_eq})", hsp, width, permission, al]
+        side = [f"({addr_eq})", hsp, width, permission, *([] if byte_aligned else [al])]
     else:
         side = []
         if off is None:

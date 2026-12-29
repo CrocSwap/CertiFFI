@@ -69,16 +69,33 @@ another segment shares, and bytes of the code (constants.py). Without --constant
 words of the library is refused. Together with --callee, each proved callee may read a subset of these constants, and every constant is checked
 against the code of every called function too. Not yet together with --assumed or --library, or with --callee and --never at once. In a file that Linux may load at any address not together with --callee either.
 
-Give --joint if the statement is `Claim.Joint.CertifiedJoint`, one claim that holds everything a function needs at once. This version accepts a small part of it:
-a program with fixed addresses, one array of bytes that is only read and ends at the first 0 (perhaps NULL), one result in one register, and strlen, given with
---library strlen, whose contract is assumed. A name of the claim that this version does not accept is refused, and the message says which.
-The example is docs/by-hand/examples/text_size.
+Give --variable NAME for each variable of the program that the function reads or changes, in the order in which the statement names them; --variable NAME=ADDRESS if
+the file has several of that name. The statement must then be Memory.CertifiedVars with load address 0 and these variables, written out in place. This script reads name,
+address and size from the symbol table (variables.py), and the kernel compares. --constant may stand beside it. Not yet together with --callee, --assumed, --library or
+--never, with a function that signs its return address, or in a file that Linux may load at any address.
+
+Give --joint if the statement is `Claim.Joint.CertifiedJoint`, one claim that holds everything a function needs at once. What this version accepts of it stands in `jointOpen` in judge.lean.
+A name of the claim that it does not accept is refused, and the message says which. An example is docs/by-hand/examples/text_size.
+
+With --joint a call or jump through a register may lead into the compared code. If the caller passes the pointer, `points := [(PLACE, 0x...)]` in the header says which function, table or
+variable of the file it holds; `lands := [0x...]` names each instruction of the compared code at which such a call or jump may arrive, also one in the middle of a function, as a switch
+makes it. Give the function behind the pointer with --callee. The judge compares both lists with the file, and the first line of the result names them, for they are conditions. A file that is
+built for BTI is refused, and so is a function with system calls beside `lands`. The rules for the proof are in JointClaimLand.lean of the library.
+If a function is reached by a call or jump to its name and through a pointer, too, check sees only the first way. If it then ends with a jump into an assumed function, the
+proof of the way through the pointer can fail, and no message says why. With --joint a function may also call itself. Then `stack` counts all levels together.
+Two functions that call each other pass, too, but so far only a unit test has seen that, no real proof.
 
 --assumed has a second form. If the description in NAME's Memory.lean says `assumes F`, the statement assumes F by a description of its own:
 DIR/OpenDoor/F/Memory.lean, which `memory --assumed` writes, and DIR/OpenDoor/F/Model.lean, in which the author says what F does. Give
 --assumed F for each, in the order of the description. The statement must be Memory.CertifiedWith (`memory --example` writes it), and this
 script takes the address of F and all calls of it from the program file. The verdict says CONDITIONAL. Nobody compares the
 model with the code of F; what a plain look at that code shows is printed as a remark. Not together with --callee, --library, --constant or --never.
+
+A function with a STACK GUARD in a file that Linux may load at any address, or one that calls such a function: give --never __stack_chk_fail. The
+statement must be Memory.CertifiedGuarded. This script finds the slot, the place in the file into which the loader writes the address of the guard, in the
+relocations, and hands it to the judge as `guard:SLOT`. With callees it adds `guard-reads:NAME,...` for the functions that read the guard themselves, and for
+each callee `callee-reaches:NAME:NAME,...` for all functions that this one reaches. The judge asks for the claim of the guard wherever it is needed.
+Wrong statements for tests: tricks_guard.py. In a program with fixed addresses the claim is Claim.Guarded.
 
 It is not a pass of the tool. Nothing here judges whether the statement says what was asked for.
 
@@ -418,8 +435,11 @@ def sources(folder, name, parts=PARTS):
         steps = file.parent == base / name and file.stem in ("Paths", *more)
         text = "\n".join(line for i, line in enumerate(lines) if not (steps and passed_over(lines, i)))
         if (file != files[0] or not parts) and (word := refused(text)):
-            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment."
-                             " If it is a name of your own, rename it. That changes nothing in what you prove.")
+            advice = " If it is a name of your own, rename it. That changes nothing in what you prove."
+            if word == "macro_rules" and BOUNDS in text.split("\n"):
+                advice = (" The macro line that `paths` writes stands here in a place where it isn't allowed. Put it directly in front of a line that begins with `open `." if steps else
+                          " The macro line that `paths` writes is allowed only in Paths.lean and in further files that you import, not here.")
+            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment.{advice}")
         if file != files[0] and file.stem in HELPERS and (word := refused("\n".join(x for x in text.split("\n") if x not in WRITTEN), IN_HELPERS)):
             what = "an attribute that `paths` does not write" if word in ("attribute", "@[") else f"the word `{word}`"
             only = ONLY if parts else ONLY.replace("what `paths` and `states` write, and theorems", "definitions and theorems")
@@ -533,6 +553,7 @@ def vector_lines(claim, used, result):
              if own else "- The program must be allowed to run vector instructions. Ordinary Linux programs are, most kernel code is not."),
             "- After the call only the lower halves of v8 to v15 (d8 to d15) are sure to be as before. v0 to v7, v16 to v31 and the upper halves "
             "of v8 to v15 may hold anything.",
+            "- Nothing is said about the registers FPCR and FPSR. For example, a comparison of doubles where one is a NaN can set a bit in FPSR.",
             "- Copies of the data can stay in these registers after the return, also of secret data.",
             f"- The theorem does not say what v0 holds, so if the C function returns double, float, a vector or a struct made of these, this result says nothing about it. You said with --result: {result}. "
             "Nobody has checked this against the declaration of the function.",
@@ -540,22 +561,25 @@ def vector_lines(claim, used, result):
             "- As a rule, a function that calls this one needs this claim text, too."]
 
 
-def limits(claim, assumed=(), shown=False, signed=False, room=()):
+def limits(claim, assumed=(), shown=False, signed=False, room=(), system=(), exits=()):
     """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or "".
     `shown`: the judge has checked that the conditions can hold together; "but_assumed": all but those about assumed functions.
-    `room`: assumed functions at a fixed place, for which the example of the joint claim shows only that there is room for their code."""
+    `room`: assumed functions at a fixed place, for which the example of the joint claim shows only that there is room for their code. `system`: assumed functions that may make system calls.
+    `exits`: functions at whose first instruction the statement may end."""
     lines = ["WHAT THIS DOES NOT COVER. Say it in your answer, too:"]
     if claim.startswith(CLAIMS) and claim.endswith("Satisfiable"):
         lines.insert(0, "This statement says only that a start state exists. It says nothing about what the function does.")
     if claim in ONE_RUN:
-        there = "there is a run without interruption from the first instruction to the return, with this result."
+        end = f"to the return, with this result, or to {' or '.join(exits)}, with what the statement says there" if exits else "to the return, with this result"
+        there = (f"there is a run from the first instruction {end}, whatever {listed(system)} answer{'s' if len(system) == 1 else ''} within {'its description' if len(system) == 1 else 'their descriptions'}, and without an interruption in the code "
+                 "that was compared." if system else f"there is a run without interruption from the first instruction {end}.")
         lines += [f"- {'If the assumptions above hold, the' if assumed else 'The'} theorem says: for every call that meets its conditions {there} "
                   "It does not say that every run goes this way."
                   + (" Shown is that at least one start state meets the other conditions. That the assumption can hold in such a state isn't shown." if shown == "but_assumed" else
                      " Shown is that at least one start state meets the conditions. It can be a special one, such as an empty array." if shown else "")
                   + (f" For {listed(room)} it shows only that there is room for the code: not that code stands there in this call, and not that the assumption holds in it." if room else ""),
                   "- Interrupted calls. On Linux an interrupt can come at any time. For a call that is stopped by an interrupt, a page "
-                  "fault or a signal, this check shows nothing. That is a limit of the proof, not a fault found in the function."]
+                  f"fault or a signal{' in the code that was compared' if system else ''}, this check shows nothing. That is a limit of the proof, not a fault found in the function."]
     else:
         lines += [f"- Every run. {'What the statement says is shown only if the assumptions above hold. ' if assumed else ''}"
                   "If your statement says only that there is a run with this result, then it does not say that every run goes this way.",
@@ -690,9 +714,19 @@ SYSTEM = ("mrs", "msr", "msrImm", "sb")
 MOST_FUNCTIONS = 400        # that `look` reads behind one assumed function
 
 
-def look(elf, name, stack):
+def branch(start, i, word):
+    """Where a conditional branch goes: b.cond, bc.cond, cbz, cbnz, tbz, tbnz. None for any other instruction. `start`: the address of the function, `i`: the number of the instruction."""
+    if word & 0xFF000000 == 0x54000000 or word & 0x7E000000 == 0x34000000:
+        return start + 4 * (i + (word >> 5 & ((1 << 19) - 1)) - ((word >> 5 & (1 << 18)) << 1))
+    if word & 0x7E000000 == 0x36000000:
+        return start + 4 * (i + (word >> 5 & 0x3FFF) - ((word >> 5 & 0x2000) << 1))
+    return None
+
+
+def look(elf, name, stack, system=False, stop=lambda name: False, seen_all=None):
     """What a plain look at the code of an assumed function, and of all that it calls, shows against the assumption. It never refuses,
-    and it can't see everything: finding nothing proves nothing."""
+    and it can't see everything: finding nothing proves nothing. `system`: the assumption allows system calls. `stop`: names of functions that the look
+    does not enter. `seen_all`: a dict that gets `found`, {kind: places}, and `whole`: whether the look has read everything that it came to."""
     data = elf.read_bytes()
     tables = listing.tables(data)
     entries = {}
@@ -749,12 +783,16 @@ def look(elf, name, stack):
                         below.add(fn)
                 else:
                     names = sorted(entries.get(at, ()))
+                    if names and any(map(stop, names)):
+                        continue
                     if names:
                         todo.append(names[0])
                         below.add(names[0])
                     else:
                         note("nameless", fn, i)
         takes[fn] = own
+    if seen_all is not None:
+        seen_all.update(found=found, whole=not unread and not todo and not {"jump", "nameless"} & {*found})
     if unread and name in unread:
         return [f"{name} has no code that this look can read."]
     def deep(fn, above=()):
@@ -767,7 +805,7 @@ def look(elf, name, stack):
         return sums[fn]
     sums = {}
     total = deep(name)
-    said = {"system": "a system call. The assumption says that there is none. For each call that comes there it is false",
+    said = {"system": "a system call. The assumption allows that" if system else "a system call. The assumption says that there is none. For each call that comes there it is false",
             "register": "reads or writes a system register, for example the one behind which `errno` lies. The assumption says that no such place changes",
             "data": "takes the address of data in the program file. If it changes data there that the description does not name, or if its answer depends on such data, the assumption is false",
             "jump": "jumps or calls through a register. This look can't follow it",
@@ -903,7 +941,7 @@ def reports(elf):
 def no_way_back(report, fn, path=()):
     """Why no recorded run of the library can go into `fn` and come back, or None if this check sees no reason. `Recorded` asks of each
     instruction that runs that the library has a name for it and that it is no system instruction (Retired.lean). Only such an
-    instruction on every way counts here, not one for which only a ready step is missing, for example clz."""
+    instruction on every way counts here, not one for which only a ready step is missing."""
     if (known := report(fn)) is None:
         return None
     rows, stops, leaves = known["instructions"], {}, set()
@@ -1025,6 +1063,12 @@ def written(elf, name, loose=(), asked=(), **more):
     line, = re.findall(r"^def width .*$", text, re.M)
     known = {int(i): int(w) for i, w in re.findall(r"if i = (\d+) then (\d+) else", line)}
     return text, [known.get(i, 1) for i in range(count)]
+
+
+def loose_load(text):
+    """--any-address: N for the function itself, or (FUNCTION, N) from FUNCTION:N."""
+    fn, _, number = text.rpartition(":")
+    return (fn, int(number)) if fn else int(number)
 
 
 def claims_open():
@@ -1203,7 +1247,7 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:"
-            + ("proved" if p else "assumed:{}:{}:{}".format(*(",".join(map(str, x)) for x in followed[c][:2]), "data" if followed[c][2] else "no-data"))
+            + ("proved" if p else "code" if joint else "assumed:{}:{}:{}".format(*(",".join(map(str, x)) for x in followed[c][:2]), "data" if followed[c][2] else "no-data"))
             for c, a, ws, xs, p in callees]
     more += [f"library:{contract}:{at}:{','.join(str(address + 4 * i) for i in sites)}" for contract, at, _, sites in library.values()]
     more += ["anywhere"] if moved else []
@@ -1311,20 +1355,22 @@ def main():
     parser.add_argument("--elf", required=True, type=pathlib.Path)
     parser.add_argument("--function", required=True)
     parser.add_argument("--dir", required=True, type=pathlib.Path)
-    parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N", help="the same numbers as for listing and paths")
+    parser.add_argument("--any-address", action="append", default=[], type=loose_load, metavar="N", help="the same numbers as for listing and paths. With --joint also FUNCTION:N, for a called function")
     parser.add_argument("--callee", action="append", default=[], metavar="NAME",
-                        help="a function that this one reaches, with its own proof by hand in DIR; the deepest first")
+                        help="a function that this one reaches, with its own proof by hand in DIR; the deepest first. With --joint also one that only a pointer reaches")
     parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths")
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="a function that this one calls and that nobody has proved. If the description of your function says `assumes`, give the same names in the same order. Otherwise its claim is a premise of `result`, which must be Scalar, Calls or ArrayCalls")
     parser.add_argument("--library", action="append", default=[], metavar="NAME",
-                        help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name. With --joint: strlen, and no other")
+                        help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name")
+    parser.add_argument("--exit", action="append", default=[], metavar="NAME",
+                        help="a function that the code jumps into or calls, and at whose first instruction the statement may end (`exits` in the header), in the order of the statement; only with --joint, in a program with fixed addresses")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a table or text of the program file that the statement names, in its order; NAME=ADDRESS:BYTES without a symbol")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
-                        help=argparse.SUPPRESS)              # Refused below: `claimsOpen` in judge.lean.
+                        help="a variable of the program that the statement names, in its order; NAME=ADDRESS if the file has several of that name")
     parser.add_argument("--joint", action="store_true",
-                        help="the statement is Claim.Joint.CertifiedJoint, the one claim that takes everything together. This version accepts a small part of it: fixed addresses, one text that is only read, a call of strlen (--library strlen). The rest is refused by its name")
+                        help="the statement is Claim.Joint.CertifiedJoint, the one claim that takes everything together. For a file at any address not needed beside --library, --variable, or --constant with --callee: there no other claim will do")
     parser.add_argument("--result", choices=RESULTS, help="what the function returns by its declaration; needed if it uses vector registers")
     parser.add_argument("--lean", help="a command that runs lean with the library on its search path, in place of lake. It only says which lean and which library: options, programs and limits in it have no effect on the run. Put programs such as taskset or nice in front of python3")
     parser.add_argument("--not-sealed", action="store_true", help="run the code in these files with all your rights; only for files that you trust")
@@ -1359,10 +1405,17 @@ def checked(opts, place):
     opts.elf.write_bytes(data)
     folder.mkdir()
     name, opts.callee, opts.assumed, book = naming.take(data, opts.function, opts.callee, opts.assumed)
+    for one in (name, *opts.callee, *opts.assumed):
+        if isinstance(one, naming.Span) or isinstance(one, naming.Named) and shifted.movable(data):
+            raise SystemExit(f"ERROR: {naming.spelled(one)}: check doesn't support " + ("a range of addresses" if isinstance(one, naming.Span) else "a name with `from` in a file that is loaded at any address") + " yet. Nothing was checked.")
     kept(given_dir, folder, dict.fromkeys([name, *opts.callee, *opts.assumed]))
     from tools.open_door import joint
     if opts.joint or shifted.movable(data) and "anywhere" in joint.opened() and joint.needed(opts):
         return joint.answer(opts, folder, data, name, book)
+    if named := [f"{x[0]}:{x[1]}" for x in opts.any_address if isinstance(x, tuple)]:
+        raise SystemExit(f"ERROR: --any-address {named[0]}: a load in a called function can be given only together with --joint")
+    if opts.exit:
+        raise SystemExit("ERROR: --exit needs --joint: only the joint claim has room for a function that may leave for good")
     modelled = assumed_by_description(folder, name, opts.assumed)
     if modelled and (opts.callee or opts.library or opts.constant or opts.never):
         raise SystemExit(f"ERROR: {name} assumes {listed(modelled)} by a description. That doesn't go together with --callee, --library, --constant or --never yet")
@@ -1459,6 +1512,8 @@ def checked(opts, place):
     memories[name] = described(mine, name, modelled or None)
     if memories[name]:
         same_constants(data, mine, name, given_bytes)
+        from tools.open_door import memory_variables
+        memory_variables.same_variables(data, mine, name, places)
     for c, *_, p in callees:
         if p and memories[c]:
             same_constants(data, files, c, given_bytes, exact=False)
@@ -1629,7 +1684,7 @@ def area_lines(found):
     start = "AREAS MUST LIE APART: the statement says nothing about a call in which "
     if found == "unknown":
         return [start + "an area that the function writes shares a byte with another area of the statement. The exceptions, if there are any, stand in `meet`. Two areas that are only read may overlap. This check could not read which areas these are. Say it in your answer, too."]
-    names = ["the stack that the function uses"] + [("" if x["name"].startswith(("each ", "another ", "the ")) else "the memory at ") + x["name"] for x in found["areas"]]
+    names = ["the stack that the function uses"] + [("" if x["name"].startswith(("each ", "another ", "the ")) and not x["name"].startswith("the address ") else "the memory at ") + x["name"] for x in found["areas"]]
     writes = [found["stack"]] + [x["writes"] for x in found["areas"]]
     there = [i for i in range(len(names)) if i or found["stack"]]
     free = {(m["first"], m["second"]): m["same"] for m in found["meet"]}
@@ -1645,12 +1700,24 @@ def area_lines(found):
     return [*lines, "  Say it in your answer, too."]
 
 
-def leave_out_lines(found, guarded=False, joint=False):
+def null_lines(found):
+    """The line on pointers that must not be NULL, a list, empty if there are none. `found`: `not_null` of what judge.lean says about conditions."""
+    if not found:
+        return []
+    if found == "unknown":
+        return ["NULL: this check could not read which pointers of the caller may be NULL. Look at `null` and `nullable` in the statement, and say it in your answer."]
+    never, empty = found["never"], [n for n in found["empty"] if n not in found["never"]]
+    said = [*([f"A call in which {' or '.join(never)} is NULL (0) is not covered."] if never else []),
+            *([f"A call in which {' or '.join(empty)} is NULL (0) is covered at most if that array has no elements."] if empty else [])]
+    return ["NULL: " + " ".join(said) + " The statement does not say what the function does then. Say it in your answer, too."] if said else []
+
+
+def leave_out_lines(found, guarded=False, joint=False, errno=False):
     """The lines directly below the verdict if the statement can leave out inputs. `found`: what judge.lean says about `allowed`, `inputs` and the fields of `blocks`.
     `guarded`: the claim is Memory.CertifiedGuarded, whose conditions get the argument registers and not the whole state."""
     named = {"allowed": "", "inputs": "limits for bits of the argument registers: ", "fields": "limits for fields that the caller gives: "}
     parts = [(lead + found[key]).replace("\n", "\n  ") for key, lead in named.items() if found.get(key)]
-    apart = area_lines(found.get("areas"))
+    apart = null_lines(found.get("not_null")) + area_lines(found.get("areas"))
     if not parts:
         return "".join("\n" + line for line in apart)
     several = len(parts) > 1
@@ -1661,7 +1728,7 @@ def leave_out_lines(found, guarded=False, joint=False):
     if guarded and found.get("allowed"):
         lines.append("  The first variable of `allowed` stands for the argument registers. If its name is x, `x 0` is the number in x0 when the function is called, all 64 bits of it, and so on up to `x 7`.")
     if joint and found.get("allowed"):
-        lines.append("  `allowed` gets first the arguments, then the contents of the memory: with the first variable c, `c.x 0` is the number in x0 when the function is called, all 64 bits of it, and `c.v` the numbers in v0, v1, ... .")
+        lines.append("  `allowed` gets first the arguments, then the contents of the memory" + (", the value of `errno` at the start among them (`errno`)" if errno else "") + ": with the first variable c, `c.x 0` is the number in x0 when the function is called, all 64 bits of it, and `c.v` the numbers in v0, v1, ... .")
     return "\n" + "\n".join([*lines, "Say in your answer, in plain words, which inputs that leaves out.", *apart])
 
 

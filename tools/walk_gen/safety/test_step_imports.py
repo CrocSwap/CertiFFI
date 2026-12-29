@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import compose, loop_memory
+from ..emit_block import LOOSE_INDEXED, LOOSE_LOADS, LOOSE_STORES
 from ..encodings import decode
 
 LIBRARY = Path(__file__).resolve().parents[3] / "CertiFFI" / "Card"
@@ -50,12 +51,17 @@ class Imports(unittest.TestCase):
             return seen
         always, rows = reach("CertiFFI.Card.Entry.CallSafety." + n for n in ALWAYS), samples()
         self.assertEqual(loop_memory.SUPPORTED - rows.keys(), {"strPre"})   # Only on SP, with its own form.
-        for tag, row in sorted(rows.items()):
-            with self.subTest(tag):
+        loose = LOOSE_LOADS | LOOSE_INDEXED | LOOSE_STORES | {"ldrU", "ldrPost"}
+        for tag, row, any_address in sorted([(t, r, False) for t, r in rows.items()] + [(t, rows[t], True) for t in loose],
+                                            key=lambda x: (x[0], x[2])):
+            with self.subTest(tag, any_address=any_address):
                 step = loop_memory.step(row, 0, pre="t", post="u", address="a", addr_eq="e", span="s", perm="p", stack="k",
-                                        data="d" if tag.startswith("ld") else None)
-                program = SimpleNamespace(blocks=[SimpleNamespace(steps=[SimpleNamespace(tag=tag)])], skeleton=None,
-                                          keep_flags=frozenset())
+                                        data="d" if tag.startswith("ld") else None, byte_aligned=any_address)
+                if any_address:     # Nothing about alignment is asked, and the theorem is the one without it.
+                    self.assertNotIn("aligned", step)
+                    self.assertRegex(step, r"\bstep\w*NormalTimed\b")
+                program = SimpleNamespace(blocks=[SimpleNamespace(steps=[SimpleNamespace(tag=tag)])], skeleton=None, rows=[row],
+                                          keep_flags=frozenset(), byte_aligned_loads=frozenset({0} if any_address else ()))
                 known = always | reach(compose.scalar_imports(program))
                 for theorem in re.findall(r"\bstep\w*Timed\b", step):
                     self.assertTrue(defined[theorem] & known, theorem)

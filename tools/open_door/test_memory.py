@@ -21,6 +21,21 @@ def text(source):
 
 
 class MemoryTests(unittest.TestCase):
+    def test_a_taken_name_says_by_what(self):
+        for n, why in (("m", "uses it itself, as it does s, m0, E, V, p, i, k,"), ("k", "uses it itself, as it does s, m, m0,"), ("end", "a word of its own")):
+            self.refused(f"memory ({n} : U64 @ x0) returns U64 @ x0", f"the name {n} is taken: ", why)
+        self.refused("memory (a : U64 @ x0) (a : U64 @ x1) returns U64 @ x0", "the name a is taken: another argument has it already")
+        table = "memory (a : U64 @ x0) returns U64 @ x0 constants {} : U16 length 4"
+        for n, why in (("a", "an argument has it already"), ("p", "uses it itself"), ("model", "defines it itself")):
+            self.refused(table.format(n), f"the name {n} is taken: ", why)
+
+    def test_two_called_functions_need_a_comma(self):
+        head = "struct S size 8 align 8 [v : U64 @ 0]\nmemory (a : rwStruct S @ x0) returns void stack 16 "
+        for word in ("calls", "assumes"):
+            self.refused(head + word + " f g", f"{word} other, second")
+            m = memory.read(head + word + " other, second")     # What the message shows is accepted.
+            self.assertEqual([*m.calls, *m.assumes], ["other", "second"])
+
     def refused(self, source, *words):
         with self.assertRaises(SystemExit) as stop:
             text(source)
@@ -194,8 +209,30 @@ class MemoryTests(unittest.TestCase):
             w = memory.Writer("f", memory.read(src_ex), src_ex, "R")
             w.text()
             ex = memory_example.write(w, fn, {})
+            # Behind `end Example` the plain name would be the theorem of Memory.lean.
+            used = " ".join(("Example." if t.struct and t.null else "") + f"{t.name}_there" for t in w.all)
+            self.assertIn("Example.", used)
+            self.assertIn(f"(areas_ {used})", ex.split("end Example")[1])
             self.assertIn(expect, ex)
             self.assertIn("theorem d_given : ArrayGiven dArray machine start d_is", ex)
+
+    def test_an_end_pointer(self):
+        from types import SimpleNamespace
+        from tools.open_door import memory_example
+        d = "memory (d : roArray U64 @ x0 endAt x1) returns U64 @ x0"
+        self.assertIn("s.regs.gpr[1] = itemAt s dArray m0.d.length", memory.Writer("f", memory.read(d), d, "R").text())
+        self.assertIn("If both addresses are equal, d has no elements.", memory.signed_lengths(memory.read(d))[0])
+        self.assertIn("above 2^55", memory.signed_lengths(memory.read(d))[0])
+        w = memory.Writer("f", memory.read(d), d, "R")
+        w.text()
+        fn = SimpleNamespace(pc=0x10000000, words=[0xd65f03c0])
+        self.assertIn("arg 64 start 1 = 0x100000028#64", memory_example.write(w, fn, {"d.length": 5}))      # 5 elements behind 2^32
+        for old, new, said in (("roArray", "outArray", "an outArray with `endAt` is not supported yet"), ("x1)", "x0)", "x0 holds the address behind its last element"),
+                               ("x1)", "x1) (n : U64 @ x1)", "x1 holds the address behind its last element"), ("x1)", "x1) (e : roArray U8 @ x2 endAt x1)", "two arrays end at x1"),
+                               ("x1)", "n) (n : U64 @ x1)", "only with a register"), ("x1)", "x9)", "only with a register"), ("x1)", "x1 or null)", "only with a register"),
+                               ("returns U64 @ x0", "returns U64 @ x0 variables rw count : U64", "`variables` together with `endAt`")):
+            with self.subTest(new=new):
+                self.refused(d.replace(old, new), said)
 
     def test_the_reader_is_told_what_null_means_for_an_array(self):
         box = "struct Box size 8 align 8 [p : U64 @ 0]\n"
@@ -458,18 +495,18 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual([(c.name, c.source, c.size, c.count) for c in m.constants], [("sizes", "CSWTCH.5", 2, 4)])
         self.assertEqual(memory.read(self.PRICE.replace("price :", "sizes = 0x10000200 :")).constants[0].source, 0x10000200)
 
-    def test_vector_registers_are_refused_with_the_program(self):
-        """ldp q0, q1, [x1]; stp q0, q1, [x0]; ret. Before, this ended in a traceback."""
+    def test_a_gap_at_a_vector_register_has_a_message(self):
+        """ldp q0, q1, [x1]; stp q0, q1, [x0]; ret. The description has no x1."""
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
             (folder / "m").write_text(LOG + "memory (l : rwStruct Log @ x0) returns void")
             (folder / "elf").write_bytes(laid({"f": (0xAD400420, 0xAD000400, RET), "g": (RET,)}))
-            for function, more, status in (("f", (), 1), ("f", ("--example",), 1), ("g", (), 0), ("g", ("--example",), 0)):
+            for function, more, status in (("f", (), 1), ("g", (), 0), ("g", ("--example",), 0)):
                 (folder / "out/OpenDoor").mkdir(parents=True, exist_ok=True)
                 done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.memory", "--elf", str(folder / "elf"), "--function", function,
                                        "--memory", str(folder / "m"), "--out", str(folder / "out"), *more],
                                       cwd=pathlib.Path(__file__).resolve().parents[2], text=True, capture_output=True)
-                self.assertEqual("uses vector registers, first at instruction 0" in done.stderr, bool(status), done.stderr)
+                self.assertEqual("the function reads x1, but the memory line has no argument there" in done.stderr, bool(status), done.stderr)
                 self.assertNotIn("Traceback", done.stderr)
                 self.assertEqual(done.returncode, status, done.stderr)
                 self.assertEqual((folder / "out/OpenDoor" / function / "Memory.lean").exists(), not status)

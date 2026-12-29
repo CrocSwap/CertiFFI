@@ -76,7 +76,7 @@ run_meta do
         raise SystemExit(done.stdout + done.stderr)
     bad = 0
     for name, (_, wanted) in CASES.items():
-        got = {key: part for key, part in said[name].items() if key != "areas"}       # tricks_areas.py looks at these.
+        got = {key: part for key, part in said[name].items() if key not in ("areas", "not_null")}       # tricks_areas.py looks at these.
         right = set(got) == set(wanted) and all(part in got[key] for key, part in wanted.items())
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}: {got}")

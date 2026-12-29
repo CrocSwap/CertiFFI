@@ -117,6 +117,15 @@ class Constants(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "cut off"):
                 constants.read(good[:cut], [("price", AT, 8)], CODES)
 
+    def test_a_segment_with_nothing_in_the_file(self):
+        """Only variables that start as 0: the offset of the segment may lie behind the end of the file. Linux puts whole pages of zeros there."""
+        far, end = 40 * ALIGN, 0x1c00
+        for kind in (3, 2):
+            with self.subTest(kind=kind):
+                self.read(kind=kind, loads=loads((RW, DATA + 4 * ALIGN, far, 0, 64, ALIGN)))
+                self.refused("don't fit the file", kind=kind, loads=loads((RW, DATA + 4 * ALIGN, far, 8, 64, ALIGN)))
+                self.refused("price shares a page", kind=kind, loads=[(RX, 0, 0, end, end, ALIGN), (RW, end, far + end, 0, 64, 4096), loads()[1]])
+
     def test_a_file_with_wrong_tables(self):
         def changed(at, form, value):
             data = bytearray(program(kind=2))

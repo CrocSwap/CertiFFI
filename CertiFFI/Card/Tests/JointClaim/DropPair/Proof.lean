@@ -1,0 +1,427 @@
+/- SPDX-License-Identifier: Apache-2.0 -/
+import CertiFFI.Card.Entry.CallSafety.JointHeapRules
+import CertiFFI.Card.Entry.CallSafety.JointHanded
+import CertiFFI.Card.Tests.JointClaim.DropPair.Paths
+import CertiFFI.Card.Tests.JointClaim.DropPair.Code
+/-! Our own example: `struct pair { char *text; size_t length; }; void drop_pair(struct pair *p) { free(p->text); free(p); }`. CONDITIONAL on `free`: assumed, not proved. -/
+noncomputable section
+namespace CertiFFI.Card.Tests.DropPair
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Joint
+set_option autoImplicit false
+def free : Assumption := { entry := .at_ 0x10000260, room := 512, calls := [0x100001a4, 0x100001ac], outside := .system (.takes 0), says := .library .free }
+/-- x0: a pair; its first 8 bytes are the address of the text, or NULL. -/
+abbrev header : Header :=
+  { code := fun _ => code, blocks := [⟨.reg 0, 16, 8, [⟨0, 8, 1, []⟩], .read, false, false⟩], assumed := [free], free18 := true, kept := 18, answer := .void }
+def text (m : header.Held) : BitVec 64 := m.blocks.1.1[0]
+/-- The caller hands over the pair, and the text if there is one. How long the text's block is, nobody has to know: at least 0 bytes. In words: the block at x0 (16 bytes), and the block at the pointer in the first 8 bytes of the pair. -/
+abbrev places : List (Place × Nat) := [(.reg 0, 16), (.stored (.reg 0) 0, 0)]
+/-- The same list written out, for the proof. It differs only for x0 = NULL, and there the claim says nothing: see `handed_same`. -/
+def handed (x : header.Seen) (m : header.Held) : List (BitVec 64 × Nat) := (x.x 0, 16) :: if text m = 0#64 then [] else [(text m, 0)]
+def ending (gone : List (BitVec 64)) : End header := .returns ⟨(), (), ⟨((), ()), (), (), (), (), ()⟩, []⟩ [] gone
+/-- Both blocks were given back. -/
+def value (x : header.Seen) (m : header.Held) : End header := ending (x.x 0 :: if text m = 0#64 then [] else [text m])
+def Statement (v : header.Seen → header.Held → End header) : Prop :=
+  CertifiedJoint header (Choice := Unit) .fixed .back (fun _ => ((), ())) [] [] (fun _ _ => True) (fun _ _ => 544) 544 none (fun _ => exactly v) (handedAt header places)
+theorem header_sound : header.sound 544 = true := by decide +kernel
+theorem places_sound : handedSound header.blocks places = true := by decide +kernel
+theorem handed_same {x : header.Seen} {m : header.Held} (nz : x.x 0 ≠ 0#64) : handedAt header places x m = handed x m := by
+  have field : pointerIn header.blocks x.x m.blocks (.stored (.reg 0) 0) = some (text m) := by
+    exact congrArg some (BitVec.setWidth_eq (text m))
+  show blockAt 16 (some (x.x 0)) ++ (blockAt 0 (pointerIn header.blocks x.x m.blocks (.stored (.reg 0) 0)) ++ []) = _
+  rw [field, List.append_nil]
+  simp only [blockAt, ite_eq_right nz]
+  rfl
+theorem gone_same (x : header.Seen) (m : header.Held) : (handed x m).map (·.1) = x.x 0 :: if text m = 0#64 then [] else [text m] := by
+  unfold handed
+  split <;> rfl
+
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
+open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export IsaWitness.Release.Export
+open CertiFFI.Card.Entry.CallSafety.Claim CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Joint
+open CertiFFI.Card.Entry.CallSafety.Claim.Library (Behind)
+open IsaWitness.Std IsaWitness.Std.Cycle
+open IsaWitness.Forms.Impl IsaWitness.Forms.Impl.Forms
+open KitMem (InFootX)
+open Steps.drop_pair
+set_option maxRecDepth 16000
+set_option maxHeartbeats 2000000
+
+abbrev pair (s : State) := arg 64 s 0
+abbrev blocks (s : State) (m : header.Held) := handed (header.seen s) m
+abbrev calls (s : State) (own : Own) := [Assumption.far 0 own s free]
+abbrev touch (s : State) (m : header.Held) :=
+  header.scope (header.allAreas 0 s () 544 m ++ []) (blocks s m)
+
+variable {E : Env} {s : State} {m : header.Held} {own : Own} {plan : AccessPlan}
+
+theorem noFar (only : OnlyThese plan [code]) : NoFar plan (calls s own) := by
+  intro f mf x row
+  obtain rfl := List.mem_singleton.mp mf
+  obtain ⟨c, mc, i, hi, e⟩ := only _ _ row
+  obtain rfl := List.mem_singleton.mp mc
+  have outside : ∀ i : Fin code.text.count, (0x10000260#64) ≠ Layout.pc code.pc code.text i := by
+    decide +kernel
+  exact outside ⟨i, hi⟩ e
+
+theorem pair_mem : (pair s, 16) ∈ blocks s m := List.mem_cons_self
+
+theorem text_due (heap : HeapGiven own E (blocks s m)) (st : own.Starts (blocks s m)) :
+    text m = 0 ∨ own.Ours [] (text m) := by
+  by_cases zero : text m = 0#64
+  · exact .inl zero
+  · refine .inr ((heap.accounted st).ours (n := 0) ?_)
+    unfold blocks handed
+    rw [ite_eq_right zero]
+    exact List.mem_cons_of_mem _ List.mem_cons_self
+
+theorem pair_after {c : Call} (heap : HeapGiven own E (blocks s m)) (st : own.Starts (blocks s m))
+    (first : arg 64 c.first 0 = text m)
+    (go : own.GoesOn [] c (.system (.takes 0))) : own.Ours [c] (pair s) := by
+  obtain ⟨j, g, all⟩ := (heap.accounted st).ours pair_mem
+  refine ⟨j, ?_, all⟩
+  by_cases zero : arg 64 c.first 0 = 0
+  · exact ((go.1 zero).2 _ _).mpr g
+  · refine ((go.2 zero).2 _ _).mpr ⟨g, ?_⟩
+    have once := heap.once
+    have nz : text m ≠ 0#64 := first ▸ zero
+    unfold blocks handed at once
+    rw [ite_eq_right nz, List.map_cons, List.nodup_cons] at once
+    rw [first]
+    exact fun e => once.1 (List.mem_singleton.mpr e)
+
+theorem both_gone {v t u d : State} (first : arg 64 v 0 = text m)
+    (second : arg 64 u 0 = pair s) (nz : pair s ≠ 0#64) :
+    let h : History := [⟨0,u,d⟩, ⟨0,v,t⟩]
+    header.news h = [] ∧ header.still (blocks s m) h = [] ∧ header.gone (blocks s m) h = blocks s m := by
+  have e : (header.seen s).x 0 = pair s := rfl
+  by_cases zero : text m = 0#64
+  · simp [Header.news, Header.still, Header.gone, Header.took, blocks, handed, e,
+      header, free, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
+  · 
+    simp [Header.news, Header.still, Header.gone, Header.took, blocks, handed, e,
+      header, free, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
+
+abbrev frameBase (s : State) := s.regs.SP_EL0 - BitVec.ofNat 64 32
+abbrev entryOut (s : State) (m : header.Held) := path0.out image (initial s) (text m)
+
+theorem saved19 (s : State) :
+    (path0.after1 image (initial s)).g[19] = s.regs.gpr[19] := by
+  change (s.regs.gpr.setIfInBounds 29 _)[19] = _
+  simp
+
+theorem pair_addr (s : State) :
+    baseOf (path0.after3 image (initial s)).g (path0.after3 image (initial s)).sp 0 +
+      BitVec.ofInt 64 0 = pair s := by
+  change (((s.regs.gpr.setIfInBounds 29 _).setIfInBounds 19 _)[0]) + 0#64 = s.regs.gpr[0]
+  simp
+
+theorem after_copy (w : StateSnap) :
+    (path1.out image w).g = w.g.setIfInBounds 0 w.g[19] := by
+  unfold path1.out path1.after6
+  rw [Transfer.copyX _ _ _ (by decide)]
+  rfl
+
+theorem entry_regs (s : State) (m : header.Held) :
+    (entryOut s m).g[0] = text m ∧ (entryOut s m).g[19] = pair s ∧
+      ∀ j (hj : j < 31), 20 ≤ j → j < 29 → (entryOut s m).g[j] = s.regs.gpr[j] := by
+  have val : (entryOut s m).g =
+      (((path0.after1 image (initial s)).g.setIfInBounds 19
+        (path0.after1 image (initial s)).g[0]).setIfInBounds 0 (text m)) := by
+    unfold entryOut path0.out path0.after4 path0.after3
+    rw [Transfer.copyX _ _ _ (by decide), Transfer.loadX]
+    rfl
+  rw [val]
+  have prev : ∀ j (hj : j < 31), j ≠ 29 →
+      (path0.after1 image (initial s)).g[j] = s.regs.gpr[j] := by
+    intro j hj ne
+    change (s.regs.gpr.setIfInBounds 29 _)[j] = _
+    simp [Ne.symm ne]
+  refine ⟨by simp, ?_, ?_⟩
+  · simp
+    exact prev 0 (by decide) (by decide)
+  · intro j hj lo hi
+    simp (disch := omega) only [Vector.getElem_setIfInBounds_ne]
+    exact prev _ _ (by omega)
+
+theorem restored (w : StateSnap)
+    (same : ∀ j (hj : j < 31), 20 ≤ j → j < 29 → w.g[j] = s.regs.gpr[j]) :
+    let finish := path2.out image w s.regs.gpr[19] s.regs.gpr[29] s.regs.gpr[30]
+    ∀ j (hj : j < 31), 19 ≤ j → finish.g[j] = s.regs.gpr[j] := by
+  intro finish j hj lo
+  have val : finish.g = ((w.g.setIfInBounds 19 s.regs.gpr[19]).setIfInBounds 29
+      s.regs.gpr[29]).setIfInBounds 30 s.regs.gpr[30] := by
+    unfold finish path2.out path2.after9 path2.after8
+    rw [Transfer.loadX]
+  rw [val]
+  by_cases a : j = 19
+  · subst j; simp
+  by_cases b : j = 29
+  · subst j; simp
+  by_cases c : j = 30
+  · subst j; simp
+  simp (disch := omega) only [Vector.getElem_setIfInBounds_ne]
+  exact same j hj (by omega) (by omega)
+
+theorem loc0 (s : State) :
+    (initial s).sp + LoadStore.StpPre.offset ⟨1, 124, 30, 31, 29⟩ =
+      frameBase s + BitVec.ofNat 64 0 :=
+  FrameSlots.move (FrameSlots.top _ 32) (by decide +kernel)
+
+theorem stack_at (s : State) (m : header.Held) : (entryOut s m).sp = frameBase s :=
+  (loc0 s).trans (BitVec.add_zero _)
+
+theorem loc2 (s : State) :
+    baseOf (path0.after1 image (initial s)).g (path0.after1 image (initial s)).sp 31 +
+      BitVec.ofInt 64 16 = frameBase s + BitVec.ofNat 64 16 :=
+  FrameSlots.move (loc0 s) (by decide +kernel)
+
+structure Slots (s : State) (V : Bytes) : Prop where
+  fp : Saved.Spill V (frameBase s + BitVec.ofNat 64 0) 8 s.regs.gpr[29]
+  lr : Saved.Spill V (frameBase s + BitVec.ofNat 64 8) 8 s.regs.gpr[30]
+  x19 : Saved.Spill V (frameBase s + BitVec.ofNat 64 16) 8 s.regs.gpr[19]
+
+theorem entry_memory (s : State) (m : header.Held) :
+    Slots s (entryOut s m).V ∧ Versions.Effect (memory s) (entryOut s m).V (frameBase s) 32 := by
+  have saved := FrameSlots.storePair (V := (initial s).V)
+    ((Versions.storeReg (initial s).g 29 (by decide)).trans rfl)
+    ((Versions.storeReg (initial s).g 30 (by decide)).trans rfl) (loc0 s)
+  have view : (entryOut s m).V = patch (path0.after1 image (initial s)).V
+      (baseOf (path0.after1 image (initial s)).g (path0.after1 image (initial s)).sp 31 +
+        BitVec.ofInt 64 16) 8
+      (fun j => (Sail.BitVec.castWidth (m := 8 * 8) (IsaWitness.Forms.Impl.LdstKit.storeData
+        64 19 (KitL1.onGpr (path0.after1 image (initial s)).g))).extractLsb' (8 * j) 8) := rfl
+  rw [view]
+  refine ⟨⟨FrameSlots.carry saved.1 (by decide) (by decide) (loc2 s) _,
+    FrameSlots.carry saved.2 (by decide) (by decide) (loc2 s) _,
+    FrameSlots.storeWord ((Versions.storeReg _ 19 (by decide)).trans (saved19 s)) (loc2 s)⟩, ?_⟩
+  refine FrameSlots.effect ?_ (by decide) (by decide) (loc2 s) _
+  have v : (path0.after1 image (initial s)).V =
+      patch (initial s).V ((initial s).sp + LoadStore.StpPre.offset ⟨1,124,30,31,29⟩) 16
+        (fun j => (KitStp.stpLE (IsaWitness.Forms.Impl.LdstKit.storeData 64 29 (KitL1.onGpr (initial s).g))
+          (IsaWitness.Forms.Impl.LdstKit.storeData 64 30 (KitL1.onGpr (initial s).g))).extractLsb' (8 * j) 8) := rfl
+  rw [v]
+  exact FrameSlots.effect (fun _ _ => rfl) (by decide) (by decide) (loc0 s) _
+
+theorem Slots.after {out w : StateSnap} {changes : BitVec 64 → Prop}
+    (h : Slots s out.V) (after : AfterHeap 512 out changes w) (sp : out.sp = frameBase s)
+    (grant : ByteBudget E s (frameBase s) 32)
+    (clear : ∀ q, changes q → ¬ InFootX (frameBase s) 32 q) : Slots s w.V :=
+  ⟨after.slot sp grant (by decide) clear (by decide) h.fp,
+   after.slot sp grant (by decide) clear (by decide) h.lr,
+   after.slot sp grant (by decide) clear (by decide) h.x19⟩
+
+def Clear (own : Own) (s : State) := ∀ q, Library.Stack (32 + 512) s q → ¬ own.whole q
+
+theorem stack_clear (away : AwayOr own 544 s (blocks s m) (header.allAreas 0 s () 544 m)) :
+    Clear own s := fun q hit => away.1 _ List.mem_cons_self q hit
+
+theorem stack_scope (clear : Clear own s) (l : own.Accounted [] (blocks s m))
+    (h : History) {p : BitVec 64} {n a : Nat}
+    (span : CertiFFI.Card.Interrupt.SpanAt (InFootX (frameBase s) 32) p n a) :
+    CertiFFI.Card.Interrupt.SpanAt (touch s m h) p n a := by
+  refine ⟨span.low, span.aligned, ?_⟩
+  intro i hi
+  have hit := Library.frame_stack (s := s) (F := 32) (room := 512) (span.covers i hi)
+  refine .inl ⟨⟨⟨true, below s 544, 544⟩, List.mem_append_left _ List.mem_cons_self, hit⟩, ?_⟩
+  rintro ⟨b, mb, x⟩
+  obtain ⟨j, le, _, _, whole⟩ := l.given b mb
+  exact clear _ hit (whole _ (heap_prefix le x))
+
+abbrev pairBlock : Block := ⟨.reg 0, 16, 8, [⟨0, 8, 1, []⟩], .read, false, false⟩
+
+theorem read_pair (clear : Clear own s) (l : own.Accounted [] (blocks s m))
+    (given : BlockGiven pairBlock E s m.blocks.1) :
+    CertiFFI.Card.Interrupt.SpanAt (touch s m []) (pair s) 8 8 ∧
+    ReadOK s (path0.after3 image (initial s)).V (pair s) 8 (text m) := by
+  have low : (pair s).toNat + 16 ≤ 2^55 := given.low
+  have small : (pair s).toNat + 8 ≤ 2^55 := by omega
+  obtain ⟨grant, read, _⟩ := given.read (.inl rfl)
+  have view : Versions.wordView (memory s) (pair s + BitVec.ofNat 64 0) 8 (text m) :=
+    read.1 0 (by decide)
+  rw [BitVec.add_zero] at view
+  have mem : (pair s, 16) ∈ header.mine (blocks s m) [] := by
+    simpa [Header.mine, Header.news, Header.still, Header.took, filter_all_blocks] using
+      (pair_mem (s := s) (m := m))
+  refine ⟨⟨small, given.aligned, fun i hi => .inr ⟨_, mem, i, by show i < 16; omega, rfl⟩⟩,
+    ⟨?_, fun i hi => grant.normal i (by show i < 16; omega), small⟩⟩
+  intro i hi
+  obtain ⟨j, le, _, _, whole⟩ := l.given _ pair_mem
+  have whole' := whole _ (heap_prefix le (q := pair s + BitVec.ofNat 64 i)
+    ⟨i, by show i < 16; omega, rfl⟩)
+  exact (Library.outside_frame (room := 512) (entry_memory s m).2 _
+    (fun h => clear _ h whole')).trans (view i hi)
+
+def OutsideFrame (own : Own) (s : State) (V : Bytes) : Prop :=
+  ∀ q, KitMem.Untagged q → (memory s q).isSome = true → ¬ own.whole q →
+    ¬ Library.Stack (32 + 512) s q → V q = memory s q
+
+structure SavedFrame (own : Own) (s : State) (w : StateSnap) : Prop where
+  sp : w.sp = frameBase s
+  saved : ∀ j (hj : j < 31), 20 ≤ j → j < 29 → w.g[j] = s.regs.gpr[j]
+  slots : Slots s w.V
+  far : OutsideFrame own s w.V
+
+theorem saved_entry (own : Own) (s : State) (m : header.Held) :
+    SavedFrame own s (entryOut s m) :=
+  ⟨stack_at s m, (entry_regs s m).2.2, (entry_memory s m).1,
+    fun q _ _ _ => Library.outside_frame (room := 512) (entry_memory s m).2 q⟩
+
+theorem SavedFrame.copy {w : StateSnap} (a : SavedFrame own s w) :
+    SavedFrame own s (path1.out image w) := by
+  refine ⟨a.sp, ?_, a.slots, a.far⟩
+  intro j hj lo hi
+  rw [after_copy]
+  simp (disch := omega) only [Vector.getElem_setIfInBounds_ne]
+  exact a.saved j hj lo hi
+
+abbrev FreeHolds (own : Own) (E : Env) (s : State) (m : header.Held) :=
+  free.Holds () header.caller 0 own E s [code] (calls s own) (touch s m) 0
+
+theorem free_call {origin : State} {h : History} {w : StateSnap} {Done : History → State → Prop}
+    {pc x : BitVec 64} {offset : Nat}
+    (good : E.Safe) (det : CodeDet E.code) (assume : FreeHolds own E s m)
+    (site : Library.Site plan E [0x10000260] s pc 0x10000260 512 w)
+    (place : offset ∈ free.calls) (atPC : pc = 0 + BitVec.ofNat 64 offset)
+    (clear : Clear own s) (grant : ByteBudget E s (frameBase s) 32)
+    (frame : SavedFrame own s w) (tidy : own.Tidy h) (within : own.Within h)
+    (arg0 : w.g[0] = x) (due : x = 0 ∨ own.Ours h x)
+    (post : ∀ v t z, arg 64 v 0 = x → own.GoesOn h ⟨0,v,t⟩ (.system (.takes 0)) →
+      SavedFrame own s z → z.g[19] = w.g[19] →
+      HeapRest plan E (touch s m) (calls s own) own Done s t (⟨0,v,t⟩ :: h) (pc + 4#64) z) :
+    HeapRest plan E (touch s m) (calls s own) own Done s origin h pc w := by
+  obtain ⟨_, _, ask⟩ := assume (show (0x10000260 : BitVec 64) ≠ 0#64 by decide)
+  have atEntry (v : State) (e : PathCall.Entry E 0x10000260 pc origin w v) :
+      arg 64 v 0 = x := (e.regs.regs 0 (by decide) (by decide)).trans arg0
+  have owes (v : State) (e : PathCall.Entry E 0x10000260 pc origin w v) :
+      own.OwesBlock h v (.system (.takes 0)) := by
+    show arg 64 v 0 = 0 ∨ own.Ours h (arg 64 v 0)
+    rwa [atEntry v e]
+  refine HeapRest.call (k := 0) (distance := 0x10000260) (c := free.contract () header.caller 0 own h)
+    (f := free.far 0 own s) good det site rfl rfl rfl rfl ?_
+    (fun q l => clear q (Library.lent_in frame.sp l)) tidy within ?_ ?_ ?_
+  · rw [atPC]
+    exact List.mem_map.mpr ⟨offset, place, rfl⟩
+  · intro v came owed c changes
+    rw [atPC] at came
+    exact ask .call offset place h v came owed c (fun _ => changes)
+  · intro v e
+    exact ⟨⟨trivial, owes v e⟩, owes v e, fun _ hit => hit.imp_right Or.inl⟩
+  · intro v t z e _ go _ _ after
+    have lib : ∀ q, (free.contract () header.caller 0 own h).Changes v q → own.whole q :=
+      fun q hit => hit.elim (within q) (fun b => (owes v e).taken_whole tidy b)
+    refine post v t z (atEntry v e) go ⟨after.sp.trans frame.sp, ?_,
+      frame.slots.after after frame.sp grant (fun q change inside =>
+        clear q (Library.frame_stack inside) (lib q change)),
+      after.far frame.sp lib frame.far⟩ (after.saved 19 (by decide) (by decide) (by decide))
+    intro j hj lo hi
+    exact (after.saved j hj (by omega) (by omega)).trans (frame.saved j hj lo hi)
+
+theorem works_written : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ => 544) none
+    (exactly value) handed := by
+  refine ⟨nofun, ?_⟩
+  intro plan E s l good det start own hid m hs prem
+  obtain ⟨_, ⟨assume, _⟩, _, ⟨_, _, _, _, _, given, _⟩, _, lent, _, library, away, init⟩ := prem
+  have bg : BlockGiven pairBlock E s m.blocks.1 := given.1
+  have nz : pair s ≠ 0 := bg.some
+  obtain ⟨heap, only⟩ := init.1 rfl
+  have heap : HeapGiven own E (blocks s m) := heap
+  have st : own.Starts (blocks s m) := (library rfl).2
+  have clear := stack_clear (s := s) (m := m) (own := own) (away rfl)
+  have stack : StackGiven (32 + 512) E s := lent (show (544 : Nat) ≠ 0 by decide)
+  have grant := Library.StackGiven.frame stack (by decide) (by decide)
+  have apart := noFar (own := own) (s := s) only
+  have src := heap.accounted st
+  have ask : FreeHolds own E s m := assume
+  have there : ∃ word, E.code 0x10000260 word :=
+    (ask (show (0x10000260 : BitVec 64) ≠ 0#64 by decide)).1
+  have a0 := FrameSlots.grantAt grant 0 16 16 (by decide) (by decide) (by decide) (loc0 s)
+  have a2 := FrameSlots.grantAt grant 16 8 8 (by decide) (by decide) (by decide) (loc2 s)
+  obtain ⟨a4, r4⟩ := read_pair clear src bg
+  intro n ours all _ low link
+  refine HeapRest.start (own := own) (scope := touch s m) (fars := calls s own) start (startSnap s) ?_
+  refine HeapRest.path apart (path0.body (img := image) l good det s _ (initial s) (text m)
+    (stack_scope clear src [] a0.1) (FrameSlots.aligned grant 2 (by decide) (FrameSlots.top _ 32))
+    a0.2 (stack_scope clear src [] a2.1) a2.2 (FrameSlots.aligned grant 0 (by decide) (loc0 s))
+    (by rw [pair_addr]; exact a4) (by rw [pair_addr]; exact r4)) ?_
+  have site5 := Library.Site.of (library := [0x10000260]) (target := 0x10000260) (i := 5)
+    l good (by decide +kernel) there List.mem_cons_self stack (stack_at s m)
+    (by decide) (by decide) (by decide)
+  refine free_call (offset := 0x100001a4) good det ask site5 (by decide) (by decide +kernel)
+    clear grant (saved_entry own s m) heap.tidy st.within (entry_regs s m).1 (text_due heap st) ?_
+  intro v t w first go after x19
+  have due : own.OwesBlock [] v (.system (.takes 0)) := by
+    show arg 64 v 0 = 0 ∨ own.Ours [] (arg 64 v 0)
+    rw [first]
+    exact text_due heap st
+  have firstGo : own.GoesOn [] ⟨0,v,t⟩ (.system (.takes 0)) := go
+  refine HeapRest.path apart (path1.body (img := image) l good det t _ w) ?_
+  have site7 := Library.Site.of (library := [0x10000260]) (target := 0x10000260) (i := 7)
+    l good (by decide +kernel) there List.mem_cons_self stack after.copy.sp
+    (by decide) (by decide) (by decide)
+  have pair0 : (path1.out image w).g[0] = pair s := by
+    rw [after_copy]
+    simpa using x19.trans (entry_regs s m).2.1
+  refine free_call (offset := 0x100001ac) good det ask site7 (by decide) (by decide +kernel)
+    clear grant after.copy (firstGo.tidy heap.tidy) (firstGo.within heap.tidy st.within due)
+    pair0 (.inr (pair_after heap st first firstGo)) ?_
+  intro u d z second _ saved _
+  let h : History := [⟨0,u,d⟩, ⟨0,v,t⟩]
+  refine HeapRest.grant grant (fun q b => clear q (Library.frame_stack b)) ?_
+  intro grant'
+  have sp8 : z.sp = frameBase s + BitVec.ofNat 64 0 :=
+    saved.sp.trans (BitVec.add_zero _).symm
+  have loc8 : baseOf z.g z.sp 31 + BitVec.ofInt 64 16 = frameBase s + BitVec.ofNat 64 16 :=
+    FrameSlots.move sp8 (by decide +kernel)
+  have a8 := FrameSlots.grantAt grant' 16 8 8 (by decide) (by decide) (by decide) loc8
+  have a9 := FrameSlots.grantAt grant' 0 16 8 (by decide) (by decide) (by decide) sp8
+  refine HeapRest.path apart (path2.body (img := image) l good det d _ z s.regs.gpr[19]
+    s.regs.gpr[29] s.regs.gpr[30] (stack_scope clear src h a8.1)
+    (FrameSlots.readWord grant' (by decide) loc8 saved.slots.x19)
+    (FrameSlots.aligned grant' 0 (by decide) sp8) (stack_scope clear src h a9.1)
+    (FrameSlots.aligned grant' 0 (by decide) sp8)
+    (FrameSlots.readPair grant' (by decide) sp8 saved.slots.fp saved.slots.lr)) ?_
+  have regs := restored z saved.saved
+  refine HeapRest.finish good det (Layout.checkedRet l (i := 10) (by decide +kernel)) low
+    ((regs 30 (by decide) (by decide)).trans link) ?_
+  intro endState stop floats stays snap
+  classical
+  let V : Bytes := fun q => if KitMem.Untagged q then z.V q else memory s q
+  obtain ⟨news, still, gone⟩ := both_gone (t := t) (d := d) first second nz
+  have tells : header.Tells (blocks s m) h endState V [] ((blocks s m).map Prod.fst) := by
+    unfold Header.Tells
+    rw [show header.allocates = true by rfl]
+    exact ⟨by rw [news]; exact .refl _, by rw [gone], nofun⟩
+  refine ⟨nofun, fun _ => follows_none rfl .., _, rfl, fun _ => ⟨stop, floats⟩, (path2.out image z s.regs.gpr[19] s.regs.gpr[29] s.regs.gpr[30]).g, V, Eq.mp (congrArg (header.Tells (blocks s m) h endState V []) (gone_same (header.seen s) m)) tells,
+    ?_, ?_, by simp [AllPoint], trivial, nofun, trivial, trivial, ?_, ?_⟩
+  · rw [show hs = blocks s m from rfl, still]
+    refine ⟨stays.trans (.ofWalks snap.1), snap.2.1, ?_, trivial, ?_⟩
+    · refine snap.2.2.1.trans ?_
+      change z.sp + BitVec.ofInt 64 32 = _
+      rw [saved.sp]
+      exact BitVec.sub_add_cancel _ _
+    · intro q lo
+      exact (snap.2.2.2.2 q lo).trans (ite_eq_left lo).symm
+  · intro j hj ge ne
+    exact regs j hj (by have : 18 ≤ j := ge; omega)
+  · rw [show hs = blocks s m from rfl, still]
+    intro q has outside no
+    by_cases lo : KitMem.Untagged q
+    · rw [show V q = z.V q from ite_eq_left lo]
+      exact saved.far q lo has (fun whole => by obtain ⟨_, mb, _⟩ := no rfl whole; cases mb)
+        (fun stk => outside _ (List.mem_append_left _ List.mem_cons_self) rfl stk)
+    · exact ite_eq_right lo
+  · rw [show hs = blocks s m from rfl, gone]
+    exact ⟨V, fun _ _ => rfl, ⟨.inl rfl, trivial⟩, trivial, trivial, trivial, trivial, trivial⟩
+
+theorem works : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ => 544) none (exactly value) (handedAt header places) := by
+  refine ⟨works_written.1, ?_⟩
+  intro plan E s l good det start own hid m hs prem
+  have nz : (header.seen s).x 0 ≠ 0#64 := prem.2.2.2.1.2.2.2.2.2.1.1.some
+  have e : hs = header.handed (handed (header.seen s) m) := congrArg header.handed (handed_same nz)
+  have w := works_written.2 plan E s l good det start own hid m
+  rw [← e] at w
+  exact w prem
+
+end CertiFFI.Card.Tests.DropPair
+end

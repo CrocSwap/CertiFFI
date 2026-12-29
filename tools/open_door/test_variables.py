@@ -110,6 +110,33 @@ class Reader(unittest.TestCase):
                           ("g_bss", 0x60494200, 4, ".bss", True),
                           ("g_ro", 0x60412000, 8, ".rodata", False)])
 
+    def test_a_segment_with_nothing_in_the_file(self):
+        # Only variables that start as 0: the offset of the segment may lie behind the end of the file.
+        from tools.open_door.shifted import LOAD, R, W, X
+        bss = [("g_bss", variables.STT_OBJECT, 6, 0x60494200, 4)]
+        def of(size):
+            return build_elf(symbols=bss, segments=[(LOAD, R | X, 0x1000, 0x60401000, 0x60401000, 0x100, 0x100, 0x1000),
+                                                    (LOAD, R | W, 0x900000, 0x60494000, 0x60494000, size, 0x400, 0x1000)])
+        got, = read(of(0), [("g_bss", True)], [("f", 0x60401000, 4)])
+        self.assertEqual((got.at, got.size, got.can_write), (0x60494200, 4, True))
+        with self.assertRaisesRegex(ValueError, "don't fit the file"):
+            read(of(8), [("g_bss", True)])
+
+    def test_a_page_with_a_segment_that_cannot_be_read(self):
+        # Linux gives a whole page the rights of the segment that it maps last.
+        from tools.open_door.shifted import LOAD, R, W, X
+        first = [(LOAD, R | X, 0x1000, 0x60401000, 0x60401000, 0x100, 0x100, 0x1000), (LOAD, R, 0x2000, 0x60412000, 0x60412000, 0x100, 0x100, 0x1000)]
+        def of(rights, at, size):
+            return build_elf(symbols=[("g_ro", variables.STT_OBJECT, 2, 0x60412000, 8)], segments=[*first, (LOAD, rights, 0x2800, at, at, size, 0x100, 0x1000)])
+        for size in (0, 0x40):
+            for rights in (0, X, W):
+                with self.subTest(rights=rights, size=size):
+                    for at in (0x60412800, 0x6041a800):         # In its page of 4096 bytes, and only in that of 65536
+                        with self.assertRaisesRegex(ValueError, "g_ro shares a page of 65536 bytes with a segment that cannot be read"):
+                            read(of(rights, at, size), [("g_ro", False)])
+                    read(of(rights, 0x60422800, size), [("g_ro", False)])
+            read(of(R, 0x60412800, size), [("g_ro", False)])
+
     def test_the_static_reader_takes_no_moved_file(self):
         with self.assertRaisesRegex(ValueError, "position-independent"):
             variables.StaticFile(build_elf(e_type=3, symbols=[("x", variables.STT_OBJECT, 6, 0x60494200, 8)]))

@@ -228,7 +228,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             loads.extend(values)
             new = "_after" if outer else f"({name} img {pre}{''.join(' '+d for d in loads)})"
             data, required, rhs, proof = loop_pair.render(i, row, prev, new, scope, i in program.byte_aligned_loads,
-                                                             far=program.separate and far_store(row))
+                                                             far=program.separate and far_store(row), wide=program.open_frame)
             args += "".join(f" ({d} : BitVec {bits})" for d, bits in data)
             needs.extend(required)
             proof += f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
@@ -259,7 +259,7 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
                                      data=data, scope=scope, name=f"mem{i}", stack=f"stack{i}",
                                      byte_aligned=byte_aligned, frame=frame)
             if far:
-                proof = word_checks.any_address(i, "  "+proof.strip(), address=address, size=size, alignment=size,
+                proof = word_checks.any_address(i, "  "+proof.strip(), address=address, size=size, alignment=alignment,
                                                 scope=scope, pre=prev, post=within)
             proof = "  " + proof.strip() + f"\n  obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := mem{i} {state} {at} {snap}"
         elif row.flow == "next":

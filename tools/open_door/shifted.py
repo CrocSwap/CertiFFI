@@ -9,8 +9,7 @@ table. This script has read them all, and each lies in a segment that is not cod
 import functools
 import struct
 
-from tools.open_door import stack_guard, stubs
-
+from tools.open_door import naming, stack_guard, stubs
 TRUST = " ".join(__doc__.split("\n\n")[1].split())
 HOW = ("Linux may load this file at any address. Read docs/by-hand/any-address.md first: the statement begins with `Claim.Anywhere`, and for a function that signs its "
        "return address there are the claims FrameSigned and Memory.WorksSigned, which the list of claim texts does not name.")
@@ -84,7 +83,7 @@ class File:
         need(self.loads and self.loads[0][0] < 4096, "the first load segment doesn't begin in the first page")
         end = 0
         for at, size, room, place, flags in self.loads:
-            need(at >= end and size <= room and at + room < 2**54 and place + size <= len(data) and (at - place) % 4096 == 0,
+            need(at >= end and size <= room and at + room < 2**54 and (not size or place + size <= len(data)) and (at - place) % 4096 == 0,
                  "the load segments overlap, are out of order or don't fit the file")
             need(not flags & X or not flags & W, "a load segment can be written and executed")
             end = at + room
@@ -130,6 +129,8 @@ class File:
 
     def changed(self, segments):
         """Refuse unless each entry of the relocation tables, found as the loader finds them, lies in a segment without code."""
+        self.again = False                  # May a function call itself, also through others? Only the joint claim has room for that.
+        self.assumed = ()                   # Functions of this file that the joint claim assumes by a description. Their code is not read.
         self.relocations, self.written, self.tags = [], [], {}    # (place, kind, symbol, addend); (start, size) of all that the loader writes.
         self.jump_slots, self.irelative = set(), {}      # The places with the address of a function of another file, and {place: chooser}.
         found = [s for s in segments if s[0] == DYNAMIC]
@@ -195,20 +196,51 @@ class File:
             need(any(start <= at and at + size <= start + room and flags & W for start, _, room, _, flags in self.loads),
                  f"the loader writes {size} bytes at {at:#x}, which is code or not in a segment that can be written")
 
-    def names(self):
-        """(name, address, size, section) of each function that the file defines, without a section for a chooser: from the table of all symbols, or, if it was
-        removed, from the table of those that other files can use."""
+    @functools.cached_property
+    def symbols(self):
+        """Read local file ownership independently of naming.table. Prefer the full table."""
         for wanted in (2, 11):
-            for _, kind, _, _, start, size, link, _, _, stride in self.sections:
-                if kind != wanted:
-                    continue
+            rows = []
+            tables = [h for h in self.sections if h[1] == wanted]
+            for _, _, _, _, start, size, link, _, _, stride in tables:
                 need(stride == 24 and size % 24 == 0 and link < len(self.sections), "a table of symbols has a wrong form")
                 _, _, _, _, texts, length, *_ = self.sections[link]
+                need(texts + length <= len(self.data), "a table of names is cut off")
                 texts = self.data[texts:texts + length]
+                source = None
                 for label, info, _, section, at, size in table(self.data, start, 24, size // 24, "<IBBHQQ"):
-                    if info & 15 in (2, 10) and 0 < section < len(self.sections):
-                        yield texts[label:texts.find(b"\0", label)].decode("utf-8", "replace"), at, size, section if info & 15 == 2 else None
-                return
+                    end = texts.find(b"\0", label)
+                    need(end >= 0, "invalid symbol name")
+                    text = texts[label:end].decode("utf-8", "surrogateescape")
+                    if info & 15 == 4:
+                        source = text or None
+                    elif info & 15 in (2, 10) and 0 < section < len(self.sections):
+                        rows.append((text, at, size, section if info & 15 == 2 else None, source if info < 16 else None))
+            if tables:
+                return rows
+        return []
+
+    def names(self):
+        """Function name, address, size and section (None for a chooser)."""
+        return (row[:4] for row in self.symbols)
+
+    def resolve(self, name):
+        if isinstance(name, naming.Span):
+            from .ranges import independent
+            return independent(self.sections, name)
+        symbol = getattr(name, "symbol", name)
+        file, address = getattr(name, "file", None), getattr(name, "at", None)
+        found = {(at, size, section) for n, at, size, section, source in self.symbols
+                 if n == symbol and (file is None or source == file) and (address is None or address == at)}
+        if isinstance(name, naming.Named):
+            if len(found) != 1:
+                naming.choose(self.data, name)
+                raise naming.Differ(name)
+            at, size, section = next(iter(found))
+            if naming.choose(self.data, name)[:3] != (section, at, size):
+                raise naming.Differ(name)
+        need(len(found) == 1, f"the file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
+        return found.pop()
 
     def section_names(self):
         """Section name for each entry of self.sections, or empty strings if unavailable."""
@@ -324,19 +356,29 @@ class File:
         slot = self.stub_slot(address)
         return tuple(sorted(self.choosers().get(self.irelative[slot], ()))) if slot in self.irelative else ()
 
+    def guard(self, target, begin, library=()):
+        """Refuse a chooser, and a stub unless `library` allows it, before any name is looked up. True: a stub that may be called.
+        `library`: the functions of other libraries that may be called through a stub, None for any; `called` compares the name."""
+        end = "For a file that is loaded at any address this is not supported yet"
+        slot, section = self.stub_slot(target), self.section_at(target)
+        _, choosers, known_stubs = self.known
+        by_chooser = slot in self.irelative or section == ".iplt" or target in choosers
+        who = self.chooser_at(target) or sorted(choosers.get(target, ()))
+        need(not by_chooser, f"{begin} {' or '.join(map(naming.shown, who)) or f'the stub at {target:#x}'}, a function chosen by the loader (GNU_IFUNC). {end}")
+        by_stub = slot in self.jump_slots or section in STUBS or target in known_stubs
+        if by_stub and (library is None or library):
+            return True
+        need(not by_stub,
+             f"{begin} a stub for another library (@plt) at {target:#x}. For a file that is loaded at any address, only a direct call of a function in the same file is supported")
+        return False
+
     def called(self, name, at, i, count, target, callees, path=(), library=(), tail=False):
         """The function of this file that instruction `i` of `name` calls with a plain BL, one of `callees`. With `callees` None any function of
         the file will do. ValueError for every other target. `path`: the calls that lead to `name`, itself last.
         `tail`: the instruction is a plain B out of the function, a tail call: what it reaches returns to the caller of `name`.
         `library`: the functions of other libraries that may be called through a stub, None for any. For such a call the answer is a Stub."""
         begin, end = f"instruction {i} of {name} " + ("leaves the function by a plain branch (a tail call) to" if tail else "calls"), "For a file that is loaded at any address this is not supported yet"
-        slot, section = self.stub_slot(target), self.section_at(target)
-        entries, choosers, known_stubs = self.known
-        by_chooser = slot in self.irelative or section == ".iplt" or target in choosers
-        who = self.chooser_at(target) or sorted(choosers.get(target, ()))
-        need(not by_chooser, f"{begin} {' or '.join(who) or f'the stub at {target:#x}'}, a function chosen by the loader (GNU_IFUNC). {end}")
-        by_stub = slot in self.jump_slots or section in STUBS or target in known_stubs
-        if by_stub and (library is None or library):
+        if self.guard(target, begin, library):
             try:
                 stub = stubs.at(self, target)
             except ValueError as why:
@@ -344,17 +386,27 @@ class File:
             need(library is None or stub.name in library, f"{begin} {stub}, which was not given with --library. Give --library {stub.name} to allow this call")
             need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
             return stub
-        need(not by_stub,
-             f"{begin} a stub for another library (@plt) at {target:#x}. For a file that is loaded at any address, only a direct call of a function in the same file is supported")
+        entries = self.known[0]
         names = sorted(entries.get(target, ()))
+        if not names:
+            names = [n for n in callees or () if isinstance(n, naming.Span) and n.at == target]
         need(names, f"{begin} {target:#x}, an address without a function name in this file. {end}")
-        again = [n for n in names if n in path]
-        need(target != at and not again, f"{begin} {(again or [name])[0]}, so the function calls itself ({' -> '.join([*path, (again or [name])[0]])}). This is not supported")
+        naming.extent(naming.table(self.data)[0], target)
+        again = [n for n in path if self.resolve(n)[0] == target]
+        back = target == at or bool(again)
+        need(not back or self.again or callees is None, f"{begin} {(again or [name])[0]}, so the function calls itself ({' -> '.join([*path, (again or [name])[0]])}). This is not supported")
         need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
+        if back:
+            return (again or [name])[0]
         if callees is None:
             return names[0]
-        given = [n for n in names if n in callees]
-        need(given, f"{begin} {' or '.join(names)}, which was not given with --callee. Give --callee {names[0]} to allow this call")
+        if assumed := [n for n in names if n in self.assumed]:
+            return stubs.Inside(assumed[0], target, False)
+        given = [n for n in callees if (self.resolve(n)[0] == target if isinstance(n, naming.Named) else n in names)]
+        if not given:
+            how = naming.hint(self.data, target, (*path, *callees))
+            need(how, f"{begin} {target:#x}, which has no usable function name")
+            raise ValueError(f"{begin} {' or '.join(map(naming.shown, names))}, which was not given with --callee. Give {how} to allow this call")
         need(len(given) == 1, f"{begin} {target:#x}, which has the names {', '.join(given)}: give only one of them with --callee")
         return given[0]
 
@@ -368,17 +420,18 @@ class File:
 
     def read_one(self, name):
         """Address and words of one function whose bytes in memory are those in the file, before its instructions are read."""
-        found = {(at, size, section) for n, at, size, section in self.names() if n == name}
-        need(len(found) == 1, f"the file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
-        (at, size, section), = found
+        at, size, section = self.resolve(name)
+        naming.extent(naming.table(self.data)[0], at)
         need(section, f"{name} is not a function but a chooser (GNU_IFUNC): the loader calls it to learn which function runs")
         need(self.section_names()[section] not in STUBS, f"{name} is a linker stub ({self.section_names()[section]}), not a function")
+        self.guard(at, f"the entry of {name} is")
         need(size and size % 4 == 0 and at % 4 == 0, f"{name} does not consist of whole instructions")
         self.on_code_pages(name, at, size)
         raw = self.bytes(at, size)
         head = self.sections[section]
         need(head[1] == 1 and head[2] & 4 and head[3] <= at and at + size <= head[3] + head[5] and
              self.data[head[4] + at - head[3]:head[4] + at - head[3] + size] == raw, f"{name} does not lie in one code section")
+        naming.agree(self.data, name, at, size // 4)
         return at, list(struct.unpack(f"<{size // 4}I", raw))
 
     def function(self, name, callees=(), ranges=(), library=(), never=(), links=None, registers=False):
@@ -394,7 +447,7 @@ class File:
                 at, words = self.read_one(one)
                 path.append(one)
                 for other in alone(one, words, at, ranges, self, callees, tuple(path), library, never, links, registers or callees is None):
-                    if callees is not None:
+                    if callees is not None and other not in path:
                         visit(other)
                 path.pop()
                 done[one] = at, words
@@ -427,7 +480,8 @@ def function(data, name, ranges=(), callees=()):
 
 
 def _adrp_use(word, rd):
-    """If `word` is 64-bit `ADD Xm, Xrd, #imm` or an unsigned-offset integer load from `[Xrd, #off]`, return (kind, off, width)."""
+    """If `word` is 64-bit `ADD Xm, Xrd, #imm` or an unsigned-offset load from `[Xrd, #off]`, return (kind, off, width).
+    A load into a vector register has a kind of its own: it may read a named constant, not the stack guard and no address from the loader."""
     if (word & 0xff800000) == 0x91000000 and ((word >> 5) & 31) == rd and (word & 31) < 31:
         off = ((word >> 10) & 0xfff) << (12 if (word >> 22) & 1 else 0)
         return "add", off, 1
@@ -435,6 +489,10 @@ def _adrp_use(word, rd):
         size, opc = (word >> 30) & 3, (word >> 22) & 3
         if opc == 1 or (opc == 2 and size < 3) or (opc == 3 and size < 2):
             return "load", ((word >> 10) & 0xfff) << size, 1 << size
+    if (word & 0x3f400000) == 0x3d400000 and ((word >> 5) & 31) == rd:       # LDR of B, H, S, D or Q, unsigned offset
+        size = 4 if word >> 23 & 1 else word >> 30
+        if size < 4 or word >> 30 == 0:
+            return "vector load", ((word >> 10) & 0xfff) << size, 1 << size
     return None
 
 
@@ -512,10 +570,10 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
         if i in stops or file is not None and (to := stack_guard.target(at, i, word)) is not None and stack_guard.fails(file, to):
             continue
         tail = leaves(i, word)
-        plain = word >> 26 == 0b100101 and file is not None and not (ranges and callees is not None and not callees and not library)
+        plain = (word >> 26 == 0b100101 or tail) and file is not None and not (ranges and callees is not None and not callees and not library)
         if plain:
             other = file.called(name, at, i, len(words), goes(i, word), callees, path, library, tail)
-            if not isinstance(other, stubs.Stub) and other not in called:
+            if not isinstance(other, (stubs.Stub, stubs.Inside)) and other not in called:
                 called.append(other)
         call = not plain and word >> 26 == 0b100101 or word & 0xfe000000 == 0xd6000000 and word >> 21 & 0b11 != 0b10
         call = call and not (registers and through_register(word))

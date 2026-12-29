@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import check, listing, paths, shifted, stack_guard, test_shifted
+from . import check, listing, paths, shifted, stack_guard, test_shifted, tricks_guard
 from .test_check import without_lean
 
 ADD, RET = test_shifted.ADD, test_shifted.RET
@@ -251,6 +251,10 @@ class StackGuardTests(unittest.TestCase):
         # 4-byte load at SLOT + 4 (upper half of slot):
         hi = guarded_program([("f", TEXT, (*load_slot(SLOT + 4, 2, 1, 1, TEXT), RET), 0x12, 1)])
         self.refused_fn(r"loads 4 bytes.*8-byte load of the whole slot", hi)
+
+    def test_refuses_the_slot_in_a_vector_register(self):
+        words = (load_slot(SLOT, 3, 1, 1, TEXT)[0], test_shifted.ldr_vec(3, 1, 1, SLOT & 0xfff), RET)
+        self.refused_fn("loads the stack guard slot .* into a vector register", guarded_program([("f", TEXT, words, 0x12, 1)]))
 
     def test_called_function_with_guard_accepted_at_any_depth(self):
         # Plain outer calls guarded callee g (reads slot + calls __stack_chk_fail at end):
@@ -641,6 +645,16 @@ class StackGuardTests(unittest.TestCase):
             self.assertEqual(check.guards(data, edges, code), (None, [], {"k": [], "g": ["k"], "h": ["k"], "f": ["k", "g", "h"]}))
         code["g"] = TEXT, (*load_slot(SLOT, 3, 1, 1, TEXT), RET)
         self.assertEqual(check.guards(guarded_program(), edges, code)[:2], (SLOT, ["g"]))
+
+    def test_wrong_statements_for_the_trials(self):
+        """tricks_guard.py changes one thing in each statement."""
+        text = "def Certificate_ : Prop := CertifiedGuarded false slot [] code (fun base => [OpenDoor.g.code base]) [] []\n  (fun _ _ _ => True) 80 v\n\n"
+        form = tricks_guard.FORM.search(text)
+        cases = tricks_guard.tricks(form[1], form[2], form[3], ["OpenDoor.g.code base"], form[5])
+        right = cases.pop("the right statement with a hole in its proof")[0]
+        self.assertEqual("def Certificate_ : Prop := " + right + "\n\n", text)
+        self.assertEqual(len({s for s, _ in cases.values()} - {right}), len(cases))
+        self.assertEqual(len(cases), 11)
 
     def test_copy_relocation_in_a_file_without_symbols(self):
         file = mock.Mock(tags={}, relocations=[(SLOT, stack_guard.COPY, 1, 0)])

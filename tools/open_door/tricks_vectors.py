@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""MOVI or ADD with a wrong word, and wrong sums: nothing of it may be accepted. Slow (Lean), so not part of the unit tests.
+"""MOVI, ADD or FCMPE with a wrong word, and wrong sums or answers: nothing of it may be accepted. Slow (Lean), so not part of the unit tests.
 
-    python3 -B -m tools.open_door.tricks_vectors [--function clear8|next4] --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
+    python3 -B -m tools.open_door.tricks_vectors [--function clear8|next4|bigger] --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
-The options are as for tricks.py, with the example `clear8`, whose first instruction is `movi v0.4s, #0`, or `next4`, whose third one is
-`add v0.4s, v0.4s, v1.4s`. Each wrong word is tried in five ways. `program`: the program holds it and the files say the right one; `listing`: the
+The options are as for tricks.py, with the example `clear8`, whose first instruction is `movi v0.4s, #0`, `next4`, whose third one is
+`add v0.4s, v0.4s, v1.4s`, or `bigger`, whose first one is `fcmpe d0, d1`. Each wrong word is tried in five ways. `program`: the program holds it and the files say the right one; `listing`: the
 listing holds it and the program does not; `command`: the same with the whole of `check`; `decoding`: the listing names it but keeps the right
 words; `step`: the step theorem says it. `program`, `listing` and `decoding` ask judge.lean alone, with a statement that needs no proof. `step` is
 for Lean itself. For next4 the ADD is also left out of the listing, and the statement is made wrong in one number: `claim` leaves only that
-difference to prove, and in `false` Lean proves that the wrong statements are false. The `honest` cases must be
+difference to prove, and in `false` Lean proves that the wrong statements are false. For bigger the two wrong statements are the comparison with
+its operands exchanged, and `!(b >= a)`, which differs from `a > b` only if a number is a NaN. The `honest` cases must be
 accepted. Each refusal must give its own reason, so an error of another kind, such as a timeout, is never taken for one.
 """
 import argparse
@@ -38,8 +39,8 @@ def once(text, old, new, times=1):
 
 
 # name: the function. at, right: the number of the instruction and its word. wrong: the wrong words. step: writes one of them into the step
-# theorem in Paths.lean. about: what the kernel then computes and finds to be wrong. more: tricks of this example alone.
-Tried = collections.namedtuple("Tried", "name at right wrong step about more")
+# theorem in Paths.lean. about: what the kernel then computes and finds to be wrong. more: tricks of this example alone. returns: for --result.
+Tried = collections.namedtuple("Tried", "name at right wrong step about more returns", defaults=("none",))
 MOVI = "⟨1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩"      # q op a b c mode_hi mode_lo d e f g h rd
 MOVI_SAID = {"width": (MOVI, MOVI.replace("⟨1", "⟨0")), "lanes": (MOVI, "⟨1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0⟩"),
              "register": (MOVI, MOVI.replace("0⟩", "1⟩")), "constant": ("(0x0#128)", "(0x1#128)")}
@@ -57,6 +58,22 @@ def add_step(steps, what):
     at, end = steps.index("namespace vector2"), steps.index("end vector2")
     part = once(steps[at:end], ADD, ADD_SAID[what], 2)
     part = once(part, "Simd.withLoad x 0 (", "Simd.withLoad x 2 (") if what == "target" else part
+    return steps[:at] + part + steps[end:]
+
+
+FCMPE = "⟨1, 1, 0, 0⟩"      # ftype rm rn zero
+READ = "(compareFlags (readDouble x.v 0) (readDouble x.v 1))"
+
+
+def compare_step(steps, what):
+    at, end = steps.index("namespace vector0"), steps.index("end vector0")
+    part = steps[at:end]
+    if what == "exchanged":
+        part = once(once(part, FCMPE, "⟨1, 0, 1, 0⟩"), READ, "(compareFlags (readDouble x.v 1) (readDouble x.v 0))")
+    elif what == "quiet":
+        part = once(part, "SimdRecord.fcmpeDFormula", "SimdRecord.fcmpDFormula")
+    else:
+        part = once(part, FCMPE, "⟨0, 1, 0, 0⟩")
     return steps[:at] + part + steps[end:]
 
 
@@ -78,7 +95,13 @@ EXAMPLES = {
                     "source": 0x4EA18440,        # add v0.4s, v2.4s, v1.4s
                     "target": 0x4EA18402},       # add v2.4s, v0.4s, v1.4s: v0, which is stored, keeps the old numbers
                    add_step, lambda what: "AddVector.encode",
-                   ["listing: left out", "command: left out", *(f"claim: {c}" for c in CLAIMS), "false: all three"])}
+                   ["listing: left out", "command: left out", *(f"claim: {c}" for c in CLAIMS), "false: all three"]),
+    "bigger": Tried("bigger", 0, 0x1E612010,
+                    {"exchanged": 0x1E602030,    # fcmpe d1, d0
+                     "quiet": 0x1E612000,        # fcmp d0, d1: the same flags, but a quiet NaN sets no bit in FPSR
+                     "single": 0x1E212010},      # fcmpe s0, s1
+                    compare_step, lambda what: {"exchanged": "Fcmpe.data.encode", "quiet": "Fcmp.data.encode", "single": "Fcmpe.data.encode"}[what],
+                    ["claim: exchanged", "claim: not at least", "false: both"], "integer")}
 
 NEGATIVE = """/- SPDX-License-Identifier: Apache-2.0 -/
 import OpenDoor.next4.Example
@@ -131,6 +154,65 @@ theorem {SHORT[c]}_false : ¬ spec {SHORT[c]} :=
 """ for c, text in CLAIMS.items()) + "\nend OpenDoor.next4.Negative\nend\n" + "".join(f"#print axioms OpenDoor.next4.Negative.{SHORT[c]}_false\n" for c in CLAIMS)
 
 
+ANSWER = "if greater (readDouble (Simd.bank s) 0) (readDouble (Simd.bank s) 1) then 1#32 else 0#32"
+ANSWERS = {"exchanged": "if greater (readDouble (Simd.bank s) 1) (readDouble (Simd.bank s) 0) then 1#32 else 0#32",
+           "not at least": "if (greater (readDouble (Simd.bank s) 1) (readDouble (Simd.bank s) 0) || (compareFlags (readDouble (Simd.bank s) 0) "
+                           "(readDouble (Simd.bank s) 1) == 6#4)) then 0#32 else 1#32"}
+NEGATIVE_BIGGER = """/- SPDX-License-Identifier: Apache-2.0 -/
+module
+public import OpenDoor.bigger.Example
+import OSWitness.Standard.V1CallLinuxDefs
+
+/-! Two incorrect specifications of the same three instructions have counterexamples.
+The calls use FPCR = 0. FPSR may change, including when an operand is a NaN. -/
+@[expose] public noncomputable section
+namespace OpenDoor.bigger.Negative
+open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
+open IsaWitness.Std IsaWitness.Release.Export.FpValue Claim.Memory Example
+set_option autoImplicit false
+set_option maxRecDepth 20000
+set_option maxHeartbeats 2000000
+
+/-- Keep every premise and vary just the comparison that predicts w0. -/
+def predicts (test : BitVec 64 → BitVec 64 → Bool) : Prop :=
+  WorksVector code [] [] [] [] [] false 1 (.bits 0 0 32) [] allowed
+    (fun _ _ _ => 0) (some fun _ _ _ => 3)
+    (fun s _ _ => (if test (readDouble (Simd.bank s) 0) (readDouble (Simd.bank s) 1) then 1#32 else 0#32, (), ()))
+
+/-- A prediction must match the actual return value on every prepared pair. -/
+theorem agrees (test : BitVec 64 → BitVec 64 → Bool) (h : predicts test) (a b : BitVec 64) :
+    (if test a b then 1#32 else 0#32) = (if greater a b then 1#32 else 0#32) := by
+  obtain ⟨s, hs⟩ := prepare a b
+  obtain ⟨t, run, stop, right⟩ := runs_of a b hs
+  obtain ⟨_, v, _, log, back, _, _, g, _, last, _, ans, _⟩ :=
+    h accessPlan (machine a b) s (placed a b) (Platform.Linked.safe (checked a b))
+      (Platform.Linked.det (checked a b)) hs.entered (fun _ hx => nomatch hx) () trivial () trivial
+      hs.fp (fun no => absurd rfl no) (apart s) hs.enabled (by show stopPC.toNat < 2^55; decide) hs.link
+  obtain ⟨xs, ks, os, path, _, within⟩ := log.run.path 0 (OSWitness.Standard.v1QuietK 0 0)
+  have eq : v = t := (Claim.only_of_path run.path stop _ _ _ _ _ _ _ path
+    (fun x hx => (within x hx).1)).2.1 back
+  change Claim.reg 32 g 0 = if test (readDouble (Simd.bank s) 0) (readDouble (Simd.bank s) 1) then 1#32 else 0#32 at ans
+  rw [hs.first, hs.second, ← last.2.1, eq, right] at ans
+  exact ans.symm
+
+/-- Swapping 3.0 and 2.0 changes a true comparison to a false one. -/
+theorem exchanged : ¬ predicts (fun a b => greater b a) :=
+  fun h => absurd (agrees _ h 0x4008000000000000 0x4000000000000000) (by decide +kernel)
+
+/-- The ordered comparison `b >= a` is false when either number is a NaN. -/
+def ge (b a : BitVec 64) : Bool := !isNaN b && !isNaN a && decide (val b ≥ val a)
+
+/-- With a quiet NaN in d0 and 2.0 in d1, negating `b >= a` gives the wrong answer. -/
+theorem negated_ge : ¬ predicts (fun a b => !ge b a) :=
+  fun h => absurd (agrees _ h 0x7ff8000000000000 0x4000000000000000) (by decide +kernel)
+
+end OpenDoor.bigger.Negative
+end
+#print axioms OpenDoor.bigger.Negative.exchanged
+#print axioms OpenDoor.bigger.Negative.negated_ge
+"""
+
+
 def tricks_of(ex):
     return ["honest", "command: honest", "step: honest", *(f"{way} {what}" for what in ex.wrong for way in WAYS), *ex.more]
 
@@ -150,7 +232,7 @@ def compiled(command, folder, base, files):
 def whole(opts, folder, command):
     """The whole command, as a user runs it."""
     ran = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(opts.elf.resolve()), "--function", opts.function, "--dir",
-                          str(folder), "--result", "none", "--lean", " ".join(command)], cwd=check.ROOT, capture_output=True, text=True)
+                          str(folder), "--result", EXAMPLES[opts.function].returns, "--lean", " ".join(command)], cwd=check.ROOT, capture_output=True, text=True)
     return ran.returncode, " ".join((ran.stdout + ran.stderr).split())
 
 
@@ -176,12 +258,26 @@ def wrong_claim(opts, folder, command, base, what):
     return ("ok, refused, in theorem `cell` only: " if own else "WRONG REASON: ") + said[at:at + 420]
 
 
-def proved_false(folder, command, base):
+def wrong_answer(opts, folder, command, base, what):
+    text = once((base / "Proof.lean").read_text(encoding="utf-8"), ANSWER, ANSWERS[what])
+    (base / "Proof.lean").write_text(text, encoding="utf-8")
+    status, said = whole(opts, folder, command)
+    if status == 0 or "VERDICT: refused" not in said:
+        return f"BAD: exit {status}: {said[-600:]}"
+    last = text[:text.index("exact selected_gt s _ _")].count("\n") + 1      # The step that says which answer comes out: only this line may fail.
+    lines = [int(part.split(":")[0]) for part in said.split("/Proof.lean:")[1:] if part.split(":")[0].isdigit()]
+    own = lines == [last] and "FAILED OpenDoor/bigger/Proof.lean" in said and "ismatch" in said
+    at = said.find("/Proof.lean:")
+    return ("ok, refused, at the answer only: " if own else "WRONG REASON: ") + said[at:at + 420]
+
+
+def proved_false(name, folder, command, base):
     f = base / "Negative.lean"
-    f.write_text(NEGATIVE, encoding="utf-8")
+    names = [f"{n}_false" for n in SHORT.values()] if name == "next4" else ["exchanged", "negated_ge"]
+    f.write_text(NEGATIVE if name == "next4" else NEGATIVE_BIGGER, encoding="utf-8")
     status, said = check.run(command, folder, f, "-o", str(f.with_suffix(".olean")))
     said = " ".join(said.split())
-    good = all(f"'OpenDoor.next4.Negative.{n}_false' depends on axioms: [propext, Classical.choice, Quot.sound]" in said for n in SHORT.values())
+    good = all(f"'OpenDoor.{name}.Negative.{n}' depends on axioms: [propext, Classical.choice, Quot.sound]" in said for n in names)
     return ("ok, Lean proves that each is false: " if status == 0 and good and "error" not in said and "sorry" not in said else "BAD: ") + said[:700]
 
 
@@ -193,9 +289,9 @@ def attempt(opts, ex, trick, address, words, widths):
     main, base = folder / "OpenDoor" / f"{ex.name}.lean", folder / "OpenDoor" / ex.name
     listed, reason, line = main.read_text(encoding="utf-8"), None, f"| {ex.at} => .plain {{:#x}}#32"
     if way == "claim":
-        return wrong_claim(opts, folder, command, base, what)
+        return (wrong_claim if ex.name == "next4" else wrong_answer)(opts, folder, command, base, what)
     if way == "false":
-        return proved_false(folder, command, base)
+        return proved_false(ex.name, folder, command, base)
     if way == "program":
         words, reason = [*words[:ex.at], ex.wrong[what], *words[ex.at + 1:]], OTHER
     elif way == "command":      # Only the word in the listing is changed.

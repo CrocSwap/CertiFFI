@@ -1,9 +1,11 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 module
 public import CertiFFI.Card.Walk.OpStepMem
+public import CertiFFI.Card.Walk.LoadAnyAddress
+public import CertiFFI.Card.Entry.CallSafety.SimdConvert
 public import CertiFFI.Card.Walk.BytePost
 
-/-! Signed scalar loads, without writeback and post-index. -/
+/-! Signed scalar loads, without writeback and post-index. Generated files get other files through this one: LoadAnyAddress, SimdCompare for FCMP and FCMPE, and SimdConvert for SCVTF. -/
 @[expose] public noncomputable section
 namespace CertiFFI.Card.Walk.OpStep
 open OSWitness.Machine OSWitness.Contract OSWitness.Linux OSWitness.Deploy

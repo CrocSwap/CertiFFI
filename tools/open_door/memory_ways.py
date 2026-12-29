@@ -16,7 +16,7 @@ from tools.open_door import constants, paths
 from tools.open_door.memory import name
 from walk_gen.safety import loop_memory, scalar_value  # noqa: E402  (paths sets the search path)
 from walk_gen.safety.compose import Gap  # noqa: E402
-from walk_gen.safety.hand import LONGEST, opposite, replace  # noqa: E402
+from walk_gen.safety.hand import LONGEST, opposite, plain as product, replace  # noqa: E402
 from walk_gen.safety.loop_paths import Segment  # noqa: E402
 from walk_gen.safety.scalar import Entry, reduce, rewrites  # noqa: E402
 from walk_gen.safety.scalar_flow import _bit  # noqa: E402
@@ -65,6 +65,10 @@ def named_loads(way):
     names = {e: f"load{i}" for i, e in enumerate(dict.fromkeys(found))}
     if any(re.search(rf"\b{n}\b", way) for n in names.values()):
         return way
+    # A comparison of loaded values: the condition in the statement has the elements, the proof their names.
+    loaded = {n for n, text in re.findall(r"^    \((when\d+) : (.*)\)$", head, re.M) if ELEMENT.search(text)}
+    proof = re.sub(r"(iff_of_eq \(by simp only \[[^\]\n]*\])(\)\)\)\.trans \(decide_eq_(?:true|false) (when\d+)\))",
+                   lambda x: f"{x[1]} <;> rfl{x[2]}" if x[3] in loaded else x[0], proof)
     return head + "".join(f"  let {n} := {e}\n" for e, n in names.items()) + ELEMENT.sub(lambda x: names.get(x[0], x[0]), proof)
 
 
@@ -121,14 +125,15 @@ def plus(x, n):
     return f"{m[1]} + {int(m[2]) + n}" if m else f"{x} + {n}"
 
 
-def position(a, x, back=0):
+def position(a, x, back=0, var=False):
     """The address of an element, or of the place `back` elements in front of it. A name with ' at its end is a constant of the program file."""
     if a[-1] == "'":
         assert not back
         return f"({a[:-1]}At {atom(x)})"
+    arr = f"({a}Array s)" if var else f"{a}Array"
     if back:
-        return f"(itemAt s {a}Array {atom(x)} - BitVec.ofNat 64 ({a}Array.size * {back}))"
-    return f"(itemAt s {a}Array {atom(x)})"
+        return f"(itemAt s {arr} {atom(x)} - BitVec.ofNat 64 ({arr}.size * {back}))"
+    return f"(itemAt s {arr} {atom(x)})"
 
 
 def pointer(text):
@@ -137,6 +142,13 @@ def pointer(text):
         return None
     if m := re.fullmatch(r"\((\w+)Block\.base s(?: \+ (\d+)#64)?\)", text):
         return "base", m[1], int(m[2] or 0)
+    if m := re.fullmatch(r"\(itemAt s \((\w+)Array s\) (.*) - BitVec\.ofNat 64 \(\((\w+)Array s\)\.size \* (\d+)\)\)", text, re.S):
+        if m[1] == m[3] and int(m[4]) > 0:
+            x = m[2]
+            return "back", m[1], x[1:-1] if bracketed(x) else x, int(m[4])
+    if m := re.fullmatch(r"\(itemAt s \((\w+)Array s\) (.*)\)", text, re.S):
+        x = m[2]
+        return "pos", m[1], x[1:-1] if bracketed(x) else x
     if m := re.fullmatch(r"\(itemAt s (\w+)Array (.*) - BitVec\.ofNat 64 \((\w+)Array\.size \* (\d+)\)\)", text, re.S):
         if m[1] == m[3] and int(m[4]) > 0:
             x = m[2]
@@ -351,9 +363,15 @@ class Way:
         """`X ≤ length now` from `X ≤ m0.length`, and back."""
         return f"({a}_length now)"
 
+    def array_expr(self, a):
+        return f"({a}Array s)" if a[-1] != "'" and self.w.writer.thing(a).var else f"{a}Array"
+
+    def pos(self, a, x, back=0):
+        return position(a, x, back, var=(a[-1] != "'" and self.w.writer.thing(a).var))
+
     def item(self, a):
         """How the rules for addresses begin, and what they get first."""
-        return ("entryAt", f"0 {a[:-1]}_ {self.w.writer.thing(a).size}") if a[-1] == "'" else ("itemAt", f"s {a}Array")
+        return ("entryAt", f"0 {a[:-1]}_ {self.w.writer.thing(a).size}") if a[-1] == "'" else ("itemAt", f"s {self.array_expr(a)}")
 
     def number(self, text):
         """The address as a number, if it stands in the program file and depends on nothing."""
@@ -372,6 +390,17 @@ class Way:
                 return t.name + "'", (number - at) // t.size
         return None
 
+    def byte_table_bound(self, word, text, count):
+        """The low byte plus a whole row selected by a zero-filled bit-field insert."""
+        column = r"\(BitVec\.setWidth 64 \(BitVec\.setWidth 8 x\d+\)\)\.toNat"
+        hit = re.fullmatch(column + r" \+ (.*)", text)
+        if not hit:
+            return None
+        row = re.fullmatch(r"256 \* \(BitVec\.setWidth (\d+) x\d+\)\.toNat", hit[1])
+        if not row or 256 << int(row[1]) > count:
+            return None                                     # The author proves the bound, as for every other index.
+        return "(by simp only [BitVec.toNat_setWidth]; omega)"
+
     def inside(self, word, a, x, more=0, original=False):
         """A proof of x + more < length, at the values of now (or original m)."""
         if a[-1] == "'":
@@ -380,6 +409,8 @@ class Way:
                 if int(text) >= count:
                     raise self.gap(word, f"a load of entry {text} of {a[:-1]}, which has {count} entries")
                 return "(by decide)"
+            if proof := self.byte_table_bound(word, text, count):
+                return proof
             return next((n for n, t in self.known.items() if t == f"{text} < {count}"), None) or self.bind(f"in{word}", f"{text} < {count}")
         thing = self.w.writer.thing(a)
         if self.w.writer.is_fill_array(thing):
@@ -442,6 +473,8 @@ class Way:
         """A proof of x ≤ m0.length."""
         if x == "0":
             return "(Nat.zero_le _)"
+        if x == f"m0.{a}.length":
+            return "(Nat.le_refl _)"
         thing = self.w.writer.thing(a)
         if thing.fill:
             for n, t in self.known.items():
@@ -567,16 +600,19 @@ class Way:
                       f"(IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl).trans (FrameSlots.{'lower' if by < 0 else 'move'} {sp} (by decide +kernel))",
                       f"have write{i} : {g(i + 1)} = {g(i)} := by rw [path{self.index}.after{word}]"]
             return lines, None, None
-        if self.m.constants and row.tag == "adrp":
+        if (self.m.constants or self.m.variables) and row.tag == "adrp":
             rd = row.fields[2]
             page = self.w.program_page(word, row)
             return [f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {page}#64 := congrArg (fun z => {g(i)}.setIfInBounds {rd} z)",
                     f"  (page_address _ ⟨{', '.join(map(str, row.fields))}⟩ (site image {word}) _ (by decide +kernel))"], rd, f"{page}#64"
-        if self.m.constants and row.tag == "addImm" and row.fields[0] and not row.fields[4] and 31 not in row.fields[1:3] and (
+        if (self.m.constants or self.m.variables) and row.tag == "addImm" and row.fields[0] and not row.fields[4] and 31 not in row.fields[1:3] and (
                 start := self.number(values.get(row.fields[2], ""))) is not None:
-            # A compiler also builds the address of a table from that of another one.
+            # A compiler also builds the address of a table or variable from that of another one.
             _, rd, rn, low, _ = row.fields
             found = self.in_table(start + low)
+            if not found and self.m.variables:
+                from tools.open_door import memory_variables
+                return memory_variables.add_imm_for_var(self, i, word, rd, rn, low, start, values, g)
             text = position(found[0], str(found[1])) if found else f"{start + low}#64"
             return [f"have page{word} : {g(i)}[{rn}] = {values[rn]} := {self.read(i, rn)}",
                     f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {text} := congrArg (fun z => {g(i)}.setIfInBounds {rd} z)",
@@ -725,21 +761,56 @@ class Way:
         self.frame = now
         return found
 
+    def incoming_load(self, i, word, snap, off):
+        """Discharge the SP check and give the address proof for the ordinary field rule."""
+        name, pre = self.w.incoming.name, snap(i)
+        if self.w.stack:
+            lines, sp = self.pointer_to_stack(i, snap)
+            ok = f"stack_ok c.call.room {sp} (by decide) (by decide)"
+            how = f"incomingAddress (s := s) (off := {off}) {sp} (by decide)"
+        else:
+            lines, sp = self.pointer_to_sp_unframed(i, snap)
+            block = name + "Block"
+            ok = f"incomingAligned (s := s) (size := {block}.size) (ps := {block}.parts) {sp} c.call.{name}_given.aligned"
+            how = f"by change {pre}.sp + _ = s.regs.SP_EL0 - 0#64 + _; rw [{sp}, BitVec.sub_zero]; rfl"
+        lines.append(f"have stack{word} : stackOK {pre}.sp 31 := {ok}")
+        return lines, how
+
     # --- loads and stores
+    def selected_address(self, i, word, rm, lines, g):
+        slot = self.m.indexed
+        eq = self.bind(f"ix{word}", f"x{rm}.toNat = Selection.ix.val")
+        same = self.bind(f"table{word}", f"m.{slot.table} = m0.{slot.table}", " := by rfl")
+        lines.extend([
+            f"have off{word} : regOffsetG {rm} 3 3 {g(i)} = BitVec.ofNat 64 (8 * Selection.ix.val) := by",
+            f"  have ix : {g(i)}[{rm}] = x{rm} := {self.read(i, rm)}",
+            f"  refine (index_offset (rm := {rm}) (k := 3) (by decide) (by decide) rfl ix).trans ?_",
+            "  apply BitVec.eq_of_toNat_eq",
+            f"  rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, BitVec.toNat_ofNat, {eq}, Nat.mul_comm]",
+        ])
+        return (["selected"], f"{slot.table}Block.base s + BitVec.ofNat 64 (8 * Selection.ix.val)",
+                f"congr_two (fun x y => x + y) base{word} off{word}", f"{slot.table}_selected", f" {same}")
+
     def load(self, i, word, row, step, values, snap, g, base):
         rn, size, lanes, off, wb = step.access
         lanes = lanes if isinstance(lanes, tuple) else (lanes,)
         store = row.tag.startswith("st")
         self.texts += [""] * (i + 1 - len(self.texts))
-        if rn == 31:
+        incoming = self.w.incoming_offset(self.frame, word) if rn == 31 else None
+        if rn == 31 and incoming is None:
             if not self.w.stack:
                 raise self.gap(word, "a load or a store on the function's own stack. Say in the description how many bytes its caller lends it: "
                                      "`stack 32` behind the result, a multiple of 16")
             return self.own(i, word, row, step, values, snap, g)
         where, far = pointer(values.get(rn, "")), None
-        if self.m.constants and off is not None and wb is None and (start := self.number(values.get(rn, ""))) is not None:
+        if incoming is not None:
+            where = ("base", self.w.incoming.name, incoming - off)
+        elif (self.m.constants or self.m.variables) and off is not None and wb is None and (start := self.number(values.get(rn, ""))) is not None:
             far = self.in_table(start + off)        # adrp, and the rest of the address in the load itself
             where = far and ("pos", far[0], str(far[1]))
+            if where is None and self.m.variables:
+                from tools.open_door import memory_variables
+                where = memory_variables.in_var(self.w.writer, start + off)
         swapped = False         # gcc writes ldrb w0, [index, address], too: for bytes it is the same sum
         if where is None and row.tag == "ldrbReg" and row.fields[-4:-2] == (3, 0):
             where = pointer(values.get(row.fields[-5], ""))
@@ -756,12 +827,23 @@ class Way:
         else:
             address = f"({loop_memory.effective(row, pre, frame=loop_memory.OPEN_FRAME)})"
         lines = self.bring(i, snap)
-        lines += [f"have base{word} : {g(i)}[{rn}] = {values[rn]} := {base}"]
+        if incoming is None:
+            lines += [f"have base{word} : {g(i)}[{rn}] = {values[rn]} := {base}"]
+        else:
+            alignment, incoming_addr = self.incoming_load(i, word, snap, incoming)
+            lines += alignment
+        selected = self.m.indexed and where[0] == "base" and where[1] == self.m.indexed.table
+        if selected and store:
+            raise self.gap(word, "a write to the pointer table could change the selected target")
         after = off is not None and row.tag.endswith("Post")
         if off is None:
             rm, opt, shift = row.fields[-5:-2]
             shift = shift and size.bit_length() - 1
-            if where[0] == "base":
+            if selected:
+                if (row.tag != "ldrReg" or where[2] or size != 8 or opt != 3 or shift != 3
+                        or rm != self.m.indexed.reg or values.get(rm) != f"x{rm}" or self.path.words[0]):
+                    raise self.gap(word, "use the original U64 index scaled by 8 from the start of the pointer table")
+            elif where[0] == "base":
                 raise self.gap(word, f"an index into the struct {where[1]}. That is not supported yet")
             if opt not in (2, 3, 6) or rm == 31 or row.tag not in ("ldrReg", "ldrhReg", "ldrbReg", "ldrswReg", "ldrshReg", "ldrsbReg", "strReg", "strhReg", "strbReg"):
                 raise self.gap(word, "a load or a store with this kind of index register. Only ldr, ldrh, ldrb, ldrsw, ldrsh, ldrsb, str, strh and strb are supported yet, with an index of 64 bits or of 32 bits (uxtw, sxtw)")
@@ -773,7 +855,13 @@ class Way:
             raise self.gap(word, f"a load that keeps the sign, from {thing.name}, a constant. That is not supported yet")
         # Which field or element is it?
         in_proof = None
-        if where[0] == "base":
+        if selected and off is None:
+            fields, target, how, rule, extra = self.selected_address(i, word, rm, lines, g)
+        elif where[0] in ("var_scalar", "var_struct", "var_array"):
+            from tools.open_door import memory_variables
+            target, how, rule, fields, extra, x = memory_variables.resolve_var_load(self, word, where, thing, off, size, lanes, store)
+            a = where[1]
+        elif where[0] == "base":
             total = where[2] + (0 if after else off)
             fields, at = [], total
             for _ in lanes:
@@ -788,6 +876,8 @@ class Way:
                 how = f"({how}).trans (BitVec.add_assoc _ _ _)"
             if after:
                 how = f"base{word}.trans (BitVec.add_zero _).symm"
+            if incoming is not None:
+                how = incoming_addr
             rule = "_".join([thing.name, *fields])
             extra = self.exists(thing)
         else:
@@ -823,30 +913,32 @@ class Way:
                         in_proof, div, ge = self.inside_bytes_back(word, a, j, size, number, base_back)
                     else:
                         in_proof, div = self.inside_bytes(word, a, j, size, number)
-                    turned = f"itemAt_add_bytes s {a}Array {atom(x)} {atom(number)} {div}"
+                    arr = self.array_expr(a)
+                    turned = f"itemAt_add_bytes s {arr} {atom(x)} {atom(number)} {div}"
                     if x == "0":
-                        turned = f"({turned}).trans (congrArg (itemAt s {a}Array) (Nat.zero_add _))"
+                        turned = f"({turned}).trans (congrArg (itemAt s {arr}) (Nat.zero_add _))"
                     if base_back:
-                        turned = f"itemAt_back_add_index s {a}Array ({turned})"
+                        turned = f"itemAt_back_add_index s {arr} ({turned})"
                     how = f"(congr_two (fun x y => x + y) base{word} off{word}).trans ({turned})"
                     x = j
                     if base_back:
-                        how = f"({how}).trans (itemAt_sub s {a}Array {atom(j)} {base_back} {ge})"
+                        how = f"({how}).trans (itemAt_sub s {arr} {atom(j)} {base_back} {ge})"
                         x = f"{j} - {base_back}"
                 else:
+                    arr = self.array_expr(a)
                     turned = f"(BitVec.add_comm _ _).trans ({found[1]})" if swapped else found[1]
                     res = pointer(found[0])
                     x, how = res[2], f"(congr_two (fun x y => x + y) base{word} off{word}).trans ({turned})"
                     if res[0] == "back":
                         self.w.writer.uses_items = True
                         in_proof, ge = self.inside_back(word, a, x, res[3], len(lanes) - 1)
-                        how = f"({how}).trans (itemAt_sub s {a}Array {atom(x)} {res[3]} {ge})"
+                        how = f"({how}).trans (itemAt_sub s {arr} {atom(x)} {res[3]} {ge})"
                         x = f"{x} - {res[3]}"
             elif after:
                 if base_back:
                     self.w.writer.uses_items = True
                     in_proof, ge = self.inside_back(word, a, x, base_back, len(lanes) - 1)
-                    how = f"base{word}.trans (itemAt_sub s {a}Array {atom(x)} {base_back} {ge})"
+                    how = f"base{word}.trans (itemAt_sub s {self.array_expr(a)} {atom(x)} {base_back} {ge})"
                     x = f"{x} - {base_back}"
                 else:
                     how = f"base{word}"
@@ -879,28 +971,30 @@ class Way:
                         self.w.writer.uses_items = True
                         k = -net
                         in_proof, ge = self.inside_back(word, a, x, k, len(lanes) - 1)
-                        how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (itemAt_add_neg_eq s {a}Array {atom(x)} {k} {ge})"
+                        how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (itemAt_add_neg_eq s {self.array_expr(a)} {atom(x)} {k} {ge})"
                         x = f"{x} - {k}"
                     else:
                         self.w.writer.uses_items = True
+                        arr = self.array_expr(a)
                         step = f"congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}"
                         if net == 0:
-                            how = f"({step}).trans (itemAt_back_add_zero s {a}Array {atom(x)} {base_back} (BitVec.ofInt 64 ({off})) (by decide))"
+                            how = f"({step}).trans (itemAt_back_add_zero s {arr} {atom(x)} {base_back} (BitVec.ofInt 64 ({off})) (by decide))"
                         elif net > 0:
-                            how = f"({step}).trans (itemAt_back_add_pos s {a}Array {atom(x)} {base_back} {net} (BitVec.ofInt 64 ({off})) (by decide))"
+                            how = f"({step}).trans (itemAt_back_add_pos s {arr} {atom(x)} {base_back} {net} (BitVec.ofInt 64 ({off})) (by decide))"
                             x = plus(x, net)
                         else:
                             k = -net
                             in_proof, ge = self.inside_back(word, a, x, k, len(lanes) - 1)
-                            how = f"(({step}).trans (itemAt_back_add_neg s {a}Array {atom(x)} {base_back} {k} (BitVec.ofInt 64 ({off})) (by decide))).trans (itemAt_sub s {a}Array {atom(x)} {k} {ge})"
+                            how = f"(({step}).trans (itemAt_back_add_neg s {arr} {atom(x)} {base_back} {k} (BitVec.ofInt 64 ({off})) (by decide))).trans (itemAt_sub s {arr} {atom(x)} {k} {ge})"
                             x = f"{x} - {k}"
-            target, fields = position(a, x)[1:-1], None
+            target, fields = self.pos(a, x)[1:-1], None
             rule = thing.name + ("_two" if len(lanes) == 2 else "")
             extra = ""
         lines.append(f"have addr{word} : {address} = {target} := {how}")
         call = f"c.call {self.now}{extra} (p := {address}) addr{word}"
+        indexed = where[0] not in ("base", "var_scalar", "var_struct")
         fill_found = None
-        if not store and where[0] != "base" and getattr(thing, "fill", False):
+        if not store and indexed and getattr(thing, "fill", False):
             if self.w.writer.is_prefix(thing):
                 if len(thing.length) != 1:
                     raise self.gap(word, f"cannot load from {thing.name}: {thing.name} is an outArray whose length is not fixed (filled by a loop, write-only); loading from it is not supported")
@@ -918,7 +1012,7 @@ class Way:
                 fill_found.append(found)
             if self.w.kinds_done:
                 self.w.writer.fill_loads.add(("array_two" if len(lanes) == 2 else "array", thing.name))
-        if where[0] != "base":
+        if indexed:
             if store and self.w.writer.is_prefix(thing):
                 if len(lanes) == 2:
                     raise self.gap(word, f"a pair store (stp) into loop-filled outArray {thing.name} is not supported; only a loop writing one element after the other from 0 is supported")
@@ -927,7 +1021,7 @@ class Way:
                 call += " " + (in_proof or self.inside(word, a, x, len(lanes) - 1))
         result = []
         if store:
-            lines += self.store(i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x if where[0] != "base" else None, 0 if after else off)
+            lines += self.store(i, word, row, size, lanes, thing, fields, where, rule, call, values, post, pre, x if indexed else None, 0 if after else off)
             target = g(i)
         else:
             if where[0] == "base" and thing.fill:
@@ -948,7 +1042,7 @@ class Way:
             raws, nice, proofs = [], [], []
             for j, rt in enumerate(lanes):
                 raw, text, proof = (self.shown(atom(fill_found[j][1]), size, sign_bits) if fill_found is not None else
-                                    self.value(word, thing, fields[j] if fields else None, plus(x, j) if not fields else None, size, sign_bits))
+                                    self.value(word, thing, fields[j] if fields else None, plus(x, j) if indexed else None, size, sign_bits))
                 raws.append(raw)
                 nice.append(text)
                 proofs.append(proof)
@@ -993,22 +1087,23 @@ class Way:
         """The address register behind a load or a store that moves it."""
         if where[0] not in ("pos", "back") or wb % thing.size or (wb < 0 and not self.whole(where[1])):
             raise self.gap(word, f"the address in x{rn} moves by {wb} bytes. Only whole elements of an array are supported, and backwards only in an array of the caller's that may be read")
+        arr = self.array_expr(where[1])
         if where[0] == "pos" and wb >= 0:
             n = wb // thing.size
-            text = position(where[1], plus(where[2], n))
+            text = self.pos(where[1], plus(where[2], n))
             proof = f"(congrArg (fun z => z + BitVec.ofInt 64 ({wb})) base{word}).trans ({self.item(where[1])[0]}_add {self.item(where[1])[1]} {atom(where[2])} {n})"
         elif row.tag.endswith("Pre"):
-            text = position(where[1], x)
+            text = self.pos(where[1], x)
             proof = f"addr{word}"
         elif wb >= 0:
             n = wb // thing.size
-            text = position(where[1], plus(x, n))
-            proof = f"(congrArg (fun z => z + BitVec.ofInt 64 ({wb})) addr{word}).trans (itemAt_add s {where[1]}Array {atom(x)} {n})"
+            text = self.pos(where[1], plus(x, n))
+            proof = f"(congrArg (fun z => z + BitVec.ofInt 64 ({wb})) addr{word}).trans (itemAt_add s {arr} {atom(x)} {n})"
         else:
             self.w.writer.uses_items = True
             k = (-wb) // thing.size
-            text = position(where[1], x, k)
-            proof = f"(congrArg (fun z => z + BitVec.ofInt 64 ({wb})) addr{word}).trans (itemAt_add_neg s {where[1]}Array {atom(x)} {k})"
+            text = self.pos(where[1], x, k)
+            proof = f"(congrArg (fun z => z + BitVec.ofInt 64 ({wb})) addr{word}).trans (itemAt_add_neg s {arr} {atom(x)} {k})"
         if store:
             return [f"congrArg (fun z => {g}.setIfInBounds {rn} z) ({proof})"], f"({g}.setIfInBounds {rn} {text})", [(rn, text)]
         if len(lanes) == 2:
@@ -1022,7 +1117,12 @@ class Way:
 
     def value(self, word, thing, f, x, size, sign_bits=0):
         """What a load gives: as the memory says it, as the register shows it, and why both are the same."""
-        if f is None:
+        if self.m.indexed and thing.name == self.m.indexed.table and f == "selected":
+            base = f"({self.m.indexed.target}Block.base s)"
+            return base, base, "rfl"
+        if getattr(thing, "var_scalar", False):
+            raw = atom(self.cur[thing.name])
+        elif f is None:
             a = thing.name
             if thing in self.m.constants:
                 raw = f"{a} {atom(x)}"
@@ -1074,7 +1174,7 @@ class Way:
         if at is None:
             return text, None
         thing = self.w.writer.thing(at[1])
-        if thing in self.m.constants:
+        if thing in self.m.constants or getattr(thing, "var", False):
             raise self.gap(word, f"the address of {thing.name} in the program file as a value. That is not supported yet")
         if at[0] == "back" or (at[0] == "pos" and at[2] != "0"):
             raise self.gap(word, f"the address of an element of {at[1]} as a number. If it goes into a field, write `position THING.FIELD in {at[1]}`; "
@@ -1204,6 +1304,9 @@ class Way:
                 if fields:
                     self.cur[thing.name, fields[j]] = value
                     self.changed.add((thing.name, fields[j]))
+                elif getattr(thing, "var_scalar", False):
+                    self.cur[thing.name] = value
+                    self.changed.add(thing.name)
                 else:
                     self.cur[thing.name] = f"({self.cur[thing.name]}.set {atom(plus(x, j))} {atom(value)})"
                     self.changed.add(thing.name)
@@ -1211,9 +1314,11 @@ class Way:
         if self.w.stack:
             at = self.w.writer.at[thing.name]
             there = f"({thing.name}_slot (m0 := m0) (s := s) {before_there})" if thing.null else "rfl"
-            off = f"{thing.size} * {atom(x)}" if x is not None else where[2] + (step_off or 0)
+            off = f"{thing.size} * {atom(x)}" if x is not None else (0 if getattr(thing, "var_scalar", False) else where[2] + (step_off or 0))
             n = size * len(lanes)
-            if x is None:
+            if getattr(thing, "var_scalar", False):
+                fit = f"(show 0 + {n} ≤ {thing.size} from by decide)"
+            elif x is None:
                 fit = f"(show {off} + {n} ≤ {thing.struct.size} from by decide)"
             elif self.w.writer.is_fill_array(thing):
                 fit = f"(show {off} + {n} ≤ {size} * m0.{thing.name}.length from items_fit (size := {size}) (k := {len(lanes)}) (c.call.{thing.name}_count.symm ▸ (by decide : {plus(x, len(lanes) - 1)} < {thing.length[0]})))"
@@ -1247,26 +1352,36 @@ class Way:
             size = self.w.writer.thing(at[1]).size
             if f[3] % size == 0:
                 if at[0] == "pos":
-                    return position(at[1], plus(at[2], f[3] // size)), f"{self.item(at[1])[0]}_add {self.item(at[1])[1]} {atom(at[2])} {f[3] // size}"
+                    return self.pos(at[1], plus(at[2], f[3] // size)), f"{self.item(at[1])[0]}_add {self.item(at[1])[1]} {atom(at[2])} {f[3] // size}"
                 self.w.writer.uses_items = True
+                arr = self.array_expr(at[1])
                 net = f[3] // size - at[3]
                 if net == 0:
-                    return position(at[1], at[2]), f"itemAt_back_add_zero s {at[1]}Array {atom(at[2])} {at[3]} {f[3]}#64 (by decide)"
+                    return self.pos(at[1], at[2]), f"itemAt_back_add_zero s {arr} {atom(at[2])} {at[3]} {f[3]}#64 (by decide)"
                 if net > 0:
-                    return position(at[1], plus(at[2], net)), f"itemAt_back_add_pos s {at[1]}Array {atom(at[2])} {at[3]} {net} {f[3]}#64 (by decide)"
-                return position(at[1], at[2], -net), f"itemAt_back_add_neg s {at[1]}Array {atom(at[2])} {at[3]} {-net} {f[3]}#64 (by decide)"
+                    return self.pos(at[1], plus(at[2], net)), f"itemAt_back_add_pos s {arr} {atom(at[2])} {at[3]} {net} {f[3]}#64 (by decide)"
+                return self.pos(at[1], at[2], -net), f"itemAt_back_add_neg s {arr} {atom(at[2])} {at[3]} {-net} {f[3]}#64 (by decide)"
         if tag == "subImm" and f[0] and not f[4] and f[2] < 31 and (at := pointer(values.get(f[2], ""))) and at[0] in ("pos", "back") and self.whole(at[1]):
             size = self.w.writer.thing(at[1]).size
             if f[3] and f[3] % size == 0:
                 self.w.writer.uses_items = True
+                arr = self.array_expr(at[1])
                 k = f[3] // size
                 if at[0] == "pos":
-                    return position(at[1], at[2], k), "rfl"
+                    return self.pos(at[1], at[2], k), "rfl"
                 if ge := self.known_ge(at[3], at[2]):
-                    return position(at[1], f"{at[2]} - {at[3]}", k), f"congrArg (· - BitVec.ofNat 64 ({at[1]}Array.size * {k})) (itemAt_sub s {at[1]}Array {atom(at[2])} {at[3]} {ge})"
-                return position(at[1], at[2], at[3] + k), f"itemAt_back_sub s {at[1]}Array {atom(at[2])} {at[3]} {k}"
+                    return self.pos(at[1], f"{at[2]} - {at[3]}", k), f"congrArg (· - BitVec.ofNat 64 ({arr}.size * {k})) (itemAt_sub s {arr} {atom(at[2])} {at[3]} {ge})"
+                return self.pos(at[1], at[2], at[3] + k), f"itemAt_back_sub s {arr} {atom(at[2])} {at[3]} {k}"
         if tag == "addShift" and f[0] and f[1] == 0 and max(f[2], f[4]) < 31 and (at := pointer(values.get(f[4], ""))) and at[0] in ("pos", "back"):
             return self.scaled(at, values.get(f[2], ""), f[3])
+        if tag == "addShift" and f[0] and f[1] == f[3] == 0 and max(f[2], f[4]) < 31 and (at := pointer(values.get(f[2], ""))) and at[0] in ("pos", "back") and at[1][-1] != "'":
+            turned = self.scaled(at, values.get(f[4], ""), 0)       # `add x5, x2, x0`: the address is the second one
+            return turned and (turned[0], f"(BitVec.add_comm _ _).trans ({turned[1]})")
+        # GCC adds a byte to the constant table base before adding the row offset.
+        if tag == "addExtend" and f[0] and f[2:4] == (0, 0) and max(f[1], f[4]) < 31:
+            at = pointer(values.get(f[4], ""))
+            if at and at[0] == "pos" and at[1].endswith("'") and self.w.writer.thing(at[1]).size == 1:
+                return self.scaled(at, scalar_value.extension(values[f[1]], True, 0, 0), 0)
         if tag == "addExtend" and f[0] and f[2] in (2, 3, 6) and max(f[1], f[4]) < 31 and (at := pointer(values.get(f[4], ""))) and at[0] in ("pos", "back"):
             word = next(i for i, other in enumerate(self.w.rows) if other is row)
             if f[2] == 6 and word not in self.w.addr_words:
@@ -1277,7 +1392,7 @@ class Way:
             if a and b and a[0] == b[0] == "pos" and a[1] == b[1] and b[2] == "0" and a[1][-1] != "'":
                 text = f"(BitVec.ofNat 64 ({self.w.writer.thing(a[1]).size} * {atom(a[2])}))"
                 self.apart[text] = a[1:]
-                return text, f"item_diff s {a[1]}Array {atom(a[2])}"
+                return text, f"item_diff s {self.array_expr(a[1])} {atom(a[2])}"
         if tag == "sbfm" and f[0] and f[3] == 63 and f[2] and (far := self.apart.get(self.seen(values.get(f[4], "")))):
             a, x = far
             more, rest = divmod(1 << f[2], self.w.writer.thing(a).size)
@@ -1293,6 +1408,9 @@ class Way:
             if narrow:
                 return f"((BitVec.setWidth 64 {narrow}) <<< ({k} : Nat))", f"({proof}).trans (congrArg (fun z => (BitVec.setWidth 64 z) <<< ({k} : Nat)) (narrow_wide (by decide) {atom(narrow)}))"
             return f"((BitVec.setWidth 64 (BitVec.setWidth {w} {src})) <<< ({k} : Nat))", proof
+        if tag in ("msub", "umaddl", "smaddl") or tag == "madd" and not f[0]:
+            text, proof = product(row, values)      # Else the width of the value is a computed one, and Lean finds no + or & for it.
+            return f"({text})", proof.replace("DivideValue.", "Products.")
         return None
 
     def seen(self, text):
@@ -1309,7 +1427,7 @@ class Way:
             if res[0] != "pos":
                 return None
             self.w.writer.uses_items = True
-            return position(at[1], res[2], at[3]), f"itemAt_back_add_index s {at[1]}Array ({inner[1]})"
+            return self.pos(at[1], res[2], at[3]), f"itemAt_back_add_index s {self.array_expr(at[1])} ({inner[1]})"
         a, i = at[1], at[2]
         (fn, first), size = self.item(a), self.w.writer.thing(a).size
         bare = shift == 0 and not always
@@ -1319,23 +1437,23 @@ class Way:
             if (base_res := self.scaled(at, other, 0)) is not None:
                 base_at = pointer(base_res[0])
                 if base_at and base_at[0] == "pos":
-                    j, hy = base_at[2], base_res[1]
+                    j, hy, arr = base_at[2], base_res[1], self.array_expr(a)
                     if 0 < c < (1 << 63) and c % size == 0:
                         d = c // size
                         self.w.writer.uses_items = True
                         if side == "left":
-                            return position(a, plus(j, d)), f"itemAt_add_left_pos s {a}Array ({hy}) (d := {d}) (by decide)"
+                            return self.pos(a, plus(j, d)), f"itemAt_add_left_pos s {arr} ({hy}) (d := {d}) (by decide)"
                         if op == "+":
-                            return position(a, plus(j, d)), f"itemAt_add_right_pos s {a}Array ({hy}) (d := {d}) (by decide)"
-                        return position(a, j, d), f"itemAt_add_sub_neg s {a}Array ({hy}) (k := {d}) (by decide)"
+                            return self.pos(a, plus(j, d)), f"itemAt_add_right_pos s {arr} ({hy}) (d := {d}) (by decide)"
+                        return self.pos(a, j, d), f"itemAt_add_sub_neg s {arr} ({hy}) (k := {d}) (by decide)"
                     if c >= (1 << 63) and ((1 << 64) - c) % size == 0:
                         k = ((1 << 64) - c) // size
                         self.w.writer.uses_items = True
                         if side == "left":
-                            return position(a, j, k), f"itemAt_add_left_neg s {a}Array ({hy}) (k := {k}) (by decide)"
+                            return self.pos(a, j, k), f"itemAt_add_left_neg s {arr} ({hy}) (k := {k}) (by decide)"
                         if op == "+":
-                            return position(a, j, k), f"itemAt_add_right_neg s {a}Array ({hy}) (k := {k}) (by decide)"
-                        return position(a, plus(j, k)), f"itemAt_add_sub_pos s {a}Array ({hy}) (d := {k}) (by decide)"
+                            return self.pos(a, j, k), f"itemAt_add_right_neg s {arr} ({hy}) (k := {k}) (by decide)"
+                        return self.pos(a, plus(j, k)), f"itemAt_add_sub_pos s {arr} ({hy}) (d := {k}) (by decide)"
         value, k, wide, before = number, shift, True, None
         if signed:
             if narrow is not None:
@@ -1378,8 +1496,8 @@ class Way:
         if before:
             proof = f"({before}).trans ({proof})"
         if i == "0":
-            proof = f"({proof}).trans (congrArg {f'{a[:-1]}At' if a[-1] == "'" else f'(itemAt s {a}Array)'} (Nat.zero_add _))"
-        return position(a, text if i == "0" else f"{i} + {text}"), proof
+            proof = f"({proof}).trans (congrArg {f'{a[:-1]}At' if a[-1] == "'" else f'(itemAt s {self.array_expr(a)})'} (Nat.zero_add _))"
+        return self.pos(a, text if i == "0" else f"{i} + {text}"), proof
 
     def narrow(self, text):
         """`setWidth 32 (setWidth 64 x)` is x. Returns the shorter text and the names that have to be opened to see it."""
@@ -1411,6 +1529,10 @@ class Way:
                 h = f"{self.bound(word, pa[1], pa[2], 'a')} {self.bound(word, pb[1], pb[2], 'b')}"
                 same = {"=": f"c.call.{pa[1]}_same {h}", "≠": f"not_congr (c.call.{pa[1]}_same {h})", "<": f"c.call.{pa[1]}_less {h}",
                         "≤": f"c.call.{pa[1]}_le {h}"}[op]
+                end = f"m0.{pa[1]}.length"
+                if end in (pa[2], pb[2]) and not self.w.writer.thing(pa[1]).fill:      # an end pointer: say it with the array as it is now
+                    x, y = (f"m.{pa[1]}.length" if p[2] == end else p[2] for p in (pa, pb))
+                    return f"{x} {op} {y}", f"({same}).trans (iff_of_eq (by rw [{self.length_of(pa[1])}]))"
                 return f"{pa[2]} {op} {pb[2]}", same
             if pa and pb and pa[0] in ("pos", "back") and pb[0] in ("pos", "back") and pa[1] == pb[1] and op in ("=", "≠"):
                 arr = pa[1]
@@ -1445,6 +1567,8 @@ class Way:
 
 
 class Ways:
+    vectors = {}            # {instruction: its row} for the vector instructions, see memory_vectors.py
+
     def program_page(self, word, row):
         """The page that `adrp` at this instruction gives."""
         low, high = row.fields[:2]
@@ -1456,6 +1580,7 @@ class Ways:
         self.writer, self.program, self.rows, self.name = writer, program, program.rows, name
         self.steps = {s.word: s for b in program.blocks for s in b.steps}
         self.sites, self.callees, self.stack = sites, callees, writer.m.stack       # {instruction: name}, {name: its Writer}
+        self.incoming = next((t for t in writer.m.structs if t.incoming), None)
         self.signed, self.anywhere = writer.m.signed, writer.m.anywhere
         self.has_sign = any(r.tag in ("paciasp", "autiasp") for r in self.rows)
         # With an assumed function nothing is known of the steps in it, so the points say `Library.Reached` in place of a run.
@@ -1464,7 +1589,7 @@ class Ways:
         self.framed = bool(self.stack or self.jumps)
         if not self.stack and sites.keys() - self.jumps:
             raise Gap(min(sites.keys() - self.jumps), "bl", "memory", "stack 0 calls is only for jumps at the end, not BL")
-        self.cycle_cuts = loop_cuts(program, sites)
+        self.cycle_cuts = loop_cuts(program, [*sites, *self.vectors])
         for t in writer.m.arrays:
             if t.fill and not writer.is_prefix(t) and len(t.length) == 1 and t.length[0] > 16:
                 raise Gap(0, program.rows[0].tag, "memory",
@@ -1495,7 +1620,7 @@ class Ways:
                     raise Gap(i, self.rows[i].tag, "memory",
                               f"calling {sites[i]}, which has a C int or scaled array length, from a `signed` function is not supported yet")
         self.filled = {0: {t.name: () for t in self.fills if not writer.is_prefix(t)}}
-        self.cuts = sorted({p.words[0] for p in program.paths} | set(sites))
+        self.cuts = sorted({p.words[0] for p in program.paths} | set(sites) | set(self.vectors))
         self.result = {writer.m.returns[1]} if writer.m.returns else set()
         for p in program.paths:
             if isinstance(p, Segment) and p.stop not in self.cuts:
@@ -1519,11 +1644,30 @@ class Ways:
         """The argument registers of the function that instruction i calls."""
         m = callee.m
         for t in callee.all:
+            if t.incoming:
+                raise Gap(i, self.rows[i].tag, "memory", f"calling {callee.name} with arguments at sp is not supported yet")
             if t.struct and t.of or m.position:
                 raise Gap(i, "bl", "memory", f"{callee.name} gets a struct behind another one ({t.name}), or a field that holds a position. A call with that is not supported yet")
         if m.requires:
             raise Gap(i, "bl", "memory", f"the description of {callee.name} has a condition (`requires`). A call with that is not supported yet")
         return {t.reg for t in callee.all if t.reg is not None} | {r for *_, r in m.numbers}
+
+    def incoming_offset(self, frame, word):
+        """frame.sp counts up from the bottom of the lent area. Entry SP is at self.stack."""
+        if not self.incoming:
+            return None
+        _, size, lanes, off, wb = self.steps[word].access
+        if off is None:
+            return None
+        delta = frame.sp + off - self.stack
+        if delta + size * (len(lanes) if isinstance(lanes, tuple) else 1) <= 0:
+            return None
+        tag = self.rows[word].tag
+        if tag.startswith("st"):
+            raise Gap(word, tag, "memory", "the function writes a caller's slot at or above entry sp")
+        if delta < 0 or wb is not None:
+            raise Gap(word, tag, "memory", "a load across entry sp or with SP writeback is not supported")
+        return delta
 
     def over(self, frame, word):
         """The own stack behind one instruction."""
@@ -1555,6 +1699,9 @@ class Ways:
         lanes = lanes if isinstance(lanes, tuple) else (lanes,)
         if off is None:
             raise gap("an index register on the own stack is not supported yet")
+        if self.incoming_offset(frame, word) is not None:
+            return changed(frame, dirty=frame.dirty | {r for r in lanes if 18 <= r < 31},
+                           lr_signed=frame.lr_signed and 30 not in lanes)
         if row.tag.startswith("ldrs") or row.tag.startswith("ldurs"):
             raise gap("a load that keeps the sign on the own stack is not supported yet")
         if size not in (1, 2, 4, 8):
@@ -1648,7 +1795,7 @@ class Ways:
 
     def _frames(self):
         self.frame, self.sregs, todo = {0: Frame(self.stack)}, {0: {}}, [0]
-        if not self.framed and not self.has_sign:
+        if not self.framed and not self.has_sign and not self.incoming:
             self.frame = {c: Frame(0) for c in self.cuts}
             self.sregs = {c: {} for c in self.cuts}
             return
@@ -1761,7 +1908,7 @@ class Ways:
                 if i in self.jumps:
                     raise gap(f"a jump at the end into {callee.name} with a local array ({t.name} in x{t.reg}) is not supported yet")
                 if len(t.length) != 1:
-                    if t.length[0] == "x":
+                    if t.length[0] in ("x", "end"):
                         raise gap(f"{callee.name} gets the local array {t.name} in x{t.reg} whose length is in a register. Only a local array of fixed length is supported yet")
                     raise gap(f"{callee.name} gets the local array {t.name} in x{t.reg} whose length stands in {t.length[1]}.{t.length[2]}. Only a local array of fixed length is supported yet")
                 k, n, sz = sregs[t.reg], t.length[0], t.size
@@ -1823,7 +1970,7 @@ class Ways:
                 writes, reads = {30}, set()
             elif self.stack:
                 frame = self.over(frame, i)
-                places = [(before.sp + off, r) for off, r in on_stack(step)]
+                places = [(before.sp + off, r) for off, r in on_stack(step) if before.sp + off < self.stack]
                 if places and self.rows[i].tag.startswith("st"):
                     writes |= {OWN + k for k, _ in places}
                     reads = {r for _, r in places if not (18 <= r <= 30 and r not in before.dirty) and not (r == 30 and before.lr_signed)}
@@ -1866,6 +2013,8 @@ class Ways:
                     raise Gap(i + 1, self.rows[i + 1].tag, "input", f"behind the call the function reads x{min(lost)}, which {c} may change" +
                               ("" if m.returns else ". The description of " + c + " says that it returns nothing"))
                 new[i] = frozenset(behind | self.given[i] | read_own)
+            for i in self.vectors:
+                new[i] = frozenset(self.live[i + 1] | self.vector_base(i))
             for p in self.program.paths:
                 live = set(self.live[p.stop]) if isinstance(p, Segment) else set(self.result)
                 for writes, reads in self.moves(p):
@@ -1908,6 +2057,8 @@ class Ways:
             for i, c in self.sites.items():
                 ptrs = {t.reg for t in self.callees[c].all if t.reg is not None}
                 new[i] |= ptrs if i in self.jumps else ptrs | {r for r in need[i + 1] if 19 <= r < 30}
+            for i in self.vectors:
+                new[i] |= need[i + 1] | self.vector_base(i)
             for p in self.program.paths:
                 cur = set(need[p.stop]) if isinstance(p, Segment) else set()
                 for i in reversed(p.words[:p.before_ret]):
@@ -1931,6 +2082,8 @@ class Ways:
         for t in self.writer.all:
             if t.reg is not None:
                 first[t.reg] = ("base", t.name, 0) if t.struct else ("start", t.name)
+                if not t.struct and t.length[0] == "end":
+                    first[t.length[1]] = ("end", t.name)
         for _, _, r in m.numbers:
             first.setdefault(r, RAW)
         if unknown := self.live[0] - first.keys():
@@ -1979,6 +2132,9 @@ class Ways:
                             self.filled[i + 1] = post_f
                         else:
                             self.filled[i + 1] = {ft.name: tuple(x for x in self.filled[i + 1][ft.name] if x in post_f[ft.name]) for ft in tracked}
+            for i in self.vectors.keys() & self.kinds.keys():
+                self.kinds[i + 1] = {r: self.kinds[i][r] for r in self.live[i + 1]}
+                self.filled[i + 1] = {}
             for i, p in enumerate(self.program.paths):
                 if p.words[0] in self.kinds and isinstance(p, Segment):
                     done, way, _ = self._reduce(i)
@@ -1991,14 +2147,14 @@ class Ways:
                         elif at[0] in ("base", "stack"):
                             kind = at
                         elif at[0] == "pos":
-                            kind = ("start", at[1]) if at[2] == "0" else ("pos", at[1])
+                            kind = ("start", at[1]) if at[2] == "0" else ("end", at[1]) if at[2] == f"m0.{at[1]}.length" else ("pos", at[1])
                         else:
                             kind = ("back_start", at[1], at[3]) if at[2] == "0" else ("back_pos", at[1], at[3])
                         old = here.get(r, kind)
                         if old != kind:
-                            if {old[0], kind[0]} <= {"start", "pos"} and old[1] == kind[1]:
+                            if {old[0], kind[0]} <= {"start", "pos", "end"} and old[1] == kind[1]:
                                 kind = ("pos", old[1])
-                            elif {old[0], kind[0]} <= {"start", "pos", "back_start", "back_pos"} and old[1] == kind[1]:
+                            elif {old[0], kind[0]} <= {"start", "pos", "end", "back_start", "back_pos"} and old[1] == kind[1]:
                                 bs = {x[2] for x in (old, kind) if x[0] in ("back_start", "back_pos")}
                                 kind = ("back_pos", old[1], next(iter(bs))) if len(bs) == 1 else RAW
                             else:
@@ -2112,9 +2268,11 @@ class Ways:
 
     def text(self, cut, r):
         kind = self.kinds[cut][r]
-        return {"base": lambda: f"({kind[1]}Block.base s{f' + {kind[2]}#64' if kind[2] else ''})", "start": lambda: position(kind[1], "0"),
-                "pos": lambda: position(kind[1], self.var(r)), "back_start": lambda: position(kind[1], "0", kind[2]),
-                "back_pos": lambda: position(kind[1], self.var(r), kind[2]), "stack": lambda: f"(below s {self.stack} + BitVec.ofNat 64 {kind[1]})",
+        is_v = len(kind) > 1 and isinstance(kind[1], str) and kind[1][-1] != "'" and self.writer.thing(kind[1]).var
+        return {"base": lambda: f"({kind[1]}Block.base s{f' + {kind[2]}#64' if kind[2] else ''})", "start": lambda: position(kind[1], "0", var=is_v),
+                "end": lambda: position(kind[1], f"m0.{kind[1]}.length", var=is_v),
+                "pos": lambda: position(kind[1], self.var(r), var=is_v), "back_start": lambda: position(kind[1], "0", kind[2], var=is_v),
+                "back_pos": lambda: position(kind[1], self.var(r), kind[2], var=is_v), "stack": lambda: f"(below s {self.stack} + BitVec.ofNat 64 {kind[1]})",
                 "raw": lambda: self.var(r)}[kind[0]]()
 
     def variables(self, cut):
@@ -2155,12 +2313,16 @@ class Ways:
                 parts.append(val if val == "[]" or val.startswith("[") else atom(val))
             else:
                 parts.append(v)
+        if self.vectors:
+            parts += self.vector_args(cut, values)
         return " ".join([f"From{cut} {'base ' if self.anywhere else ''}plan E s m0 {result} {atom(memory) if memory[0] != '{' else memory}", *parts])
 
     def definition(self, cut):
         names = "".join(f" ({self.var(r)} : {kind})" for r, kind in self.variables(cut))
         names += "".join(f" ({v} : {ty})" for _, _, ty, v in self.fill_vars(cut))
         known = "".join(f" → t.g[{r}] = {self.text(cut, r)}" for r in self.reg(cut))
+        if self.vectors:
+            names, known = names + self.vector_names(cut), known + self.vector_facts(cut)
         frame, f = "", self.frame[cut]
         if self.framed:
             frame = f"(∃ k, Run E k s u) → "
@@ -2186,6 +2348,7 @@ class Ways:
         site_img, bp, ba = ("(image base)", "(base : BitVec 64) ", "base ") if self.anywhere else ("image", "", "")
         said = [f"x{r} is the address of element x{r} of `{self.kinds[cut][r][1]}`" for r, _ in self.variables(cut) if self.kinds[cut][r][0] == "pos" and r < OWN]
         said += [f"x{r} is the address of `{self.kinds[cut][r][1]}`{f' plus {self.kinds[cut][r][2]} bytes' if self.kinds[cut][r][0] == 'base' and self.kinds[cut][r][2] else ''}" for r in self.reg(cut) if self.kinds[cut][r][0] in ("base", "start")]
+        said += [f"x{r} is the address behind the last element of `{self.kinds[cut][r][1]}`" for r in self.reg(cut) if self.kinds[cut][r][0] == "end" and r < OWN]
         said += [f"x{r} is the stack address at offset {self.kinds[cut][r][1]}" for r in self.reg(cut) if self.kinds[cut][r][0] == "stack"]
         said += [f"x{r} is {self.kinds[cut][r][2]} {'element' if self.kinds[cut][r][2] == 1 else 'elements'} before element x{r} of `{self.kinds[cut][r][1]}`" for r, _ in self.variables(cut) if r < OWN and self.kinds[cut][r][0] == "back_pos"]
         said += [f"x{r} is {self.kinds[cut][r][2]} {'element' if self.kinds[cut][r][2] == 1 else 'elements'} before `{self.kinds[cut][r][1]}`" for r in self.reg(cut) if self.kinds[cut][r][0] == "back_start"]
@@ -2267,6 +2430,54 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
         entry = Entry({r: self.text(cut, r) for r in regs}, {r: f"h{r}" for r in regs} | ({31: "sp"} if self.framed else {}), "t", "t.g", None, True)
         return reduce(self.program, index, words, entry, way, decisions=decision, plain=way.plain, bti=True), way, entry
 
+    def matrix_read(self, way, full):
+        """Specialize a straight-line word lookup to the entry registers and the natural index."""
+        w, m = self.writer, self.writer.m
+        if (len(self.program.paths) != 1 or w.kind != "none" or m.returns != (64, 0)
+                or self.framed or self.signed or self.anywhere or m.calls):
+            return ""
+        for key, prop in way.known.items():
+            hit = re.fullmatch(r"\(x(\d+) \+ x(\d+) \* x(\d+)\)\.toNat < m\.(\w+)\.length", full(prop))
+            if hit and key.startswith("in"):
+                break
+        else:
+            return ""
+        a = w.thing(hit[4])
+        if a.size != 8 or a.length[0] != "x" or a.length[3:] != (1, 64, False):
+            return ""
+        names = {r: n for n, b, r in m.numbers if b == 64}
+        regs = list(map(int, hit.groups()[:3]))
+        if not all(r in names for r in regs):
+            return ""
+        col, row, width = (names[r] for r in regs)
+        length = a.length[2]
+        want = f"{row}.toNat * {width}.toNat + {col}.toNat < {length}.toNat"
+        # No projection through a disjunction, implication, binder or nested expression.
+        parts = (m.requires or "").split(" ∧ ")
+        if parts[-1] != want or re.search(r"[∨→↔∀∃()]", m.requires or ""):
+            return ""                                       # Only a help: way0 asks for the bound itself.
+        if len(way.binders) != 3 or full(way.binders[-1]) != f"(result : r = (m.{a.name}[{full(prop).split(' < ')[0]}]))":
+            return ""
+        col, row, width = (f"(s.regs.gpr[{r}])" for r in regs)
+        args = ", ".join(f"arg_64 s {r} (by decide)" for r in sorted(set(regs + [a.length[1]])))
+        return f"""
+/-- At entry the required bound rules out wrap in both the multiply and the add. -/
+theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
+    (result : r = m0.{a.name}[{row}.toNat * {width}.toNat + {col}.toNat]?.getD 0) :
+    {self.at(0, "r", "m0", {j: self.text(0, j) if j not in names else f"s.regs.gpr[{j}]" for j in self.live[0]})} := by
+  have bound := c.call.required{'.2' * (len(parts) - 1)}
+  simp only [{args}] at bound
+  have lim := (s.regs.gpr[{a.length[1]}]).isLt
+  have idx : ({col} + {row} * {width}).toNat = {row}.toNat * {width}.toNat + {col}.toNat := by
+    rw [BitVec.toNat_add, BitVec.toNat_mul,
+      Nat.mod_eq_of_lt (show {row}.toNat * {width}.toNat < 2^64 by omega),
+      Nat.mod_eq_of_lt (by omega), Nat.add_comm]
+  refine way0 c (by rw [idx, c.call.{a.name}_count, arg_64 s {a.length[1]} (by decide)]; exact bound) ?_ rfl
+  simp only [← idx] at result
+  rw [List.getElem?_eq_getElem (by rw [idx, c.call.{a.name}_count, arg_64 s {a.length[1]} (by decide)]; exact bound)] at result
+  exact result
+"""
+
     def way(self, index):
         path = self.program.paths[index]
         words, cut = path.words[:path.before_ret], path.words[0]
@@ -2303,7 +2514,8 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
         else:
             kept_lines = [f"have kept' : Kept 18 s {out}.g := fun j hj hi =>",
                           f"  (by simp (disch := omega) only [{rewrites(n)}] : {done.g}[j] = t.g[j]).trans (kept j hj hi)"]
-        body_line = (f"have here' := here.own (path{index}.body (img := img) c.l c.good c.det s (InAreas (touched s m0)) t {given})" if self.reached else
+        body_line = (self.vector_body(index, given, out, path) if self.vectors else
+                     f"have here' := here.own (path{index}.body (img := img) c.l c.good c.det s (InAreas (touched s m0)) t {given})" if self.reached else
                      f"obtain ⟨u', run1, here', ⟨snap', key'⟩, log⟩ := path{index}.body (img := img) c.l c.good c.det s (InAreas (touched s m0)) c.canSign.1 t {given} u here ⟨snap, key⟩" if self.has_sign else
                      f"obtain ⟨u', run1, here', snap', key', log⟩ := CertiFFI.Card.Entry.CallSafety.SignedCall.stepOwnKeepKey c.l (by decide +kernel) c.canSign.1 here snap key (fun _ l' => path{index}.body (img := img) l' c.good c.det s (InAreas (touched s m0)) t {given})" if self.signed else
                      f"obtain ⟨u', run1, here', snap', log⟩ := path{index}.body (img := img) c.l c.good c.det s (InAreas (touched s m0)) t {given} u here snap")
@@ -2424,7 +2636,9 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
                 at = pointer(done.values[r])
                 if k[0] == "back_pos" and at and at[0] == "pos":
                     self.writer.uses_items = True
-                    proof.append(f"have left{r} : {out}.g[{r}] = {position(k[1], plus(at[2], k[2]), k[2])} := ({answer(r)}).trans (itemAt_eq_back s {k[1]}Array {atom(at[2])} {k[2]})")
+                    is_v = k[1][-1] != "'" and self.writer.thing(k[1]).var
+                    arr = f"({k[1]}Array s)" if is_v else f"{k[1]}Array"
+                    proof.append(f"have left{r} : {out}.g[{r}] = {position(k[1], plus(at[2], k[2]), k[2], var=is_v)} := ({answer(r)}).trans (itemAt_eq_back s {arr} {atom(at[2])} {k[2]})")
                 else:
                     proof.append(f"have left{r} : {out}.g[{r}] = {done.values[r]} := {answer(r)}")
             proof.append(hide + " ".join(f"left{r}" for r in left))
@@ -2432,7 +2646,7 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
             if self.reached:
                 proof.append(f"exact next last {self.pass_on(True)} {hlr_arg}" + " ".join(f"left{r}" for r in left))
             else:
-                next_ = f"next u' last {self.pass_on(True)} {hlr_arg}" + " ".join(f"left{r}" for r in left)
+                next_ = f"next u' last {self.pass_on(True)} {hlr_arg}" + " ".join(f"left{r}" for r in left) + (self.vector_pass(path.stop) if self.vectors else "")
                 proof += self.continue_at(next_, "w", "log", "rest")
             tells = f"on to instruction {path.stop}"
         else:
@@ -2467,6 +2681,8 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
             tells = "to the return"
         names = "".join(f" {{{self.var(r)} : {kind}}}" for r, kind in self.variables(cut))
         names += "".join(f" {{{v} : {ty}}}" for _, _, ty, v in self.fill_vars(cut))
+        if self.vectors:
+            names += self.vector_names(cut).replace("(", "{").replace(")", "}")
         # What Lean finds itself stands last, so that an author gives the others in order.
         body = "".join(f"\n    {full(b)}" for b in sorted(way.binders, key=lambda b: b.endswith(":= by rfl)")))
         head = (f"theorem way{index} (c : Ctx {'base ' if self.anywhere else ''}plan E s m0) {{r : {w.answer_type}}} {{m : Mem}}{names}{body} :\n    "
@@ -2477,9 +2693,9 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
                       f"u t here snap{k} sp kept now") + (" hlr" if self.frame[cut].lr_signed else "")
         return f"""/-- From instruction {cut} {tells}, through {n} instructions. -/
 {head} := by
-  intro {intro_base} {' '.join(f'h{r}' for r in regs)}
+  intro {intro_base} {' '.join(f'h{r}' for r in regs)}{self.vector_intro(cut) if self.vectors else ''}
 {indent(chr(10).join(proof), '  ')}
-"""
+""" + self.matrix_read(way, full)
 
     def continue_at(self, next_, state, log, rest):
         """Prepend a segment or BL to the run ending at either kind of exit."""
@@ -2810,6 +3026,14 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
                 dots = "\n      ".join(f"· exact List.mem_of_getElem? (i := {p}) rfl" for p in positions)
                 return f"(fun c hc => by\n      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc\n      rcases hc with {cases}\n      {dots})"
             const_args = f" {mem_proof(idxs)} {mem_proof([len(w.all) + j for j in idxs])}"
+        if not jump and not assumed:
+            if self.anywhere:
+                co = self.callee_pcs[callee.name]
+                ok_p = f"(by change Layout.callOK (base + {self.pc:#x}#64) listing {i} (base + {co:#x}#64 + {C}.listing.entry) = true; rw [show base + {co:#x}#64 + {C}.listing.entry = base + {co:#x}#64 from by simp [{C}.listing], CertiFFI.Card.Entry.CallSafety.SignedCall.callOK_shift]; decide +kernel)"
+                rw_here = f"rw [CertiFFI.Card.Entry.CallSafety.MemorySignedCall.pc_succ (code base).pc listing {i}] at here1"
+            else:
+                ok_p = "(by decide +kernel)"
+                rw_here = f"rw [show Layout.pc code.pc listing {i} + 4#64 = site image {i + 1} from by decide +kernel] at here1"
         if jump:
             if not rows:
                 owners_ = []
@@ -2849,11 +3073,9 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
                 back_p = f"(by simp only [List.mem_cons, List.not_mem_nil, or_false]; rintro _ rfl; change CertiFFI.Card.Entry.CallSafety.SignedCall.returnsToSigned ⟨base + {co:#x}#64, {C}.listing, {C}.width⟩ (Layout.pc (base + {self.pc:#x}#64) listing {i} + 4#64) = true; rw [CertiFFI.Card.Entry.CallSafety.SignedCall.pc_shift, BitVec.add_assoc, CertiFFI.Card.Entry.CallSafety.SignedCall.returnsToSigned_shift]; decide +kernel)"
                 fits_p = f"(CertiFFI.Card.Entry.CallSafety.MemorySignedCall.allFit_single_moved (address := {co:#x}) (by decide +kernel) c.page c.lowBase)"
                 keys_p = f"(by simp only [CertiFFI.Card.Entry.CallSafety.SignedCall.allKeysOk, CertiFFI.Card.Entry.CallSafety.SignedCall.codeKeysOk, {C}.code, List.all_cons, List.all_nil, Bool.and_true]; decide +kernel)"
-                rw_here = f"rw [CertiFFI.Card.Entry.CallSafety.MemorySignedCall.pc_succ (code base).pc listing {i}] at here1"
             else:
-                ok_p, fits_p, keys_p = "(by decide +kernel)", "(by decide +kernel)", "(by decide +kernel)"
+                fits_p, keys_p = "(by decide +kernel)", "(by decide +kernel)"
                 back_p = "(by simp only [List.mem_cons, List.not_mem_nil, or_false]; rintro _ rfl; decide +kernel)"
-                rw_here = f"rw [show Layout.pc code.pc listing {i} + 4#64 = site image {i + 1} from by decide +kernel] at here1"
             lines = [f"let give : Ins {C}.blocks := {gave}",
                      *([f"let ys : Rows {C}.arrays := ({', '.join([*(x[2] for x in rows), '()'])})"] if rows else []),
                      "obtain ⟨v, d, w, n, enter, run1, log1, here1, snap1, key1, left, rest⟩ :=",
@@ -3132,6 +3354,8 @@ theorem {'jump' if jump else 'call'}{i} (c : Ctx {'base ' if self.anywhere else 
                 else:
                     premises.append(f"(len_{a.name} : {len_ref} = {t.length[0]})")
                     count = f"len_{a.name}"
+            elif t.length[0] == "end":
+                raise gap(f"{callee.name} takes the end of {t.name} as a pointer (`endAt`). A call of such a function is not supported yet")
             elif t.length[0] == "x":
                 _, r, _, fac, bits, signed = t.length
                 if bits == 64 and fac == 1 and not signed:
@@ -3321,7 +3545,7 @@ theorem {'jump' if jump else 'call'}{i} (c : Ctx {'base ' if self.anywhere else 
         start = self.at(0, f"({model})", "m0", {r: self.text(0, r) for r in self.live[0]})
         binders = "".join(f" (x{r} : BitVec 64)" for _, _, r in m.numbers if r not in address)
         args = "".join(f" (s.regs.gpr[{r}])" for _, _, r in m.numbers if r not in address)
-        known = " ".join(f"({k[1]}_at s)" if (k := self.kinds[0][r])[0] == "start" else "rfl" for r in sorted(self.live[0]))
+        known = " ".join(f"({k[1]}_at s)" if (k := self.kinds[0][r])[0] == "start" else f"call.{k[1]}_end" if k[0] == "end" else "rfl" for r in sorted(self.live[0]))
         rw = "rw [" + ", ".join(f"arg_64 s {r} (by decide)" + (f", {things[r].name}_at s" if r in address else "") if b == 64 else f"arg_low s {r} (by decide) (by decide)" for _, b, r in m.numbers) + "]\n  " if m.numbers else ""
         bp, bi, ba, pc_e, wd_e = (("(base : BitVec 64) ", "{base : BitVec 64} ", "base ", "(code base).pc", "(code base).width") if self.anywhere else ("", "", "", "code.pc", "code.width"))
         extra = ("\n  page : base.toNat % 4096 = 0\n  lowBase : base.toNat < 2^54" if self.anywhere else "") + ("\n  canSign : Claim.CanSign s" if self.signed else "")
@@ -3331,18 +3555,23 @@ theorem {'jump' if jump else 'call'}{i} (c : Ctx {'base ' if self.anywhere else 
         if self.jumps:
             callees += "\n  low : E.ret.toNat < 2^55\n  lr : s.regs.gpr[30] = E.ret"
         callees = extra + callees
+        if self.vectors:
+            known += " ⟨enabled, Simd.Frame.refl _⟩"
+        run_, recorded = (("SimdRecord.Log plan E (InAreas (touched s m0)) k u w", "(Simd.Enabled w ∧ Simd.Frame (Simd.bank s) (Simd.bank w))") if self.vectors else
+                          ("Run E k u w", "Recorded plan E (InAreas (touched s m0)) k u w"))
+        ready = "enabled " if self.vectors else ""
         kstart = " (Pac.SameKey.refl s)" if self.signed else ""
         begin = f"(startSnap s){kstart} (FrameSlots.top _ _) (fun _ _ _ _ => rfl) (Saves.none _ _ _)" if self.framed else f"(startSnap s){kstart} rfl (fun _ _ _ => rfl)"
         self.entry = rw, f"{'⟨0, .refl _ _⟩ ' if self.framed else ''}start {begin} call.start {known}"
         self.ctx_args = "".join(["l, good, det, call", ", page, lowBase" if self.anywhere else "", ", canSign" if self.signed else "", ", callees" if m.calls else "", ", low, lr" if self.jumps else ""])
         ended = f"""/-- From `u` on there is a run to a return with the result and the memory `r`. -/
 def Ended {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {w.answer_type}) (u : State) : Prop :=
-  ∃ ({'k' if self.jumps else 'i k'} : Nat) (w : State) (out : StateSnap), Run E k u w ∧ {w.endpoint('w')} ∧ atSnap s out w ∧
-    Recorded plan E (InAreas (touched s m0)) k u w ∧ out.sp = s.regs.SP_EL0 ∧ Kept 18 s out.g ∧ {value}Here s m0 {on} out.V
+  ∃ ({'k' if self.jumps else 'i k'} : Nat) (w : State) (out : StateSnap), {run_} ∧ {w.endpoint('w')} ∧ atSnap s out w ∧
+    {recorded} ∧ out.sp = s.regs.SP_EL0 ∧ Kept 18 s out.g ∧ {value}Here s m0 {on} out.V
 """
         last = (f"""  refine claim fun {{plan E s m0}} l good det start assume call => ?_
   {rw}exact h ⟨l, good, det, call{''.join(', assume _ (by simp)' for _ in m.assumes)}⟩{args} _ (Library.Reached.start start (startSnap s)) (FrameSlots.top _ _) (fun _ _ _ _ => rfl) (Saves.none _ _ _) call.start {known}
-""" if self.reached else f"""  refine claim fun {{{ba}plan E s m0}} {'page lowBase ' if self.anywhere else ''}l good det start {'callees ' if m.calls else ''}{'canSign ' if self.signed else ''}{'low lr ' if self.jumps else ''}call => ?_
+""" if self.reached else f"""  refine claim fun {{{ba}plan E s m0}} {'page lowBase ' if self.anywhere else ''}l good det start {'callees ' if m.calls else ''}{'canSign ' if self.signed else ''}{'low lr ' if self.jumps else ''}{ready}call => ?_
   show Ended {ba}plan E s m0 ({w.callm}) s
   {rw}exact h ⟨{self.ctx_args}⟩{args} s (initial s) {'⟨0, .refl _ _⟩ ' if self.framed else ''}start {begin} call.start {known}
 """)
@@ -3362,8 +3591,8 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 16000
 set_option maxHeartbeats {max(1000000, 250000 * max((len(p.words) for p in self.program.paths), default=0))}
 {'' if self.anywhere else 'abbrev img := image\n'}variable {bi}{{plan : AccessPlan}}
-{chr(10).join(self.definition(c) for c in self.cuts)}
-{chr(10).join([named_loads(bounded(grouped(self.way(i)))) for i in range(len(self.program.paths))] + [self.call(i) for i in sorted(self.sites)])}
+{chr(10).join([*(self.vector_rules() if self.vectors else []), *(self.definition(c) for c in self.cuts)])}
+{chr(10).join([named_loads(bounded(grouped(self.way(i)))) for i in range(len(self.program.paths))] + [self.call(i) for i in sorted(self.sites)] + [self.vector(i) for i in sorted(self.vectors)])}
 /-- The claim follows from `From0` for the model. -/
 theorem prove {{model : {w.model}}} (h : ∀ {bi}{{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}} (_ : Ctx {ba}plan E s m0){binders}, {start}) : Claim model := by
 {last}""" + self.prove_at(start, args, address)
@@ -3372,7 +3601,7 @@ theorem prove {{model : {w.model}}} (h : ∀ {bi}{{plan : AccessPlan}} {{E : Env
         """For an array whose length stands in a register: `prove` says nothing about the register, so the author could not use that it is the length."""
         w = self.writer
         counted = [t for t in w.m.arrays if not self.reached and t.length[0] == "x" and t.length[1] not in address]
-        if not counted:
+        if not counted and not w.m.indexed:
             return ""
         bi, ba = ("{base : BitVec 64} ", "base ") if self.anywhere else ("", "")
         pieces = []
@@ -3395,9 +3624,19 @@ theorem Ctx.{t.name}_count (c : Ctx {ba}plan E s m0) : m0.{t.name}.length = {rhs
 """)
         lemmas = "".join(pieces)
         here = re.sub(r"\bx(\d+)\b", r"s.regs.gpr[\1]", start)
+        if slot := w.m.indexed:
+            return f"""
+theorem prove_at {{model : {w.model}}} (h : ∀ {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}}
+    (_ : Ctx plan E s m0), s.regs.gpr[{slot.reg}].toNat = Selection.ix.val → {here}) : Claim model := by
+  refine claim fun {{plan E s m0}} l good det start call => ?_
+  have ix := call.required.2
+  rw [arg_64 s {slot.reg} (by decide)] at ix
+  show Ended plan E s m0 ({w.callm}) s
+  {self.entry[0]}exact h ⟨{self.ctx_args}⟩ ix s (initial s) {self.entry[1]}
+"""
         return f"""{lemmas}/-- As `prove`, with the registers themselves in place of names for them. Use it with {' and '.join(f'`c.{t.name}_count`' for t in counted)}. -/
 theorem prove_at {{model : {w.model}}} (h : ∀ {bi}{{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}} (_ : Ctx {ba}plan E s m0), {here}) : Claim model := by
-  refine claim fun {{{ba}plan E s m0}} {'page lowBase ' if self.anywhere else ''}l good det start {'callees ' if w.m.calls else ''}{'canSign ' if self.signed else ''}{'low lr ' if self.jumps else ''}call => ?_
+  refine claim fun {{{ba}plan E s m0}} {'page lowBase ' if self.anywhere else ''}l good det start {'callees ' if w.m.calls else ''}{'canSign ' if self.signed else ''}{'low lr ' if self.jumps else ''}{'enabled ' if self.vectors else ''}call => ?_
   show Ended {ba}plan E s m0 ({w.callm}) s
   {self.entry[0]}exact h ⟨{self.ctx_args}⟩ s (initial s) {self.entry[1]}
 """
@@ -3414,7 +3653,8 @@ def assumed_calls(elf, function, out, assumes):
     if other := next(((n, a) for n, a in left.values() if n not in assumes), None):
         raise SystemExit(f"ERROR: {function} calls {other[0]} at {other[1]:#x}: name it in the description, behind `calls` if it has a proof, else behind `assumes`")
     sites = {i: n for (_, i), (n, _) in left.items()}
-    fn = linked.load_image(elf, [function], frozenset(a for _, a in left.values()), loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))[function]
+    from tools.open_door import ranges
+    fn = ranges.load_image(linked, elf, [function], frozenset(a for _, a in left.values()), by_hand=False, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))[function]
     if (tail := next((i for i in sites if fn.rows[i].tag != "bl"), None)) is not None:
         raise SystemExit(f"ERROR: {function}, instruction {tail}: a jump into {sites[tail]} at the end. Not supported yet for an assumed function")
     whole = {}
@@ -3431,20 +3671,21 @@ def assumed_calls(elf, function, out, assumes):
     return fn, sites, whole
 
 
-def _load_fns(elf, names):
-    from tools.open_door import listing, shifted
+def _load_fns(elf, names, other=None):
+    """`other`: reads the instructions that the usual reader does not know (vectors.decode)."""
+    from tools.open_door import listing, ranges, shifted
     from walk_gen.safety import linked
     if not shifted.movable(elf.read_bytes()):
-        return linked.load_image(elf, list(names), frozenset(), by_hand=True, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
-    loaded = {f: listing.read(elf, f) for f in names}
+        return ranges.load_image(linked, elf, list(names), frozenset(), by_hand=True, other=other, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
+    loaded = {f: listing.read(elf, f, selected=names) for f in names}
     found = {f: (pc, 4 * len(ws), None) for f, (_, pc, ws, _) in loaded.items()}
     words = {f: tuple(ws) for f, (_, _, ws, _) in loaded.items()}
     entries = {}
     for _, _, _, ns in loaded.values():
         for pc, syms in ns.items():
             entries.setdefault(pc, set()).update(syms)
-    graph = linked._calls(found, words, entries, lambda _: None, frozenset(), None)
-    return {f: linked._function(f, found[f][0], words[f], graph[f], by_hand=True) for f in names}
+    graph = linked._calls(found, words, entries, lambda _: None, frozenset(), other)
+    return {f: linked._function(f, found[f][0], words[f], graph[f], True, other) for f in names}
 
 
 def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, anywhere=False):
@@ -3480,7 +3721,7 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
             return Ways(writer, program, pc=fn.pc).emit()
         leaf.prepare = lambda writer: prepare_writer(writer, program)
         return leaf
-    order, sites, _ = paths.reached(elf, function, list(calls))
+    order, sites, _ = paths.reached(elf, function, list(calls), allow_never=False)
     callees = {}
     for c in calls:
         file = out / "OpenDoor" / c / "Memory.lean"

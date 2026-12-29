@@ -4,11 +4,12 @@
     quorem_isra from "quorem.isra.0"
     common_1 from "common" in "asinh.c"
     common_1 from "common" at 0x38f8
+    add_one at 0x7b0 to 0x7b8
 
 The first name is for the files and for Lean. The rest chooses exactly one function of the program file, or the command stops.
 `in` is the source file under which the table of symbols lists a function; only a local (`static`) function stands under one.
 
-Two readers choose separately: `choose` here, and tools/walk_gen/safety/linked.py. They share no code, and `agree` compares
+Two readers choose separately: `choose` here, and tools/walk_gen/safety/linked.py or shifted.File.resolve. They share no code, and `agree` compares
 their results. What neither can find is that the author meant another function of the same name: only `lines` shows that.
 It uses the standard library alone."""
 import functools
@@ -20,13 +21,13 @@ from typing import NamedTuple
 PLAIN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 TEXT = r'"([ !#-~]+)"'                                    # what can be seen in ASCII, without a quotation mark
 SPELLED = re.compile(rf"([A-Za-z_][A-Za-z0-9_]*) +from +{TEXT}(?: +in +{TEXT}| +at +0x([0-9a-fA-F]{{1,16}}))?")
+RANGE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*) +at +0x([0-9a-fA-F]{1,16}) +to +0x([0-9a-fA-F]{1,16})")
 COLD = re.compile(r"(.+)\.cold(?:\.\d+)?")
 COPY = re.compile(r"(.+?)(?:\.(?:isra|constprop)(?:\.\d+)?)+")
 PART = re.compile(r"(.+?)(?:\.part(?:\.\d+)?)+")
 FUNCTION, FILE, CHOOSER, LOCAL = 2, 4, 10, 0
 SHOWN = 10
 NOT_ELF = "ERROR: not a little-endian ELF64 program for AArch64 with fixed addresses"
-MOVES = "is not supported yet for a file that is loaded at any address"
 
 
 class Named(str):
@@ -37,8 +38,21 @@ class Named(str):
         return self
 
 
+class Span(Named):
+    """A range the author chose. Other declared starts are possible tail-call destinations."""
+    def __new__(cls, own, start, end):
+        self = super().__new__(cls, own, None, at=start)
+        self.end, self.starts = end, frozenset()
+        return self
+
+    def notice(self):
+        return f"A person chose the range for {self} from {self.at:#x} up to but not including {self.end:#x} ({self.end - self.at} bytes). No source file was used."
+
+
 def spelled(name):
     """The name as it stands on the command line."""
+    if isinstance(name, Span):
+        return f"{name} at {name.at:#x} to {name.end:#x}"
     if not isinstance(name, Named):
         return str(name)
     return f'{name} from "{name.symbol}"' + (f' in "{name.file}"' if name.file is not None else f" at {name.at:#x}" if name.at is not None else "")
@@ -68,19 +82,17 @@ def cold(symbol):
         raise SystemExit(f'ERROR: "{symbol}" looks like a part of {found[1]} that the compiler moved away, and not like a function. It cannot be proved by itself.')
 
 
-def parse(text, flag, moves=False):
-    """The name behind an option: a plain one as it is, or a `Named`. `moves`: Linux chooses the address of the file."""
-    if PLAIN.fullmatch(text):
+def parse(text, flag):
+    """The name behind an option: a plain one as it is, or a `Named`."""
+    if PLAIN.fullmatch(text) and text != "_":
         return text
+    if flag in ("--function", "--callee") and (found := RANGE.fullmatch(text)) and found[1] != "_":
+        return Span(found[1], int(found[2], 16), int(found[3], 16))
     if (found := SPELLED.fullmatch(text)) and found[1] != "_":
-        if moves:
-            raise SystemExit(f"ERROR: A name with `from` {MOVES}" + (". There, give the function's own name from the file." if PLAIN.fullmatch(found[2]) else "."))
         cold(found[2])
         return Named(found[1], found[2], found[3], found[4] and int(found[4], 16))
     if re.fullmatch(r"[!#-~]+", text):
         cold(text)
-        if moves:
-            raise SystemExit(f"ERROR: Lean can't use the name {text}, and a name of your own {MOVES}.")
         raise SystemExit(f"ERROR: Lean can't use the name {text}. Choose a name of your own: {option(flag, Named(own(text, number=False), text))}")
     raise SystemExit(f"ERROR: {flag} {shlex.quote(text) if re.fullmatch('[ -~]*', text) else ascii(text)} can't be read. Write NAME, or 'NAME from \"SYMBOL\"', "
                      "and behind it in \"FILE\" or at 0x... if needed.")
@@ -95,20 +107,24 @@ class Found(NamedTuple):
 
 @functools.lru_cache(maxsize=2)
 def table(data):
-    """({name: its functions, by address}, the same for all choosers (IFUNC)), from the table of symbols of a program with fixed addresses."""
-    if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<HH", data, 16) != (2, 183):
+    """({name: its functions, by address}, the same for all choosers (IFUNC)), from .symtab, falling back to .dynsym in a movable file."""
+    if data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<HH", data, 16) not in ((2, 183), (3, 183)):
         raise ValueError("not such a program")
     start, = struct.unpack_from("<Q", data, 40)
     size, count = struct.unpack_from("<HH", data, 58)
     heads = [struct.unpack_from("<IIQQQQIIQQ", data, start + i * size) for i in range(count)]
     seen, choosers = {}, {}
+    kind = 11 if data[16] == 3 and not any(h[1] == 2 for h in heads) else 2
     for head in heads:
-        if head[1] != 2:
+        if head[1] != kind:
             continue
         names, file = heads[head[6]][4], None
+        limit = names + heads[head[6]][5]
+        if head[9] != 24 or head[5] % 24 or limit > len(data):
+            raise ValueError("invalid symbol table")
         for at in range(head[4], head[4] + head[5], 24):
             label, info, _, section, value, length = struct.unpack_from("<IBBHQQ", data, at)
-            text = data[names + label:data.index(b"\0", names + label)].decode("utf-8", "surrogateescape")       # Two names never become one.
+            text = data[names + label:data.index(b"\0", names + label, limit)].decode("utf-8", "surrogateescape")       # Two names never become one.
             if info & 15 == FILE:
                 file = text or None                       # The linker ends the list of files with an entry without a name.
             elif section and info & 15 in (FUNCTION, CHOOSER):
@@ -133,7 +149,9 @@ def several(symbol, name, some, flag):
     """The refusal if a name fits several functions."""
     rows = [f"{f.address:#x} ({f.size} bytes, {' and '.join(map(shown, f.files)) or 'no source file listed'})" for f in some]
     rows = ", ".join(rows[:SHOWN]) + (f" and {len(rows) - SHOWN} more" if len(rows) > SHOWN else "")
-    ways = [shortest(symbol, name, some, f) for f in some]
+    ways = [shortest(symbol, name, some, f) for f in some if f.section and sum(g.address == f.address for g in some) == 1]
+    if not ways:
+        raise SystemExit(f'ERROR: The program has conflicting entries for "{symbol}": {rows}.')
     first = next((way for way in ways if way.file is not None), ways[0])
     raise SystemExit(f'ERROR: The program has {len(some)} functions "{symbol}": {rows}. Choose one: {option(flag, first)}' + (
         ". The command is then valid for this build only." if first.file is None else
@@ -142,6 +160,9 @@ def several(symbol, name, some, flag):
 
 def choose(data, name, flag="--function"):
     """The one function that a `Named` means. Stops if there is none, or more than one."""
+    if isinstance(name, Span):
+        from . import ranges
+        return ranges.choose(data, name)
     try:
         found, choosers = table(data)
     except (ValueError, IndexError, struct.error):
@@ -177,15 +198,17 @@ def choose(data, name, flag="--function"):
 def take(data, function, callees=(), assumed=()):
     """The names behind --function, --callee and --assumed, and {address: name} for those with `from`. Stops at a name that can't be
     read, that doesn't choose exactly one function, or that chooses one that another name has already chosen."""
-    moves = data[:6] == b"\x7fELF\x02\x01" and data[16:18] == b"\x03\0"
     asked = [("--function", function), *(("--callee", c) for c in callees), *(("--assumed", c) for c in assumed)]
-    asked = [(flag, parse(text, flag, moves)) for flag, text in asked]
+    asked = [(flag, parse(text, flag)) for flag, text in asked]
     names = [name for _, name in asked]
     out = names[0], names[1:1 + len(callees)], names[1 + len(callees):]
     try:
-        found = {} if moves else table(data)[0]
+        found = table(data)[0]
     except (ValueError, IndexError, struct.error):
         found = {}                                        # Without `from` the older messages follow.
+    manual = [n for n in names if isinstance(n, Span)]
+    for n in manual:
+        n.starts = frozenset(m.at for m in manual if m is not n)
     book, places = {}, {}
     for flag, name in asked:
         if isinstance(name, Named):
@@ -200,9 +223,13 @@ def take(data, function, callees=(), assumed=()):
             if not some:
                 continue
             at = some[0].address
+        extent(found, at)
         places.setdefault(at, []).append(name)
+    for n in manual:
+        if any(n.at < at < n.end for at in places):
+            raise SystemExit("ERROR: overlapping functions")
     for at, same in places.items():
-        if len(same) > 1 and any(isinstance(n, Named) for n in same):
+        if len({*same}) > 1:                              # The same option twice has its own messages.
             raise SystemExit(f"ERROR: {same[0]} and {same[1]} are the same function at {at:#x}. Name it once.")
     return *out, book
 
@@ -216,22 +243,71 @@ def called(call, given, book):
     return [n for n in call["names"] if n in plain]
 
 
-def ask(data, name, call, taken):
-    """Stops with the whole option to add, if the called function has a name that --callee can't take as it is."""
-    try:
-        found, _ = table(data)
-    except (ValueError, IndexError, struct.error):
-        return
-    here = [symbol for symbol, some in found.items() if any(f.address == call["address"] for f in some)]
-    if len(here) != 1 or not re.fullmatch(r"[ !#-~]+", here[0]):
-        return
-    symbol, = here
-    if PLAIN.fullmatch(symbol) and len(found[symbol]) == 1 and symbol not in [t for t in taken if isinstance(t, Named)]:
-        return
-    cold(symbol)
-    one = next(f for f in found[symbol] if f.address == call["address"])
-    needed = option("--callee", shortest(symbol, own(symbol, taken), found[symbol], one))
-    raise SystemExit(f"ERROR: {name} reaches {symbol}: add {needed}, or --never {shlex.quote(symbol)} to leave out the ways to it")
+def check_calls(data, calls):
+    found, _ = table(data)
+    for call in calls:
+        extent(found, call["address"])
+
+
+def extent(found, at):
+    """Names of one address must describe the same code. Only look at addresses in use.
+    Size 0 says nothing: functions written in assembler often have a second name without a size. Whoever asks for that name is still refused, for it has no code."""
+    sizes = {f.size for group in found.values() for f in group if f.address == at} - {0}
+    if len(sizes) > 1:
+        raise SystemExit(f"ERROR: different sizes for the function at {at:#x}: " +
+                         ", ".join(f"{shown(n)} ({f.size} bytes)" for n, group in found.items() for f in group if f.address == at))
+
+
+def suggestion(data, address, taken):
+    """One unambiguous spelling for this address. Never parse a name back from a diagnostic."""
+    found, choosers = table(data)
+    extent(found, address)
+    here = [(n, f) for n, group in found.items() for f in group if f.address == address and f.section
+            and re.fullmatch(r"[ !#-~]+", n) and not COLD.fullmatch(n) and n not in choosers]
+    for symbol, one in sorted(here):
+        if PLAIN.fullmatch(symbol) and symbol != "_" and len(found[symbol]) == 1 and symbol not in taken:
+            return symbol
+    for symbol, one in sorted(here):
+        if sum(f.address == address for f in found[symbol]) == 1:
+            return shortest(symbol, own(symbol, taken), found[symbol], one)
+
+
+def hint(data, address, taken):
+    name = suggestion(data, address, taken)
+    return option("--callee", name) if name else None
+
+
+def ask(data, name, call, taken, allow_never=True):
+    """The name of a called function that was not given, and what to say of it. A plain name that only this function has can be followed, so that a deeper reason
+    comes first. Every other one stops here: it needs a name of your own."""
+    chosen = suggestion(data, call["address"], taken)
+    if chosen is None:
+        raise SystemExit(f"ERROR: {name} reaches {call['address']:#x}, which has no usable function name")
+    symbol = getattr(chosen, "symbol", chosen)
+    leave = symbol if len(table(data)[0][symbol]) == 1 and re.fullmatch(r"[A-Za-z0-9_.$@]+", symbol) and symbol not in taken else hex(call["address"])
+    tail = "" if not allow_never or data[16] == 3 else f", or --never {shlex.quote(leave)} to leave out the ways to it"
+    said = f"ERROR: {name} reaches {shown(symbol)}: add {option('--callee', chosen)}{tail}"
+    if isinstance(chosen, Named):
+        raise SystemExit(said)
+    return chosen, said
+
+
+def bind(data, function, options, calls):
+    """The memory description names folders. Match each --callee to its folder, keeping the description's order."""
+    by_name = {}
+    for text in options:
+        name = parse(text, "--callee")
+        if name not in calls or name in by_name:
+            raise SystemExit(f"ERROR: --callee {name} must occur once and be named behind `calls`")
+        by_name[name] = text
+    if isinstance(function, Named) and function in calls:
+        raise SystemExit(f"ERROR: calls {function}: that is your own name for the function itself. Choose another one for it")
+    for c in calls:
+        if c not in by_name:
+            some = table(data)[0].get(c, ())
+            if len(some) > 1:
+                several(c, c, some, "--callee")
+    return take(data, spelled(function), [by_name.get(c, c) for c in calls])
 
 
 class Differ(SystemExit):
@@ -246,19 +322,28 @@ def agree(data, name, address, words):
     """Compare the function that the other reader has chosen with ours."""
     if isinstance(name, Named):
         mine = choose(data, name)
-        if (mine.address, mine.size) != (address, 4 * words):
+    else:
+        some = table(data)[0].get(name, ())
+        if len(some) != 1:
             raise Differ(name)
+        mine = some[0]
+    if (mine.address, mine.size) != (address, 4 * words):
+        raise Differ(name)
 
 
 def lines(data, names):
-    """What stands in the answer for each name with `from`."""
+    """Report each address, size and source, including plain aliases."""
     out = []
     for name in names:
-        if not isinstance(name, Named):
+        if isinstance(name, Span):
+            choose(data, name)
+            out.append(name.notice())
             continue
+        if not isinstance(name, Named):
+            name = Named(name, name)
         one = choose(data, name)
         out.append(f'{name} is the function "{name.symbol}" at {one.address:#x}, {one.size} bytes.'
-                   + (f" The symbol table lists it under {name.file}." if name.file is not None else ""))
+                   + (" The symbol table lists it under " + " and ".join(map(shown, one.files)) + "." if one.files else " No source file is listed."))
         if found := COPY.fullmatch(name.symbol):
             out.append(f'The name "{name.symbol}" looks like a copy that the compiler made from `{found[1]}`. The arguments of such a copy can differ from those in '
                        f"the source: read them from the instructions. A theorem about it says nothing about `{found[1]}` itself, nor about other copies.")

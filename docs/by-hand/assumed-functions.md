@@ -101,7 +101,7 @@ Your theorem says less than one without an assumed function. NOT said: that X18,
 
 ## What does not fit yet
 
-An assumed function that has a name of your own (`from`, chapter 1) or gets an array, `requires` or `position` in its description, `calls` and `assumes` in one function, constants of the program file beside them, a jump into the assumed function as the last step, a function of the C library behind the loader's table, and a file that Linux loads at any address. The commands refuse these and say so.
+An assumed function that has a name of your own (`from`, chapter 1) or gets an array, `requires` or `position` in its description, `calls` and `assumes` in one function, constants of the program file beside them, a jump into the assumed function as the last step, a function of the C library behind the loader's table, and a file that Linux loads at any address. The commands refuse these and say so. The joint claim takes some of them, see [joint-claim.md](joint-claim.md).
 
 ## What to tell the person, besides chapter 11
 

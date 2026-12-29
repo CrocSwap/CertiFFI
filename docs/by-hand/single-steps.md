@@ -2,7 +2,7 @@
 
 For a proof by hand that goes through a function instruction by instruction. Read [the chapter on proofs by hand](README.md) first; this page is about one part of it.
 
-You don't have to prove what an instruction does. The library has a proved step for 123 kinds of instruction, a command writes the steps of your function, and lemmas turn the result into plain words. This page shows it once, from three instructions to the finished function, also when Linux interrupts it. The files are in [steps](steps).
+You don't have to prove what an instruction does. The library has a proved step for 124 kinds of instruction, a command writes the steps of your function, and lemmas turn the result into plain words. This page shows it once, from three instructions to the finished function, also when Linux interrupts it. The files are in [steps](steps).
 
 ## 1. Get the steps
 
@@ -73,16 +73,16 @@ The three functions are small and written for this page. They don't measure what
 
 ## 6. What is missing
 
-1. **Calls.** `bl` is one of the five most frequent kinds. With a cut at the call, as in section 1 (not possible at instruction 0), `paths` writes the steps before and after it. The step of the call is not in the file; you prove it from the claim of the called function. This page does not show that. Without the cut, `paths` leaves out every way that comes to the call and says so in its first lines. If no way is left, it stops. You can also name the called functions with `--callee`: each one that is reached, also through other callees. `paths` then refuses recursion, a branch with a condition into another function, and a call to an address that has no name in the ELF file. A plain jump into another function at the end is accepted like a call, but no way starts behind it. What the tool itself accepts is in [Several functions and calls between them](../MATRIX.md#several-functions-and-calls-between-them). `blr` and `br` have no step.
+1. **Calls.** `bl` is one of the five most frequent kinds. With a cut at the call, as in section 1 (not possible at instruction 0), `paths` writes the steps before and after it. The step of the call is not in the file; you prove it from the claim of the called function. This page does not show that. Without the cut, `paths` leaves out every way that comes to the call and says so in its first lines. If no way is left, it stops. You can also name the called functions with `--callee`: each one that is reached, also through other callees. `paths` then refuses recursion, a branch with a condition into another function, and a call to an address that has no name in the ELF file. A plain jump into another function at the end is accepted like a call, but no way starts behind it. What the tool itself accepts is in [Several functions and calls between them](../MATRIX.md#several-functions-and-calls-between-them). `paths` writes no step for `blr` and `br`.
 2. **`paciasp`, `autiasp` and `bti`.** `paths` writes their steps, but only for a proof by hand of runs without interruption, so section 4 does not apply to a function with them. The tool gives no pass for such a function. Read [Branch protection](../MATRIX.md#branch-protection) first: it names the conditions that you must put into your letter. All 12 Ubuntu libraries of section 8 are built with these instructions.
-3. **Vector and floating-point instructions** have no step, except loads, stores, `MOVI` and the vector `ADD` for whole numbers, see [vector-registers.md](vector-registers.md).
+3. **Vector and floating-point instructions.** Most vector instructions on whole numbers have a step. Calculations with floating-point numbers and most conversions have none. [vector-registers.md](vector-registers.md) names all that have one; the table below leaves them out.
 4. **Some operands of loads and stores** get no step from `paths`. Examples are `ldr x2, [x0, xzr]`, `ldrb wzr, [x0, x1]`, and `ldr xzr, [x0, #8]`. `listing` looks at each instruction alone and names those whose step `paths` does not write. The library may still have a theorem for them.
 5. **The single reads.** The steps keep the list, but no lemma here says in one line "it reads exactly these 8 bytes".
 6. **Plain words for the rest.** Where the last column of the table is empty, we have not looked for a lemma, or there is none.
 
 ## 7. Which theorem for which instruction
 
-Counted by single instructions, `paths` can write all steps, except those of the calls, for at most 4,446 of the 5,883 exported functions of 12 libraries that we chose. Each of the 5,883 contains `paciasp`, so the limits of section 6, point 2, hold for all of them. 2,177 of the 4,446 call another function with `bl`, and the step of the call is yours (see section 6). It must also show that the call leaves the signing key unchanged. `SignedCall.callWorksKeepKey` and `SignedCall.callWorksSignedKeepKey` prove that, and `check --callee` accepts such proofs. Some of the 4,446 may end in a plain branch to another function. We did not count them, and `paths` writes no step for that branch. This is an upper limit and no count of provable functions: `listing` was asked about each instruction alone, not about the whole function. `paths` reads programs with fixed addresses, and of a shared library only some functions, see [any-address.md](any-address.md). For the others you need a program with fixed addresses that contains the function. The libraries are listed in section 8, the script is [count.py](steps/count.py), its output [counts.txt](steps/counts.txt).
+Counted by single instructions, `paths` can write all steps, except those of the calls, for at most 4,514 of the 5,883 exported functions of 12 libraries that we chose. Each of the 5,883 contains `paciasp`, so the limits of section 6, point 2, hold for all of them. 2,233 of the 4,514 call another function with `bl`, and the step of the call is yours (see section 6). It must also show that the call leaves the signing key unchanged. `SignedCall.callWorksKeepKey` and `SignedCall.callWorksSignedKeepKey` prove that, and `check --callee` accepts such proofs. Some of the 4,514 may end in a plain branch to another function. We did not count them, and `paths` writes no step for that branch. This is an upper limit and no count of provable functions: `listing` was asked about each instruction alone, not about the whole function. `paths` reads programs with fixed addresses, and of a shared library only some functions, see [any-address.md](any-address.md). For the others you need a program with fixed addresses that contains the function. The libraries are listed in section 8, the script is [count.py](steps/count.py), its output [counts.txt](steps/counts.txt).
 
 The percentages in the table are shares of the 451,807 instructions of these functions. They say which kinds to learn first, and nothing about other software. A theorem in the table does not mean that `paths` writes the step for every operand, see point 4 of section 6.
 
@@ -187,6 +187,7 @@ The percentages in the table are shares of the 451,807 instructions of these fun
 | adcs | 0 | stepAdcs |  |
 | addsExtend | 0.00 | stepAddsExtend |  |
 | bicsShift | 0.00 | stepBicsShift |  |
+| clz | 0.00 | stepClzTimed |  |
 | eonShift | 0 | stepEonReg |  |
 | ldpPre | 0.00 | stepLdpPreTimed |  |
 | ldrhPost | 0.00 | stepLdrhPost |  |

@@ -25,7 +25,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import alignment, constants, naming, shifted, stack_guard, stubs, variables, vectors
+from . import alignment, constants, naming, ranges, shifted, stack_guard, stubs, variables, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -80,19 +80,20 @@ def in_memory(data, sections, segments, name, at, stub):
     loader.check(data, name, at, words)
 
 
-def read(path, name, asked=(), never=(), places=()):
-    """The digest of the file, the address of the function, its words, and the names at other addresses. `never`: see shifted.alone. `places`: variables, by name."""
+def read(path, name, asked=(), never=(), places=(), selected=()):
+    """The digest of the file, the address of the function, its words, and the names at other addresses. `never`: see shifted.alone. `places`: variables, by name. `selected`: the called functions that the caller names."""
     linked._ident(name)
     data = Path(path).read_bytes()
     if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
         file, at, words = shifted.raw_function(data, name)
-        ranges = ranges_of(data, asked, places, [(name, at, len(words))])
-        at, words = file.function(name, None, ranges, None, never, {} if places else None)
+        given = ranges_of(data, asked, places, [(name, at, len(words))])
+        calls = [n for n in selected if n != name] if any(isinstance(n, naming.Span) for n in selected) else None      # A range has no name in the file, so the reader has to be told of it.
+        at, words = file.function(name, calls, given, None, never, {} if places else None)
         return sha256(data).hexdigest(), at, words, file.entries() | stubs.names(file, at, words) | stack_guard.names(file, at, words)
     sections, segments = tables(data)
     names = {}
     try:
-        found = linked._symbols(data, sections, {name}, names)
+        found = ranges.symbols(linked, data, sections, {name}, names)
     except ValueError:
         if not isinstance(name, naming.Named):
             raise
@@ -103,6 +104,7 @@ def read(path, name, asked=(), never=(), places=()):
     if name not in found:
         raise ValueError(f"the program file has no function {name}")
     words = linked._words(data, name, found[name], segments)
+    naming.agree(data, name, found[name][0], len(words))
     loader.check(data, name, found[name][0], words)
     constants.code(data, name, found[name][0], words)
     if constants.with_loader(data):
@@ -434,7 +436,8 @@ def forms(f):
     form("Memory.Works", [returns, key, (fixed_place, "this text needs addresses that come only from arguments or from pointers in memory, but " +
                                     at(fixed_place, "uses", "use") + " a place in the program file, the result of a call, or a value that the tool cannot trace"),
                           (high, "this text allows only x0 to x7 as pointers, and x8 for a struct that the function fills, but " + at(high, "uses another register", "use another register"))],
-         weaker=[(not other and not f.outside, f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
+         # With vector registers none of these shorter claims fits.
+         weaker=[(not other and not f.outside and not any(is_vector(f.rows[i]) for i in f.reached), f"the function touches no data of the caller, and {'Calls' if calls else 'Frame' if stack else 'Scalar'} says the same in a shorter way")],
          needs=[(True, "by hand only: it is in Works.lean, you prove Certified there"),
                 (True, "all data lies in structs of fixed size, or in arrays whose length is fixed, is in a register or in a struct, is computed from such a number, is given by an end pointer, or ends at a stop value"),
                 (followed, "a number from memory that leads to data is either an index, or a pointer that stands at a fixed offset in such a struct (place .stored): " + at(followed, "uses one", "use one")),
@@ -460,18 +463,19 @@ def lean_name(name):
     return f"«{name}»" if name in KEYWORDS else name
 
 
-# Loads whose library rule has no condition on the address.
-ANY_ADDRESS = ("ldrU", "ldrPost", "ldp")
+# Loads and stores that have a library rule without a condition on the address.
+ANY_ADDRESS = ("ldrU", "ldrPost", "ldp", "ldur", "ldrhU", "ldurh", "ldrshU", "ldrswU", "ldursh", "ldursw",
+               "ldrReg", "ldrhReg", "ldrshReg", "ldrswReg", "strU", "stur")
 
 
 def any_address(rows, chosen):
-    """The chosen loads, after a check that the library has a rule for them without a condition on the address."""
+    """The chosen loads and stores, after a check that the library has a rule for them without a condition on the address."""
     for i in chosen:
         if not 0 <= i < len(rows):
             raise ValueError(f"--any-address {i}: the function has instructions 0 to {len(rows) - 1}")
         if rows[i] is None or rows[i].tag not in ANY_ADDRESS:
             tag = "unknown" if rows[i] is None else rows[i].tag
-            raise ValueError(f"--any-address {i}: instruction {i} ({tag}) is not a load that this is supported for: {', '.join(ANY_ADDRESS)}")
+            raise ValueError(f"--any-address {i}: instruction {i} ({tag}) is not a load or store that this is supported for: {', '.join(ANY_ADDRESS)}")
     return frozenset(chosen)
 
 
@@ -484,7 +488,7 @@ def lean(name, pc, words, rows, digest, loose=frozenset(), moved=False):
         alignment = """theorem aligned (base : BitVec 64) : (code base).aligned = true :=
   (by decide +kernel : ((List.range listing.count).all fun i => width i == Claim.align (listing.op i)) = true)"""
     if loose:
-        alignment = f"""/-- Nothing is said about the alignment of the loads at the instructions {sorted(loose)}. Every other access has the
+        alignment = f"""/-- Nothing is said about the alignment of the loads and stores at the instructions {sorted(loose)}. Every other access has the
 alignment of the library, so `code.aligned` does not hold. -/
 theorem aligned_except : ((List.range listing.count).all fun i =>
     if i ∈ {sorted(loose)} then width i == 1 else width i == Claim.align (ops i)) = true := by decide +kernel"""
@@ -524,7 +528,7 @@ def width ({"i" if chain else "_"} : Nat) : Nat := {chain}1
 /-- What the claim texts call the code of the function.{" Linux moves the whole file by `base`." if moved else ""} -/
 def code{" (base : BitVec 64)" if moved else ""} : Claim.Code := ⟨{"base + " if moved else ""}{pc:#x}, listing, width⟩
 
-/-- The instructions above are these words. -/
+{"set_option maxHeartbeats 4000000 in" + chr(10) if len(words) > 500 else ""}/-- The instructions above are these words. -/
 theorem words : (List.range listing.count).map listing.words = [{", ".join(f"{w:#010x}" for w in words)}] := by
   decide +kernel
 
@@ -577,14 +581,16 @@ def effects(row):
     return found
 
 
-def describe(path, name, loose=(), asked=(), never=(), places=()):
+def describe(path, name, loose=(), asked=(), never=(), places=(), selected=()):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
-    digest, pc, words, names = read(path, name, asked, never, places)
+    digest, pc, words, names = read(path, name, asked, never, places, selected)
     rows, gaps = rows_of(name, words)
     loose = any_address(rows, loose)
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
                   function=name, address=pc, instructions=[], gaps=[dict(index=i, blocks=b, why=w) for i, b, w in gaps],
                   steps=None, loop=None, calls=[], accesses=[], forms=[], lean=None)
+    if isinstance(name, naming.Span):
+        report["kind"] += ". " + name.notice()
     for i, (word, row) in enumerate(zip(words, rows)):
         report["instructions"].append(dict(index=i, address=pc + 4*i, word=f"{word:#010x}") | (
             dict(op=None) if row is None else dict(op=row.tag, fields=list(row.fields), lean=operand(row),
@@ -599,10 +605,15 @@ def describe(path, name, loose=(), asked=(), never=(), places=()):
         calls=called([(False, f.calls), (True, f.tails)]),
         accesses=[dict(index=a["index"], store=a["store"], address_from=sorted(a["source"])) for a in f.accesses],
         forms=forms(f), lean=f"{name}.lean")
+    if report["calls"]:
+        naming.check_calls(Path(path).read_bytes(), report["calls"])
     if len(rows) in f.next.get(len(rows) - 1, ()):          # Only then: every other report has no such key.
         report["runs_on"] = dict(index=len(rows) - 1, address=pc + 4*len(rows), names=sorted(map(printed, names.get(pc + 4*len(rows), ()))),
                                  call=rows[-1].tag in ("bl", "blr"))
-    return report, lean(name, pc, words, rows, digest, loose, shifted.movable(Path(path).read_bytes()))
+    text = lean(name, pc, words, rows, digest, loose, shifted.movable(Path(path).read_bytes()))
+    if isinstance(name, naming.Span):
+        text = f"-- {name.notice()}\n" + text
+    return report, text
 
 
 WITH_CALLEE = " With --callee the check accepts only the nine claims named in chapter 11, not a statement of your own."
@@ -653,28 +664,34 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Program file and function to Lean text and JSON. A reading aid, not a pass.")
     parser.add_argument("--elf", type=Path, required=True, help="the program file (ELF for AArch64)")
     parser.add_argument("--function", required=True, help="the name of the function in it")
+    parser.add_argument("--callee", action="append", default=[], help="check a called function by name, as for paths")
     parser.add_argument("--out", type=Path, required=True, metavar="DIR",
                         help="the files are DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME.json")
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
                         help="the load at instruction N may start at any address, not only at a multiple of its size; may be repeated")
     parser.add_argument("--never", action="append", default=[], metavar="NAME",
-                        help=argparse.SUPPRESS)
+                        help="only for a file loaded at any address: a called function that does not come back; code that leads only to its call may take any address")
+    parser.add_argument("--exit", action="append", default=[], metavar="NAME",
+                        help="a function that this one jumps into or calls, and at whose first instruction the statement may end, as for paths; needed only beside --callee")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
-                        help=argparse.SUPPRESS)
+                        help="only for a file loaded at any address: a variable of the program that the function reads or changes; NAME=ADDRESS if the file has several of that name")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a constant table or text of the program file (NAME, or NAME=ADDRESS:BYTES); needed for ADR/ADRP in files loaded at any address")
     args = parser.parse_args(argv)
     try:
         data = args.elf.read_bytes()
-        args.function, *_ = naming.take(data, args.function)
+        args.function, callees, _, book = naming.take(data, args.function, args.callee)
         from tools.open_door import joint
-        joint.only_open(shifted.movable(data), args.never, (), args.variable)
+        joint.only_open(shifted.movable(data), args.never, (), args.variable, args.exit)
         if args.never and not shifted.movable(args.elf.read_bytes()):
             raise ValueError("--never is only for a file that is loaded at any address")
         if args.variable and not shifted.movable(args.elf.read_bytes()):
             raise ValueError("--variable is only for a file that is loaded at any address")
-        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable)
-        chosen = naming.lines(data, [args.function])
+        if callees or args.exit:
+            from . import paths
+            paths.reached(args.elf, args.function, callees, args.never, asked=args.constant, book=book, places=args.variable, library=None, outside={}, allow_never=shifted.movable(data), exits=args.exit)
+        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, callees)
+        chosen = naming.lines(data, [args.function, *callees])
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -698,7 +715,7 @@ def main(argv=None):
         fits = "possible if" if form["must_check"] else form["fits"]
         print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
-    _, at, words, _ = read(args.elf, args.function, args.constant)
+    _, at, words, _ = read(args.elf, args.function, args.constant, args.never, args.variable, callees)
     rows, _ = rows_of(args.function, words)
     for line in alignment.warnings(rows, any_address(rows, args.any_address), ANY_ADDRESS):
         print(line)

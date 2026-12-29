@@ -232,7 +232,7 @@ class NamingTests(unittest.TestCase):
         self.assertEqual(self.take('t from "tick.part.0"', [], ['u from "tick.part.0"']), said)
         self.data = self.build([("top", 4), ("one", 0), ("other", 0)], self.CODES)
         self.assertEqual(self.take("top", ["one", 'o from "other"']), f"ERROR: one and o are the same function at {self.at(0):#x}. Name it once.")
-        self.assertEqual(naming.take(self.data, "top", ["one", "other"])[3], {})            # As before: paths says it.
+        self.assertIn("same function", self.take("top", ["one", "other"]))
 
     def test_one_own_name_for_two_functions(self):
         self.assertIn("once, and not the function itself", self.take("top", ['t from "tick.part.0"', 't from "common" in "acosh.c"']))
@@ -246,18 +246,17 @@ class NamingTests(unittest.TestCase):
 
     def test_a_file_loaded_at_any_address(self):
         self.data = self.data[:16] + b"\x03\0" + self.data[18:]
-        start = "ERROR: A name with `from` is not supported yet for a file that is loaded at any address"
-        self.assertEqual(self.take('a from "x.isra.0"'), start + ".")
-        self.assertEqual(self.take('a from "top"'), start + ". There, give the function's own name from the file.")
-        self.assertEqual(self.take("quorem.isra.0"), "ERROR: Lean can't use the name quorem.isra.0, and a name of your own is not supported yet for a file that is loaded at any address.")
+        self.assertIn('no function "x.isra.0"', self.take('a from "x.isra.0"'))
+        self.assertEqual(naming.take(self.data, 'a from "top"')[3], {self.at(4): "a"})
+        self.assertIn('quorem_isra from "quorem.isra.0"', self.take("quorem.isra.0"))
         self.assertEqual(naming.take(self.data, "top")[0], "top")
 
     # What is printed
     def test_the_lines(self):
         lines = lambda text: naming.lines(self.data, [naming.parse(text, "--function")])
-        self.assertEqual(lines("top"), [])
+        self.assertIn("No source file is listed.", lines("top")[0])
         self.assertEqual(lines('c from "common" in "asinh.c"'), [f'c is the function "common" at {self.at(1):#x}, 8 bytes. The symbol table lists it under asinh.c.'])
-        self.assertEqual(lines('q from "quorem.isra.0"'), [f'q is the function "quorem.isra.0" at {self.at(5):#x}, 12 bytes.', 'The name "quorem.isra.0" looks like a copy that the compiler made '
+        self.assertEqual(lines('q from "quorem.isra.0"'), [f'q is the function "quorem.isra.0" at {self.at(5):#x}, 12 bytes. No source file is listed.', 'The name "quorem.isra.0" looks like a copy that the compiler made '
                          "from `quorem`. The arguments of such a copy can differ from those in the source: read them from the instructions. A theorem about it says nothing about `quorem` itself, "
                          "nor about other copies."])
         self.assertEqual(lines('t from "tick.part.0"')[1], 'The name "tick.part.0" looks like a piece of `tick` that the compiler made a function of its own. Its arguments need not be those of '
@@ -288,7 +287,7 @@ class NamingTests(unittest.TestCase):
         code, _ = self.command(paths, "--elf", self.elf, "--function", "top", *self.TOP[:2], "--out", self.dir)
         self.assertEqual(code, "ERROR: top reaches tick.part.0: add --callee 'tick_part_0 from \"tick.part.0\"', or --never tick.part.0 to leave out the ways to it")
         code, _ = self.command(paths, "--elf", self.elf, "--function", "top", *self.TOP[2:], "--out", self.dir)
-        self.assertIn("add --callee 'common_1 from \"common\" in \"acosh.c\"', or --never common to", code)
+        self.assertIn(f"add --callee 'common_1 from \"common\" in \"acosh.c\"', or --never {self.at(0):#x} to", code)
 
     def test_an_own_name_that_another_function_has(self):
         """top calls `one` and `two`. The author calls `two` "one": the call of the real `one` must not count as that."""
@@ -460,16 +459,16 @@ class NamingTests(unittest.TestCase):
             self.assertRegex(str(code), "Lean can't use the name a.b|has no function \"none\"")
 
     def test_memory_with_a_called_function(self):
-        """A description can't say `from`. So `memory` says that, for the statement and for the example, and it writes nothing."""
-        source, by_hand = self.dir / "a.mem", " Then write the proof of this caller by hand, as in docs/by-hand/examples/copy4_ok"
-        for words, said in (("calls common_b", "calls common_b: the program has no function of this name. If it is a name of your own (`from`): `memory` can't use one for a called function yet." + by_hand),
-                            ("calls common", "calls common: the program has 3 functions of this name, and `memory` can't choose one yet." + by_hand),
-                            ("assumes common_b", "assumes common_b: the program has no function of this name. If it is a name of your own (`from`): `memory` can't use one for an assumed function yet.")):
+        """A missing or ambiguous symbol still needs a choice for --example too."""
+        source = self.dir / "a.mem"
+        for words, said in (("calls common_b", "no function of this name"),
+                            ("calls common", '3 functions "common"'),
+                            ("assumes common_b", "no function of this name")):
             source.write_text(f"struct Count size 4 align 4 [n : U32 @ 0]\nmemory (c : rwStruct Count @ x0) returns void stack 32 {words}\n")
             for more in ([], ["--example"]):
                 for name in ("top", 't from "top"'):
                     code, _ = self.command(memory, "--elf", self.elf, "--function", name, "--memory", source, "--out", self.dir, *more)
-                    self.assertEqual(str(code), "ERROR: " + said)
+                    self.assertIn(said, str(code))
         source.write_text("struct Count size 4 align 4 [n : U32 @ 0]\nmemory (c : rwStruct Count @ x0) returns void stack 32 calls top\n")
         code, _ = self.command(memory, "--elf", self.elf, "--function", 'top from "tick.part.0"', "--memory", source, "--out", self.dir)
         self.assertEqual(str(code), "ERROR: calls top: that is your own name for the function itself. Choose another one for it")

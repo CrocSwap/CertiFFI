@@ -65,6 +65,13 @@ class Reader(unittest.TestCase):
         self.accepted(relr=(FREE, 0b111))
         self.accepted(tags=((0x6ffffef7, FREE), (0x6ffffef6, TEXT)))
 
+    def test_a_segment_with_nothing_in_the_file(self):
+        data, far = (6, DATA, ALIGN, SIZE, SIZE, ALIGN), 40 * ALIGN
+        self.accepted(loads=[(5, 0, 0, 0x2000, 0x2000, ALIGN), data, (6, DATA + 4 * ALIGN, far, 0, 64, ALIGN)])
+        self.refused("don't fit the file", loads=[(5, 0, 0, 0x2000, 0x2000, ALIGN), data, (6, DATA + 4 * ALIGN, far, 8, 64, ALIGN)])
+        # Linux puts zeros over the whole page, so over the code in it.
+        self.refused("f shares a page of 4096 bytes", loads=[(5, 0, 0, 0x1c00, 0x1c00, ALIGN), (6, 0x1c00, far + 0x1c00, 0, 64, 4096), data])
+
     def test_only_this_kind_of_file_is_taken(self):
         self.assertTrue(shifted.movable(program()))
         self.assertFalse(shifted.movable(program(kind=2)))
@@ -177,6 +184,12 @@ def ldr_uoff(size, rt, rn, off):
     return (size << 30) | 0x39400000 | (((off >> size) & 0xfff) << 10) | (rn << 5) | rt
 
 
+def ldr_vec(size, rt, rn, off):
+    """LDR of B, H, S, D or Q (`size` 0 to 4) from [Xrn, #off]."""
+    assert off % (1 << size) == 0
+    return (size & 3) << 30 | 0x3D400000 | (size >> 2) << 23 | (off >> size & 0xfff) << 10 | rn << 5 | rt
+
+
 PACIASP = 0xD503233F
 OLD_ADR_MSG = "instruction 0 of f takes an address in the program file (ADR or ADRP). For a file that is loaded at any address this is not supported yet"
 
@@ -220,6 +233,23 @@ class ConstantAddresses(unittest.TestCase):
         for size, off in ((1, 0x806), (2, 0x804), (3, 0x800)):
             with self.subTest(size=size, off=hex(off)):
                 self.refused("reaches past the end of the given constant", (adrp(1, 0), ldr_uoff(size, 0, 1, off), RET), ranges=seven)
+
+    def test_c_loads_into_a_vector_register(self):
+        self.assertEqual(ldr_vec(3, 0, 2, 3392), 0xFD46A040)              # ldr d0, [x2, #3392], from objdump
+        self.assertEqual(ldr_vec(4, 0, 0, 16), 0x3DC00400)                # ldr q0, [x0, #16]
+        for size in range(5):
+            words = (adrp(2, 0), add_imm(3, 3, 0), ldr_vec(size, 0, 2, 0x800), RET)
+            with self.subTest(size=size):
+                self.accepted(words, ranges=((self.TAB, 1 << size),))
+                self.refused("reaches past the end of the given constant" if size else "0x1800", words, ranges=((self.TAB, (1 << size) - 1),) if size else ((self.TAB + 1, 7),))
+                with self.assertRaises(ValueError) as stop:
+                    shifted.function(program(words), "f")
+                self.assertEqual(str(stop.exception), OLD_ADR_MSG)
+        store, no_such = ldr_vec(3, 0, 2, 0x800) & ~(1 << 22), ldr_vec(3, 0, 2, 0x800) | 1 << 23
+        for word in (store, no_such):                                     # str d0, and a number that is no instruction
+            self.refused("takes a page address", (adrp(2, 0), word, RET))
+        page_data = (DATA - TEXT) >> 12
+        self.refused("in writable memory", (adrp(2, page_data), ldr_vec(3, 0, 2, 0x500), RET))
 
     def test_d_got_relro_writable_and_other_function_refused(self):
         page_data = (DATA - TEXT) >> 12
@@ -441,8 +471,22 @@ class Calls(unittest.TestCase):
             ("g", TEXT, (ADD, RET), 0x12, 1),
             ("f", TEXT + 0x10, (ADD, b_to(TEXT + 0x14, TEXT)), 0x12, 1),
         ])
-        with self.assertRaisesRegex(ValueError, "tail call"):
-            shifted.function(tail, "f", callees=("g",))
+        for callees, why in (((), "which was not given with --callee"), (("h",), "which was not given with --callee")):
+            with self.assertRaisesRegex(ValueError, rf"instruction 1 of f leaves the function by a plain branch \(a tail call\) to g, {why}"):
+                shifted.function(tail, "f", callees=callees)
+        for callees in (("g",), None):
+            self.assertEqual(shifted.function(tail, "f", callees=callees)[0], TEXT + 0x10)
+        # Into the middle of g, and back to the function that called f
+        inside = multi_program([("g", TEXT, (ADD, RET), 0x12, 1), ("f", TEXT + 0x10, (ADD, b_to(TEXT + 0x14, TEXT + 4)), 0x12, 1)])
+        with self.assertRaisesRegex(ValueError, r"\(a tail call\) to 0x\w+, an address without a function name"):
+            shifted.function(inside, "f", callees=("g",))
+        around = multi_program([("g", TEXT, (ADD, b_to(TEXT + 4, TEXT + 0x10)), 0x12, 1), ("f", TEXT + 0x10, (ADD, b_to(TEXT + 0x14, TEXT)), 0x12, 1)])
+        with self.assertRaisesRegex(ValueError, r"\(a tail call\) to f, so the function calls itself \(f -> g -> f\)"):
+            shifted.function(around, "f", callees=("g", "f"))
+        # What g itself may not do is refused, too
+        worse = multi_program([("g", TEXT, (0xD63F0200, RET), 0x12, 1), ("f", TEXT + 0x10, (ADD, b_to(TEXT + 0x14, TEXT)), 0x12, 1)])
+        with self.assertRaisesRegex(ValueError, "instruction 0 of g calls a function or jumps through a register"):
+            shifted.function(worse, "f", callees=("g",))
         # Direct recursion
         rec = multi_program([("f", TEXT, (bl(TEXT, TEXT), RET), 0x12, 1)])
         with self.assertRaisesRegex(ValueError, r"calls itself \(f -> f\)"):

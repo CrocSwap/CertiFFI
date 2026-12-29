@@ -219,8 +219,6 @@ def reduce(program, index, words, entry, structs=None, decisions=None, plain=Non
             proof += decisions(i, word, row, values, nzcv, held, snap(i), _g(i),
                                lambda reg: _read(i, reg, last, inputs, inputs.get(reg)))
             proof.append(f"have write{i} : {_g(i+1)} = {_g(i)} := {kept_g}")
-            if row.tag != "condBranch":
-                nzcv = held = None
             continue
         if step.access and structs:
             base = row.fields[-2]

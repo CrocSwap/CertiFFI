@@ -33,8 +33,8 @@ open Steps.text_size
 
 theorem works : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ => 528) none (exactly value) := by
   refine ⟨nofun, ?_⟩
-  intro plan E s l good det start own hid m prem
-  obtain ⟨_, ⟨assume, _⟩, _, ⟨_, _, _, _, _, _, text, _⟩, _, lent, apart, library, away⟩ := prem
+  intro plan E s l good det start own hid m hs prem
+  obtain ⟨_, ⟨assume, _⟩, _, ⟨_, _, _, _, _, _, text, _⟩, _, lent, apart, library, away, _⟩ := prem
   obtain ⟨lasts, starts⟩ := library rfl
   have stack : StackGiven (16 + 512) E s := lent (show (528 : Nat) ≠ 0 by decide)
   have grant := Library.StackGiven.frame stack (by decide) (by decide)
@@ -54,9 +54,9 @@ theorem works : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ => 528) 
       reg 64 g 0 = BitVec.ofNat 64 m.arrays.1.length → (∀ j (hj : j < 31), 19 ≤ j → g[j] = s.regs.gpr[j]) →
       (∀ q, ¬ own.whole q → ¬ Library.Stack 528 s q → V q = memory s q) →
       ((true = true → header.Follows 0 own E (exactly value) s m h) ∧ ∃ e, exactly value (header.seen s (header.replies own h)) m e ∧ (true = true → header.Arrives 0 E s t e) ∧
-        header.Holds 0 s own m 528 (header.allAreas 0 s hid 528 m ++ header.errnoArea own) t e) := by
+        header.Holds 0 s own m 528 (header.allAreas 0 s hid 528 m ++ header.errnoArea own) [] h t e) := by
     intro h t g V stop floats snap result kept others
-    refine ⟨fun _ => follows_none rfl .., _, rfl, fun _ => ⟨stop, floats⟩, rfl, g, V, snap, ?_, by simp [AllPoint], result, nofun, trivial, trivial, ?_, trivial, ⟨trivial, trivial⟩, trivial, trivial, trivial, trivial⟩
+    refine ⟨fun _ => follows_none rfl .., _, rfl, fun _ => ⟨stop, floats⟩, g, V, rfl, snap, ?_, by simp [AllPoint], result, nofun, trivial, trivial, ?_, trivial, ⟨trivial, trivial⟩, trivial, trivial, trivial, trivial⟩
     · exact fun j hj ge ne => kept j hj (by have : (18 : Nat) ≤ j := ge; omega)
     · exact fun q none notOwn => others q notOwn fun h => none _ (List.mem_append_left _ stackArea) rfl h
   refine Rest.ends (far := Assumption.far 0 own s strlen) (more := []) start (startSnap s) fun low link => ?_
@@ -122,8 +122,8 @@ theorem works : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ => 528) 
     rw [at3]
     have here3 : Layout.pc code.pc code.text 3 = 0 + BitVec.ofNat 64 0x100000dc := by decide +kernel
     rw [show Layout.pc (header.code 0).pc (header.code 0).text 3 = 0 + BitVec.ofNat 64 0x100000dc from here3] at old
-    refine Rest.strlen (k := 0) (c := strlen.contract () header.caller 0 own) (distance := 0x10000100) good det lasts starts
-      (assume .call 0x100000dc (List.mem_singleton.mpr rfl)) ⟨⟨_, rfl, rfl, rfl, rfl, List.mem_singleton.mpr rfl⟩, old.row, old.resume, old.stack, old.below, old.level⟩ nz (by rw [x0]; exact source_later area spB fun q _ n => far q n) (fun _ => ⟨fun _ _ h => h, fun _ h => h.1, fun _ h => h⟩) ?_
+    refine Rest.strlen (k := 0) (c := strlen.contract () header.caller 0 own []) (distance := 0x10000100) good det (lasts rfl) starts
+      (fun v came due owes => (assume .call 0x100000dc (List.mem_singleton.mpr rfl) [] v came due owes nofun).1) ⟨⟨_, rfl, rfl, rfl, rfl, List.mem_singleton.mpr rfl⟩, old.row, old.resume, old.stack, old.below, old.level⟩ nz (by rw [x0]; exact source_later area spB fun q _ n => far q n) (Says.Is.quiet (a := strlen) rfl () header.caller 0 own []) ?_
     intro v d w w0 behind
     rw [at4]
     have errnoClear : ∀ q, own.whole q → ¬ IsaWitness.Release.Export.Entry.CallSafety.Claim.Library.Frame 16 s q := fun q o f => libraryStack q o (Library.frame_stack (room := 512) f)

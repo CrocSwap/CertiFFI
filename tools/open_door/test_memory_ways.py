@@ -148,6 +148,42 @@ class WayTests(unittest.TestCase):
         way = heads(ways(SHORT, [0xf9400402, 0xf9400803, 0xcb020063, 0x9344fc63, 0xf9000003, RET]))["way0"]
         self.assertIn("full := (BitVec.ofNat 64 (m.l.next / 2))", way)
 
+    TALLY = [0xAA0003E2, 0xD2800000, 0xEB01005F, 0x540000A2, 0xF8408443, 0x8B030000, 0xEB02003F, 0x54FFFFA8, RET]      # gcc: while (p < end) s += *p++;
+
+    def test_a_pointer_that_walks_to_an_end_pointer(self):
+        d = "memory (d : roArray U64 @ x0 endAt x1) returns U64 @ x0"
+        text = ways(d, self.TALLY, cuts=[4])
+        self.assertIn("abbrev dArray : ArrayArg := ⟨8, .reg 0, .endAt 1, .read⟩", text)
+        self.assertIn("t.g[1] = (itemAt s dArray m0.d.length) → t.g[2] = (itemAt s dArray x2)", text)       # x1 has no name
+        self.assertIn("x1 is the address behind the last element of `d`", text)
+        way = heads(text)
+        self.assertIn("(when3 : m.d.length ≤ 0)", way["way0"])
+        self.assertIn("(in4 : x2 < m.d.length) (when7 : x2 + 1 < m.d.length) (next : From4 plan E s m0 r m (x0 + (m.d[x2])) (x2 + 1))", way["way2"])
+        # while (end > p) s = 3 * s + *--end: the end pointer itself walks, so it becomes a position
+        down = heads(ways(d.replace("U64 @ x0 endAt", "U32 @ x0 endAt"),
+                          [0xAA0003E3, 0xD2800000, 0xEB03003F, 0x540000C9, 0xB85FCC22, 0x8B000400, 0x8B000040, 0xEB01007F, 0x54FFFF83, RET], cuts=[4]))
+        self.assertIn("(next : From4 plan E s m0 r m (0#64) m0.d.length)", down["way1"])
+        self.assertIn("(in4 : 1 ≤ x1 ∧ x1 - 1 < m.d.length) (when8 : 0 < x1 - 1)", down["way2"])
+
+    def test_what_an_end_pointer_does_not_allow(self):
+        d = "memory (d : roArray U64 @ x0 endAt x1) returns U64 @ x0"
+        # ldr x0, [x1]: the element behind the end. The author would have to show a false sentence.
+        self.assertIn("(in0 : m0.d.length < m.d.length)", heads(ways(d, [0xF9400020, RET]))["way0"])
+        self.refused(d, [0xAA0103E0, RET], "the address of an element of d as a number")            # mov x0, x1
+        with self.assertRaises(Exception) as stop:
+            ways(d.replace("U64 @ x0 endAt", "U32 @ x0 endAt"), self.TALLY, cuts=[4])
+        self.assertIn("8 bytes at a time from d, whose elements have 4", str(stop.exception))
+
+    def test_an_insertion_sort_walks_down(self):
+        # add x5, x2, x0 in the inner loop: the address is the second operand.
+        words = [0xD2800027, 0xEB07003F, 0x54000289, 0xD503201F, 0xAA0703E2, 0x8B070005, 0x14000004, 0x390000C4, 0x38226803, 0xB4000142, 0xD1000442, 0x394000A3,
+                 0xAA0503E6, 0x8B000045, 0x12001C63, 0x38626804, 0x12001C84, 0x6B04007F, 0x54FFFEA3, 0x910004E7, 0xEB07003F, 0x54FFFDE1, RET]
+        text = ways("memory (d : rwArray U8 @ x0 length n) (n : U64 @ x1) returns void", words, cuts=[4, 10])
+        self.assertIn("(next : From10 plan E s m0 r m x1 x7 (x7.toNat + 1) x7)", heads(text)["way2"])
+        self.assertIn("(BitVec.add_comm _ _).trans (", text)
+        # The condition has the elements, the proof their names: simp alone does not see that they are the same.
+        self.assertIn("narrow32] <;> rfl))).trans (decide_eq_true when18)", text)
+
     def test_an_address_as_a_value_needs_a_name(self):
         self.refused(SHORT, [0xf9000000, RET], "Add (l_at : U64 @ x0) to the memory line")        # str x0, [x0]
         named = SHORT.replace("(v : U64 @ x1)", "(v : U64 @ x1) (me : U64 @ x0)")
@@ -544,6 +580,24 @@ class WayTests(unittest.TestCase):
         # 3. Index into a struct
         self.refused(SHORT, [0xf8616802, RET], "an index into the struct l")        # ldr x2, [x0, x1] on struct
         self.refused(SHORT, [0xf8216801, RET], "an index into the struct l")        # str x1, [x0, x1] on struct
+
+    def test_products_without_the_words_of_the_machine(self):
+        """udiv x3, x1, x2; msub x3, x3, x2, x1; and x3, x3, #0xff; str x3, [x0]; ret"""
+        def said_of(text):      # Without the one proof step that goes from the machine's form to the plain one.
+            lines = text.split("end Products")[1].split("\n")
+            steps = [x for x in lines if "(show mulVal (" in x]
+            self.assertEqual(len(steps), 1)
+            return "\n".join(x for x in lines if x not in steps)
+        source = "struct S size 8 align 8 [v : U64 @ 0]\nmemory (l : rwStruct S @ x0) (a : U64 @ x1) (b : U64 @ x2) returns void"
+        text = ways(source, (0x9AC20823, 0x9B028463, 0x92401C63, 0xF9000003, RET))
+        self.assertIn("(x1 - (x1 / x2) * x2)", text)
+        self.assertNotIn("integer_subrange", said_of(text))
+        self.assertIn("Products.msub64", text)
+        for word, said in ((0x9BA20C23, "BitVec.setWidth 64 (BitVec.setWidth 32 x1) * BitVec.setWidth 64 (BitVec.setWidth 32 x2)"), (0x9B220C23, "BitVec.signExtend 64 "),
+                           (0x1B020C23, "BitVec.setWidth 64 ("), (0x1B028C23, "BitVec.setWidth 64 (")):
+            text = ways(source.replace("(b : U64 @ x2)", "(b : U64 @ x2) (c : U64 @ x3)"), (word, 0xF9000003, RET))
+            self.assertIn(said, text)
+            self.assertNotIn("integer_subrange", said_of(text))
 
     def test_only_an_array_that_may_be_read_has_places_in_front_and_byte_counters(self):
         out = "memory (a : outArray U64 @ x0 length 4) (n : U64 @ x1) (x : U64 @ x2) returns void"
@@ -1381,7 +1435,7 @@ class OwnValueTests(unittest.TestCase):
             elf = pathlib.Path(d) / "v.elf"
             elf.write_bytes(laid({"zero_count": CALL["zero_count"], "reset_count": (*self.SUB[:3], 0x3D8003E0, *self.SUB[4:])}))
             with self.assertRaises(SystemExit) as stop:
-                memory.no_vectors(elf, "reset_count")
+                memory.no_vectors(elf, ["reset_count"])
             self.assertIn("uses vector registers", str(stop.exception))
 
 
@@ -2710,13 +2764,24 @@ class SignedCallTests(unittest.TestCase):
             elf.write_bytes(multi_program([("helper", at, (0xD503233F, 0xF900001F, 0xD50323BF, RET), 0x12, 1), ("caller", f, words, 0x12, 1)]))
             (out / "OpenDoor" / "helper").mkdir(parents=True)
             (out / "OpenDoor" / "helper" / "Memory.lean").write_text(memory.Writer("helper", memory.read(helper), helper, memory.RULES).text(), encoding="utf-8")
-            memory.no_vectors(elf, "caller")            # The call must not stop the search for vector registers.
+            self.assertEqual(memory.uses_vectors(elf, "caller"), [])        # The call must not stop the search for vector registers.
             m = memory.read(src)
             text = memory.Writer("caller", m, src, memory.RULES).text(memory_ways.maker(elf, "caller", [], out, m.calls, signed=True, anywhere=True))
         memory.compared("caller", text)
         self.assertIn("[OpenDoor.helper.code base]", text)
         self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedLocal", text)
         self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedAnywhere", text)
+
+    def test_flags_stay_behind_cbz_and_tbz(self):
+        # cmp x1, #0; cbz x1 or tbz x1, #0 (both to the last two instructions); b.lt there, too. gcc writes this for `if (b == 0) ... if (b < 0) ...`.
+        # The branch in between reads a register and leaves the flags alone, so the condition is still the one of the cmp.
+        for name, between, seen in (("cbz", 0xB4000081, "x1 ≠ 0#64"), ("tbz", 0x36000081, None)):
+            with self.subTest(name):
+                text = self.make(METER + "memory (c : rwStruct Meter @ x0) (b : I64 @ x1) returns void",
+                                 {"f": (0xF100003F, between, 0x5400006B, 0xF900001F, RET, RET)})
+                self.assertIn("x1.toInt < (0#64).toInt", text)
+                if seen:
+                    self.assertIn(seen, text)
 
     def test_call_at_any_address_without_signing(self):
         from tools.open_door.test_shifted import bl, multi_program
@@ -2725,10 +2790,15 @@ class SignedCallTests(unittest.TestCase):
         push, pop = 0xA9BF7BFD, 0xA8C17BFD                      # stp x29, x30, [sp, #-16]!; ldp x29, x30, [sp], #16
         frame = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack "
         numbers = "memory (a : U32 @ x0) returns U32 @ x0"
+        row = "memory (d : roArray U64 @ x0 length 2) returns U64 @ x0"
         cases = {"struct": (frame + "16 calls helper anywhere", RESTART, (zero, RET), (push, bl(f + 4, at), pop, RET)),
                  "struct on the own stack": (frame + "32 calls helper anywhere", RESTART, (zero, RET),
                                              (0xA9BE7BFD, 0xF9000BFF, 0xF9000FE1, 0x910043E0, bl(f + 16, at), 0xA8C27BFD, RET)),
-                 "numbers": (numbers + " stack 16 calls helper anywhere", numbers, (0x11001C00, RET), (push, bl(f + 4, at), pop, RET))}
+                 "numbers": (numbers + " stack 16 calls helper anywhere", numbers, (0x11001C00, RET), (push, bl(f + 4, at), pop, RET)),
+                 # str x19, [sp, #16]; mov x19, x0; bl; mov x0, x19; bl; ldr x19, [sp, #16]
+                 "two calls": (frame + "32 calls helper anywhere", RESTART, (zero, RET),
+                               (0xA9BE7BFD, 0xF9000BF3, 0xAA0003F3, bl(f + 12, at), 0xAA1303E0, bl(f + 20, at), 0xF9400BF3, 0xA8C27BFD, RET)),
+                 "array": (row + " stack 16 calls helper anywhere", row, (0xF9400000, RET), (push, bl(f + 4, at), pop, RET))}
         for name, (source, helper, callee, words) in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as d:
                 out, helper = pathlib.Path(d), helper + " anywhere"

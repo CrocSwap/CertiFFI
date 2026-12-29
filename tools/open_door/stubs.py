@@ -38,6 +38,10 @@ class Inside:
     slot = None
 
 
+# Functions of the file itself that may have the library's contract of the same name in a file that is loaded at any address.
+OWN = ("__errno_location",)
+
+
 def need(true, what):
     if not true:
         raise ValueError(what)

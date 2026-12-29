@@ -25,8 +25,14 @@ import pathlib
 import re
 from dataclasses import dataclass, field
 
-BITS = {"U8": 8, "I8": 8, "U16": 16, "I16": 16, "U32": 32, "I32": 32, "U64": 64, "I64": 64}
+class _Bits(dict):
+    def __missing__(self, ty):
+        stop(f"unknown type {ty} (expected U8, U16, U32, U64 or I8, I16, I32, I64)")
+
+
+BITS = _Bits({"U8": 8, "I8": 8, "U16": 16, "I16": 16, "U32": 32, "I32": 32, "U64": 64, "I64": 64})
 NAME = r"[A-Za-z][A-Za-z0-9_]*"
+CALLEE = r"(?:[A-Za-z]|_[A-Za-z0-9_])[A-Za-z0-9_]*"
 TABLE = rf"{NAME}(?: = [\w.$]+)? : [UI](?:8|16|32|64) length \d+"
 OWN = {"blocks", "arrays", "inputs", "view", "back", "value", "allowed", "objects", "touched", "model", "result", "works", "claim", "named", "listing", "code", "image",
        "img", "tables", "way", "prove", "arg", "reg", "memory", "number", "below", "areas", "bytes"}      # what Memory.lean and its proof call things themselves
@@ -38,6 +44,7 @@ JUMP = "CertiFFI.Card.Entry.CallSafety.MemoryJump"
 TABLE_CALLS = "CertiFFI.Card.Entry.CallSafety.MemoryConstantsCall"  # the function calls another one that reads constants
 ROWS = "CertiFFI.Card.Entry.CallSafety.MemoryCallRows"       # a called function gets arrays
 AMOUNTS = "CertiFFI.Card.Entry.CallSafety.MemoryAmounts"     # computed array lengths
+STACK_ARGS = "CertiFFI.Card.Entry.CallSafety.MemoryStackArgs"  # arguments nine and later
 ITEMS = "CertiFFI.Card.Entry.CallSafety.MemoryItems"         # shifted array items
 ANYWHERE = "CertiFFI.Card.Entry.CallSafety.Anywhere"
 SIGNED_CALLS = "CertiFFI.Card.Entry.CallSafety.MemorySignedCall"
@@ -48,6 +55,7 @@ SIGNED_ANYWHERE = "CertiFFI.Card.Entry.CallSafety.MemorySignedAnywhere"
 KEYWORDS = {"def", "end", "from", "in", "then", "else", "if", "match", "with", "fun", "let", "do", "at", "by", "have", "show", "open", "where",
             "theorem", "structure", "class", "instance", "variable", "section", "namespace", "import", "Type", "Prop", "Sort", "example", "deriving",
             "s", "m", "m0", "E", "V", "p", "i", "k", "data", "now", "call", "given", "out"}
+INNER = ("s", "m", "m0", "E", "V", "p", "i", "k", "data", "now", "call", "given", "out")     # those of them that are no words of Lean
 # Words that Lean reads itself. As a name of a field they are written in «».
 LEAN = {"abbrev", "add_decl_doc", "at", "attribute", "axiom", "break", "by", "calc", "catch", "class", "continue", "def", "deriving", "do", "else", "end",
         "example", "exists", "export", "extends", "finally", "for", "forall", "from", "fun", "have", "if", "import", "in", "include", "inductive", "infix",
@@ -59,6 +67,12 @@ LEAN = {"abbrev", "add_decl_doc", "at", "attribute", "axiom", "break", "by", "ca
 TAKEN = {"State", "Mem", "After", "Call", "Env", "Area", "Obj", "Now", "Here", "Claim", "Within", "Ends", "Block", "Part", "Place", "ArrayArg", "Length", "Use",
          "Contents", "Ins", "Outs", "Rows", "Results", "Works", "Works", "All", "Supply", "Bytes", "List", "Option", "Nat", "BitVec", "Vector", "Ctx", "Ended",
          "Run", "At", "Kept", "StateSnap", "AccessPlan", "Loaded", "Recorded", "Steps", "Updated", "Holds", "Amount", "Vec", "Bool", "Int", "String", "Unit"}
+
+
+def why_taken(n):
+    """By what a name is taken that no argument of the description has."""
+    return (f"the file that this command writes uses it itself, as it does {', '.join(x for x in INNER if x != n)}" if n in INNER else
+            "Lean reads it as a word of its own" if n in LEAN or n in KEYWORDS else "the file that this command writes defines it itself")
 
 
 def name(f):
@@ -88,12 +102,15 @@ def behind_null(m):
 
 
 def signed_lengths(m):
-    """For the reader of a claim: what a length with a sign means, one sentence for each array that has one."""
+    """For the reader of a claim: what a length with a sign and what an end pointer means, one sentence for each array that has one."""
     out = []
     for t in m.arrays:
         if t.length[-1] is True:
             number = t.length[2] if t.length[0] == "x" else ".".join(t.length[1:3])
             out.append(f"{number} is a number with a sign here. If it is negative, {t.name} has no elements.")
+        if t.length[0] == "end":
+            out.append(f"x{t.length[1]} is the address right behind the last element of {t.name}. The statement says nothing about a call where it lies in front of {t.name}, "
+                       f"or not a whole number of elements behind its start, or above 2^55 (so an address with a tag in its top byte is not covered). If both addresses are equal, {t.name} has no elements.")
     return out
 
 
@@ -297,6 +314,20 @@ class Thing:
     fill: bool = False
     length: tuple = None       # (factor, thing, field, signed) or (n,) or ("x", register, name, factor, bits, signed)
     positions: list = field(default_factory=list)
+    var: bool = False
+    var_symbol: str = None
+    var_addr: int = None
+    var_scalar: bool = False
+    incoming: bool = False     # a read block at entry SP
+
+
+@dataclass
+class Indexed:
+    table: str
+    target: str
+    index: str
+    count: int
+    reg: int
 
 
 @dataclass
@@ -313,6 +344,8 @@ class Memory:
     constants: list = field(default_factory=list)   # the tables and texts of the program file that it reads
     signed: bool = False                            # the function (or a callee) signs its return address (WorksSigned)
     anywhere: bool = False                          # the program can be loaded at any address (Claim.Anywhere)
+    variables: list = field(default_factory=list)   # the fixed-address program variables that it reads or writes
+    indexed: Indexed = None
 
 
 @dataclass
@@ -336,6 +369,8 @@ def read_struct(line):
         stop(f"struct {name}: this file uses the name itself. Give the struct another name here; the name does not matter for the claim")
     fields, signed = [], []
     for part in body.split(","):
+        if re.search(r" @ -[1-9]\d*\s*$", part):
+            stop(f"struct {name}: field offsets cannot be negative. A caller's slot cannot be below entry sp")
         f = re.fullmatch(rf"\s*({NAME}) : ([UI]\d+) @ (\d+)\s*", part)
         if not f or f[2] not in BITS:
             stop(f"struct {name}: not a field: {part.strip()}. It looks like: cap : U32 @ 24")
@@ -358,6 +393,45 @@ def read_struct(line):
     if align not in (1, 2, 4, 8, 16) or size % align or any(b > align for _, b, _ in fields):
         stop(f"struct {name}: align {align} does not fit the size or a field")
     return Struct(name, size, align, fields, signed)
+
+
+def indexed_table(m, target, table, index, signs):
+    """Place.stored needs a block. Keep every pointer, and follow just the selected one."""
+    tab = next((a for a in m.arrays if a.name == table), None)
+    if tab and tab.writes:
+        stop(f"{table}: an indexed pointer must come from a read-only table. A write could change its target")
+    if (not tab or tab.reg is None or tab.size != 8 or len(tab.length) != 1
+            or tab.length[0] > 16 or signs[table]):
+        stop(f"{table}: use a roArray U64 in a register with a fixed length from 1 to 16")
+    reg = next((r for n, b, r in m.numbers if n == index and b == 64 and not signs[n]), None)
+    if reg is None or reg == tab.reg:
+        stop(f"{index}: use a U64 argument in its own register for the index")
+    if (len(m.structs) != 1 or len(m.arrays) != 1 or target.writes or m.position or m.stack or m.calls
+            or m.signed or m.anywhere or m.constants or m.variables or target.struct.name in ("Selection", "Slots")):
+        stop("an indexed target needs one roStruct and one table, without calls, stack, constants, variables, position, signed or anywhere. Slots and Selection are reserved")
+    count = tab.length[0]
+    bound = f"{index}.toNat < {count}"
+    if m.requires != bound:
+        stop(f"{table}[{index}]: give the index a bound. Write requires {bound}")
+    m.indexed = Indexed(table, target.name, index, count, reg)
+    m.requires += f" ∧ {index}.toNat = Selection.ix.val"
+    tab.struct = Struct("Slots", 8 * count, 8, [(f"slot{i}", 8, 8*i) for i in range(count)], [])
+    m.arrays.remove(tab)
+    m.structs.insert(0, tab)
+    target.of = (table, "selected")
+
+
+def incoming_block(t, structs):
+    if t.writes or t.null:
+        stop(f"{t.name}: only a roStruct without `or null` may stand at sp")
+    if any(u.incoming for u in structs if u is not t):
+        stop("put all arguments at sp in one roStruct")
+    if t.struct.align != 16:
+        stop(f"{t.name}: give the caller's argument area align 16 and round its size up to a multiple of 16")
+    for f, _, off in t.struct.fields:
+        if off % 8:
+            stop(f"{t.name}.{f}: the offset from sp must be a multiple of 8")
+    t.incoming = True
 
 
 def read(text):
@@ -386,6 +460,7 @@ def read(text):
     if line is None:
         stop("no memory line")
     rest, structs, arrays, numbers, things, signs = line[len("memory "):], [], [], [], {}, {}
+    indexed = None
     while rest.startswith("("):
         body, _, rest = rest[1:].partition(")")
         rest = rest.strip()
@@ -393,9 +468,11 @@ def read(text):
         if not m:
             stop(f"not an argument: ({body})")
         name, what = m[1], m[2]
-        if name in things or name in KEYWORDS or name in [n for n, *_ in numbers]:
-            stop(f"the name {name} is taken. Choose another one")
-        if s := re.fullmatch(rf"(ro|rw|out)Struct ({NAME}) @ (x[0-7]|{NAME}\.{NAME})( or null)?", what):
+        if name in things or name in [n for n, *_ in numbers]:
+            stop(f"the name {name} is taken: another argument has it already. Choose another one")
+        if name in KEYWORDS:
+            stop(f"the name {name} is taken: {why_taken(name)}. Choose another one; it need not be the name in the C code")
+        if s := re.fullmatch(rf"(ro|rw|out)Struct ({NAME}) @ (sp|x[0-7]|{NAME}\.{NAME}|{NAME}\[{NAME}\])( or null)?", what):
             if s[2] not in layouts:
                 stop(f"{name}: no struct line for {s[2]}")
             if s[1] == "out" and s[4]:
@@ -406,8 +483,17 @@ def read(text):
             if s[6]:
                 stop(f"{name}: `{s[1]}Array ... or null` is not supported")
             t = Thing(name, s[1] in ("rw", "out"), size=BITS[s[2]] // 8, fill=s[1] == "out")
+            signs[name] = s[2][0] == "I"
             t.length = (int(s[4] or 1), s[5])
             arrays.append(t)
+        elif s := re.fullmatch(r"(ro|rw|out)Array ([UI]\d+) @ (x[0-7]) endAt x([0-7])", what):
+            if s[1] == "out":
+                stop(f"{name}: an outArray with `endAt` is not supported yet. Give its length in a register")
+            t = Thing(name, s[1] == "rw", size=BITS[s[2]] // 8)
+            t.length = ("end", int(s[4]))
+            arrays.append(t)
+        elif re.search(r" endAt ", what):
+            stop(f"{name}: `endAt` goes only with an array whose address stands in a register, and only with a register: (d : roArray U64 @ x0 endAt x1)")
         elif s := re.fullmatch(r"([UI]\d+) @ x([0-7])", what):
             numbers.append((name, BITS[s[1]], int(s[2])))
             signs[name] = s[1][0] == "I"
@@ -415,13 +501,21 @@ def read(text):
         else:
             stop(f"not an argument: ({body})\n  It looks like: (l : rwStruct Log @ x0), (c : roStruct Count @ l.full or null), (d : rwArray U64 @ l.buf length l.cap), (v : U64 @ x1)")
         place = s[3]
-        if "." in place:
+        if "[" in place:
+            if indexed:
+                stop("only one indexed target is supported")
+            indexed = (t, *place[:-1].split("["))
+        elif place == "sp":
+            incoming_block(t, structs)
+        elif "." in place:
             t.of = tuple(place.split("."))
             find(things, t.of, 8, f"{name}: its address")
         else:
             t.reg = int(place[1:])
         things[name] = t
     for t in arrays:
+        if t.length[0] == "end":
+            continue
         factor, what = t.length
         if what.isdigit():
             t.length = (factor * int(what),)
@@ -452,12 +546,13 @@ def read(text):
     for t in structs:
         if t.of and things[t.of[0]].null and not t.null:
             stop(f"{t.name}: a struct behind {t.of[0]}, which may be NULL. Then there may be no {t.name} either: write `or null` for it, too")
-    m = re.fullmatch(rf"returns (?:void|([UI]\d+) @ x([0-7]))((?: position {NAME}\.{NAME} in {NAME})*)(?: stack (\d+)(?: calls ({NAME}(?:, {NAME})*))?(?: assumes ({NAME}(?:, {NAME})*))?)?(?: constants ({TABLE}(?:, {TABLE})*))?( signed)?( anywhere)?(?: requires (.+))?", rest)
+    m = re.fullmatch(rf"returns (?:void|([UI]\d+) @ x([0-7]))((?: position {NAME}\.{NAME} in {NAME})*)(?: stack (\d+)(?: calls ({CALLEE}(?:, {CALLEE})*))?(?: assumes ({NAME}(?:, {NAME})*))?)?(?: constants ({TABLE}(?:, {TABLE})*))?(?: variables (?!requires\b)(.+?))?( signed)?( anywhere)?(?: requires (.+))?", rest)
     if not m:
         stop(f"after the arguments: {rest}\n  It looks like: returns U32 @ x0 position l.next in d\n"
-             "  or, for a function with calls: returns U32 @ x0 stack 32 calls other\n"
-             "  or, if one of them has no proof: returns U32 @ x0 stack 32 calls other assumes third\n"
-             "  or, for a table of the program file: returns U32 @ x0 constants price : U16 length 4")
+             "  or, for a function with calls: returns U32 @ x0 stack 32 calls other, second\n"
+             "  or, if they have no proof: returns U32 @ x0 stack 32 assumes other, second\n"
+             "  or, for a table of the program file: returns U32 @ x0 constants price : U16 length 4\n"
+             "  or, for variables of the program: returns U64 @ x0 variables rw count : U64, ro limit : I32")
     position = {}
     for f, a in re.findall(rf"position ({NAME}\.{NAME}) in ({NAME})", m[3]):
         f = tuple(f.split("."))
@@ -472,6 +567,12 @@ def read(text):
     held = [t.reg for t in things.values() if t.reg is not None]
     if len(set(held)) != len(held) or len({r for *_, r in numbers}) != len(numbers):
         stop("two arguments have one register")
+    ends = [(t.length[1], t.name) for t in arrays if t.length[0] == "end"]
+    for r, n in ends:
+        if r in held or r in [q for *_, q in numbers]:
+            stop(f"{n}: x{r} holds the address behind its last element. It cannot be another argument, too")
+        if [q for q, _ in ends].count(r) > 1:
+            stop(f"two arrays end at x{r}. They would have to lie apart, so all but one would be empty. Give the others a length of their own")
     for n, b, r in numbers:
         if r in held and b != 64:
             stop(f"{n}: x{r} holds an address. As a number for the model it is a U64")
@@ -499,9 +600,22 @@ def read(text):
         stop(f"{both[0]} stands behind `calls` and behind `assumes`. With a proof of its own it is `calls`, without one `assumes`")
     if (stack or calls) and position:
         stop("a field with `position` in a function with `stack` is not supported yet")
-    signed, anywhere = bool(m[8]), bool(m[9])
-    requires = clean_requires(m[10], things, numbers) if m[10] else None
+    signed, anywhere = bool(m[9]), bool(m[10])
     constants = tables(m[7], {*things, *(n for n, *_ in numbers), *layouts, *calls, *assumes}) if m[7] else []
+    variables_ = []
+    if m[8]:
+        from tools.open_door import memory_variables
+        variables_ = memory_variables.parse_variables(m[8], layouts, {*things, *(n for n, *_ in numbers), *layouts, *calls, *assumes, *(t.name for t in constants)})
+    if variables_ and calls:
+        stop("`variables` together with `calls` is not supported yet")
+    if variables_ and assumes:
+        stop("`variables` together with `assumes` is not supported yet")
+    if variables_ and position:
+        stop("`variables` together with `position` is not supported yet")
+    if variables_ and any(t.length[0] == "end" for t in arrays):
+        stop("`variables` together with `endAt` is not supported yet")
+    all_things = {**things, **{t.name: t for t in variables_}} if variables_ else things
+    requires = clean_requires(m[11], all_things, numbers) if m[11] else None
     if constants and (assumes or position):
         stop("`constants` together with `assumes` or `position` is not supported yet")
     if any(t.fill for t in structs) and assumes:
@@ -510,6 +624,8 @@ def read(text):
         stop("an outArray together with `assumes` is not supported yet")
     if calls and assumes:
         stop("`calls` and `assumes` in one function are not supported together yet")
+    if variables_ and (signed or anywhere):
+        stop(f"`variables` together with `{'signed' if signed else 'anywhere'}` is not supported yet")
     if (signed or anywhere) and (assumes or constants):
         stop(f"`{'signed' if signed else 'anywhere'}` together with `assumes` or `constants` is not supported yet")
     if (signed or anywhere) and (written := [f"{s}.{f}" for s, f in position if things[s].writes]):
@@ -521,11 +637,15 @@ def read(text):
         stop("an outArray together with `signed` is not supported yet")
     if signed and any(t.null for t in structs):
         stop("a struct that may be NULL (`or null`) together with `signed` is not supported yet")
-    if not things and not constants and (assumes or not numbers and not m[1]):
+    if not things and not constants and not variables_ and (assumes or not numbers and not m[1]):
         stop("no struct and no array")
     if len(structs) > 8:
         stop(f"{len(structs)} structs: the library supports at most 8")
-    result = Memory(structs, arrays, numbers, (BITS[m[1]], int(m[2])) if m[1] else None, position, requires, stack, calls, assumes, constants, signed, anywhere)
+    result = Memory(structs, arrays, numbers, (BITS[m[1]], int(m[2])) if m[1] else None, position, requires, stack, calls, assumes, constants, signed, anywhere, variables_)
+    if indexed:
+        indexed_table(result, *indexed, signs)
+    if any(t.incoming for t in structs) and (calls or assumes):
+        stop("arguments at sp together with `calls` or `assumes` are not supported yet")
     if signed and needs_amounts(result):
         stop("a C int or scaled array length together with `signed` is not supported yet")
     return result
@@ -537,7 +657,7 @@ def tables(text, taken):
     for one in re.findall(TABLE, text):
         n, source, sign, size, count = re.fullmatch(rf"({NAME})(?: = ([\w.$]+))? : ([UI])(8|16|32|64) length (\d+)", one).groups()
         if n in taken or n in KEYWORDS or n in OWN:
-            stop(f"constants: the name {n} is taken. Choose another one, and say behind = what the program file calls it: constants other = {n} : ...")
+            stop(f"constants: the name {n} is taken: {'an argument has it already' if n in taken else why_taken(n)}. Choose another one, and say behind = what the program file calls it: constants other = {n} : ...")
         if n in [t.name for t in out]:
             stop(f"constants: {n} stands there twice")
         if not int(count):
@@ -671,12 +791,16 @@ def compared(name, text, assumes=None):
         w.rows, w.jumps, w.amounts, w.locals = rows, jumps, amounts, local
         return w
 
-    def writer():
+    def writer(vector=False):
         new = Writer(name, read(source), source, RULES)
+        new.vector = vector
         new.assumes = assumes or {}
         # The bytes of a constant are taken as the file says them. `check` compares them with the program file in the statement,
         # and what the description says about their place in `same_constants`.
         new.bytes = written_bytes(text)
+        if new.m.variables:
+            from tools.open_door import memory_variables
+            new.var_places = memory_variables.written_vars(text)
         return new
 
     choices = [None, make_ways(), make_ways(rows=True)]
@@ -687,20 +811,72 @@ def compared(name, text, assumes=None):
         choices += [make_ways(amounts=True)]            # a called function has a computed length
     if m.signed and m.calls:        # it hands a struct or an array on its own stack to a called function
         choices += [make_ways(rows=w.rows, amounts=w.amounts, local=True) for w in choices if w is not None and not w.jumps]
-    if m.arrays:
+    if m.arrays or (m.variables and any(not t.struct and not t.var_scalar for t in m.variables)):
         choices += [make_ways(rows=w.rows, jumps=w.jumps, amounts=w.amounts, items=True, local=w.locals) for w in choices if w is not None]
-    for ways in choices:
+    from tools.open_door import memory_vectors
+    choices = [(ways, False) for ways in choices]
+    if not memory_vectors.unsupported(m):
+        choices += [(ways, True) for ways, _ in choices if ways is not None]
+    for ways, vector in choices:
         if rules is None or rules[1] != RULES:
             break
-        fresh = writer().text(ways)
+        fresh = writer(vector).text(ways)
         if text.split(THEN)[0] == fresh.split(THEN)[0] and THEN in text:
             lines = [re.sub(r"\s+", " ", x.split("--")[0]).strip() for x in source.splitlines()]
-            return [x for x in lines if x], alone(name, writer())
+            return [x for x in lines if x], alone(name, writer(vector))
     stop("Memory.lean is not what `memory` writes for the description in its head. Do not edit it: change the description and run `memory` again")
 
 
 HIGH = """/-- UMULH: the upper 64 bits of the product. -/
 def high64 (x y : BitVec 64) : BitVec 64 := ArmFull.Functions.integer_subrange ((BitVec.toNat x : Int) * (BitVec.toNat y : Int)) 127 64
+"""
+
+
+PRODUCTS = """/-! What MSUB, UMADDL, SMADDL and the 32-bit MADD compute, without the words of the machine model. As in DivideValue.lean of the library. -/
+namespace Products
+theorem low (n : Nat) : ArmFull.Functions.integer_subrange (n : Int) 63 0 = BitVec.ofNat 64 n := by
+  apply BitVec.eq_of_toNat_eq
+  change (BitVec.extractLsb' 0 64 (BitVec.ofInt 65 (n : Int))).toNat = (BitVec.ofNat 64 n).toNat
+  rw [BitVec.ofInt_natCast, BitVec.extractLsb'_toNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow]
+  omega
+theorem lowInt (n : Int) : ArmFull.Functions.integer_subrange n 63 0 = BitVec.ofInt 64 n := by
+  apply BitVec.eq_of_toNat_eq
+  change (BitVec.extractLsb' 0 64 (BitVec.ofInt 65 n)).toNat = (BitVec.ofInt 64 n).toNat
+  rw [BitVec.extractLsb'_toNat, BitVec.toNat_ofInt, BitVec.toNat_ofInt, Nat.shiftRight_eq_div_pow]
+  omega
+theorem lowInt32 (n : Int) : ArmFull.Functions.integer_subrange n 31 0 = BitVec.ofInt 32 n := by
+  apply BitVec.eq_of_toNat_eq
+  change (BitVec.extractLsb' 0 32 (BitVec.ofInt 33 n)).toNat = (BitVec.ofInt 32 n).toNat
+  rw [BitVec.extractLsb'_toNat, BitVec.toNat_ofInt, BitVec.toNat_ofInt, Nat.shiftRight_eq_div_pow]
+  omega
+theorem umaddl {v : Nat} (a : BitVec 64) (x m : BitVec v) :
+    ArmFull.Functions.integer_subrange ((a.toNat : Int) + (x.toNat : Int) * (m.toNat : Int)) 63 0 =
+      a + x.setWidth 64 * m.setWidth 64 := by
+  rw [← Int.natCast_mul, ← Int.natCast_add, low]
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_ofNat, BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_setWidth, Nat.add_mod_mod, Nat.mod_mul_mod, Nat.mul_mod_mod]
+theorem smaddl (a : BitVec 64) (x m : BitVec 32) :
+    ArmFull.Functions.integer_subrange (a.toInt + x.toInt * m.toInt) 63 0 =
+      a + x.signExtend 64 * m.signExtend 64 := by
+  rw [lowInt, BitVec.ofInt_add, BitVec.ofInt_mul, BitVec.ofInt_toInt]; rfl
+theorem msub64 (a x m : BitVec 64) :
+    ArmFull.Functions.integer_subrange ((a.toNat : Int) - (x.toNat : Int) * (m.toNat : Int)) 63 0 = a - x * m := by
+  rw [lowInt, Int.sub_eq_add_neg, BitVec.ofInt_add, BitVec.ofInt_neg, BitVec.ofInt_mul]
+  simp only [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.sub_eq_add_neg]
+  rfl
+theorem msub32 (a x m : BitVec 32) :
+    BitVec.setWidth 64 (ArmFull.Functions.integer_subrange ((a.toNat : Int) - (x.toNat : Int) * (m.toNat : Int)) 31 0) =
+      BitVec.setWidth 64 (a - x * m) := by
+  refine congrArg (BitVec.setWidth 64 : BitVec 32 → BitVec 64) ?_
+  rw [lowInt32, Int.sub_eq_add_neg, BitVec.ofInt_add, BitVec.ofInt_neg, BitVec.ofInt_mul]
+  simp only [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.sub_eq_add_neg]
+theorem madd32 (a x m : BitVec 32) :
+    BitVec.setWidth 64 (ArmFull.Functions.integer_subrange ((a.toNat : Int) + (x.toNat : Int) * (m.toNat : Int)) 31 0) =
+      BitVec.setWidth 64 (a + x * m) := by
+  refine congrArg (BitVec.setWidth 64 : BitVec 32 → BitVec 64) ?_
+  rw [lowInt32, BitVec.ofInt_add, BitVec.ofInt_mul]
+  simp only [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+end Products
 """
 
 
@@ -734,9 +910,11 @@ def high_products(text):
 class Writer:
     def __init__(self, name, m, source, rules, assumed=False):
         self.name, self.m, self.source, self.rules, self.assumed = name, m, source, rules, assumed
+        self.vector = False     # the statement is `WorksVector`: the function uses vector registers itself
         self.assumes = {}       # {name: (address, addresses of the calls, its Writer)}, from the program file
         self.bytes = {}         # {name: (address, bytes)} of the constants, from the program file
-        self.all = m.structs + m.arrays
+        self.var_places = {}    # {name: (symbol, address, size, written)} of the variables, from the program file
+        self.all = m.structs + m.arrays + m.variables
         self.at = {t.name: i + 1 for i, t in enumerate(self.all)}
         self.fills = [t for t in self.all if t.fill]
         self.prefix_arrays = {t.name for t in m.arrays if t.fill and (len(t.length) != 1 or t.length[0] > 16)}
@@ -786,6 +964,10 @@ class Writer:
         return f"{self.lean(t)}.base s" if t.struct else f"itemAt s {self.lean(t)} 0"
 
     def place(self, t):
+        if self.m.indexed and t.name == self.m.indexed.target:
+            return f".stored (.reg {self.root(t)}) (8 * Selection.ix.val)"
+        if t.incoming:
+            return ".belowSP 0"
         return f".reg {t.reg}" if t.reg is not None else f".stored (.reg {self.root(t)}) {self.offset(t)}" if self.flat(t) else \
             f".stored ({self.place(self.thing(t.of[0]))}) {self.offset(t)}"
 
@@ -793,7 +975,9 @@ class Writer:
         return next(t for t in (self.all if n[-1] != "'" else self.m.constants) if t.name == n.rstrip("'"))
 
     def areas_of(self, x="x", ys="ys"):
-        return f"areas s blocks {x} ++ arrayAreas s arrays {ys}" + (" ++ constantAreas 0 tables" if self.m.constants else "")
+        return (f"areas s blocks {x} ++ arrayAreas s arrays {ys}"
+                + (" ++ constantAreas 0 tables" if self.m.constants else "")
+                + (" ++ variableAreas 0 vars" if self.m.variables else ""))
 
     def flat(self, t):
         return t.of and self.thing(t.of[0]).reg is not None
@@ -806,6 +990,8 @@ class Writer:
 
     def valtype(self, t):
         """The Lean type of what a thing holds."""
+        if getattr(t, "var_scalar", False):
+            return f"BitVec {8 * t.size}"
         return (f"Option {t.struct.name}" if t.null else t.struct.name) if t.struct else f"List (BitVec {8 * t.size})"
 
     def cell(self, t, f, x):
@@ -846,35 +1032,46 @@ class Writer:
             return "\n".join(self.out)
         self.jumps = bool(getattr(ways, "jumps", False))
         self.uses_items = False
+        mv = None
+        if m.variables:
+            from tools.open_door import memory_variables as mv
         self.values()
-        self.claim()
+        mv.emit_claim(self) if mv else self.claim()
         if ways and hasattr(ways, "prepare"):
             ways.prepare(self)
         ways_out = ways(self) if ways else None
-        self.objects()
-        self.call()
+        mv.emit_objects(self) if mv else self.objects()
+        mv.emit_call(self) if mv else self.call()
         for t in self.all:
-            self.struct_steps(t) if t.struct else self.array_steps(t)
+            mv.emit_var_steps(self, t) if t.var else self.struct_steps(t) if t.struct else self.array_steps(t)
+        if m.indexed:
+            self.selected_load(m.indexed)
         for i, t in enumerate(m.constants):
             self.table_steps(i, t)
         self.finish_fill()
-        self.finish()
-        self.guarantee()
+        mv.emit_finish(self) if mv else self.finish()
+        mv.emit_guarantee(self) if mv else self.guarantee()
         if ways_out is not None:
             ways_out = high_products(ways_out)
-            self.put(*([HIGH.rstrip()] if "(high64 " in ways_out else []), ways_out)
+            self.put(*([HIGH.rstrip()] if "(high64 " in ways_out else []), *([PRODUCTS.rstrip()] if "Products." in ways_out else []), ways_out)
         more = [f"OpenDoor.{self.name}.Paths", "CertiFFI.Card.Entry.CallSafety.TransferOps"] if ways else []
+        if ways and any(t.incoming for t in m.structs):
+            more.append(STACK_ARGS)
         more += [ANYWHERE] if m.signed or m.anywhere else []
+        more += [f"CertiFFI.Card.Entry.CallSafety.{x}" for x in ("WorksVector", "SimdLift", "SimdReturn")] if self.vector else []
         more += ([WITH] if m.assumes else [JUMP if self.jumps else ROWS if getattr(ways, 'rows', False) and not m.constants else CALLS] if m.stack or self.jumps else [])
         more += [SIGNED_JUMP if self.jumps else SIGNED_ROWS if getattr(ways, 'rows', False) else SIGNED_CALLS] if ways and m.calls and m.signed else []
         more += [SIGNED_LOCAL] if ways and m.signed and getattr(ways, 'locals', False) else []
         more += [SIGNED_ANYWHERE] if ways and m.calls and m.anywhere else []
         more += [TABLES] if m.constants else []
         more += [TABLE_CALLS] if (m.constants and m.calls) else []
+        more += [mv.VARS] if mv else []
         more += [AMOUNTS] if needs_amounts(m) or getattr(ways, "amounts", False) else []
         more += [f"OpenDoor.{c}.Memory" for c in m.calls] + [f"OpenDoor.{c}.Model" for c in m.assumes]
         more += [ITEMS] if self.uses_items else []
         head = [HEAD.format(source=self.source.strip().replace("-/", "- /"), name=self.name, rules=self.rules, more="".join(f"\npublic import {x}" for x in more))]
+        if self.vector:
+            head = [head[0].replace("the library's `Works`.", "the library's `WorksVector`, because the function uses vector registers.")]
         if m.assumes:
             head += ["open CertiFFI.Card.Entry.CallSafety.Claim", ""]
         self.out[:0] = head    # last, because only `ways` knows which call rules the text needs
@@ -884,8 +1081,12 @@ class Writer:
     def values(self):
         m = self.m
         self.put("/-! ## 1. The memory in values -/")
+        if m.indexed:
+            self.put("class Selection where", f"  ix : Fin {m.indexed.count}", "variable [sel : Selection]")
         done = set()
-        for t in m.structs:
+        for t in self.all:
+            if not t.struct:
+                continue
             if t.struct.name in done:
                 if any(k[0] == t.name for k in m.position):
                     stop(f"{t.name}: two structs of one type, one of them with a position, are not supported yet")
@@ -924,6 +1125,8 @@ class Writer:
             elif t.length[0] == "x":
                 _, r, _, k, b, signed = t.length
                 length = f".reg {r}" if k == 1 and b == 64 and not signed else f".computed (.reg {r} {b} {str(signed).lower()}) 0 1 {k}"
+            elif t.length[0] == "end":
+                length = f".endAt {t.length[1]}"
             else:
                 k, s, f, signed = t.length
                 src = self.thing(s)
@@ -1006,7 +1209,7 @@ class Writer:
                      f"  {O}.allowed, {O}.value {O}.model⟩")
         self.tables()
         reaches = ", ".join(f"OpenDoor.{c}.code{' base' if m.anywhere else ''}" for c in m.calls)
-        work = "WorksSigned" if m.signed else "Works"
+        work = "WorksSigned" if m.signed else "WorksVector" if self.vector else "Works"
         core = f"{work} {'(code base)' if m.anywhere else 'code'} [{reaches}] blocks arrays [] [] false 18 ({answer}) [] allowed (fun _ _ _ => {m.stack}) none (value model)"
         self.statement = f"Claim.Anywhere fun base => {core}" if m.anywhere else core
         if m.assumes:
@@ -1065,7 +1268,7 @@ class Writer:
         objs = [f"stackObj s {m.stack}"]
         for t in m.structs:
             cells = f"m.{t.name}.map {t.name}Cells" if t.null else f"{self.cells(t)} m.{t.name}"
-            objs.append(f"{'maybeObj' if t.null else 'blockObj'} s {t.name}Block (by decide) ({cells})")
+            objs.append(f"{'maybeObj' if t.null else 'blockObj'} s {t.name}Block {self.layout_proof(t)} ({cells})")
         for t in m.arrays:
             objs.append(f"arrayObj s {t.name}Array m0.{t.name}.length m.{t.name}")
         objs += [f"constantObj 0 {t.name}_" for t in m.constants]
@@ -1083,7 +1286,7 @@ class Writer:
                     fobjs.append(f"fillObj s {t.name}Block ws_{t.name}")
                 else:
                     cells = f"m.{t.name}.map {t.name}Cells" if t.null else f"{self.cells(t)} m.{t.name}"
-                    fobjs.append(f"{'maybeObj' if t.null else 'blockObj'} s {t.name}Block (by decide) ({cells})")
+                    fobjs.append(f"{'maybeObj' if t.null else 'blockObj'} s {t.name}Block {self.layout_proof(t)} ({cells})")
             for t in m.arrays:
                 if self.is_prefix(t):
                     fobjs.append(f"prefixObj s {t.name}Array m0.{t.name}.length ys_{t.name}")
@@ -1127,7 +1330,9 @@ class Writer:
         self.put("variable {E : Env} {s : State} {m0 m : Mem} {V : Bytes}")
         for t in self.all:
             n = t.name
-            if t.of:
+            if m.indexed and n == m.indexed.target:
+                pass  # The indexed load proves the pointer equality for the selected field.
+            elif t.of:
                 own = self.thing(t.of[0])
                 off, i = self.offset(t), self.index(*t.of)
                 proof = f"call.{own.name}_given.pointer ((call.{own.name}_given.holds (.in{'r' if own.writes else 'l'} rfl)){'.2' * i}.1 0 (by decide))"
@@ -1145,9 +1350,15 @@ class Writer:
                   self.put(f"/-- The field `{own.name}.{t.of[1]}` is the address of `{n}`. -/",
                          f"theorem Call.{n}_at (call : Call E s m0) : m0.{own.name}.{name(t.of[1])} = " +
                          (f"{n}Block.base s := ({proof}).symm" if t.struct else f"itemAt s {n}Array 0 :=\n  Eq.trans (Eq.symm ({proof})) (itemAt_zero s {n}Array)"))
+            elif t.incoming:
+                continue
             elif t.struct:
+                if m.indexed:
+                    self.put("omit sel in")
                 self.put(f"theorem {n}_at (s : State) : s.regs.gpr[{t.reg}] = {n}Block.base s := rfl")
             else:
+                if m.indexed:
+                    self.put("omit sel in")
                 self.put(f"theorem {n}_at (s : State) : s.regs.gpr[{t.reg}] = itemAt s {n}Array 0 := itemAt_zero s {n}Array")
             if t.struct and t.null:
                 self.put(f"theorem Call.{n}_some (call : Call E s m0) {{y : {t.struct.name}}} (there : m0.{n} = some y) : {n}Block.base s ≠ 0 := (call.{n}_given y there).some")
@@ -1180,6 +1391,9 @@ class Writer:
                 rhs = f"{'' if k == 1 else f'{k} * '}(arg {b} s {r}).{conv}"
                 lemma = f"computed_reg_{'signed_' if signed else ''}count{'_one' if k == 1 else ''}"
                 self.put(f"theorem Call.{n}_count (call : Call E s m0) : m0.{n}.length = {rhs} := {lemma} call.{n}_given")
+        elif t.length[0] == "end":
+            self.put(f"/-- x{t.length[1]} holds the address right behind the last element of `{n}`. -/",
+                     f"theorem Call.{n}_end (call : Call E s m0) : s.regs.gpr[{t.length[1]}] = itemAt s {n}Array m0.{n}.length := call.{n}_given.count")
         else:
             k, sn, f, signed = t.length
             own = self.thing(sn)
@@ -1360,6 +1574,31 @@ class Writer:
                      f"    simp only [touched, objects, List.map, List.mem_cons] at h" if var == "a" else f"    simp only [{objs_h}, List.mem_cons] at h",
                      f"    rcases h with {pat}", *["  " + x for x in part], "    · exact nomatch h")
 
+    def layout_proof(self, t):
+        # Unfold projections first. The place depends on sel but the layout does not.
+        if self.m.indexed and t.name == self.m.indexed.target:
+            return f"(by dsimp only [{t.name}Block] <;> decide)"
+        return "(by decide)"
+
+    def selected_load(self, slot):
+        tab, target = slot.table, slot.target
+        cases = " ∨ ".join(f"Selection.ix.val = {i}" for i in range(slot.count))
+        self.put(f"""
+theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
+    (same : m.{tab} = m0.{tab}) {{p : BitVec 64}}
+    (at_ : p = {tab}Block.base s + BitVec.ofNat 64 (8 * Selection.ix.val)) :
+    SpanAt (InAreas (touched s m0)) p 8 8 ∧ ReadOK s V p 8 ({target}Block.base s) := by
+  have choices : {cases} := by have := Selection.ix.isLt; omega
+  rcases choices with {' | '.join(['h'] * slot.count)}""")
+        for i in range(slot.count):
+            self.put(f"""  · rw [h] at at_
+    have base : {target}Block.base s = m0.{tab}.slot{i} := by
+      change (Place.stored (.reg {self.thing(tab).reg}) (8 * Selection.ix.val)).address s = _
+      rw [h]
+      exact call.{tab}_given.pointer ((call.{tab}_given.holds (.inl rfl)){'.2' * i}.1 0 (by decide))
+    rw [base, ← same]
+    exact load_{tab}_slot{i} call now at_""")
+
     def struct_steps(self, t):
         n, S, k = t.name, t.struct, self.at[t.name]
         fimp = f" {self.fill_implicit()}" if self.fills else ""
@@ -1432,7 +1671,7 @@ class Writer:
                      f"  refine ⟨fun z => ?_, call.{n}_null⟩",
                      f"  cases h : m0.{n} with | none => rfl | some y => exact absurd z (call.{n}_some h)",
                      f"theorem {n}_slot{fimp} {{y : {S.name}}} (h : m.{n} = some y) :",
-                     f"    {obj_cur}[{k}]? = some (blockObj s {n}Block (by decide) ({self.cells(t)} y)) := by simp [{'fillObjects' if self.fills else 'objects'}, h, maybeObj]")
+                     f"    {obj_cur}[{k}]? = some (blockObj s {n}Block {self.layout_proof(t)} ({self.cells(t)} y)) := by simp [{'fillObjects' if self.fills else 'objects'}, h, maybeObj]")
             hyp, gives = f" {{y : {S.name}}} (h : m.{n} = some y)", "y"
             there = f"(List.mem_of_getElem? ({n}_slot (m0 := m0) (s := s) h))"
             slot = f"({n}_slot (m0 := m0) (s := s) h)"
@@ -1442,13 +1681,13 @@ class Writer:
             v = self.cell(t, f, gives)
             self.put(f"theorem load_{n}_{f} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
                      f"    SpanAt (InAreas (touched s m0)) p {b} {b} ∧ ReadOK s V p {b} ({v}) := by", *pre,
-                     f"  exact now.loadField {given} ({use}) {there} at_ (by decide) (by decide) (by decide) (fun q => q{'.2' * i}.1 0 (by decide))")
+                     f"  exact now.loadField {given} ({use}) {there} at_ {self.layout_proof(t)} {self.layout_proof(t)} (by decide) (fun q => q{'.2' * i}.1 0 (by decide))")
         for i, (f, b, o), (g, _, _) in pairs:
             pair, join = ("Pair32.pair8", "two_words") if b == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "WriteGen.two_longs")
             self.put(f"/-- `ldp`: two fields at once. -/",
                      f"theorem load_{n}_{f}_{g} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o}) :",
                      f"    SpanAt (InAreas (touched s m0)) p {2 * b} {b} ∧ ReadOK s V p {2 * b} ({pair} ({self.cell(t, f, gives)}) ({self.cell(t, g, gives)})) := by", *pre,
-                     f"  exact now.loadField {given} ({use}) {there} at_ (by decide) (by decide) (by decide)",
+                     f"  exact now.loadField {given} ({use}) {there} at_ {self.layout_proof(t)} {self.layout_proof(t)} (by decide)",
                      f"    (fun q => {join} (q{'.2' * i}.1 0 (by decide)) (by rw [BitVec.add_assoc, ← BitVec.ofNat_add]; exact q{'.2' * (i + 1)}.1 0 (by decide)))")
         if not t.writes:
             return
@@ -1484,7 +1723,7 @@ class Writer:
                      f"  exact ⟨g.span (now.mem {there}) (by decide) (by decide) (by decide), g.store (by decide) (by decide), two.2.2⟩")
 
     def table_steps(self, i, t):
-        k = len(self.all) + 1 + i
+        k = len(self.m.structs) + len(self.m.arrays) + 1 + i
         fimp = f" {self.fill_implicit()}" if self.fills else ""
         now_t = self.here()
         self.put("", f"/-! ### `{t.name}`, in the program file: loads. The question about the program is `i < {t.count}`. -/",
@@ -1757,6 +1996,9 @@ class Writer:
         witnesses = "k, u, out, run1, stop" if self.jumps else "i, k, u, out, run1, here, ret"
         link = " low lr" if self.jumps else ""
         needs = "E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → " if self.jumps else ""
+        if self.vector:
+            self.finish_vector(val, on)
+            return
         finish = ("  refine ofExit l good det run1 stop snap log kept ?_ low lr\n  refine" if self.jumps else
                   "  refine ofRun l good det run1 here ret snap log kept")
         bp, bi, bh, bin_, ba, pc, wd = (("(base : BitVec 64) ", "{base : BitVec 64} ", "base.toNat % 4096 = 0 → base.toNat < 2^54 → ", "base page lowBase ", "page lowBase ", "(code base).pc", "(code base).width") if m.anywhere else ("", "", "", "", "", "code.pc", "code.width"))
@@ -1777,6 +2019,28 @@ class Writer:
                  "  rw [same] at log",
                  finish + " fun t end_ => ⟨out.g, out.V, ⟨end_.1, end_.2.1, end_.2.2.1.trans sp, trivial, end_.2.2.2.2⟩, kept, " +
                  ("?_, " if m.returns else "trivial, ") + "(fun _ no => nomatch no), by have r := now.rest; rw [same] at r; exact r, ?_, ?_⟩")
+        self.rest_of_end(on)
+
+    def finish_vector(self, val, on):
+        """`finish` for `WorksVector`. memory_vectors.py refuses calls, tables, a stack and files for any address."""
+        m = self.m
+        self.put("", "/-! ## 5. The end -/",
+                 "/-- What a proof has to show for each call: a run to a return, with the result and the memory that the model gives. The lower halves of v8 to v15",
+                 "are as at the call. The statement says nothing about the other parts of the vector registers. -/",
+                 f"def Ends (model : {self.model}) (plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) : Prop :=",
+                 f"  ∃ (i k : Nat) (u : State) (out : StateSnap), SimdRecord.Log plan E (InAreas (touched s m0)) k s u ∧ {self.endpoint('u')} ∧ atSnap s out u ∧",
+                 f"    (Simd.Enabled u ∧ Simd.Frame (Simd.bank s) (Simd.bank u)) ∧ out.sp = s.regs.SP_EL0 ∧ Kept 18 s out.g ∧ {val}Here s m0 {on} out.V",
+                 f"theorem claim {{model : {self.model}}} (h : ∀ {{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}}, Layout.Placed plan E code.pc listing code.width → E.Safe →",
+                 "    CodeDet E.code → At E (Layout.pc code.pc listing 0) s → Simd.Enabled s → Call E s m0 → Ends model plan E s m0) : Claim model := by",
+                 "  intro plan E s l good det start _ x given ys supply ok _ _ _ apart enabled low lr",
+                 "  obtain ⟨same, call⟩ := begin_ given supply ok apart",
+                 "  obtain ⟨i, k, u, out, run1, here, ret, snap, vec, sp, kept, " + ("value, " if m.returns else "") + "now⟩ := h l good det start enabled call",
+                 *(f"  have p_{a} := {a}_start given" for a in self.starts),
+                 "  rw [same] at run1",
+                 "  obtain ⟨t, run2, stop, frame, still, done⟩ := SimdRecord.finish (out := ⟨out, Simd.bank u⟩) l good det ret here ⟨snap, rfl, vec.1⟩ run1 low lr (kept 30 (by decide) (by decide)) vec.2 (fun _ h => h)",
+                 "  refine ⟨_, t, (fun _ no => nomatch no), run2, stop, frame, still, ?_⟩",
+                 "  refine (fun end_ => ⟨out.g, out.V, ⟨end_.1, end_.2.1, end_.2.2.1.trans sp, trivial, end_.2.2.2.2⟩, kept, " +
+                 ("?_, " if m.returns else "trivial, ") + "(fun _ no => nomatch no), by have r := now.rest; rw [same] at r; exact r, ?_, ?_⟩ : atSnap s out t → _) done")
         self.rest_of_end(on)
 
     def rest_of_end(self, on):
@@ -1847,7 +2111,7 @@ def from_file(elf, function, constants_, calls=()):
 
 
 def named_in_file(data, description, function):
-    """The description can only name a called function as the file does: it has no place for `from`."""
+    """A plain entry in the description names a symbol unless --callee binds it."""
     import struct
     from tools.open_door import naming
     try:
@@ -1858,42 +2122,64 @@ def named_in_file(data, description, function):
         for c in names:
             if c == function and isinstance(function, naming.Named):        # Both would have the folder OpenDoor/NAME.
                 stop(f"{word} {c}: that is your own name for the function itself. Choose another one for it")
+            if isinstance(c, naming.Named):
+                continue
             if c not in choosers and len(found.get(c, ())) != 1:
-                stop(f"{word} {c}: " + (f"the program has {len(found[c])} functions of this name, and `memory` can't choose one yet." if c in found else
-                                        f"the program has no function of this name. If it is a name of your own (`from`): `memory` can't use one for {'a called' if word == 'calls' else 'an assumed'} function yet.")
-                     + (" Then write the proof of this caller by hand, as in docs/by-hand/examples/copy4_ok" if word == "calls" else ""))
+                how_many = f"{len(found[c])} functions" if c in found else "no function"
+                if word == "calls":
+                    stop(f"calls {c}: the program has {how_many} of this name. Give the symbol with --callee and use your own name behind `calls`")
+                stop(f"assumes {c}: the program has {how_many} of this name. An assumed function needs one unambiguous name")
 
 
-def example(opts, source):
-    from tools.open_door import memory_example, paths  # noqa: F401  (paths sets the search path)
+def example(opts, source, description, vector=False):
+    from tools.open_door import memory_example, paths, vectors  # noqa: F401  (paths sets the search path)
     from walk_gen.safety import linked
     asked = {}
     for v in opts.value:
         if not (x := re.fullmatch(r"([\w.]+)=(\d+|0x[0-9a-fA-F]+)", v)):
             stop(f"--value {v}: write it like l.cap=5")
         asked[x[1]] = int(x[2], 0)
-    writer = Writer(opts.function, read(source), source, opts.rules)
+    writer = Writer(opts.function, description, source, opts.rules)
+    writer.vector = vector
+    if any(t.incoming for t in writer.m.structs):
+        stop("--example cannot yet place a struct at sp. Write Example.lean by hand")
     if writer.m.assumes:
         from tools.open_door import memory_ways
         fn, _, writer.assumes = memory_ways.assumed_calls(opts.elf, opts.function, opts.out, writer.m.assumes)
         image = {}
     writer.bytes = from_file(opts.elf, opts.function, writer.m.constants, writer.m.calls)
+    if writer.m.variables:
+        from tools.open_door import memory_variables
+        writer.var_places = memory_variables.from_file(opts.elf, opts.function, writer.m, writer.bytes)
     writer.text()
     if not writer.m.assumes:
         from tools.open_door import memory_ways
-        order = paths.reached(opts.elf, opts.function, writer.m.calls)[0] if writer.m.calls else []
-        image = memory_ways._load_fns(opts.elf, [*order, opts.function])
+        order = paths.reached(opts.elf, opts.function, writer.m.calls, allow_never=False)[0] if writer.m.calls else []
+        image = memory_ways._load_fns(opts.elf, [*order, opts.function], vectors.decode if vector else None)
         fn = image[opts.function]
     target = opts.out / "OpenDoor" / opts.function / "Example.lean"
-    target.write_text(memory_example.write(writer, fn, asked, others=[(c, image[c]) for c in writer.m.calls]), encoding="utf-8")
-    if writer.m.assumes or writer.m.constants:
+    if slot := writer.m.indexed:
+        i = asked.setdefault(slot.index, 0)
+        if i >= slot.count:
+            stop(f"{slot.index}: choose an index below {slot.count}")
+        writer.thing(slot.target).of = (slot.table, f"slot{i}")
+    text = memory_example.write(writer, fn, asked, others=[(c, image[c]) for c in writer.m.calls])
+    if slot:
+        text = text.replace("namespace Example", f"local instance : Selection := ⟨⟨{i}, by decide⟩⟩\nnamespace Example", 1)
+        # `check` asks that the conditions can hold for some slot, so the choice stands inside the statement.
+        text = text.replace("theorem Example.can_hold : ¬ ∀ (plan", "theorem Example.can_hold : ¬ ∀ [Selection] (plan", 1)
+    target.write_text(text, encoding="utf-8")
+    if writer.m.assumes or writer.m.constants or writer.m.variables:
         print(f"wrote {target}\nIt holds `result`, the certificate, and expects your `model` and `theorem works : {writer.statement}` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
         return
-    print(f"wrote {target}\nIt expects your `model` and `theorem result : {writer.statement}` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
+    param = " [Selection]" if slot else ""
+    print(f"wrote {target}\nIt expects your `model` and `theorem result{param} : {writer.statement}` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
 
 
 def assumable(name, m):
     """Refuse a description that can't be assumed. `Assumed.sound` in the library asks for the same; here the message says it in time."""
+    if any(t.incoming for t in m.structs):
+        stop(f"{name}: an assumed function with arguments at sp is not supported yet")
     if m.calls or m.assumes:
         stop(f"{name}: what is assumed of a function covers all that it calls. Leave out `calls` and `assumes`")
     if any(t.fill for t in m.structs):
@@ -1904,6 +2190,8 @@ def assumable(name, m):
         stop(f"{name}: an assumed function that gets an array is not supported yet")
     if m.constants:
         stop(f"{name}: `constants` are not supported for a function that is only assumed")
+    if m.variables:
+        stop(f"{name}: `variables` are not supported for a function that is only assumed")
     held = {t.reg for t in [*m.structs, *m.arrays] if t.reg is not None}
     for n, _, r in m.numbers:
         if r in held:
@@ -1926,19 +2214,28 @@ def assumed(opts, description, source):
           "Nobody checks it against the program. If it is wrong, the theorem of the caller says nothing.")
 
 
-def no_vectors(elf, function):
-    """The ways and the example call know no vector registers."""
+def uses_vectors(elf, function, callees=None):
+    """The numbers of the instructions of this function that use vector registers."""
     from tools.open_door import check
-    if used := check.uses_vectors(elf.read_bytes(), function, callees=None):   # None: any function of the file may be called. `paths` asks for their names.
-        stop(f"{function} uses vector registers, first at instruction {used[0]}. With --elf this command can't handle them yet. "
-             "Without --elf it writes the statement and the rules for the memory. In Proof.lean write `WorksVector` in place of `Works` "
-             "and leave the rest of the printed statement as it is. Then prove the ways and the example by hand, see docs/by-hand/vector-registers.md. "
-             "A field with `position` can't be checked together with vector registers yet")
+    return check.uses_vectors(elf.read_bytes(), function, callees=callees)     # None: any function of the file may be called. `paths` asks for their names.
+
+
+def no_vectors(elf, calls, callees=None):
+    """What `Works` says of vector registers does not hold for a function that calls one which writes them."""
+    for c in calls:
+        try:
+            used = uses_vectors(elf, c, callees)
+        except SystemExit:      # No such function: `maker` says more about it.
+            continue
+        if used:
+            stop(f"calls {c}: it uses vector registers, first at instruction {used[0]}. With --elf this command can't call such a function yet. "
+                 "Without --elf it writes the statement and the rules for the memory, see docs/by-hand/vector-registers.md for the rest by hand")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--function", required=True)
+    parser.add_argument("--callee", action="append", default=[], help="as for paths, with your own name behind calls")
     parser.add_argument("--memory", required=True, type=pathlib.Path)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--elf", type=pathlib.Path, help="the program: write its ways as theorems about values, too. The file then needs Paths.lean")
@@ -1954,34 +2251,63 @@ def main():
     from tools.open_door import listing, naming
     if opts.elf:
         data = opts.elf.read_bytes()
-        opts.function, *_ = naming.take(data, opts.function)
-        if isinstance(opts.function, naming.Named):
-            listing.read(opts.elf, opts.function)               # It stops if the two readers of the program file chose differently.
-            print("\n".join(naming.lines(data, [opts.function])))
-        no_vectors(opts.elf, opts.function)
-        named_in_file(data, read(source), opts.function)
-    else:
         opts.function = naming.parse(opts.function, "--function")
+        if isinstance(opts.function, naming.Named) and not isinstance(opts.function, naming.Span):
+            naming.choose(data, opts.function)
+        description = read(source)
+        opts.function, calls, *_ = naming.bind(data, opts.function, opts.callee, description.calls)
+        description.calls[:] = calls
+        named_in_file(data, description, opts.function)
+        try:
+            listing.describe(opts.elf, opts.function, selected=calls)
+            for fn in calls:
+                if isinstance(fn, naming.Named):
+                    listing.read(opts.elf, fn, selected=calls)
+        except ValueError as exc:
+            stop(str(exc))
+        for line in naming.lines(data, [opts.function, *calls]):
+            print(line)
+        spans = calls if any(isinstance(c, naming.Span) for c in calls) else None
+        no_vectors(opts.elf, calls, spans)
+        vector = bool(uses_vectors(opts.elf, opts.function, spans))
+    else:
+        if opts.callee:
+            parser.error("--callee needs --elf")
+        opts.function = naming.parse(opts.function, "--function")
+        description = read(source)
     if opts.example:
         if not opts.elf:
             parser.error("--example needs --elf")
-        example(opts, source)
+        example(opts, source, description, vector)
         return
-    ways, description = None, read(source)
+    ways = None
+    if description.variables:
+        from tools.open_door import check
+        check.claim_open("CertifiedVars", "`variables`")             # Not every version of check takes such a statement. Then don't write one.
     if opts.assumed:
         assumed(opts, description, source)
         return
     if description.constants and not opts.elf:
         stop("a function with `constants` needs --elf: the claim holds the bytes from the program file")
+    if description.variables and not opts.elf:
+        stop("a function with `variables` needs --elf: the claim holds the address and size of each variable from the program file")
     if description.assumes and not opts.elf:
         stop("a function that `assumes` another one needs --elf: the claim names the addresses of its calls")
-    if opts.elf:
+    if opts.elf and vector:
+        from tools.open_door import memory_vectors
+        print(memory_vectors.SCREEN)
+        ways = memory_vectors.maker(opts.elf, opts.function, opts.cut)
+    elif opts.elf:
         from tools.open_door import memory_ways
         ways = memory_ways.maker(opts.elf, opts.function, opts.cut, opts.out, description.calls, description.assumes, signed=description.signed, anywhere=description.anywhere)
     try:
         writer = Writer(opts.function, description, source, opts.rules)
+        writer.vector = opts.elf is not None and vector
         writer.assumes = getattr(ways, "assumes", {})
         writer.bytes = from_file(opts.elf, opts.function, description.constants, description.calls)
+        if description.variables:
+            from tools.open_door import memory_variables
+            writer.var_places = memory_variables.from_file(opts.elf, opts.function, description, writer.bytes)
         text = writer.text(ways)
     except Exception as e:
         if type(e).__name__ != "Gap":
@@ -1995,9 +2321,18 @@ def main():
               f"{', '.join(description.assumes)}: the models in " + ", ".join(f"OpenDoor/{c}/Model.lean" for c in description.assumes) + ".\n"
               f"In Proof.lean write the statement in full (it is `Claim model`):\n  theorem works : {writer.statement} := ...")
         return
+    if description.variables:
+        from tools.open_door import memory_variables
+        print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet.\n"
+              f"In Proof.lean write the statement in full (it is `Claim model`):\n  theorem works : {writer.statement} := ...\n"
+              f"`check` takes the certificate `CertifiedVars` about it, with {memory_variables.cli_hint(writer)}")
+        return
+    if description.indexed:
+        print(f"wrote {target}\nProve it for every slot:\n  theorem result [Selection] : {writer.statement} := ...")
+        return
     if description.constants:
         asked = " ".join(f"--constant {t.name if t.source == t.name else f'{t.name}={writer.bytes[t.name][0]:#x}:{t.size * t.count}'}" for t in description.constants)
-        callees = "".join(f" --callee {c}" for c in description.calls)
+        callees = "".join(" " + naming.option("--callee", c) for c in description.calls)
         print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet.\n"
               f"In Proof.lean write the statement in full (it is `Claim model`):\n  theorem works : {writer.statement} := ...\n"
               f"`check` takes the certificate `CertifiedWith` about it, with {asked}{callees}")

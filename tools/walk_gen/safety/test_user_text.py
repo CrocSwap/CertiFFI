@@ -87,7 +87,12 @@ class ImportTests(unittest.TestCase):
         other = {f"CertiFFI.Card.Entry.CallSafety.{n}" for n in entry.split()} | {
             "CertiFFI.Card.Entry.InterruptedTwin", "CertiFFI.Card.Entry.RecordedLift", "CertiFFI.Card.Walk.Continuation",
             "CertiFFI.Card.Walk.Listing",
-            "CertiFFI.Card.Walk.BranchFlags"}  # only tools/open_door asks compose.py for it (keep_flags); no certificate does
+            "CertiFFI.Card.Walk.BranchFlags",  # only tools/open_door asks compose.py for it (keep_flags); no certificate does
+            # Likewise only for proofs by hand: CLZ (compose._step), pairs that move an ordinary pointer (open_frame), and
+            # loads with an index register and stores at any address. In a certificate only `ldr` with a fixed offset can
+            # be byte aligned (table_lookup.plan).
+            "CertiFFI.Card.Walk.OpStepClz", "CertiFFI.Card.Walk.OpStepPairMoved",
+            "CertiFFI.Card.Walk.IndexedAnyAddress", "CertiFFI.Card.Walk.StoreAnyAddress"}
         self.assertGreater(len(written - other), 40)
         self.assertEqual(written - other - allowed, set())
         self.assertEqual(other & allowed, set())

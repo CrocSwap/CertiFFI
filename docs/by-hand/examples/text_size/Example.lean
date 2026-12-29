@@ -23,7 +23,7 @@ def words_ : List (BitVec 32) := (List.range listing.count).map listing.words
 def page (i : Nat) : BitVec 8 :=
   if 0x100000d0 ≤ i ∧ i < 0x100000f4 then wordByte words_ (i - 0x100000d0) else
   if i = 0x100000000 then 0x61#8 else if i = 0x100000001 then 0x62#8 else if i = 0x100000002 then 0x63#8 else if i = 0x100000003 then 0x64#8 else 0#8
-def sites : List Nat := (List.range 9).map (0x100000d0 + 4 * ·)
+def sites : List Nat := (List.range 9).map (0x100000d0 + 4 * ·) ++ [0x10000100]
 def mapping : Platform.Linked.Mapping := Platform.Linked.mappingFor sites 0x100000000 [1]
 abbrev machine := Platform.Linked.outputEnv page sites home 7664 528
 theorem checked : Platform.Linked.valid mapping page sites home = true := by decide +kernel
@@ -38,6 +38,9 @@ theorem x0 : start.regs.gpr[0] = 0x100000000#64 := by decide +kernel
 theorem sp : start.regs.SP_EL0 = 0x2000#64 := rfl
 theorem fn_code : ∀ i < listing.count, machine.code (site image i) (listing.words i) :=
   Platform.Linked.links (bytes := page) (sites := sites) (pc := site image) (words := listing.words) (count := listing.count) (ret := home) (by decide +kernel)
+/-- An instruction stands at the start of the assumed function. Which one doesn't matter, for nothing is said about its code. -/
+theorem called : machine.code (0 + BitVec.ofNat 64 0x10000100) 0#32 :=
+  Platform.Linked.links (bytes := page) (sites := sites) (pc := fun _ => 0 + BitVec.ofNat 64 0x10000100) (words := fun _ => 0#32) (count := 1) (ret := home) (by decide +kernel) 0 (by decide)
 theorem entered : At machine (Layout.pc code.pc code.text 0) start := by
   have h := Platform.Linked.initialAt (d := args) (i := 0x100000d0) rfl checked (by decide +kernel)
   exact (show Layout.pc code.pc code.text 0 = BitVec.ofNat 64 0x100000d0 by decide +kernel) ▸ h
@@ -90,7 +93,7 @@ theorem given : ArrayGiven ⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩ machine s
     exact congrArg some (BitVec.eq_of_toNat_eq (by simp; rfl))
 
 /-- The library's own memory: four bytes at 0x1000, `errno` in them. -/
-def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ => False, whole := InFootX 0x1000#64 4 }
+def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ => False, whole := InFootX 0x1000#64 4 }
 def held : header.Held := ⟨(), (text, ()), (), (), (), (), ()⟩
 theorem areas_ : header.allAreas 0 start () 528 held = [⟨true, 7664#64, 528⟩, ⟨false, 0x100000000#64, 5⟩] := by
   show [(⟨true, below start 528, 528⟩ : Area), ⟨false, arg 64 start 0, 5⟩] = _
@@ -102,10 +105,10 @@ theorem apart : Versions.Apart 7664#64 528 0x100000000#64 5 := by
 theorem example_ : Example header .fixed true none none ((), ()) (fun _ _ => True) (fun _ _ => 528) 528 (exactly value) := by
   have ends : header.errnoArea own = [] := rfl
   refine ⟨0, accessPlan, machine, start, own, (), held, ⟨rfl, by decide⟩, loaded fn_code, safe, Platform.Linked.det checked, entered, by decide, by decide +kernel,
-    ⟨[], _, fun _ => rfl, rfl, trivial⟩, nofun, nofun, nofun, ⟨nofun, trivial⟩, nofun, ?_, ?_, trivial, by rw [sp]; decide, fun _ => stack, rfl, ?_, nofun, nofun, ?_, ?_, ?_, ?_⟩
+    ⟨[], _, fun _ => rfl, rfl, trivial⟩, nofun, nofun, nofun, ⟨nofun, trivial⟩, nofun, ?_, ?_, trivial, by rw [sp]; decide, fun _ => stack, rfl, ?_, nofun, nofun, ?_, ?_, ?_, nofun, ?_, nofun, by unfold Header.Distinct; decide⟩
   · intro a m _
     cases List.mem_singleton.mp m
-    refine ⟨show (0 + BitVec.ofNat 64 0x10000100 : BitVec 64) ≠ home by decide, ?_⟩
+    refine ⟨⟨_, called⟩, show (0 + BitVec.ofNat 64 0x10000100 : BitVec 64) ≠ home by decide, ?_⟩
     show ∀ c ∈ header.allAreas 0 start () 528 held ++ [], ∀ i < 4, ¬ bytes c.start c.size (0x10000100#64 + BitVec.ofNat 64 i)
     rw [areas_]
     intro c mc i hi ⟨j, hj, e⟩
@@ -125,7 +128,7 @@ theorem example_ : Example header .fixed true none none ((), ()) (fun _ _ => Tru
     have hj2 : j < 2 := hj
     obtain ⟨rfl, rfl⟩ : i = 0 ∧ j = 1 := by omega
     exact .inr (.inl apart)
-  · exact fun _ => ⟨fun _ _ => ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩, fun _ => Iff.rfl⟩
+  · exact fun _ => ⟨fun _ _ _ => ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩, fun _ => Iff.rfl⟩
   · refine fun _ => ⟨?_, fun i hi => ⟨i, hi, rfl⟩⟩
     show AwayFrom own (header.allAreas 0 start () 528 held)
     rw [areas_]

@@ -295,9 +295,14 @@ class CheckTests(unittest.TestCase):
             with self.subTest(behind=behind):
                 file.write_text(f"{macro}\nopen A\n{macro}\n{behind}\n")
                 self.assertIn("Paths.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
+                self.assertIn("Put it directly in front of a line that begins with `open `.", self.ends(check.sources, self.dir, "f"))
+        file.write_text(f"{macro}\nopen A\nmacro_rules | x\n")      # Another macro: no advice about the line of `paths`.
+        self.assertNotIn("Put it directly", self.ends(check.sources, self.dir, "f"))
         file.write_text("")
         (self.parts / "Proof.lean").write_text(macro + "\nopen A\n")   # Nobody generates this file.
         self.assertIn("Proof.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
+        self.assertIn("allowed only in Paths.lean and in further files", self.ends(check.sources, self.dir, "f"))
+        (self.parts / "Proof.lean").write_text("macro_rules | x\n")
         self.assertIn("If it is a name of your own, rename it.", self.ends(check.sources, self.dir, "f"))
 
     def test_words_that_only_the_helper_files_must_not_hold(self):
@@ -578,7 +583,7 @@ class CheckTests(unittest.TestCase):
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
                  or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")
                  or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 25)
+        self.assertEqual(len(found), 31)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
@@ -728,13 +733,14 @@ class AnyAddressTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.dir = Path(folder.name).resolve()
         self.elf = self.dir / "p.elf"
-        self.elf.write_bytes(program({"w": (LDRW, RET), "pair": (LDP, RET), "post": (LDRPOST, RET), "off": (LDUR, RET)}))
+        self.elf.write_bytes(program({"w": (LDRW, RET), "pair": (LDP, RET), "post": (LDRPOST, RET), "off": (LDUR, RET),
+                                       "index": (0x78626801, RET), "step": (0x78402401, RET)}))       # ldrh w1, [x0, x2]; ldrh w1, [x0], #2
 
     def steps(self, name, loose):
         return paths.write(self.elf, name, [], self.dir, loose)[1].read_text(encoding="utf-8")
 
     def test_the_condition_on_the_address_goes_only_when_asked(self):
-        for name, size, align in ("w", 4, 4), ("pair", 16, 8), ("post", 8, 8):
+        for name, size, align in ("w", 4, 4), ("pair", 16, 8), ("post", 8, 8), ("off", 4, 4), ("index", 2, 2):
             with self.subTest(name):
                 self.assertRegex(self.steps(name, []), rf"\(span0 : .* {size} {align}\)")
                 loose = self.steps(name, [0])
@@ -751,7 +757,7 @@ class AnyAddressTests(unittest.TestCase):
         self.assertIn("theorem aligned : code.aligned", check.written(self.elf, "w")[0])
 
     def test_other_instructions_are_refused(self):
-        for name, number, why in ("off", 0, "(ldur) is not a load"), ("w", 1, "(ret) is not a load"), ("w", 2, "instructions 0 to 1"), ("w", -1, "instructions 0 to 1"):
+        for name, number, why in ("step", 0, "(ldrhPost) is not a load"), ("w", 1, "(ret) is not a load"), ("w", 2, "instructions 0 to 1"), ("w", -1, "instructions 0 to 1"):
             with self.subTest(name=name, number=number):
                 with self.assertRaises(ValueError) as stop:
                     self.steps(name, [number])
@@ -1453,13 +1459,13 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
 
     def test_g_constant_option_combinations_movable_and_fixed(self):
         from . import test_shifted
-        # Movable (DYN) file: --constant with each of --callee, --library, --never is refused before Lean runs.
+        # Movable (DYN) file: with each of --callee, --library, --never this is a case for the joint claim (joint.py), which reads the file first.
         dyn = self.dir / "m.so"
         dyn.write_bytes(test_shifted.program((test_shifted.adr(1, 0x800), RET)))
-        for more in (["--callee", "g"], ["--library", "memcpy"], ["--never", "stop"]):
+        for more, want in ((["--callee", "g"], "the file has no function named g"), (["--library", "memcpy"], "no call of it through a stub in f"), (["--never", "stop"], "no call of it in f")):
             with self.subTest(movable=more):
                 said, run = self.judged_again(dyn, "f", ["--constant", "tab=0x1800:8", *more], self.CONSTANT)
-                self.assertIn("not supported yet for a file that is loaded at any address", said)
+                self.assertIn(want, said)
                 run.assert_not_called()
         # Fixed (EXEC) file: --constant with --never and without --callee must NOT be refused by the option check.
         functions = {"stop": (ADD,), "f": (0xB4000040, RET, ("bl", "stop")), "table": (1, 2)}
@@ -1531,10 +1537,11 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         said, _ = self.judged(functions, "f", ["--callee", "p", "--callee", "k", "--assumed", "g", "--assumed", "h"], answer)
         self.assertIn("\nCHECKED, CONDITIONAL on g and h, NOT A PASS. Nobody has proved the assumptions about g and h. If one of them is false, this", said)
 
-    # fmov d0, x0; str d8, [sp, #-16]!; eor v0.16b, v1.16b, v2.16b; svc #0
-    UNKNOWN = (0x9E670000, 0xFC1F0FE8, 0x6E221C20, 0xD4000001)
-    # ldr q3, [sp]; str q3, [sp]; ldp q0, q1, [x1]; stp q0, q1, [x0]; ldur q0, [x1, #-16]; stur s0, [x0, #1]; movi v5.2d, #0
-    VECTOR = (0x3DC003E3, 0x3D8003E3, 0xAD400420, 0xAD000400, 0x3CDF0020, 0xBC001000, 0x6F00E405)
+    # fadd v0.4s, v1.4s, v2.4s; ld1 {v0.16b}, [x1]; fmov h0, w0; svc #0
+    UNKNOWN = (0x4E22D420, 0x4C407020, 0x1EE70000, 0xD4000001)
+    # ldr q3, [sp]; str q3, [sp]; ldp q0, q1, [x1]; stp q0, q1, [x0]; ldur q0, [x1, #-16]; stur s0, [x0, #1]; movi v5.2d, #0;
+    # fmov d0, x0; fmov x0, d0; str d8, [sp, #-16]!; eor v0.16b, v1.16b, v2.16b
+    VECTOR = (0x3DC003E3, 0x3D8003E3, 0xAD400420, 0xAD000400, 0x3CDF0020, 0xBC001000, 0x6F00E405, 0x9E670000, 0x9E660000, 0xFC1F0FE8, 0x6E221C20)
     # msr fpcr, x0; msr fpsr, x0; mrs x0, tpidr_el0; msr dit, #1; sb
     SYSTEM = {0xD51B4400: "msr", 0xD51B4420: "msr", 0xD53BD040: "mrs", 0xD503415F: "msrImm", 0xD50330FF: "sb"}
     FALSE = " If an assumption is false, the statement says nothing."
@@ -1610,8 +1617,11 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             return self.followed({"g": words, "f": (("bl", "g"), RET)}, ["g"], ["g", "f"])
         PAST = ("instruction 1 of g: this is the last instruction of the function, and it is no return and no jump. So the function may run on "
                 "behind it. Nobody can see here what runs there." + self.FALSE)
-        self.assertEqual(said(0xDAC01009, RET), "ERROR: --assumed g: instruction 0 of g: the library does not say which registers this instruction (clz) "
-                         "writes. Nobody can see here whether it changes something that the assumption promises to keep." + self.FALSE)
+        self.assertEqual(said(0xDAC01009, RET), {"g": ([], [9], False)})                                                    # clz x9, x0
+        entry_of = listing.entry_of                                                                                         # As if its registers were unknown:
+        with mock.patch.object(listing, "entry_of", lambda row: None if row.tag == "clz" else entry_of(row)):
+            self.assertEqual(said(0xDAC01009, RET), "ERROR: --assumed g: instruction 0 of g: the library does not say which registers this instruction "
+                             "(clz) writes. Nobody can see here whether it changes something that the assumption promises to keep." + self.FALSE)
         self.assertEqual(said(ADD, 0xD65F0120), "ERROR: --assumed g: instruction 1 of g: it returns through another register than x30. The assumption "
                          "promises a return to the caller, and nobody can see here where this one goes." + self.FALSE)      # ret x9
         for last in (ADD, 0xB4FFFFE0, ("bl", "f")):                                                                         # cbz x0, the first
@@ -1757,7 +1767,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
     def test_a_call_at_instruction_0_gets_no_advice_to_cut_there(self):    # bl g; add; ret, with a cut behind the call
         elf = self.elf({"g": (ADD, RET), "f": (("bl", "g"), ADD, RET)})
         text = "\n".join(paths.write(elf, "f", [1], self.dir / "out")[0])
-        self.assertIn("give --callee NAME.", text)
+        self.assertIn("For the call at 0, give --callee g.", text)
         self.assertNotIn("--cut", text)
 
     def test_a_call_through_a_register_is_named(self):                 # blr x8
@@ -1847,7 +1857,9 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertIn("call at 1: bl g", "\n".join(lines))
         with self.assertRaises(SystemExit) as stop:
             paths.write(elf, "f", [], self.dir / "out", never=["g"])
-        self.assertIn("--never is not supported yet for a file that is loaded at any address", str(stop.exception))
+        self.assertIn("every way through f comes to a call that is left out", str(stop.exception))
+        said, run = self.judged_again(elf, "f", ["--never", "g"], answer)
+        self.assertRegex(said, r"the judging program did not answer for everything that was asked|the joint claim is not opened yet for a program that can be loaded at any address")
         # Each unsupported call kind in a moved file is refused by check with its own reason
         stub_at, slot = TEXT + 0x800, GOT + 0x18
         bad_elfs = [
@@ -1860,7 +1872,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             ("blr", multi_program([("f", TEXT, (0xD63F0200, RET), 0x12, 1)]),
              [], r"through a register"),
             ("tail", multi_program([("g", TEXT, (ADD, RET), 0x12, 1), ("f", TEXT + 0x10, (ADD, b_to(TEXT + 0x14, TEXT)), 0x12, 1)]),
-             ["--callee", "g"], "tail call"),
+             [], r"leaves the function by a plain branch \(a tail call\) to g, which was not given with --callee|reaches g: add --callee g"),
             ("rec", multi_program([("f", TEXT, (bl(TEXT, TEXT), RET), 0x12, 1)]),
              [], "calls itself"),
             ("ifunc", multi_program([("pick", TEXT, (ADD, RET), 0x1a, 1), ("f", TEXT + 0x10, (bl(TEXT + 0x10, TEXT), RET), 0x12, 1)]),

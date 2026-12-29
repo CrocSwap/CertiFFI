@@ -9,8 +9,8 @@ from .vectors import entry_of, is_vector, memory
 
 def still(row, regs):
     """The registers among `regs` that hold the pointer after this instruction, too, and a new copy of it."""
-    if is_vector(row):          # the forms that have a name write no ordinary register
-        return regs
+    if is_vector(row):
+        return regs - entry_of(row).writes(row, memory(row))
     if row.tag in ("bl", "blr", "br") or entry_of(row) is None:
         return frozenset()
     kept = regs - entry_of(row).writes(row, memory(row))

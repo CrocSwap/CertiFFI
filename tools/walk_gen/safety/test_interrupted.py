@@ -9,7 +9,7 @@ from unittest.mock import patch
 from ..encodings import decode
 from . import certification, interrupted, test_known_call as known, test_known_return as returning
 from .call_graph import calls
-from .compose import ENCODINGS
+from .compose import ENCODINGS, _step
 from .linked import _function
 from .compose import BY_HAND
 from .step_table import TABLE
@@ -151,7 +151,10 @@ class InterruptedTests(unittest.TestCase):
         plain, memory, none = interrupted.PLAIN, interrupted.MEMORY, interrupted.NO_RETRY
         self.assertFalse(plain & memory or plain & none or memory & none)
         recorded = {t for t, e in TABLE.items() if e.mode != "system"} - {"br", "blr"}
-        self.assertEqual(recorded, plain | memory | none | BY_HAND)
+        # `paths` writes the step of CLZ, but a CLZ that is cut off has no retry proof, and it has no row in the Lean table.
+        self.assertEqual(recorded, plain | memory | none | BY_HAND | {"clz"})
+        self.assertNotIn("clz", plain | memory | none | BY_HAND)
+        self.assertEqual(interrupted.row_gap(SimpleNamespace(tag="clz", fields=(0, 1, 2)), 8), "no retry proof for this instruction")
         # `load_image` refuses these, and they have no row in the Lean table.
         self.assertFalse(BY_HAND & interrupted.LOOKUP)
         for tag in BY_HAND:
@@ -191,10 +194,17 @@ class InterruptedTests(unittest.TestCase):
                            ("br x1", 0xD61F0020), ("blr x1", 0xD63F0020), ("ldp x0, x1, [x0, #16]!", 0xA9C10400),
                            ("ldp x0, x0, [x1, #16]!", 0xA9C10020), ("ldr x0, [x0, #8]!", 0xF8408C00), ("ldrb w0, [x0, #1]!", 0x38401C00),
                            ("ldrh w0, [x0, #2]!", 0x78402C00), ("strb w0, [x0, #1]!", 0x38001C00), ("strh w0, [x0, #2]!", 0x78002C00),
-                           ("strh w0, [x0], #2", 0x78002400), ("clz x0, x1", 0xDAC01020), ("bti c", 0xD503245F),
+                           ("strh w0, [x0], #2", 0x78002400), ("bti c", 0xD503245F),
                            ("paciasp", 0xD503233F), ("autiasp", 0xD50323BF)):
             with self.subTest(text), self.assertRaises(ValueError):
                 _function("f", 0x1000, (word, ret), ())
+        # clz x0, x1: loading accepts it for the proofs by hand; `compose` refuses it, so no certificate has it.
+        f = _function("f", 0x1000, (0xDAC01020, ret), ())
+        self.assertEqual(f.rows[0].tag, "clz")
+        with self.assertRaisesRegex(ValueError, "no recorded step theorem for clz"):
+            _step(0, f.rows[0])
+        self.assertEqual(interrupted.row_gap(f.rows[0], f.widths[0]), "no retry proof for this instruction")
+        self.assertIsNotNone(interrupted.no_entry(f.rows[0], f.widths[0]))
         for text, word in (("ldp w0, w1, [x2]", 0x29400440), ("ldrh w0, [x1]", 0x79400020), ("str x0, [x1]", 0xF9000020),
                            ("strh w0, [x1]", 0x79000020), ("ldr x0, [x1, x2]", 0xF8626820), ("ldp x0, x1, [x2, #16]!", 0xA9C10440),
                            ("ldr x0, [x1, #8]!", 0xF8408C20), ("ldrh w0, [x1, #2]!", 0x78402C20), ("strh w0, [x1], #2", 0x78002420),

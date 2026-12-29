@@ -6,7 +6,7 @@ Many Linux distributions compile C with `-fstack-protector-strong`. A function w
 
 You see it in the listing: a call of `__stack_chk_fail`, and loads from an address that no argument gives. This page is for such a function if it takes numbers in registers, returns a number, calls nothing else, and touches no data but its own stack. The claim text is `Claim.Guarded`, in `CertiFFI/Card/Entry/CallSafety/Guarded.lean`.
 
-**Only for programs linked with `-static -no-pie`.** Programs that Ubuntu's gcc builds by default are loaded at another address on each start. They are not covered.
+**Only for programs linked with `-static -no-pie`.** Programs that Ubuntu's gcc builds by default are loaded at another address on each start. This claim doesn't cover them. The joint claim has a place for the guard there, see [joint-claim.md](joint-claim.md).
 
 The example is [bytesum](examples/bytesum): one loop writes the 8 bytes of x into an array on the stack, a second loop adds them. The program is [guard.c](examples/guard.c).
 
@@ -107,4 +107,4 @@ Then run `listing`, and `paths` with `--never __stack_chk_fail --cut 10 --cut 18
 
 ## Not supported
 
-A function that also reads or writes memory of its caller, calls other functions, or returns nothing: there is no claim text with the guard for it yet. If you need one, see chapter 4. The tool itself still refuses functions with the guard.
+A function that also reads or writes memory of its caller, calls other functions, or returns nothing: for a program with fixed addresses there is no claim text with the guard for it yet. If you need one, see chapter 4. For a file that Linux loads at any address see [joint-claim.md](joint-claim.md); there is no finished example with the guard yet. The tool itself still refuses functions with the guard.
