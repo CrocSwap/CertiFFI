@@ -277,6 +277,38 @@ class FlowTests(unittest.TestCase):
         self.assertNotRegex(text, r"(true|false) rfl \(by decide \+kernel\)")
         self.assertNotIn("edges_ok", certification.path_source(fn, program))
 
+    def test_short_context(self):
+        # Only tools.open_door: behind each step, no fact of an earlier step is left except the joined run and record.
+        code = rows(compare(0, 5), branch(3, 2), add(0, 0, 1), add(0, 0, 2), ("tbz", 0, 1, 2, 0), add(0, 0, 1), RET)
+        program = scalar_blocks.program(code, {0: "x"})
+        fn = SimpleNamespace(name="f", rows=code)
+        plain = certification.path_source(fn, program)
+        self.assertNotIn("  clear ", plain)
+        self.assertNotRegex(plain, r"have (run|log)\d")
+        for separate in (False, True):
+            program = replace(program, separate=separate)
+            text = certification.path_source(fn, replace(program, short_context=True))
+            long = certification.path_source(fn, program)
+            bodies = re.findall(r"theorem body.*?(?=\n\nend path)", text, re.S)
+            self.assertEqual(len(bodies), long.count("theorem body"))
+            for body, before in zip(bodies, re.findall(r"theorem body.*?(?=\n\nend path)", long, re.S)):
+                statement = body.partition(":= by\n  intro u")[0]
+                self.assertEqual(statement, before.partition(":= by\n  intro u")[0])
+                steps = [int(i) for i in re.findall(r"(?m)^  obtain ⟨v(\d+)", body)]
+                known = {"u", "cur", "snap"}
+                for line in body[len(statement):].split("\n"):
+                    if m := re.match(r"  have (\w+)", line):
+                        known.add(m[1])
+                    elif m := re.match(r"  obtain ⟨(.*?)⟩", line):
+                        known.update(m[1].replace("_,", "").split(","))
+                    elif m := re.match(r"  clear (.*)", line):
+                        self.assertLessEqual(set(m[1].split()), known)
+                        known -= set(m[1].split())
+                last = steps[-1]
+                run, log = (f"run{last}", f"log{last}") if len(steps) > 1 else (f"r{last}", f"h{last}")
+                self.assertTrue(body.endswith(f"  exact ⟨v{last},{run},a{last},s{last},{log}⟩"), body[-200:])
+                self.assertEqual(known, {"u", "cur", "snap", *(f"v{i}" for i in steps), f"a{last}", f"s{last}", run, log})
+
     def test_names_for_one_use(self):
         def shown(*code):
             return value(self.reduce([*code, RET], extra_inputs=(1,))[1])

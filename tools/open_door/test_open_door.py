@@ -308,6 +308,34 @@ class OpenDoorTests(unittest.TestCase):
         for word in (0xB9000401, 0xA9010801, 0xB81FC401, 0xB85FC001):
             self.assertEqual((0, 0), counts(word, ADD, RET))
 
+    def test_stores_of_the_zero_register(self):
+        def text(*words):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "p.elf"
+                path.write_bytes(program({"f": words}))
+                return paths.write(path, "f", [], folder)[1].read_text()
+        # strb wzr, [x0, x1]; strb wzr, [x0, w1, sxtw]; strb wzr, [x0, w1, uxtw]: the rule for extended indices, also for the plain one.
+        for word, option in ((0x3821681F, 3), (0x3821C81F, 6), (0x3821481F, 2)):
+            with self.subTest(hex(word)):
+                out = text(word, RET)
+                self.assertIn("stepStrbRegExtTimed", out)
+                self.assertIn(f"(ix := some (.extended 1 {option} 0)) (wr := true)", out)
+        # strb w2, [x0, x1]: as before. strb wzr, [x0, xzr]: the library has no rule for this index.
+        self.assertIn("stepStrbRegTimed", text(0x38216802, RET))
+        with self.assertRaisesRegex(ValueError, "needs a GPR and a valid extension"):
+            text(0x383F681F, RET)
+        # stur xzr, [x0, #-8]; stur wzr, [x0, #-4]; stur xzr, [sp, #-16]
+        for word in (0xF81F801F, 0xB81FC01F, 0xF81F03FF):
+            self.assertIn("stepSturTimed", text(word, RET))
+        # At SP every address with this offset is no multiple of the size, so nobody could give the premise.
+        for word, words in ((0xF80223FF, r"stur of 8 bytes at sp \+ 34: this address is no multiple of 8\. The chip allows that"), (0xF81FC3E1, r"stur of 8 bytes at sp - 4: "),
+                            (0xF84023E1, r"ldur of 8 bytes at sp \+ 2: ")):
+            with self.assertRaisesRegex(ValueError, words):
+                text(word, RET)
+        # ldrb wzr, [x0, x1] stays refused.
+        with self.assertRaisesRegex(ValueError, "ordinary base and data register"):
+            text(0x3861681F, RET)
+
     def test_branches_keep_flags_that_are_read_behind_them(self):
         def text(*words, cuts=()):
             with tempfile.TemporaryDirectory() as folder:
@@ -344,13 +372,13 @@ class OpenDoorTests(unittest.TestCase):
                               base_moves_by=None), first["data"])
 
     def test_listing_says_at_once_what_paths_refuses(self):
-        # ldr xzr, [x0, #8]; ldr x2, [x0, xzr]; str x2, [x0, #8]!; ldp x2, xzr, [x0]; cbz x0, the next instruction
-        for word in (0xF940041F, 0xF87F6802, 0xF8008C02, 0xA9407C02, 0xB4000020):
+        # ldr xzr, [x0, #8]; ldr x2, [x0, xzr]; ldp x2, xzr, [x0]; cbz x0, the next instruction
+        for word in (0xF940041F, 0xF87F6802, 0xA9407C02, 0xB4000020):
             report, text = self.describe(word, RET)
             self.assertEqual([(0, "paths")], [(gap["index"], gap["blocks"]) for gap in report["gaps"]], hex(word))
             self.assertIsNotNone(text)                               # A proof by hand is still possible.
-        # ldr x2, [x0, #8]; ldr x2, [sp, #8]; str xzr, [x0, #8]; ldr x2, [x0, w1, uxtw #3]
-        for word in (0xF9400402, 0xF94007E2, 0xF900041F, 0xF8615802):
+        # ldr x2, [x0, #8]; ldr x2, [sp, #8]; str xzr, [x0, #8]; ldr x2, [x0, w1, uxtw #3]; str x2, [x0, #8]!
+        for word in (0xF9400402, 0xF94007E2, 0xF900041F, 0xF8615802, 0xF8008C02):
             self.assertEqual([], self.describe(word, RET)[0]["gaps"], hex(word))
 
     def test_unknown_instruction_gives_no_lean_text(self):          # udf #0

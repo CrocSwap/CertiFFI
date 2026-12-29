@@ -521,7 +521,7 @@ def read(text):
         stop("an outArray together with `signed` is not supported yet")
     if signed and any(t.null for t in structs):
         stop("a struct that may be NULL (`or null`) together with `signed` is not supported yet")
-    if not things and not constants:
+    if not things and not constants and (assumes or not numbers and not m[1]):
         stop("no struct and no array")
     if len(structs) > 8:
         stop(f"{len(structs)} structs: the library supports at most 8")
@@ -697,6 +697,38 @@ def compared(name, text, assumes=None):
     stop("Memory.lean is not what `memory` writes for the description in its head. Do not edit it: change the description and run `memory` again")
 
 
+HIGH = """/-- UMULH: the upper 64 bits of the product. -/
+def high64 (x y : BitVec 64) : BitVec 64 := ArmFull.Functions.integer_subrange ((BitVec.toNat x : Int) * (BitVec.toNat y : Int)) 127 64
+"""
+
+
+def high_products(text):
+    """The upper half of a product as `high64 x y`. The type of `integer_subrange .. 127 64` is a computed width, and Lean finds no + or - for it."""
+    def operand(i):         # `(BitVec.toNat x : Int)` at i: x, and where it ends
+        k, depth = i, 0
+        while True:
+            depth += {"(": 1, ")": -1}.get(text[k], 0)
+            k += 1
+            if not depth:
+                break
+        inner = text[i:k]
+        if not (inner.startswith("(BitVec.toNat ") and inner.endswith(" : Int)")):
+            return None, k
+        return high_products(inner[len("(BitVec.toNat "):-len(" : Int)")]), k
+    start, out, done = "ArmFull.Functions.integer_subrange (", [], 0
+    while (i := text.find(start + "(BitVec.toNat ", done)) >= 0:
+        x, k = operand(i + len(start))
+        y, end = operand(k + 3) if text.startswith(" * (", k) else (None, k)
+        if x is None or y is None or not text.startswith(") 127 64", end):
+            out.append(text[done:i + len(start)])
+            done = i + len(start)
+            continue
+        done, before = end + len(") 127 64"), text[done:i]
+        bare = before.endswith("(") and text.startswith(")", done)      # it stands in brackets already
+        out.append(before + (f"high64 ({x}) ({y})" if bare else f"(high64 ({x}) ({y}))"))
+    return "".join(out) + text[done:]
+
+
 class Writer:
     def __init__(self, name, m, source, rules, assumed=False):
         self.name, self.m, self.source, self.rules, self.assumed = name, m, source, rules, assumed
@@ -827,7 +859,8 @@ class Writer:
         self.finish()
         self.guarantee()
         if ways_out is not None:
-            self.put(ways_out)
+            ways_out = high_products(ways_out)
+            self.put(*([HIGH.rstrip()] if "(high64 " in ways_out else []), ways_out)
         more = [f"OpenDoor.{self.name}.Paths", "CertiFFI.Card.Entry.CallSafety.TransferOps"] if ways else []
         more += [ANYWHERE] if m.signed or m.anywhere else []
         more += ([WITH] if m.assumes else [JUMP if self.jumps else ROWS if getattr(ways, 'rows', False) and not m.constants else CALLS] if m.stack or self.jumps else [])
@@ -1878,6 +1911,8 @@ def assumable(name, m):
 def assumed(opts, description, source):
     if opts.elf or opts.example or opts.cut:
         stop("--assumed goes without --elf, --example and --cut: nothing is read from the program")
+    if not description.structs and not description.arrays:
+        stop("no struct and no array. An assumed function that gets only numbers is not supported yet")
     assumable(opts.function, description)
     writer = Writer(opts.function, description, source, opts.rules, assumed=True)
     target = opts.out / "OpenDoor" / opts.function / "Memory.lean"

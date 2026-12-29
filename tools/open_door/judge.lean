@@ -1274,9 +1274,10 @@ unsafe def anywhereForms (dir : System.FilePath) (mods : List Name) (address : N
   return .arr out
 
 unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
-    (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) (moved : Bool := false) (constants : List Bytes := []) (described : List Described := []) : IO Json := do
+    (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) (moved : Bool := false) (constants : List Bytes := []) (described : List Described := []) (further : List (String × List String) := []) : IO Json := do
   let ns := `OpenDoor ++ Name.mkSimple name
-  let four (n : Name) := [n, n ++ `Paths, n ++ `Memory, n ++ `Proof, n ++ `Example]
+  let more (n : Name) := (further.filter fun (f, _) => `OpenDoor ++ Name.mkSimple f == n).flatMap fun (_, parts) => parts.map (n ++ Name.mkSimple ·)
+  let four (n : Name) := [n, n ++ `Paths, n ++ `Memory] ++ more n ++ [n ++ `Proof, n ++ `Example]
   let others := callees.map fun c => `OpenDoor ++ Name.mkSimple c.1
   let two (n : Name) := [n, n ++ `Paths]
   -- Memory.lean is written by the command `memory` and need not be there.
@@ -1284,9 +1285,9 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     if n.getString! == "Memory" then (modToFilePath dir n "olean").pathExists else return true
   let mods := (described.flatMap fun (n, _) => [`OpenDoor ++ Name.mkSimple n ++ `Memory, `OpenDoor ++ Name.mkSimple n ++ `Model]) ++ mods
   let (library, env, new, stated) ← load dir mods fun m i =>
-    if !described.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory and Proof, and Memory and Model of each function given with --assumed" else
-    if callees.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, and its Paths, Memory and Proof" else
-      s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory, Proof and Example, and the same of each callee given"
+    if !described.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory, Proof and further files, and Memory and Model of each function given with --assumed" else
+    if callees.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, and its Paths, Memory, Proof and further files" else
+      s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory, Proof, Example and further files, and the same of each callee given"
   let code := ns ++ `code
   unless callees.isEmpty do
     if let some n := (unsorted env)[0]? then
@@ -1593,6 +1594,18 @@ unsafe def constantsOnly (dir : System.FilePath) (mods : List Name) (code stmt :
   if constants.isEmpty then noConstants env (mkConst stmt) stmt else constantsShape env new code constants (mkConst stmt) stmt
   return .mkObj [("constants", toJson constants.length)]
 
+/-- The further files of a function, `files:NAME:A,B,C`. Their names are checked here once more: letters, digits and _, none of the fixed names and none
+twice, also not with other capitals. -/
+def furtherOf (s : String) : IO (String × List String) := do
+  let [_, f, parts] := s.splitOn ":" | fail s!"further files are files:NAME:FILE,..., not {s}"
+  let parts := parts.splitOn ","
+  let mut seen := ["paths", "memory", "model", "proof", "example"]
+  for p in parts do
+    unless !p.isEmpty && p.all (fun c => c.isAlphanum || c == '_') do fail s!"{p} is no name for a further file of {f}: letters, digits and _ only"
+    if seen.contains p.toLower then fail s!"the further file {p} of {f} has the name of another file, perhaps with other capitals"
+    seen := p.toLower :: seen
+  return (f, parts)
+
 unsafe def main (args : List String) : IO UInt32 := do
   -- The folder of the Lean that runs this. Not `findSysroot`: it starts the `lean` of the search path in DIR, where no lean-toolchain says which version.
   initSearchPath (← getBuildDir)
@@ -1627,6 +1640,8 @@ unsafe def main (args : List String) : IO UInt32 := do
           sameDescription dir (":".intercalate own) fn part
           if part == "Memory" then beforeMemory dir (`OpenDoor ++ .str (.str .anonymous fn) part)
         | _ => fail "a description is --alone:NAME:FILE:PLACE"
+      let (files, more) := more.partition (·.startsWith "files:")
+      let further ← files.mapM furtherOf
       let (constants, more) := more.partition (·.startsWith "constant:")
       let (described, more) := more.partition (·.startsWith "described:")
       let (assumptions, more) := more.partition (·.startsWith "library:")
@@ -1650,6 +1665,9 @@ unsafe def main (args : List String) : IO UInt32 := do
       unless constants.isEmpty || callees.all (·.2.2.2.2) do
         fail "constant: together with an assumed callee is not supported"
       unless anywhere.isEmpty || callees.all (·.2.2.2.2) do fail "anywhere together with assumed callees is not supported"
+      let full := name :: (callees.filter (·.2.2.2.2)).map (·.1)
+      for (f, _) in further do
+        unless full.contains f && (further.filter (·.1 == f)).length == 1 do fail s!"files: names {f}, which has no proof here, or names it twice"
       let some followed := (more.map (·.splitOn ":")).filterMapM fun
           | [n, _, _, _, "assumed", r, w, d] => do
             guard (d == "data" || d == "no-data")
@@ -1657,7 +1675,7 @@ unsafe def main (args : List String) : IO UInt32 := do
             return some (n, (r.splitOn ",").filter (· != ""), writes, d == "data")
           | _ => some none
         | fail "what an assumed callee reaches and writes can't be read"
-      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions followed (!anywhere.isEmpty) constants described).compress
+      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions followed (!anywhere.isEmpty) constants described further).compress
       return 0
     | _ => fail "usage: NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]"
   catch e =>

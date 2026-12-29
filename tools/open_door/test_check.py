@@ -265,21 +265,25 @@ class CheckTests(unittest.TestCase):
 
     def test_refused_words_in_the_file_of_the_steps(self):
         file, macro = self.parts / "Paths.lean", check.BOUNDS
-        file.write_text(f"theorem x : True := trivial\n{macro}\nend\n{macro}\n")
+        file.write_text(f"theorem x : True := trivial\n{macro}\nopen A\nend\n{macro}\n\n  \nopen B C\n")
         self.assertEqual(len(check.sources(self.dir, "f")), 4)
         for line in ("run_cmd x", "#eval 1", macro.replace("decide", "decidE"), macro.replace("local ", ""), " " + macro, macro + " run_cmd x", macro + " -- x",
                      macro + "\rrun_cmd x"):
             with self.subTest(line=line):
-                file.write_bytes(f"{macro}\n{line}\n{macro}\n".encode())
+                file.write_bytes(f"{macro}\nopen A\n{line}\nopen A\n{macro}\nopen A\n".encode())
                 self.assertIn("Paths.lean contains `", self.ends(check.sources, self.dir, "f"))
+        for behind in ("| `(tactic| x) => `(tactic| y)", "  | `(tactic| x) => y", "/- x -/ | `(tactic| x) => y", "-- x\n| `(tactic| x) => y", "end", " open A", "opens A", macro + "\nopen A", ""):
+            with self.subTest(behind=behind):
+                file.write_text(f"{macro}\nopen A\n{macro}\n{behind}\n")
+                self.assertIn("Paths.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
         file.write_text("")
-        (self.parts / "Proof.lean").write_text(macro + "\n")           # Nobody generates this file.
+        (self.parts / "Proof.lean").write_text(macro + "\nopen A\n")   # Nobody generates this file.
         self.assertIn("Proof.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
         self.assertIn("If it is a name of your own, rename it.", self.ends(check.sources, self.dir, "f"))
 
     def test_words_that_only_the_helper_files_must_not_hold(self):
         file = self.parts / "Paths.lean"
-        good = "\n".join(["module", *check.WRITTEN, check.BOUNDS, "namespace OpenDoor.class.instance", "open Steps.prefix", "theorem instances : my_class = subclass := x.notation",
+        good = "\n".join(["module", *check.WRITTEN, "namespace OpenDoor.class.instance", check.BOUNDS, "open Steps.prefix", "theorem instances : my_class = subclass := x.notation",
                           "set_option linter.unusedVariables false", "end", ""])
         file.write_text(good)
         self.assertEqual(len(check.sources(self.dir, "f")), 4)
@@ -300,6 +304,88 @@ class CheckTests(unittest.TestCase):
         file.write_text(good)
         (self.parts / "Proof.lean").write_text("@[simp] theorem a : b := c\ninstance x : A := b\n")      # The proof is read behind the description.
         self.assertEqual(len(check.sources(self.dir, "f")), 4)
+
+    def files_with(self, **texts):
+        for part, text in texts.items():
+            (self.parts / f"{part}.lean").write_text(text)
+
+    def test_further_files_come_in_the_order_of_their_imports(self):
+        self.files_with(Proof="import OpenDoor.f.B\nimport OpenDoor.f.A\n", A="public import OpenDoor.f.Paths\n", B="module\npublic import OpenDoor.f.A\nimport all OpenDoor.f.C_1\n",
+                        C_1="import OpenDoor.f\n", Example="import OpenDoor.f.Proof\nimport OpenDoor.f.Late\n", Late="import OpenDoor.f.Proof\n", Unused="sorry\n", Memory="-- x\n")
+        files = check.sources(self.dir, "f")
+        self.assertEqual([x.stem for x in files], ["f", "Paths", "Memory", "A", "C_1", "B", "Proof", "Late", "Example"])
+        self.assertEqual(check.further(self.dir, "f", files), ["A", "C_1", "B", "Late"])
+        self.assertEqual(check.unread(self.dir, "f", files), ["OpenDoor/f/Unused.lean"])
+        self.assertEqual([x.stem for x in check.sources(self.dir, "f", check.PARTS[:1])], ["f", "Paths"])       # An assumed callee has none.
+
+    def test_further_files_that_are_refused(self):
+        cases = {"in a circle: A -> B -> A": dict(Proof="import OpenDoor.f.A\n", A="import OpenDoor.f.B\n", B="import OpenDoor.f.A\n"),
+                 "in a circle: Proof -> A -> Proof": dict(Proof="import OpenDoor.f.A\n", A="import OpenDoor.f.Proof\n"),
+                 "in a circle: A -> A": dict(Proof="import OpenDoor.f.A\n", A="import OpenDoor.f.A\n"),
+                 "ERROR: missing: ": dict(Proof="import OpenDoor.f.Gone\n"),
+                 "imports OpenDoor.f.A.B. The name of a further file has letters, digits and _ only": dict(Proof="import OpenDoor.f.A.B\n"),
+                 "imports OpenDoor.f.«A-b». The name of": dict(Proof="import OpenDoor.f.«A-b»\n"),
+                 "imports OpenDoor.f.memory. That differs from Memory only in capitals": dict(Proof="import OpenDoor.f.memory\n", memory=""),
+                 "imports OpenDoor.f.aB. That differs from Ab only in capitals": dict(Proof="import OpenDoor.f.Ab\nimport OpenDoor.f.aB\n", Ab="", aB=""),
+                 "A.lean contains `sorry`": dict(Proof="import OpenDoor.f.A\n", A="theorem x : False := sorry\n"),
+                 "A.lean contains `axiom`": dict(Proof="import OpenDoor.f.B\n", B="import OpenDoor.f.A\n", A="axiom x : False\n"),
+                 "A.lean contains `macro_rules`": dict(Example="import OpenDoor.f.A\n", A="macro_rules | `(tactic| x) => `(tactic| y)\n")}
+        for said, texts in cases.items():
+            for old in self.parts.glob("*.lean"):
+                old.write_text("-- nothing\n")
+            self.files_with(**texts)
+            with self.subTest(said=said):
+                self.assertIn(said, self.ends(check.sources, self.dir, "f"))
+
+    def test_the_macro_line_of_the_steps_in_a_further_file(self):
+        macro = check.BOUNDS
+        self.files_with(Proof="import OpenDoor.f.A\n", A=f"import OpenDoor.f\n{macro}\nopen X\ntheorem x : True := trivial\n{macro}\n\n  \nopen Y\n")
+        self.assertEqual(len(check.sources(self.dir, "f")), 5)
+        for behind in ("| `(tactic| x) => `(tactic| y)", "  | `(tactic| x) => y", "/- x -/ | `(tactic| x) => y", "-- x\n| `(tactic| x) => y", "theorem x : True := trivial", " open X", ""):
+            with self.subTest(behind=behind):
+                self.files_with(A=f"{macro}\n{behind}\n")
+                self.assertIn("A.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
+        for line in (" " + macro, macro + " -- x", macro.replace("local ", ""), macro.replace("decide", "simp")):
+            self.files_with(A=f"{line}\nopen X\n")
+            self.assertIn("A.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
+        for part in ("Proof", "Example"):       # Nobody generates these.
+            self.files_with(A="", Proof="import OpenDoor.f.A\n", Example="", **{})
+            self.files_with(**{part: f"{macro}\nopen X\n"})
+            self.assertIn(f"{part}.lean contains `macro_rules`", self.ends(check.sources, self.dir, "f"))
+
+    def test_the_steps_import_no_further_file(self):
+        self.files_with(Proof="import OpenDoor.f.A\n", A="", Paths="import OpenDoor.f.A\n")
+        files = check.sources(self.dir, "f")
+        with mock.patch.object(check, "run", lambda command, folder, file, *more: (0, deps("OpenDoor.f.A") if file.stem in ("Paths", "Proof") else deps())):
+            self.assertEqual(self.ends(check.only_own, ["lean"], self.dir, files), f"NOT CHECKED: OpenDoor/f/Paths.lean imports OpenDoor.f.A. {check.ONLY}")
+        # An import that this script does not see, but Lean does: the file is not on the list.
+        self.files_with(Paths="", Proof="")
+        with mock.patch.object(check, "run", lambda command, folder, file, *more: (0, deps("OpenDoor.f.A") if file.stem == "Proof" else deps())):
+            self.assertIn("imports OpenDoor.f.A, which is not one of the files of this check", self.ends(check.only_own, ["lean"], self.dir, check.sources(self.dir, "f")))
+
+    def test_one_list_for_the_words_the_compiler_and_the_judge(self):
+        self.files_with(Proof="import OpenDoor.f.B\n", B="import OpenDoor.f.A\n", A="", Unused="sorry\n")
+        for old in ("A.olean", "A.olean.private", "B.ir"):
+            (self.parts / old).write_text("old")
+        seen = []
+        def run(command, folder, file, *more):
+            if "-o" in more:
+                self.assertFalse(list(self.parts.glob("A.olean.private")) + list(self.parts.glob("B.ir")))
+                self.assertEqual((self.parts / "A.olean").exists(), "A" in seen)
+                seen.append(file.stem)
+                file.with_suffix(".olean").write_text("compiled")
+            if "--run" in command:
+                seen.append(more)
+                return 0, json.dumps({"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1})
+            return 0, deps()
+        out = io.StringIO()
+        with mock.patch.object(check, "run", run), mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean"]), \
+                contextlib.redirect_stdout(out):
+            check.main()
+        self.assertEqual(seen[:-1], ["f", "Paths", "A", "B", "Proof", "Example"])
+        self.assertEqual([x for x in seen[-1] if x.startswith("files:")], ["files:f:A,B"])
+        self.assertIn("\nFURTHER FILES of f, checked like its Proof.lean: A, B\n", out.getvalue())
+        self.assertIn("\nNOT CHECKED, because neither Proof nor Example of f imports it: OpenDoor/f/Unused.lean\n", out.getvalue())
 
     def test_what_the_steps_may_import(self):
         steps, files = self.parts / "Paths.lean", check.sources(self.dir, "f")
@@ -529,6 +615,7 @@ class StackTests(unittest.TestCase):
                                      "half": (0xB81F0FF3, 0xB84107F3, RET),     # str w19, [sp, #-16]!; ldr w19, [sp], #16
                                      "last": (0xF8100FF3, RET),                 # -256, the largest distance there is
                                      "zero": (0xF81F0FFF, RET), "zero_back": (0xF84107FF, RET),    # xzr, which has the number of SP
+                                     "zero_down": (0xF81F07FF, RET),            # str xzr, [sp], #-16
                                      "same": (0xF81F0C21, RET),                 # str x1, [x1, #-16]!
                                      "other": (0xF81F0C20, RET)}))              # str x0, [x1, #-16]!
             text = paths.write(elf, "one", [], folder)[1].read_text(encoding="utf-8")
@@ -539,12 +626,17 @@ class StackTests(unittest.TestCase):
             self.assertIn("(stack0 : stackOK t.sp 31)", text)
             self.assertRegex(text, r"\(span0 : SpanAt P .* 4 4\)")
             self.assertIn("BitVec.ofInt 64 (-256)", paths.write(elf, "last", [], folder)[1].read_text(encoding="utf-8"))
-            for name in ("zero", "zero_back", "same", "other"):
+            for name, rule in (("zero", "Pre"), ("zero_down", "Post"), ("other", "Pre")):
+                with self.subTest(name):
+                    text = paths.write(elf, name, [], folder)[1].read_text(encoding="utf-8")
+                    self.assertIn(f"stepStr{rule}Timed", text)
+                    self.assertEqual("(stack0 : stackOK t.sp 31)" in text, name != "other")
+            for name in ("zero_back", "same"):      # the library has no rule for them
                 with self.subTest(name), self.assertRaises(ValueError):
                     paths.write(elf, name, [], folder)
 
     def test_the_generator_still_refuses_what_only_the_open_door_takes(self):
-        for word in (0xF81E0FF3, 0xF84207F3, 0xB9000FE0, 0xB9400FE0):
+        for word in (0xF81E0FF3, 0xF84207F3, 0xB9000FE0, 0xB9400FE0, 0xF81F0C20, 0xF81F0C3F, 0xF81F0FFF, 0xF81F07FF):
             row = decode("f", 0, word, ENCODINGS)
             for frame in (False, True):
                 with self.subTest(hex(word), frame=frame), self.assertRaises(ValueError):

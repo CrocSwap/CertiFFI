@@ -280,7 +280,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
     # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.
-    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, edges_together=True, separate=any(moves_sp(r) or far_store(r) for r in fn.rows), keep_key=bool(name in signers and sites))
+    plan = replace(program(fn.rows, cuts, calls, frozenset(gone), left), byte_aligned_loads=loose, edges_together=True, words_in_pieces=True, short_context=True, separate=any(moves_sp(r) or far_store(r) for r in fn.rows), keep_key=bool(name in signers and sites))
     fn = replace(fn, widths=tuple(1 if i in loose or i in apart else w for i, w in enumerate(fn.widths)))
     text = certification._paths(f"OpenDoor.{name}", "Steps", {name: fn}, {name: plan})
     if shifted.movable(data):

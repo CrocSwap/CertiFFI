@@ -8,6 +8,11 @@ the command `memory` writes, is compiled and judged with them if it is there: it
 description in its head, and if it states `Within`, OpenDoor.NAME.position must prove that for the same model. The main theorem is
 OpenDoor.NAME.result, the example is OpenDoor.NAME.Example.runs.
 
+A long proof may stand in further files DIR/OpenDoor/NAME/X.lean. They belong to the check if Proof or Example imports them, also through
+each other, and each is treated like Proof.lean: the same refused words, compiled here from its source, judged with the others. X has
+letters, digits and _ only. Paths, Memory and Model import none of them. A file that nobody imports is named as NOT CHECKED. The judging
+program still reads the whole proof in one run.
+
 The exit code is 0 if the proof is accepted, 4 if it is accepted, but its statement rests on an assumption (CONDITIONAL),
 1 if it is refused or something went wrong, and 2 for wrong options. The last line says the same for scripts:
 VERDICT: checked, VERDICT: conditional or VERDICT: refused. If the two don't agree, or the line is missing, nothing was
@@ -89,6 +94,8 @@ import tempfile
 import traceback
 
 PARTS = ("Paths", "Proof", "Example")
+# No further file of the author has one of these names, also not with other capitals: on some computers that is the same file.
+RESERVED = ("Paths", "Memory", "Model", "Proof", "Example")
 MOST_BYTES = 16384      # Of all constants together. The judge gets them on its command line, where Linux allows 128 KiB for one argument.
 # A list of attributes in which nothing but these stands, also no comment and no text in quotes.
 ATTRIBUTE = (r"[ \t\r\n]*(?:(?:local|scoped)[ \t\r\n]+)?-?(?:simp|instance|default_instance|reducible|semireducible|irreducible|inline|noinline|always_inline|"
@@ -237,23 +244,73 @@ def run(command, folder, file, *more):
     return done.returncode, done.stdout
 
 
+def passed_over(lines, i):
+    """Whether line i of Paths.lean or a further file is the one macro line that `paths` writes, with an `open` behind it, as `paths` writes it. It lets Lean
+    prove a bound by calculation, ends with its file, and changes no statement. A line behind it with `|`, also behind a comment, would add to it."""
+    return lines[i] == BOUNDS and next((line for line in lines[i + 1:] if line.strip()), "").startswith("open ")
+
+
+def proof_files(folder, name):
+    """Proof.lean, Example.lean and the further files of the author that they import, also through each other, each behind what it imports."""
+    base, done, way = folder / "OpenDoor" / name, [], []
+
+    def visit(part):
+        file = base / f"{part}.lean"
+        if file in done:
+            return
+        if part in way:
+            raise SystemExit(f"NOT CHECKED: these files import each other in a circle: {' -> '.join([*way[way.index(part):], part])}. Nothing was compiled")
+        if not file.is_file():
+            raise SystemExit(f"ERROR: missing: {file}")
+        way.append(part)
+        for module in imports(file.read_text(encoding="utf-8")):
+            other = module.removeprefix(f"OpenDoor.{name}.")
+            if other == module or other in ("Paths", "Memory", "Model"):        # only_own says whether it may be imported.
+                continue
+            if other not in ("Proof", "Example"):
+                if not re.fullmatch(r"[A-Za-z0-9_]+", other):
+                    raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {module}. The name of a further file has letters, digits and _ only")
+                if same := next((x for x in (*RESERVED, *(f.stem for f in done), *way) if x != other and x.lower() == other.lower()), None):
+                    raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {module}. That differs from {same} only in capitals. Choose another name")
+            visit(other)
+        way.pop()
+        done.append(file)
+    visit("Proof")
+    visit("Example")
+    return done
+
+
+def further(folder, name, files):
+    """The names of the further files of this function among `files`."""
+    return [file.stem for file in files if file.parent == folder / "OpenDoor" / name and file.stem not in RESERVED]
+
+
+def unread(folder, name, files):
+    """The Lean files in the folder of this function that are not among `files`."""
+    return [str(file.relative_to(folder)) for file in sorted((folder / "OpenDoor" / name).rglob("*.lean")) if file not in files]
+
+
 def sources(folder, name, parts=PARTS):
-    """The four files, in the order in which Lean compiles them; Memory.lean of the command `memory` behind Paths.lean, if there is one.
+    """The files of a function, in the order in which Lean compiles them; Memory.lean of the command `memory` behind Paths.lean, if there is one. This is
+    the only list: the refused words, the compiling and the judging program take the files from it.
     An assumed callee has only the first two, and one that is assumed by its description (no `parts`) Memory.lean and Model.lean."""
     base = folder / "OpenDoor"
-    files = [base / f"{name}.lean", *(base / name / f"{part}.lean" for part in parts)]
+    files = [base / f"{name}.lean", *(base / name / f"{part}.lean" for part in parts if part not in ("Proof", "Example"))]
     memory = base / name / "Memory.lean"
     if not parts:           # Assumed by its description.
         files = [memory, base / name / "Model.lean"]
     for old in memory.parent.glob("Memory.olean*"):
         old.unlink()
-    if memory.is_file() and len(parts) > 1:
-        files.insert(2, memory)
+    if len(parts) > 1:
+        files += [*([memory] if memory.is_file() else []), *proof_files(folder, name)]
+    more = further(folder, name, files)
     for file in files:
         if not file.is_file():
             raise SystemExit(f"ERROR: missing: {file}")
-        # NAME.lean is compared with what `listing` writes. `paths` writes this one macro line, and only the whole line is passed over.
-        text = "\n".join(line for line in file.read_text(encoding="utf-8").split("\n") if file.stem != "Paths" or line != BOUNDS)
+        # NAME.lean is compared with what `listing` writes. Of the macro line that `paths` writes, only the whole line is passed over.
+        lines = file.read_text(encoding="utf-8").split("\n")
+        steps = file.parent == base / name and file.stem in ("Paths", *more)
+        text = "\n".join(line for i, line in enumerate(lines) if not (steps and passed_over(lines, i)))
         if (file != files[0] or not parts) and (word := refused(text)):
             raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. This check refuses the word, also in a comment."
                              " If it is a name of your own, rename it. That changes nothing in what you prove.")
@@ -977,7 +1034,7 @@ def moved_lines(data, name, address):
             "Example.can_hold shows that the conditions can hold for ONE load address, 0x10000000, which this script chose. It is an example, not a proof for all."]
 
 
-def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}):
+def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:"
@@ -990,6 +1047,7 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
         more.append(f"described:{f}:{at}:{writer.m.stack}:{returns}:{','.join(map(str, sites))}")
     more += [f"constant:{c.at}:{','.join(map(str, c.raw))}" for c in given]
     more += [f"--alone:{fn}:{part}:{file}" for (fn, part), file in alone.items()]
+    more += [f"files:{fn}:{','.join(names)}" for fn, names in added.items() if names]
     status, text = run([*command, "--run"], folder, JUDGE, name, str(folder), str(address),
                        ",".join(map(str, words)), ",".join(map(str, widths)), *more)
     try:
@@ -1156,9 +1214,11 @@ def main():
         # Nothing that an earlier run left behind may count.
         for old in [*file.parent.glob(file.stem + ".olean*"), *file.parent.glob(file.stem + ".ir*")]:
             old.unlink()
+    full = [name, *(c for c in order if proved[c])]      # Those with a proof here.
+    added = {fn: further(folder, fn, files) for fn in full}
     with tempfile.TemporaryDirectory() as own:         # Outside DIR.
         alone = compile_all(command, folder, files, memories, modelled, pathlib.Path(own))
-        result = judge(command, folder, name, address, words, widths, callees, library, followed, moved, given_bytes, modelled, alone)
+        result = judge(command, folder, name, address, words, widths, callees, library, followed, moved, given_bytes, modelled, alone, added)
     if [x["function"] for x in result.get("described", ())] != list(modelled):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each function given with --assumed")
     if len(result.get("library", ())) != len(library):
@@ -1186,6 +1246,11 @@ def main():
               f"or right behind its end:\n{second['statement']}")
     print("\nWHAT IT USES FROM THE FILES:")
     print("\n".join(definitions) or "none")
+    for fn in full:
+        if added[fn]:
+            print(f"\nFURTHER FILES of {fn}, checked like its Proof.lean: {', '.join(added[fn])}")
+        for file in unread(folder, fn, files):
+            print(f"\nNOT CHECKED, because neither Proof nor Example of {fn} imports it: {file if file.isprintable() else ascii(file)}")
     for other in result.get("callees", []):
         print(f"\nTHE STATEMENT OF A CALLEE, {other['theorem']}, checked in the same way:\n{other['statement']}")
         if other.get("shown_by") == "without":

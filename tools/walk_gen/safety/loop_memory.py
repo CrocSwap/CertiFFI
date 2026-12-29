@@ -26,13 +26,15 @@ SUPPORTED = EXTENDED | SIGNED | frozenset(OFFSET_LOADS) | {"sturb", "sturh"} | f
                        "ldrPre", "ldrbPre", "ldrhPre", "strbPre", "strhPre", "strhPost"))
 # The common prologue and epilogue of a function that saves only its return address.
 LINK = {"strPre": (1, 496, 31, 30), "ldrPost": (1, 16, 31, 30)}
-# Only for proofs by hand (tools.open_door): any register and distance in LINK's two forms, and 32-bit slots.
+# Only for proofs by hand (tools.open_door): any register and distance in LINK's two forms, and 32-bit slots. Also STR with
+# pre-index on an ordinary base, and STR with post-index on SP.
 OPEN_FRAME = "open"
 
 
 def _extended(row):
     # Preserve the simple full-width byte offset for existing loop reductions.
-    return row.tag in EXTENDED or (row.tag in ("ldrbReg", "strbReg") and row.fields[1:3] != (3, 0))
+    # A byte of the zero register has only the rule for extended indices, also with a plain one.
+    return row.tag in EXTENDED or (row.tag in ("ldrbReg", "strbReg") and (row.fields[1:3] != (3, 0) or row.fields[-1] == 31))
 
 
 def access(row, *, frame=False):
@@ -50,11 +52,15 @@ def access(row, *, frame=False):
         return rn, size, rt, off, wb
     if row.tag == "ldrhPost" or row.tag in SIGNED_POST:
         return rn, size, rt, off, wb
-    zero = rt == 31 and row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost", "strbPre", "strhPre", "strhPost")
     wide = frame == OPEN_FRAME
-    link = rn == 31 and (row.fields == LINK.get(row.tag) or wide and row.tag in LINK and rt != 31)
+    # The rules of STUR and of STRB with an index register hold for the zero register, too. Only proofs by hand use that.
+    zero = rt == 31 and (row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost", "strbPre", "strhPre", "strhPost") or wide and row.tag in ("stur", "strbReg", "strPre"))
+    if wide and rn == 31 and row.tag in ("ldur", "stur") and off % size:
+        raise Unsupported(f"{row.tag} of {size} bytes at sp {'+' if off > 0 else '-'} {abs(off)}: this address is no multiple of {size}. "
+                          "The chip allows that, but the library has no rule for it yet")
+    link = rn == 31 and (row.fields == LINK.get(row.tag) or wide and (row.tag in ("strPre", "strPost") or row.tag in LINK and rt != 31))
     slot = frame and ((size == 8 or wide and size == 4) and (link or row.tag in ("ldrU", "strU", "ldur", "stur")) or wide and size in (1, 2) and row.tag in ("ldrbU", "strbU", "ldrhU", "strhU"))
-    if row.tag in LINK and (rn == 31 or row.tag == "strPre") and not (frame and link):
+    if row.tag in LINK and (rn == 31 or row.tag == "strPre" and not wide) and not (frame and link):
         need = "is supported on SP only" if row.tag == "strPre" else "needs an ordinary base and data register. On SP it is supported only"
         raise Unsupported(f"{row.tag} {need} in str x30, [sp, #-16]! or ldr x30, [sp], #16, in a declared frame")
     if (rn == 31 and row.tag != "ldrReg" and not slot) or (rt == 31 and not zero):
@@ -225,6 +231,9 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     addr = f"({addr_eq})"
     if wb is not None and not row.tag.endswith("Pre"):
         addr = f"((BitVec.add_zero _).trans ({addr_eq} : {effective(row, pre, frame=frame)} = ({address})))"
+    timed = f"{name}Timed"
+    if row.tag == "strPost" and rn == 31 and wb < 0:
+        timed = f"(by exact {timed})"           # Last, when all else is known. Otherwise Lean stops at its recursion limit.
     return f"""  have {name}Timed := step{method}Timed ({good}) ({det}) (s₀ := {anchor})
     (g := ({pre}).g) (sp := ({pre}).sp) (fl := ({pre}).fl) (V := ({pre}).V)
     (b := {address}) {fields}{operand}
@@ -237,4 +246,4 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     (size := {size}) (off := BitVec.ofInt 64 ({off or 0})) (b := {address})
     (({placed}).planAt {word} (by decide)) ({det}) (({placed}).code {word} (by decide))
     {word_checks.both(word)} rfl
-    {addr} {hsp} (by decide) ({span}) {recorded} {name}Timed"""
+    {addr} {hsp} (by decide) ({span}) {recorded} {timed}"""

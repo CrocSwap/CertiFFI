@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Repaired: one rule of `check` was too loose (proofs by hand).** `check` refuses words that let a file run code
+  while Lean compiles it. But a `Paths.lean` that somebody had changed could still run code of its own on your
+  computer, in every public version of `check` since 26 December, when the command came. `paths` writes one fixed line
+  into this file, and `check` did not look whether the lines behind it added something to that line; the versions of
+  26 December and of the morning of 27 December (UTC) did not search this file at all. In our trials an added axiom
+  and a `sorry` were still refused. But code that runs on your computer can change what you can change there, also
+  Lean and `check`. Now the line must stand exactly as `paths` writes it, followed by a line that begins with `open`.
+  A `Paths.lean` that `paths` has written and nobody has changed is accepted as before. If you check proofs by others,
+  update. If you have already used `check` on files from somebody you don't trust, don't rely on that result: check
+  them again on a machine that you can throw away. As before, that is the only place for such files.
+- **Proofs by hand: `check` takes a proof in several files.** Besides `Paths.lean`, `Memory.lean`, `Proof.lean` and
+  `Example.lean` it now accepts further files in the folder of the function, if `Proof.lean` or `Example.lean` imports
+  them. Each is checked like `Proof.lean`, and the answer names them. What must be proved has not changed. The last
+  step still reads the whole proof in one run: for a function of 340 instructions it needed 10.1 GB of memory. See
+  [chapter 11](docs/by-hand/README.md#11-the-last-step-and-what-to-tell-the-person).
 - **Proofs by hand: adding whole numbers in a vector register.** `check` now also accepts proofs with `WorksVector`
   about functions that use the vector instruction ADD. Compilers use it, for example, when a function adds to several
   fields of a struct. `paths` writes its step. See [vector-registers.md](docs/by-hand/vector-registers.md) and the example
@@ -29,6 +44,31 @@
   targets of all `b.cond` and `cbz` together, not one by one. In a trial on our GB10, `Paths.lean` of three
   functions with 6 to 12 such branches took 102 to 206 seconds before and 25 to 65 after. No statement about a path has
   changed. The handbook now teaches how to avoid a time-out that we often met in proofs by hand (`change` on a late state).
+- **Proofs by hand: `Paths.lean` is checked faster for long functions.** Each step of a path now clears what no later step
+  needs. Before, a step late in a long path took several times as long as the first one. In a trial on our GB10, the file of
+  a function with 91 instructions took 62 seconds of processor time before and 45 after, and that of a loop with 90
+  instructions 133 and 63. No statement about a path has changed.
+- **Proofs by hand: a few more instructions.** `paths` now takes `stur` of `xzr` or `wzr`, and `strb wzr` with an index
+  register. `memory` takes `strb wzr` into an array, and `stur xzr` on the function's own stack. Functions that add or
+  subtract the upper half of a product (`umulh`) work with `memory` now; before, Lean refused the `Memory.lean` that it
+  wrote for them. `memory` now writes this half as `high64 x y`. An older `Memory.lean` that compiles stays valid.
+- **Proofs by hand: Lean checks `Memory.lean` faster if a function reads arrays often.** If a proof in this file
+  mentions loaded elements at least 100 times, each of them now gets a name. For one loop over two arrays, Lean
+  stopped at its time limit before; now the file takes 22 seconds on our GB10. No statement about a function has
+  changed.
+- **Proofs by hand: `str` that moves its address register first.** `paths` now writes the step of a store such as `str
+  x1, [x0, #8]!`, with every address register, and `memory` describes it. Compilers write this store in loops that
+  fill an array from its end; until now `memory` refused them. `paths` and `memory` also take `str` with the stack
+  pointer as address if the instruction moves the stack pointer afterwards. Both stores may store the zero register.
+  If an instruction stores the same register that it moves, `paths` still refuses it.
+- **Proofs by hand: `memory` takes functions that get and return only numbers.** Until now it stopped with "no struct
+  and no array", and so it could not go on with a function that calls such a function, either. A load or store in such
+  a function is still refused, because its description names no memory. An assumed function (`--assumed`) that gets
+  only numbers is not supported yet.
+- **Corrected: a count in the handbook (proofs by hand).** It said that `paths` can write all steps, except those of
+  the calls, for at most 4,110 of the 5,883 functions that we counted. That was no upper limit: the count left out all
+  vector instructions, also those that `paths` could already write. The number is 4,446 now. It also contains what
+  `paths` has learned since, for example some stores of the zero register.
 - **Proofs by hand: `check` says in plain words when a statement can leave out inputs.** If the statement has a condition of its own on
   the call, or limits for the values of arguments or fields, `check` now repeats them directly below its result, after
   `MAY LEAVE OUT INPUTS`. Before, they stood only in the Lean text of the statement. What `check` accepts has not changed.
@@ -104,11 +144,10 @@
   elements, and not yet from an array that a loop fills.
 - **Proofs by hand: `memory` can describe more loops over arrays.** The code may read or write the element in front of
   an index, such as `a[n-1]`, or read an array from its end to its start. It may also store with an index register,
-  load elements with a sign, or count a loop in bytes instead of elements. In your proof you still see only the numbers
-  of the elements. `requires` may now name an argument that is a number, for example `requires 0 ≤ n.toInt`. Still
-  refused: elements in front of an address and counters in bytes, if the array is an `outArray` or a table of the
-  program file; and a store of 4 or 8 bytes that first moves its pointer (`str x2, [x1, #-8]!`). Compilers write that
-  one for loops that fill an array from its end.
+  load elements with a sign, or count a loop in bytes instead of elements. In your proof you still see only the
+  numbers of the elements. `requires` may now name an argument that is a number, for example `requires 0 ≤ n.toInt`.
+  Still refused: elements in front of an address and counters in bytes, if the array is an `outArray` or a table of
+  the program file.
 - **Proofs by hand: a function may end with a jump into another one.** Compilers often turn `return f(x);` into a plain
   jump. Until now the commands refused that. `paths` and `check` now accept it with `--callee f`, if `f` has a proof,
   too, and `memory` writes the step for it. Neither of the two functions may use vector registers. A jump with a

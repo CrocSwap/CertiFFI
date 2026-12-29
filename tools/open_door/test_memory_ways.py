@@ -48,6 +48,35 @@ class WayTests(unittest.TestCase):
                 self.assertNotIn("_zero _", t)
                 self.assertNotIn("stored_zero", t)
 
+    def test_a_store_that_moves_its_address_before(self):
+        a = "memory (a : rwArray U64 @ x0 length 4) (v : U64 @ x1) returns void"
+        # str x1, [x0, #8]!; str xzr, [x0, #8]
+        self.assertIn("r = { m with a := ((m.a.set 1 x1).set 2 (0#64)) }", heads(ways(a, [0xF8008C01, 0xF900041F, RET]))["way0"])
+        self.refused(a, [0xF8004C01, RET], "4")             # str x1, [x0, #4]!: half an element
+        # while (p != a) *--p = v; from gcc: add x2, x0, x2, lsl #3; cmp x0, x2; b.eq; str x1, [x2, #-8]!; cmp x0, x2; b.ne; ret
+        down = heads(ways("memory (a : rwArray U64 @ x0 length n) (v : U64 @ x1) (n : U64 @ x2) returns void",
+                          [0x8B020C02, 0xEB02001F, 0x54000080, 0xF81F8C41, 0xEB02001F, 0x54FFFFC1, RET], cuts=[3]))
+        self.assertIn("(next : From3 plan E s m0 r { m with a := (m.a.set (x2 - 1) x1) } x1 (x2 - 1))", down["way2"])
+        s = "memory (a : roArray U64 @ x1 length 1) returns U64 @ x0 stack 32"
+        # sub sp, sp, #16; str xzr, [sp], #-16; ldr x0, [sp, #16]; add sp, sp, #32
+        self.assertIn("0#64", heads(ways(s, [0xD10043FF, 0xF81F07FF, 0xF9400BE0, 0x910083FF, RET]))["way0"])
+        self.refused(s, [0xD10083FF, 0xF81F07FF, 0x9100C3FF, RET], "uses 48 bytes of its own stack behind this instruction, and the description says stack 32")
+        self.refused(s, [0xF81F07FF, 0x910043FF, RET], "own stack")     # the 8 bytes at the entry's SP belong to the caller
+
+    def test_a_function_that_takes_and_returns_only_numbers(self):
+        numbers = "memory (a : U32 @ x0) (b : U32 @ x1) returns U32 @ x0"
+        text = ways(numbers, [0x4A010000, 0x11001C00, RET])         # eor w0, w0, w1; add w0, w0, #7
+        self.assertIn("(result : r = (((BitVec.setWidth 32 x0) ^^^ (BitVec.setWidth 32 x1)) + 7#32))", heads(text)["way0"])
+        self.assertIn("Works code [] blocks arrays [] [] false 18 (.bits 0 0 32) [] allowed (fun _ _ _ => 0) none (value model)", text)
+        self.assertIn("abbrev blocks : List Block := []", text)
+        self.assertIn("abbrev arrays : List ArrayArg := []", text)
+        # ldr w0, [x0]; and str w1, [x0]: the description names no memory, so neither gets through.
+        for word in (0xB9400000, 0xB9000001):
+            self.refused(numbers, [word, RET], "The memory line names nothing at this address")
+        for line, why in (("returns void", "there is nothing to prove"), ("returns U32 @ x0 stack 16 assumes g", "no struct and no array")):
+            with self.assertRaisesRegex(SystemExit, why):
+                ways("memory (a : U32 @ x0) " + line, [RET])
+
     def test_a_load_and_a_store_of_a_field(self):
         # ldr w2, [x0, #24]; add w2, w2, #1; str w2, [x0, #24]; ret
         way = heads(ways(SHORT, [0xb9401802, 0x11000442, 0xb9001802, RET]))["way0"]
@@ -353,14 +382,55 @@ class WayTests(unittest.TestCase):
         self.refused(s64i, [0xf821c802, RET], "does not count whole elements of d")         # unscaled sxtw strReg on U64
         self.refused(s64, [0xb8217802, RET], "4 bytes at a time from d, whose elements have 8")  # 32-bit strReg on U64
         self.refused(s64, [0xf821f802, RET], "this kind of index register")                 # sxtx (opt=7)
-        # strReg / strhReg with zero register succeed; strbReg with wzr is refused by loop_memory.
+        # strReg, strhReg and strbReg with the zero register
         t_z64 = ways(s64, [0xf821781f, RET])                                               # str xzr, [x0, x1, lsl #3]
         self.assertIn("(Sail.BitVec.castWidth_eq _).trans rfl", t_z64)
         self.assertIn("d := (m.d.set x1.toNat (0#64))", heads(t_z64)["way0"])
         t_z16 = ways(s16, [0x7821781f, RET])                                               # strh wzr, [x0, x1, lsl #1]
         self.assertIn("(Sail.BitVec.castWidth_eq _).trans rfl", t_z16)
         self.assertIn("d := (m.d.set x1.toNat (0#16))", heads(t_z16)["way0"])
-        self.refused(s8, [0x3821681f, RET], "ordinary base and data register")             # strb wzr, [x0, x1]
+        t_z8 = ways(s8, [0x3821681f, RET])                                                # strb wzr, [x0, x1]: the rule for extended indices
+        self.assertIn("(Sail.BitVec.castWidth_eq _).trans rfl", t_z8)
+        self.assertIn("regOffsetG 1 3 0", t_z8)
+        self.assertIn("d := (m.d.set x1.toNat (0#8))", heads(t_z8)["way0"])
+
+    def test_elements_that_a_proof_mentions_very_often_get_names(self):
+        named, many = memory_ways.named_loads, memory_ways.MANY
+        head = "theorem way0 (x1 x2 : Nat) (in5 : x1 < 3) :\n    a (m.d[x1]) := by\n  intro t here\n"
+        plain, proved = "m.d[x1]", "m.d[x2]'(by have h := in5; simp; omega)"
+        def proof(n, *parts):
+            return "".join(f"  use {p}\n" for p in parts for _ in range(n))
+        half = many // 2
+        self.assertEqual(head + f"  let load0 := {plain}\n  let load1 := {proved}\n" + proof(half, "load0", "load1"), named(head + proof(half, plain, proved)))
+        few = head + proof(half, plain) + proof(half - 1, proved)
+        self.assertEqual(few, named(few))
+        # These get no name: an index that only the proof knows, and a proof of the bound that the pattern reads only in part.
+        for other in ("m.d[v3]", "m.d[x1]'(f (g x1))"):
+            self.assertEqual(head + proof(many, other), named(head + proof(many, other)))
+            mixed = named(head + proof(many, plain, other))
+            self.assertIn(f"  use {other}\n", mixed)
+            self.assertIn("  use load0\n", mixed)
+        # The names are taken already.
+        taken = head + "  have load0 := here\n" + proof(many, plain)
+        self.assertEqual(taken, named(taken))
+
+    def test_the_upper_half_of_a_product_has_a_name(self):
+        # Its type has a computed width, and Lean finds no + for it.
+        source = "memory (d : rwArray U64 @ x0 length n) (n : U64 @ x1) (v : U64 @ x2) returns void"
+        t = ways(source, [0x9bc17c43, 0x8b020063, 0xf9000003, RET])                       # umulh x3, x2, x1; add x3, x3, x2; str x3, [x0]
+        self.assertEqual(1, t.count("def high64 (x y : BitVec 64) : BitVec 64 := ArmFull.Functions.integer_subrange "))
+        self.assertEqual(1, t.count("integer_subrange"))
+        self.assertIn("(high64 (x2) (x1))", heads(t)["way0"])
+        self.assertNotIn("high64", ways(source, [0x8b020023, 0xf9000003, RET]))           # add x3, x1, x2; str x3, [x0]
+        # A factor can hold such a product, too: umulh x3, x2, x1; add x3, x3, x2; umulh x3, x3, x1; str x3, [x0]
+        t = ways(source, [0x9bc17c43, 0x8b020063, 0x9bc17c63, 0xf9000003, RET])
+        self.assertEqual(1, t.count("integer_subrange"))
+        self.assertIn("(high64 (((high64 (x2) (x1)) + x2)) (x1))", heads(t)["way0"])
+        # Only this form is replaced: other bits, or factors that are not both toNat of a register, stay.
+        for other in ("ArmFull.Functions.integer_subrange ((BitVec.toNat x : Int) * (BitVec.toNat y : Int)) 63 0",
+                      "ArmFull.Functions.integer_subrange ((BitVec.toInt x : Int) * (BitVec.toInt y : Int)) 127 64",
+                      "ArmFull.Functions.integer_subrange ((BitVec.toNat x : Int) + (BitVec.toNat y : Int)) 127 64"):
+            self.assertEqual(other, memory.high_products(other))
 
     def test_form3_signed_loads_and_refusals(self):
         # Fixed-offset signed loads from struct fields (including ldrsw x2, [x0, #24], previously refused).
@@ -1271,9 +1341,9 @@ class OwnValueTests(unittest.TestCase):
                      "a 32-bit load on the own stack from a 64-bit place is not supported yet")
         # Misaligned 64-bit (#4) and 32-bit (#2).
         self.refused([*self.SUB[:3], 0xF80043E1, *self.SUB[4:]],
-                     "a place of the own stack that is not a multiple of 8. That is not supported yet")
+                     "stur of 8 bytes at sp + 4: this address is no multiple of 8")
         self.refused([*self.SUB[:3], 0xB80023E1, *self.SUB[4:]],
-                     "a place of the own stack that is not a multiple of 4. That is not supported yet")
+                     "stur of 4 bytes at sp + 2: this address is no multiple of 4")
         # Unscaled 8-bit/16-bit accesses (sturb/sturh/ldurb/ldurh), signed 8/16/32-bit loads, and index register on the own stack.
         self.refused([*self.SUB[:3], 0x380043E1, *self.SUB[4:]],
                      "an 8-bit sturb on the own stack is not supported yet")

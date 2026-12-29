@@ -43,6 +43,30 @@ def on_stack(step):
     return [(off + size * j, r) for j, r in enumerate(lanes if isinstance(lanes, tuple) else (lanes,))]
 
 
+MANY = 100          # so many mentions of loaded elements in one proof, and each of them gets a name
+ELEMENT = re.compile(r"\bm\.\w+\[[^\[\]]+\](?:'\([^()]*\))?(?!')")
+
+
+def named_loads(way):
+    """The text of a way. If its proof mentions loaded elements very often, each gets a name in the first lines of the proof.
+
+    At each mention of `m.a[i]` Lean looks for the proof that `i` lies in the array. A loop over two arrays with a call before it, 29
+    instructions, stopped at the time limit after 156 seconds; with two names it takes 22. The statement of the way stays as it is."""
+    start = re.search(r":= by\n(?:  let img [^\n]*\n)?  intro [^\n]*\n", way)
+    if not start:
+        return way
+    head, proof = way[:start.end()], way[start.end():]
+    known = set(re.findall(r"\w+", head)) | {"by", "have", "simp", "omega", "exact"}
+    # A name stands before everything that the proof itself introduces, so the index must be known in the statement.
+    found = [e for e in ELEMENT.findall(proof) if {x for x in re.findall(r"\w+", e) if not x[0].isdigit()} - {"h"} <= known]
+    if len(found) < MANY:
+        return way
+    names = {e: f"load{i}" for i, e in enumerate(dict.fromkeys(found))}
+    if any(re.search(rf"\b{n}\b", way) for n in names.values()):
+        return way
+    return head + "".join(f"  let {n} := {e}\n" for e, n in names.items()) + ELEMENT.sub(lambda x: names.get(x[0], x[0]), proof)
+
+
 @dataclass(frozen=True)
 class Frame:
     """The function's own stack at one place of the code. `sp`: the distance from the lowest lent byte. `slots`: (distance, register, size in bytes), newest first:
@@ -740,7 +764,7 @@ class Way:
                 raise self.gap(word, f"an index into the struct {where[1]}. That is not supported yet")
             if opt not in (2, 3, 6) or rm == 31 or row.tag not in ("ldrReg", "ldrhReg", "ldrbReg", "ldrswReg", "ldrshReg", "ldrsbReg", "strReg", "strhReg", "strbReg"):
                 raise self.gap(word, "a load or a store with this kind of index register. Only ldr, ldrh, ldrb, ldrsw, ldrsh, ldrsb, str, strh and strb are supported yet, with an index of 64 bits or of 32 bits (uxtw, sxtw)")
-            plain_byte = row.tag in ("ldrbReg", "strbReg") and (opt, row.fields[-3]) == (3, 0)       # its address has the register itself, not an extended one
+            plain_byte = row.tag in ("ldrbReg", "strbReg") and (opt, row.fields[-3]) == (3, 0) and lanes[0] != 31       # its address has the register itself, not an extended one
         thing = self.w.writer.thing(where[1])
         if where[1][-1] == "'" and (store or len(lanes) == 2):
             raise self.gap(word, f"a store into {thing.name}, a constant" if store else f"a load of two entries of {thing.name} at once. That is not supported yet")
@@ -1564,7 +1588,9 @@ class Ways:
                         if r == 30:
                             lr_signed = False
                         dirty = dirty - {r} if saved == r else dirty | {r}
-        return Frame(frame.sp + (wb or 0), tuple(new), frozenset(r for r in dirty if r >= 18), lr_signed)
+        if not 0 <= (sp := frame.sp + (wb or 0)) <= N:
+            raise gap(f"the function uses {N - sp} bytes of its own stack behind this instruction, and the description says stack {N}")
+        return Frame(sp, tuple(new), frozenset(r for r in dirty if r >= 18), lr_signed)
 
     def _over_sregs(self, frame, sregs, word):
         """Track registers holding known stack offsets `below s N + k` across one instruction."""
@@ -3323,7 +3349,7 @@ set_option maxRecDepth 16000
 set_option maxHeartbeats {max(1000000, 250000 * max((len(p.words) for p in self.program.paths), default=0))}
 {'' if self.anywhere else 'abbrev img := image\n'}variable {bi}{{plan : AccessPlan}}
 {chr(10).join(self.definition(c) for c in self.cuts)}
-{chr(10).join([bounded(grouped(self.way(i))) for i in range(len(self.program.paths))] + [self.call(i) for i in sorted(self.sites)])}
+{chr(10).join([named_loads(bounded(grouped(self.way(i)))) for i in range(len(self.program.paths))] + [self.call(i) for i in sorted(self.sites)])}
 /-- The claim follows from `From0` for the model. -/
 theorem prove {{model : {w.model}}} (h : ∀ {bi}{{plan : AccessPlan}} {{E : Env}} {{s : State}} {{m0 : Mem}} (_ : Ctx {ba}plan E s m0){binders}, {start}) : Claim model := by
 {last}""" + self.prove_at(start, args, address)

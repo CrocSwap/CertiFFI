@@ -37,6 +37,19 @@ def isolate(i, target, prev, needs, rhs, proof, scope, state, at, snap, *, field
   obtain ⟨v{i},r{i},a{i},s{i},h{i}⟩ := part{i} {prev}{names} {state} {at} {snap}"""
 
 
+def forget(i, proof, before, run, log):
+    """Behind step i: join its run and its record to those before, and clear what no later step reads.
+
+    Lean goes through the whole context for each `have`. With all facts of all earlier steps in it, a step late in a long
+    path takes several times as long as the first one. `before` are the facts about the state before, () for the first step.
+    The state itself stays: a fact without a name can depend on it."""
+    made = [x for x in re.findall(r"^  have (\w+)", proof, re.M) if x not in (f"r{i}", f"h{i}")]
+    if not run:
+        return f"r{i}", f"h{i}", [f"  clear {' '.join(made)}"] if made else []
+    return f"run{i}", f"log{i}", [f"  have run{i} := {run}.append r{i}", f"  have log{i} := {log}.append h{i}",
+                                  f"  clear {' '.join([*made, run, f'r{i}', log, f'h{i}', *before])}"]
+
+
 def register(i, row, pre, scope, state, at, snap, *, need_flags=False):
     info = scalar(i, row, pre)
     rhs = [info[k+"_rhs"] or pre+"."+k for k in ("g", "sp", "fl", "V")]
@@ -289,10 +302,16 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
         proofs.append(proof)
         if signs:
             proofs.append(f"  have key{i} := {key}.step sign (l.code {i} (by decide)) (word_key {i} (by decide)) {at} r{i}")
+        if program.short_context:
+            before = (at, snap, *([key] if signs else [])) if run else ()
+            run, log, lines = forget(i, proof, before, run, log)
+            proofs.extend(lines)
+        else:
+            run = f"({run}.append r{i})" if run else f"r{i}"
+            log = f"({log}.append h{i})" if log else f"h{i}"
+        if signs:
             key = f"key{i}"
         state, at, snap = f"v{i}", f"a{i}", f"s{i}"
-        run = f"({run}.append r{i})" if run else f"r{i}"
-        log = f"({log}.append h{i})" if log else f"h{i}"
     binders = args if prev != pre else args.replace("(img :", "(_img :", 1)
     definitions.append(f"def {post} {binders} : StateSnap := {prev}")
     end = f"⟨{snap},{key}⟩" if signs else snap

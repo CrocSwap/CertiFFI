@@ -6,6 +6,10 @@ no exception of its own (`NonRaiserWord`). Checked word by word, the kernel repe
 """
 # RET fails the check, and Finish.atRet does not ask for it. The other rules check their word themselves.
 _UNASKED = frozenset({"ret", "nop", "bti", "paciasp", "autiasp", "cbz", "condBranch"})
+# The kernel keeps what it has computed until a theorem is done. For 299 words that was 6 GB, in pieces of 64 words 2 GB, but
+# the pieces take half as long again. So a list of up to MOST words stays one check.
+PIECE = 64
+MOST = 128
 SINGLE = "(continues_of_ok (by decide +kernel)) (by decide +kernel)"
 
 
@@ -30,7 +34,7 @@ def signs(program):
 
 
 def theorems(program):
-    return lemmas(asked(program)) + (key_lemmas(program) if signs(program) else "")
+    return lemmas(asked(program), program.words_in_pieces) + (key_lemmas(program) if signs(program) else "")
 
 
 def key_lemmas(program):
@@ -47,15 +51,39 @@ theorem word_key (i : Nat) (mem : i ∈ keyWords) : Pac.KeyOk (listing.words i) 
 """
 
 
-def lemmas(words):
+def pieces(words):
+    """The proof of `words_ok` for a long list: one theorem for each PIECE words, and the whole list from them. What `words_ok` says stays."""
+    count = -(-len(words) // PIECE)
+    check = """(fun i =>
+    wordContinuesOk (listing.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i))"""
+    parts = "".join(f"""
+theorem words_ok_{k} : ((checkedWords.drop ({PIECE} * {k})).take {PIECE}).all {check} = true := by
+  decide +kernel
+""" for k in range(count))
+    cases = "".join(f"    | {k}, _ => words_ok_{k}\n" for k in range(count))
+    return f"""
+theorem words_of_pieces (l : List Nat) (f : Nat → Bool) (n : Nat) (short : l.length ≤ {PIECE} * n)
+    (h : ∀ k, k < n → ((l.drop ({PIECE} * k)).take {PIECE}).all f = true) : l.all f = true := by
+  rw [List.all_eq_true]
+  intro x hx
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+  refine List.all_eq_true.1 (h (i / {PIECE}) (by omega)) _ (List.mem_iff_getElem.2 ⟨i % {PIECE}, ?_, ?_⟩)
+  · simp only [List.length_take, List.length_drop]; omega
+  · simp only [List.getElem_take, List.getElem_drop, Nat.div_add_mod]
+{parts}""", f"""
+  words_of_pieces _ _ {count} (by decide +kernel) fun
+{cases}    | k + {count}, h => absurd h (by omega)"""
+
+
+def lemmas(words, in_pieces=False):
     if not words:
         return ""
+    before, proof = pieces(words) if in_pieces and len(words) > MOST else ("", " by\n  decide +kernel")
     return f"""
 abbrev checkedWords : List Nat := {words}
-
+{before}
 theorem words_ok : checkedWords.all (fun i =>
-    wordContinuesOk (listing.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i)) = true := by
-  decide +kernel
+    wordContinuesOk (listing.words i) && IsaWitness.Release.Export.CardNoRetry.NonRaiserWord (listing.words i)) = true :={proof}
 
 theorem word_continues (i : Nat) (mem : i ∈ checkedWords) : Continues (listing.words i) :=
   continues_of_all words_ok i mem

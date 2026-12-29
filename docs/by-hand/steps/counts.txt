@@ -1,9 +1,10 @@
-5883 functions, 451807 instructions, 442136 of them with a step (97.9 %)
-functions with a step for every instruction: 4110
-the same, leaving paciasp, autiasp and bti aside: 4110, 1877 of them with calls
-not known to the decoder: str 1225, stp 1201, ldr 610, movi 437, stur 427, ldp 347, fmov 272, ldur 270, fcmpe 146, scvtf 56, fcvtzs 44, frintm 42
+5883 functions, 451807 instructions, 447421 of them with a step (99.0 %)
+functions with a step for every instruction: 4446
+the same, leaving paciasp, autiasp and bti aside: 4446, 2177 of them with calls
+not known to the decoder: fmov 272, fcmpe 146, str 75, scvtf 56, fcvtzs 44, frintm 42, fmul 40, mvni 35, mov 28, fdiv 25, fmadd 25, fcmp 25
 no step: blr 2957, br 321, clz 5
-has a theorem, but not with these operands: strbU 283, ldrbU 174, strbReg 153, strhU 92, ldrhU 72, stur 68, strPre 18, stpPre 1
+has a theorem, but not with these operands: stur 23, stpPre 1, ldur 1
+vector instructions with a step, not in the table below: 4449
 ldrU	59392	13.15
 orr	44694	9.89
 movz	32040	7.09
