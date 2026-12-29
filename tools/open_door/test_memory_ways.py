@@ -2718,6 +2718,32 @@ class SignedCallTests(unittest.TestCase):
         self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedLocal", text)
         self.assertIn("import CertiFFI.Card.Entry.CallSafety.MemorySignedAnywhere", text)
 
+    def test_call_at_any_address_without_signing(self):
+        from tools.open_door.test_shifted import bl, multi_program
+        from tools.open_door.test_shifted import TEXT as at
+        f, zero = at + 0x20, 0xF900001F
+        push, pop = 0xA9BF7BFD, 0xA8C17BFD                      # stp x29, x30, [sp, #-16]!; ldp x29, x30, [sp], #16
+        frame = METER + "memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns void\n  stack "
+        numbers = "memory (a : U32 @ x0) returns U32 @ x0"
+        cases = {"struct": (frame + "16 calls helper anywhere", RESTART, (zero, RET), (push, bl(f + 4, at), pop, RET)),
+                 "struct on the own stack": (frame + "32 calls helper anywhere", RESTART, (zero, RET),
+                                             (0xA9BE7BFD, 0xF9000BFF, 0xF9000FE1, 0x910043E0, bl(f + 16, at), 0xA8C27BFD, RET)),
+                 "numbers": (numbers + " stack 16 calls helper anywhere", numbers, (0x11001C00, RET), (push, bl(f + 4, at), pop, RET))}
+        for name, (source, helper, callee, words) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as d:
+                out, helper = pathlib.Path(d), helper + " anywhere"
+                elf = out / "f.so"
+                elf.write_bytes(multi_program([("helper", at, callee, 0x12, 1), ("caller", f, words, 0x12, 1)]))
+                (out / "OpenDoor" / "helper").mkdir(parents=True)
+                (out / "OpenDoor" / "helper" / "Memory.lean").write_text(memory.Writer("helper", memory.read(helper), helper, memory.RULES).text(), encoding="utf-8")
+                m = memory.read(source)
+                text = memory.Writer("caller", m, source, memory.RULES).text(memory_ways.maker(elf, "caller", [], out, m.calls, signed=False, anywhere=True))
+                memory.compared("caller", text)
+                # `code` and the called function's `code` need the load address everywhere.
+                self.assertNotRegex(text, r"(?<!\()\bcode\.pc\b|helper\.code(?! base|\])")
+                self.assertIn("(f := (OpenDoor.helper.code base))", text)
+                self.assertIn("MemorySignedCall.returnsTo_shift", text)
+
     def test_signed_movable_anywhere(self):
         from tools.open_door import memory_example, test_shifted
         src = COUNT % "" + " signed anywhere"

@@ -568,7 +568,7 @@ class CheckTests(unittest.TestCase):
         self.assertIn("not one of the library's claims about this code", said)
         line = ("\nWith --lean, this script can't know whether the compiled library is up to date. "
                 "If it is not, the result can rest on old parts of it.\n")
-        self.assertIn(line + check.limits("")[0], said)           # Before what the proof does not cover.
+        self.assertIn(line + check.not_covered(self.elf.read_bytes()) + "\n" + check.limits("")[0], said)           # Before what the proof does not cover.
         self.assertEqual(run.call_args.args[-4:], (str(self.dir), str(PC), f"{ADD},{RET}", "1,1"))
         for answer in ((1, json.dumps(good)), (0, '{"failed": "no"}'), (1, '{"failed": "no"}'), (0, ""), (1, "crash")):
             said, _ = self.main(*[(0, "")] * 4, answer)
@@ -970,6 +970,11 @@ class CallTests(unittest.TestCase):
         own = [{"theorem": f"OpenDoor.{of}.result", "premise": f"Callee {i}", "recorded": r} for i, r in enumerate(recorded)]
         return self.judged(functions, "f", options, {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1,
                                                      "assumed": [], "callees": [], "example_name": "OpenDoor.f.Example.runs", "own": own})[0]
+
+    def test_every_answer_names_other_code_in_the_process_once(self):
+        functions = {"g": (ADD, RET), "f": (("bl", "g"), RET)}
+        for options in ((), ("--callee", "g")):
+            self.assertEqual(self.with_premise(functions, *options, recorded=()).count("Not covered: a process in which other code makes"), 1)
 
     def test_an_assumption_of_the_author_ends_with_code_4(self):
         functions = {"g": (ADD, RET), "f": (("bl", "g"), RET)}

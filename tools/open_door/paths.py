@@ -42,7 +42,7 @@ from walk_gen.safety.transfer import memory  # noqa: E402
 from walk_gen.encodings import decode  # noqa: E402
 from walk_gen.render import operand  # noqa: E402
 from walk_gen.safety.compose import ENCODINGS  # noqa: E402
-from tools.open_door import alignment, check, listing, naming, shifted, vectors  # noqa: E402
+from tools.open_door import alignment, check, constants, listing, naming, shifted, stubs, vectors  # noqa: E402
 
 LIMIT = 64
 
@@ -196,6 +196,10 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None):
             if not callees:
                 left[fn, call["index"]] = " or ".join(names) or f"{call['address']:#x}", call["address"]
                 continue
+            raw = pathlib.Path(elf).read_bytes()
+            if constants.with_loader(raw) and (other := stubs.name(constants.Fixed(raw), call["address"])):
+                raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: a call of {other}, a function of another library. Its code is not in this file, so --callee can't take it, "
+                                 f"and no claim about such a call is supported yet. Give --never {other} to leave out the ways to it")
             # One address may have several names (memcpy and an alias): the one given with --callee counts.
             goes = naming.called(call, (name, *callees), book or {})
             given = goes if len(names) > 1 or call["address"] in (book or {}) else names
@@ -253,7 +257,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
             graph = linked._calls(found, words, file.entries(), file.chooser_at, other=vectors.decode)
             image = {fn: linked._function(fn, found[fn][0], words[fn], graph[fn], True, vectors.decode) for fn in found}
     else:
-        image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True, other=vectors.decode)
+        image = linked.load_image(elf, [*order, name], frozenset(address for _, address in gone.values()), by_hand=True, other=vectors.decode, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
     for f in (name, *order):
         naming.agree(data, f, image[f].pc, len(image[f].words))
     fn = image[name]

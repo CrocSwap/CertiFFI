@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Proofs by hand: programs that use shared libraries.** `listing`, `paths`, `memory` and `check` now take such a
+  program, too, if it has fixed addresses (`gcc -no-pie`; `readelf -h` shows the type EXEC). Its functions are proved as
+  in a static program. A call of a function in another library is still not covered, nor is the stack guard of such a
+  program. New is what you have to trust: the loader of Linux leaves this program at its addresses, and before the start
+  it writes only to the places that the file itself names. The commands read these places, and refuse if one of them is
+  code or if they don't know an entry. `certify` still takes only static programs. See
+  [any-address.md](docs/by-hand/any-address.md#a-program-with-fixed-addresses-that-uses-shared-libraries).
+- **`check` now says in every answer what other code in the same process could do (proofs by hand).** If other code
+  makes the pages of the function writable and changes them, the result says nothing. That was so before, too, but
+  `check` did not say it. Put it into your letter.
+- **Repaired: `check` left out a limit for programs that are built for BTI and have fixed addresses (proofs by hand).**
+  For such a program, too, the result covers only a direct call (`bl`), not a call through a function pointer. The
+  handbook said so, but `check` printed it only for files that Linux loads at any address. If you have such a result,
+  add this to your letter.
+- **Repaired: `check --library` could take a stub for the wrong function (proofs by hand).** In a static program a call
+  of `memcpy`, for example, often goes to a small stub, and the program picks the code when it starts (IFUNC). If the
+  symbol table gave this stub a second name, `check` accepted that name, too, and then the assumption was about the
+  wrong function. This needs a symbol table that somebody has changed on purpose. Now `check` takes only the name that
+  belongs to the IFUNC. For every assumed function the answer now also says that the name comes from the symbol table of
+  the file, and that nobody has compared it with the code. Answers with `--library` were always conditional (`VERDICT:
+  conditional`). If you have one for a program that somebody else built, run `check` again, and rely on it only if you
+  trust whoever built the program.
+- **Repaired: `memory` wrote a file that Lean refuses, for calls in a file that Linux loads at any address (proofs by
+  hand).** This happened with `anywhere` and `calls` in the description if the function does not sign its return
+  address: the theorem about the call used the address of a file with a fixed load address. Nothing false was accepted,
+  but you could not go on with `memory`. If you have such a `Memory.lean`, run `memory` again. A jump into another
+  function at the end is still refused for these files.
 - **Repaired: one rule of `check` was too loose (proofs by hand).** `check` refuses words that let a file run code
   while Lean compiles it. But a `Paths.lean` that somebody had changed could still run code of its own on your
   computer, in every public version of `check` since 26 December, when the command came. `paths` writes one fixed line

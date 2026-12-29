@@ -24,7 +24,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import alignment, constants, naming, shifted, vectors
+from . import alignment, constants, naming, shifted, stubs, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -49,6 +49,13 @@ def constant_ranges(data, asked, codes):
     return constants.read(data, wanted, codes)
 
 
+def tables(data):
+    """Sections and segments of a program with fixed addresses. If it uses shared libraries, every place that the loader writes is read first, and none may be code."""
+    if constants.with_loader(data):
+        constants.Fixed(data)
+    return linked._tables(data, loader_read=constants.with_loader(data))
+
+
 def read(path, name, asked=()):
     """The digest of the file, the address of the function, its words, and the names at other addresses."""
     linked._ident(name)
@@ -61,7 +68,7 @@ def read(path, name, asked=()):
             return sha256(data).hexdigest(), at, words, {}
         file = shifted.File(data)
         return sha256(data).hexdigest(), *file.function(name, None), file.entries()
-    sections, segments = linked._tables(data)
+    sections, segments = tables(data)
     names = {}
     try:
         found = linked._symbols(data, sections, {name}, names)
@@ -76,6 +83,9 @@ def read(path, name, asked=()):
         raise ValueError(f"the program file has no function {name}")
     words = linked._words(data, name, found[name], segments)
     loader.check(data, name, found[name][0], words)
+    constants.code(data, name, found[name][0], words)
+    if constants.with_loader(data):
+        names = stubs.names(constants.Fixed(data), found[name][0], words) | names
     if asked:
         constant_ranges(data, asked, [(name, found[name][0], len(words))])
     return sha256(data).hexdigest(), found[name][0], words, names

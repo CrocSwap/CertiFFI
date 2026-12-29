@@ -32,7 +32,9 @@ def _slice(data, start, size):
     return data[start:start + size]
 
 
-def _tables(data):
+def _tables(data, loader_read=False):
+    """Sections and load segments. `loader_read`: the caller has read all that the loader writes in this file (tools/open_door/constants.py, `Fixed`). Only
+    tools/open_door says so. The tool for certificates takes no file that needs the loader."""
     require(data[:7] == b"\x7fELF\x02\x01\x01", "expected little-endian ELF64")
     header = struct.unpack("<HHIQQQIHHHHHH", _slice(data, 16, 48))
     typ, machine, version, _, ph, sh, _, ehsize, ps, pn, ss, sn, _ = header
@@ -42,15 +44,15 @@ def _tables(data):
     segments = []
     for kind, flags, off, va, _, size, memsz, align in struct.iter_unpack(
             "<IIQQQQQQ", _slice(data, ph, ps * pn)):
-        require(kind not in (2, 3), "expected static ELF without runtime relocation")
+        require(loader_read or kind not in (2, 3), "expected static ELF without runtime relocation")
         if kind == 1:
             require(size <= memsz and off + size <= len(data) and va + memsz <= 2**64,
                     "invalid load segment")
             require(align <= 1 or (align & (align - 1) == 0 and (va - off) % align == 0),
                     "incongruent load segment")
             segments.append((va, va + memsz, va + size, off, flags))
-    for _, kind, _, _, _, size, _, target, _, _ in sections:
-        if kind in (4, 9, 19) and size:
+    for _, kind, mark, _, _, size, _, target, _, _ in sections:
+        if kind in (4, 9, 19) and size and not (loader_read and mark & 2):     # A table in memory is one for the loader.
             require(0 < target < sn and not sections[target][2] & 4,
                     "unresolved text relocation")
     return sections, segments
@@ -230,14 +232,15 @@ def _calls(found, words, entries, stub, never=frozenset(), other=None):
     return graph
 
 
-def load_image(path, symbols, never=frozenset(), *, by_hand=False, other=None):
+def load_image(path, symbols, never=frozenset(), *, by_hand=False, other=None, loader_read=False):
     """Resolve static function symbols in declaration order, independent of ELF order. `never`: see call_graph.calls.
     `by_hand` lets the instructions of `compose.BY_HAND` in. Only the step proofs for a proof by hand may ask for that.
-    `other`: a second decoder, asked first, for instructions that the tool for certificates does not know. Same rule."""
+    `other`: a second decoder, asked first, for instructions that the tool for certificates does not know. Same rule.
+    `loader_read`: see `_tables`. Same rule."""
     names = tuple(_ident(name) for name in symbols)
     require(names and len(names) == len(set(names)), "empty or duplicate declarations")
     data = Path(path).read_bytes()
-    sections, segments = _tables(data)
+    sections, segments = _tables(data, loader_read)
     entries, chosen = {}, {}
     found = _symbols(data, sections, set(names), entries, chosen)
     missing = set(names) - found.keys()

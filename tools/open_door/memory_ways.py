@@ -8,10 +8,11 @@ What stays open for the author stands in front of each theorem: is the index ins
 Nothing here is trusted: these are theorems like any other.
 """
 from dataclasses import dataclass, replace as changed
+import pathlib
 import re
 from textwrap import indent
 
-from tools.open_door import paths
+from tools.open_door import constants, paths
 from tools.open_door.memory import name
 from walk_gen.safety import loop_memory, scalar_value  # noqa: E402  (paths sets the search path)
 from walk_gen.safety.compose import Gap  # noqa: E402
@@ -2508,6 +2509,11 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
         return lines
 
     # --- a call
+    def moved_call(self, i, callee):
+        """For `anywhere`: the proof that the `bl` at instruction i goes to the called function, and the address of that function in the file."""
+        C, co = f"OpenDoor.{callee}", self.callee_pcs[callee]
+        return (f"(by change Layout.callOK (base + {self.pc:#x}#64) listing {i} (base + {co:#x}#64 + {C}.listing.entry) = true; rw [show base + {co:#x}#64 + {C}.listing.entry = base + {co:#x}#64 from by simp [{C}.listing], CertiFFI.Card.Entry.CallSafety.SignedCall.callOK_shift]; decide +kernel)", co)
+
     def call(self, i):
         jump = i in self.jumps
         w, frame = self.writer, self.frame[i]
@@ -2835,11 +2841,11 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
                      f"    [{', '.join(map(str, owners))}] (by decide) ({hand}) here",
                      f"rw [show Layout.pc code.pc listing {i} + 4#64 = site image {i + 1} from by decide +kernel] at there"]
         elif self.signed:
+            moved, co = self.moved_call(i, callee.name) if self.anywhere else (None, None)
             srule = "CertiFFI.Card.Entry.CallSafety.MemorySignedCall." + ("callSigned" if cm.signed else "callKeepKey") + ("LocalRows" if use_local_rows else "Local" if has_local else "Rows" if rows else "")
             bl_key = f"(word_key {i} (by decide))" if self.has_sign else "(Pac.keyOk_of_check (by decide +kernel))"
             if self.anywhere:
-                co = self.callee_pcs[callee.name]
-                ok_p = f"(by change Layout.callOK (base + {self.pc:#x}#64) listing {i} (base + {co:#x}#64 + {C}.listing.entry) = true; rw [show base + {co:#x}#64 + {C}.listing.entry = base + {co:#x}#64 from by simp [{C}.listing], CertiFFI.Card.Entry.CallSafety.SignedCall.callOK_shift]; decide +kernel)"
+                ok_p = moved
                 back_p = f"(by simp only [List.mem_cons, List.not_mem_nil, or_false]; rintro _ rfl; change CertiFFI.Card.Entry.CallSafety.SignedCall.returnsToSigned ⟨base + {co:#x}#64, {C}.listing, {C}.width⟩ (Layout.pc (base + {self.pc:#x}#64) listing {i} + 4#64) = true; rw [CertiFFI.Card.Entry.CallSafety.SignedCall.pc_shift, BitVec.add_assoc, CertiFFI.Card.Entry.CallSafety.SignedCall.returnsToSigned_shift]; decide +kernel)"
                 fits_p = f"(CertiFFI.Card.Entry.CallSafety.MemorySignedCall.allFit_single_moved (address := {co:#x}) (by decide +kernel) c.page c.lowBase)"
                 keys_p = f"(by simp only [CertiFFI.Card.Entry.CallSafety.SignedCall.allKeysOk, CertiFFI.Card.Entry.CallSafety.SignedCall.codeKeysOk, {C}.code, List.all_cons, List.all_nil, Bool.and_true]; decide +kernel)"
@@ -2857,14 +2863,22 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
                      f"    {owners_arg if use_local_rows or has_local else f'''[{', '.join(map(str, owners))}]{f' {owners_}' if rows else ''}'''} (by decide) ({hand})",
                      rw_here, *known]
         else:
+            ok_p, back_p = "(by decide +kernel)", "(by decide +kernel)"
+            rw_here = f"rw [show Layout.pc code.pc listing {i} + 4#64 = site image {i + 1} from by decide +kernel] at here1"
+            if self.anywhere:
+                ok_p, co = self.moved_call(i, callee.name)
+                back_p = (f"(by simp only [List.mem_cons, List.not_mem_nil, or_false]; rintro _ rfl; change CertiFFI.Card.Entry.CallSafety.Claim.Code.returnsTo ⟨base + {co:#x}#64, {C}.listing, {C}.width⟩ "
+                          f"(Layout.pc (base + {self.pc:#x}#64) listing {i} + 4#64) = true; rw [CertiFFI.Card.Entry.CallSafety.SignedCall.pc_shift, BitVec.add_assoc, "
+                          "CertiFFI.Card.Entry.CallSafety.MemorySignedCall.returnsTo_shift]; decide +kernel)")
+                rw_here = f"rw [CertiFFI.Card.Entry.CallSafety.MemorySignedCall.pc_succ (code base).pc listing {i}] at here1"
             lines = [f"let give : Ins {C}.blocks := {gave}",
                      *([f"let ys : Rows {C}.arrays := ({', '.join([*(x[2] for x in rows), '()'])})"] if rows else []),
                      "obtain ⟨v, d, w, n, enter, run1, log1, here1, snap1, left, rest⟩ :=",
-                     f"  {rule} (i := {i}) (f := {C}.code) (K := {frame.sp}) (most := {cm.stack}) (base := code.pc) (t := listing) now c.call.room slots{' c.call.file' if const_callee else ''} c.l c.good c.det {'' if assumed else self.loaded(callee.name)} (by decide)",
-                     f"    (by decide +kernel) (by decide +kernel) callee (by decide){const_args} here reach snap sp rfl (by decide) give" + more,
+                     f"  {rule} (i := {i}) (f := {fcode}) (K := {frame.sp}) (most := {cm.stack}) (base := {bpc}) (t := listing) now c.call.room slots{' c.call.file' if const_callee else ''} c.l c.good c.det {'' if assumed else self.loaded(callee.name)} {live_p}",
+                     f"    {ok_p} {back_p} {callee_val} (by decide){const_args} here reach snap sp rfl (by decide) give" + more,
                      "    (fun v enter => ⟨(fun _ h => nomatch h), trivial, Nat.le_refl _, rfl⟩)",
                      f"    {owners_arg} (by decide) ({hand})",
-                     f"rw [show Layout.pc code.pc listing {i} + 4#64 = site image {i + 1} from by decide +kernel] at here1", *known]
+                     rw_here, *known]
         split = "".join(f"cases m.{x} <;> " for x, t in pairs.items() if t.null and w.thing(x).null)
         lines.append(f"have seen : {C}.view v give {unit} = {given} := by {f'show {C}.view v {gave} {unit} = _; {split}' if split else ''}rfl")
         args = []
@@ -3400,7 +3414,7 @@ def assumed_calls(elf, function, out, assumes):
     if other := next(((n, a) for n, a in left.values() if n not in assumes), None):
         raise SystemExit(f"ERROR: {function} calls {other[0]} at {other[1]:#x}: name it in the description, behind `calls` if it has a proof, else behind `assumes`")
     sites = {i: n for (_, i), (n, _) in left.items()}
-    fn = linked.load_image(elf, [function], frozenset(a for _, a in left.values()))[function]
+    fn = linked.load_image(elf, [function], frozenset(a for _, a in left.values()), loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))[function]
     if (tail := next((i for i in sites if fn.rows[i].tag != "bl"), None)) is not None:
         raise SystemExit(f"ERROR: {function}, instruction {tail}: a jump into {sites[tail]} at the end. Not supported yet for an assumed function")
     whole = {}
@@ -3421,7 +3435,7 @@ def _load_fns(elf, names):
     from tools.open_door import listing, shifted
     from walk_gen.safety import linked
     if not shifted.movable(elf.read_bytes()):
-        return linked.load_image(elf, list(names), frozenset(), by_hand=True)
+        return linked.load_image(elf, list(names), frozenset(), by_hand=True, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
     loaded = {f: listing.read(elf, f) for f in names}
     found = {f: (pc, 4 * len(ws), None) for f, (_, pc, ws, _) in loaded.items()}
     words = {f: tuple(ws) for f, (_, _, ws, _) in loaded.items()}

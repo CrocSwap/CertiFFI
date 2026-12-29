@@ -50,6 +50,34 @@ class Fixed(shifted.File):
             self.changed(segments)
 
 
+def with_loader(data):
+    """Whether this is a program with fixed addresses that uses shared libraries: Linux starts a loader before it, and the loader writes into its memory."""
+    if data[:7] != b"\x7fELF\x02\x01\x01" or len(data) < 64 or struct.unpack_from("<H", data, 16)[0] != 2:
+        return False
+    heads, = struct.unpack_from("<Q", data, 32)
+    stride, count = struct.unpack_from("<HH", data, 54)
+    need(stride == 56, "the file has no usable table of segments")
+    return any(s[0] in (INTERP, DYNAMIC) for s in table(data, heads, 56, count, "<IIQQQQQQ"))
+
+
+def code(data, name, at, words):
+    """For a program with fixed addresses and shared libraries: refuse unless the loader leaves the code alone. `Fixed` has read every place that it writes, and each lies in a
+    segment that can be written. What it closes when it is done (RELRO) loses the right to be executed, too. Any other file passes."""
+    if not with_loader(data):
+        return
+    file, size = Fixed(data), 4 * len(words)
+    need(file.bytes(at, size) == struct.pack(f"<{len(words)}I", *words), f"Linux maps other bytes at the place of {name}")
+    for page in (4096, 16384, PAGE):
+        touched = [s for s in file.loads if s[0] // page <= (at + size - 1) // page and (s[0] + max(s[2], 1) - 1) // page >= at // page]
+        need(len(touched) == 1 and touched[0][4] & 7 == R | X, f"{name} shares a page of {page} bytes with something that is not code")
+        need(not any(start // page <= (at + size - 1) // page and (start + max(room, 1) - 1) // page >= at // page for start, room in file.closed),
+             f"the loader makes the pages of {name} read-only (RELRO), so the function could not run")
+
+
+LOADED = ("the loader leaves this program at its addresses. It writes only to the places that the file names for this: in its relocation tables, the start of its table of addresses "
+          "for calls, and the loader's own table. This script has read them all, and each lies in a segment that is not code.")
+
+
 def opened(data):
     """The segments of the file, or ValueError. For a file that is loaded at any address, `shifted.File` has read all relocations, too."""
     return shifted.File(data) if shifted.movable(data) else Fixed(data)

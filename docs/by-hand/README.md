@@ -63,7 +63,7 @@ Pages for one subject each:
 | [assumed-functions.md](assumed-functions.md) | a called function that nobody has proved: write down what it does, and prove yours under this condition |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
 | [vector-registers.md](vector-registers.md) | functions that load or store vector registers, clear memory through them, or add whole numbers in them |
-| [any-address.md](any-address.md) | programs and shared libraries that Linux loads at any address |
+| [any-address.md](any-address.md) | programs and shared libraries that Linux loads at any address, and programs with fixed addresses that use shared libraries |
 | [every-run.md](every-run.md) | from "there is a run" to every run, and to calls that Linux interrupts |
 | [single-steps.md](single-steps.md) | one proved step for each instruction |
 | [slow-proofs.md](slow-proofs.md) | Lean needs minutes, or does not come to an end |

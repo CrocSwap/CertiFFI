@@ -45,6 +45,29 @@ def table(data, start, stride, count, form):
     return [struct.unpack_from(form, data, start + stride * i) for i in range(count)]
 
 
+def segments(data):
+    heads, = struct.unpack_from("<Q", data, 32)
+    stride, count = struct.unpack_from("<HH", data, 54)
+    need(stride == 56, "the file has no usable table of segments")
+    return table(data, heads, 56, count, "<IIQQQQQQ")
+
+
+def starts_loader(data):
+    """Whether the program names a loader. A shared library and a static program don't."""
+    return any(s[0] == INTERP for s in segments(data))
+
+
+def library(data):
+    """Whether this is a shared library, or may be one: a table for the loader, and neither the name of a loader nor the mark of a program (DF_1_PIE)."""
+    marks = [dict(table(data, s[2], 16, s[5] // 16, "<QQ")).get(0x6ffffffb, 0) for s in segments(data) if s[0] == DYNAMIC]
+    return bool(marks) and not starts_loader(data) and not any(mark & 0x8000000 for mark in marks)
+
+
+def bti(data):
+    """Whether a note says that the file is built for BTI. Then Linux or the loader guards the pages of its code."""
+    return any([File.guarded(data[s[2]:s[2] + s[5]], s[7]) for s in segments(data) if s[0] in (NOTE, PROPERTY)])
+
+
 class File:
     def __init__(self, data):
         need(movable(data), "not a little-endian ELF64 file that can be loaded at any address")
@@ -105,6 +128,7 @@ class File:
 
     def changed(self, segments):
         """Refuse unless each entry of the relocation tables, found as the loader finds them, lies in a segment without code."""
+        self.relocations, self.tags = [], {}             # (place, kind, symbol, addend) of each entry; the table for the loader.
         self.jump_slots, self.irelative = set(), {}      # The places with the address of a function of another file, and {place: chooser}.
         found = [s for s in segments if s[0] == DYNAMIC]
         need(len(found) == 1, "the file needs exactly one table for the loader")
@@ -117,6 +141,7 @@ class File:
             tags[tag] = value
         else:
             raise ValueError("the table for the loader has no end")
+        self.tags = tags
         self.outside(found[0][3], found[0][6])
         if PLTGOT in tags:
             self.outside(tags[PLTGOT], 24)
@@ -136,6 +161,7 @@ class File:
                 continue
             for at, info, addend in struct.iter_unpack("<QQq", raw):
                 kind = info & 0xffffffff
+                self.relocations.append((at, kind, info >> 32, addend))
                 need(kind in SIZES or kind == COPY, f"a relocation has the type {kind}, which this script does not know")
                 if kind == COPY:
                     need(SYMTAB in tags, "a relocation copies a symbol, and there are none")

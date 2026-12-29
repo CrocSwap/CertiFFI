@@ -59,6 +59,7 @@ of the call, by the premise `Claim.Library.AssumedAt`, and ends with `EndedLibra
 BLs to it with the program file, and asks for Example.can_hold. Without --library a statement that speaks of assumed library
 functions is refused. The verdict says CONDITIONAL and names the functions. Not together with --callee or --assumed.
 A call through the dynamic linker is refused: its first call may run the loader. Link the program with -static.
+A program with fixed addresses that uses shared libraries is read, if every place that the loader writes lies outside its code (constants.py).
 
 Give --constant NAME for each table or text of the program file that the function reads, in the order in which the statement
 names them; --constant NAME=ADDRESS:BYTES if the file has no symbol for it, or more than one. The statement must then be
@@ -141,7 +142,7 @@ HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JUDGE = pathlib.Path(__file__).resolve().with_name("judge.lean")
 sys.path.insert(0, str(ROOT))
-from tools.open_door import constants, listing, naming, shifted, vectors  # noqa: E402
+from tools.open_door import constants, listing, naming, shifted, stubs, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
@@ -182,7 +183,12 @@ def function(data, name, asked=(), callees=()):
     if head[1] != 1 or not head[2] & 4 or length % 4 or not head[3] <= value <= value + length <= head[3] + head[5]:
         raise SystemExit(f"ERROR: {name} does not lie in one code section")
     offset = head[4] + value - head[3]
-    return value, list(struct.unpack_from(f"<{length // 4}I", data, offset))
+    words = list(struct.unpack_from(f"<{length // 4}I", data, offset))
+    try:
+        constants.code(data, name, value, words)
+    except ValueError as why:
+        raise SystemExit(f"ERROR: {why}") from None
+    return value, words
 
 
 def imports(text):
@@ -531,15 +537,19 @@ def library_calls(elf, name, chosen):
     if not wanted:
         return {}
     data = elf.read_bytes()
-    sections, segments = listing.linked._tables(data)
+    sections, segments = listing.tables(data)
     entries, picked, found = {}, {}, {}
     listing.linked._symbols(data, sections, set(), entries, picked)
     address, words = function(data, name)
     calls = listing.describe(elf, name)[0]["calls"]
     for call in calls:
         at = call["address"]
+        # The table of symbols can give any name to a stub. What runs there is what the entry for the loader, or for the IFUNC, says.
         names, stub = entries.get(at, set()), listing.linked._stub(data, sections, segments, picked, at)
-        mine = sorted(wanted.keys() & (names | set(stub)))
+        other = stubs.name(constants.Fixed(data), at) if constants.with_loader(data) and not stub else None
+        if other is not None and (mine := sorted(wanted.keys() & {other, *names})):
+            raise SystemExit(f"ERROR: --library {mine[0]}: instruction {call['index']} of {name} calls the stub of {other}, a function of another library. This claim does not support that")
+        mine = sorted(wanted.keys() & (set(stub) or names))
         if not mine:
             continue
         if len(mine) > 1:
@@ -549,7 +559,7 @@ def library_calls(elf, name, chosen):
             raise SystemExit(f"ERROR: instruction {call['index']} of {name} goes to {given} by a plain branch (a tail call). That isn't supported here")
         if address <= at < address + 4 * len(words):
             raise SystemExit(f"ERROR: {given} lies inside {name}")
-        how = "a function with this name" if given in names else "the linker's stub of an IFUNC with this name: the program picks the code when it starts"
+        how = "a function with this name" if not stub else "the linker's stub of an IFUNC with this name: the program picks the code when it starts"
         old = found.setdefault(given, (wanted[given], at, how, []))
         if old[1] != at:
             raise SystemExit(f"ERROR: {name} calls {given} at two addresses, {old[1]:#x} and {at:#x}. That isn't supported here")
@@ -581,7 +591,7 @@ def look(elf, name, stack):
     """What a plain look at the code of an assumed function, and of all that it calls, shows against the assumption. It never refuses,
     and it can't see everything: finding nothing proves nothing."""
     data = elf.read_bytes()
-    tables = listing.linked._tables(data)
+    tables = listing.tables(data)
     entries = {}
     listing.linked._symbols(data, tables[0], set(), entries, {})
     found, todo, seen, unread = {}, [name], set(), []
@@ -1015,10 +1025,27 @@ def data_line(elf, name, compared=False, asked=()):
 
 def landing_lines(data):
     """The first lines of the answer if the file is built for BTI."""
-    if not shifted.movable(data) or not shifted.File(data).bti:
+    if not shifted.bti(data):
         return []
     return ["WHICH CALLS THIS COVERS: only a direct call (BL). This file is built for BTI, so Linux guards the pages of its code. For a call through a "
-            "function pointer or through the loader's table (PLT) this result says NOTHING. That is how other files usually call a function of a shared library."]
+            "function pointer or through the loader's table (PLT) this result says NOTHING. "
+            + ("That is how other files usually call a function of a shared library." if shifted.library(data) else
+               "That is how a library calls a function that it gets as a pointer, for example the comparison for qsort.")]
+
+
+def not_covered(data):
+    """What other code in the same process can do to the code that was compared. Every answer has this line once."""
+    others = ("Start functions of the program and its libraries, files from LD_PRELOAD or LD_AUDIT, and a debugger could do that." if shifted.starts_loader(data) or shifted.library(data) else
+              "Start functions of the program and a debugger could do that.")
+    return f"Not covered: a process in which other code makes the pages of this function writable and changes them. {others}"
+
+
+def loader_lines(data, name):
+    """What else is trusted for a program with fixed addresses that uses shared libraries."""
+    if not constants.with_loader(data):
+        return []
+    return [f"SHARED LIBRARIES. This program has fixed addresses, and Linux starts the loader before it. TRUSTED FOR THIS, not proved: {constants.LOADED} If another file takes over the "
+            f"name {name}, a library that calls it by name can run other code, and this result is not about that."]
 
 
 def moved_lines(data, name, address):
@@ -1145,11 +1172,11 @@ def main():
     if opts.constant and opts.callee and opts.never:
         raise SystemExit("ERROR: --constant doesn't go together with --callee and --never at once yet")
     try:
-        shifted.File(data) if moved else listing.linked._tables(data)
+        shifted.File(data) if moved else listing.tables(data)
     except ValueError as why:
         if moved:
             raise SystemExit(f"ERROR: {why}") from None
-        raise SystemExit(f"ERROR: {why}. This check reads only a program with fixed addresses and without the loader. Link it with -static -no-pie") from None
+        raise SystemExit(f"ERROR: {why}. This check must be sure what the loader writes into this program. A program linked with -static -no-pie needs no loader") from None
     followed = follow(opts.elf, opts.assumed, names, opts.never, book)
     if modelled:
         from tools.open_door import memory_ways
@@ -1282,7 +1309,7 @@ def main():
             print(f"ASSUMED, NOT PROVED: {one['premise']}\n"
                   f"  In words: each call of {func} at instruction {', '.join(map(str, sites))} does what the contract {contract} in "
                   "CertiFFI/Card/Entry/CallSafety/LibraryCalls.lean says, with no system call and no interrupt on the way.\n"
-                  f"  The program file has at {at:#x} {how}. These are all BL instructions of {name} to this address. A call through a register isn't among them, `listing` names it. Nobody has shown the assumption for that code.\n"
+                  f"  The program file has at {at:#x} {how}. The name comes from the symbol table of this file. Nobody has compared it with the code. These are all BL instructions of {name} to this address. A call through a register isn't among them, `listing` names it. Nobody has shown the assumption for that code.\n"
                   f"  Bytes below the stack pointer that may be different when it returns: {one['room']}. A small number assumes more. How much stack it uses on the way isn't said."
                   + "".join(f"\n    Condition on it: {x}" for x in one["about_room"]))
         for x in result["machine"]:
@@ -1293,7 +1320,7 @@ def main():
         print(f"Nobody has compared the statement with the request. Nobody has checked what it leaves out.\nThe kernel has compared "
               f"OpenDoor.{name}.code with the {len(words)} instructions at {address:#x}, and each assumption's address and calls, with the program file, "
               f"sha256 {hashlib.sha256(data).hexdigest()}.")
-        for line in register_lines(data, [name]):
+        for line in [*loader_lines(data, name), *register_lines(data, [name])]:
             print(line)
     elif modelled:
         print(f"\nCHECKED, CONDITIONAL on {listed(list(modelled))}, NOT A PASS{nobody_proved(list(modelled))}{leaves}\n"
@@ -1305,14 +1332,14 @@ def main():
               "Shown by the certificate: one ordinary call meets all other conditions of the statement, and leaves room for the code of the assumed functions.")
         print(f"Nobody has compared the statement with the request.\n{claim} {LESS_SAID}\nThe kernel has compared OpenDoor.{name}.code with the {len(words)} instructions at {address:#x}, and the address "
               f"and all calls of each assumed function, with the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
-        for line in register_lines(data, [name]):
+        for line in [*loader_lines(data, name), *register_lines(data, [name])]:
             print(line)
     elif not callees:
         print((f"\nCHECKED, CONDITIONAL on {mine_too}, NOT A PASS. {false}{leaves}\nA new kernel accepts the proof of the statement above, which rests on what "
                "is assumed below. Nobody has compared the statement with the request.\n" if own else
                f"\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above. Nobody has compared the statement with the request.{leaves}\n") + "".join(x + "\n" for x in own) + f"{claim}\nThe statement names OpenDoor.{name}.code. The kernel has compared this code with the "
               f"{len(words)} instructions at {address:#x} that this script read from the program file, sha256 {hashlib.sha256(data).hexdigest()}.")
-        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address), *register_lines(data, [name], opts.constant)]:
+        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address), *loader_lines(data, name), *register_lines(data, [name], opts.constant)]:
             print(line)
     else:
         if result.get("assumed"):
@@ -1343,7 +1370,7 @@ def main():
         for c, at, ws, _, p in [(name, address, words, widths, True), *callees]:
             print(f"  {c} at {at:#x}" + (f" in the file, base + {at:#x} in memory" if moved else "") + f", {len(ws)} instructions" + ("" if p else
                   ", ASSUMED, shown in Example.can_hold" if result.get("can_hold") else ", ASSUMED: its proof is not here"))
-        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address),
+        for line in [*constant_lines(given_bytes, opts.constant, moved), *moved_lines(data, name, address), *loader_lines(data, name),
                      *register_lines(data, [name, *(c for c, *_ in callees)], callees=order)]:
             print(line)
         print("A statement can also speak of code in other ways. That code was not compared. Read the statement.")
@@ -1358,6 +1385,7 @@ def main():
         print(f"Loads at any address: {', '.join(map(str, sorted(set(opts.any_address))))}. Nothing is said about the alignment of these accesses.")
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
+    print(not_covered(data))
     print("\n".join(vector_lines(result["claim"], used, opts.result) + limits(
         result["claim"], result.get("assumed") or library or own or modelled, result.get("shown_by") in ("can_hold", "certified") or result.get("shown_by") == "but_assumed" and "but_assumed",
         any(c.get("claim") in SIGNED for c in result.get("callees", ())))))

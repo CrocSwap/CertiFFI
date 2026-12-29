@@ -104,15 +104,15 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("NOT CHECKED", said)
         self.assertNotIn("CONDITIONAL", said)
 
-    def test_a_dynamically_linked_program_gets_one_line(self):
+    def test_a_program_whose_table_for_the_loader_is_unclear_gets_one_line(self):
         data = bytearray(laid(TWO))
         data[int.from_bytes(data[32:40], "little")] = 2          # PT_DYNAMIC in place of PT_LOAD
         elf = self.elf(bytes(data))
         with mock.patch.object(sys, "argv", ["check", "--elf", str(elf), "--function", "f", "--dir", str(self.dir), "--library", "memcpy"]), \
                 self.assertRaises(SystemExit) as stop:
             check.main()
-        self.assertIn("ERROR: expected static ELF without runtime relocation. This check reads only", str(stop.exception))
-        self.assertIn("Link it with -static -no-pie", str(stop.exception))
+        self.assertRegex(str(stop.exception), r"^ERROR: .+\. This check must be sure what the loader writes into this program")
+        self.assertIn("linked with -static -no-pie", str(stop.exception))
 
     def test_lake_is_asked_for_what_the_four_files_import(self):
         with mock.patch.object(check, "lean_command", return_value=["lean"]) as asked:

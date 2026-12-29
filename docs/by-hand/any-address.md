@@ -1,6 +1,6 @@
 # Programs and libraries that Linux loads at any address
 
-Linux normally loads most installed programs, and shared libraries, at another address on each start. `readelf -h` shows the type DYN for such a file, and EXEC for a program with fixed addresses. The commands `listing`, `paths` and `check` read files of type DYN, and static programs of type EXEC. For DYN the theorem holds **for every load address**.
+Linux normally loads most installed programs, and shared libraries, at another address on each start. `readelf -h` shows the type DYN for such a file, and EXEC for a program with fixed addresses. The commands `listing`, `paths` and `check` read files of both types. For DYN the theorem holds **for every load address**.
 
 `certify` still refuses these files, so there is no pass. The command `memory` reads them if you put `anywhere` into the description, see [memory.md](memory.md#signed-return-addresses-and-any-load-address). What it refuses, you write by hand, as in the example. A function name with `from` (chapter 1) does not work here yet.
 
@@ -90,3 +90,13 @@ These are the words for `unset`. Change the names, the number of instructions an
 > *Not covered:* a call that runs other code. That can happen if Linux starts another loader, if the loader takes another library of the same name, or if another file takes over the name `unset`.
 
 If the file is built for BTI, add under *Not covered*: "a call through a function pointer or through the loader's table".
+
+## A program with fixed addresses that uses shared libraries
+
+`gcc -no-pie` without `-static` makes such a program: `readelf -h` shows the type EXEC, and `readelf -lW` shows INTERP and DYNAMIC. Its own code always stands at the same address, so nothing on this page about the load address applies: write the statement as for a static program. `listing`, `paths`, `memory` and `check` take the file without another option.
+
+- **Trusted, not proved:** the loader of Linux leaves this program at its addresses, and before the start it writes only to the places that the file itself names. The commands read all these places, and refuse if one of them lies in code or if they don't know an entry. `check` says this in its answer.
+- **Not covered:** a process in which other code makes the pages of this function writable and changes them. Start functions of the program and its libraries, files from `LD_PRELOAD` or `LD_AUDIT`, and a debugger could do that. And if another file takes over the name of your function, a library that calls it by name can run other code.
+- **Calls of other libraries aren't covered.** `paths` leaves out the ways to such a call and names the function, for example `puts`. If you use `--callee` for other calls, give `--never puts`, too. Your statement must exclude these runs by a condition, or your proof must show that the branch is not taken. `--callee` and `--library` don't take such a function: its code is not in this file. Without these options `check` does not refuse because of such a call; it only says that the code of `puts` was not compared.
+- **The stack guard** of such a program stands in another library. There is no claim for it yet.
+- **Variables** stand at fixed addresses, as in a static program, also one of a library that the linker has copied into the program, such as `environ`. Your statement must name the address and the contents.
