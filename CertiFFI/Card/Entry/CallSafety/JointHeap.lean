@@ -51,11 +51,13 @@ theorem Own.Tidy.back (d : own.Tidy h) (p : BitVec 64) : (own.reclaim p).Tidy h 
     · exact d.apart a i p j x.1 g x.2 r b e
   apart a i r j x y := d.apart a i r j x.1 y.1
 
-theorem Own.New.unused (f : other.New k (own.bytes h) (own.given h) t p n m)
+variable {al : Align}
+
+theorem Own.New.unused (f : other.New k (own.bytes h) (own.given h) t p n m al)
     (d : own.Tidy h) (j : Nat) : ¬ own.given h p j :=
   fun g => d.out p j g p (heap_first p (d.pos p j g).2) (f.outOf p (heap_first p f.size.2.1))
 
-theorem Own.New.tidy (f : other.New k (own.bytes h) (own.given h) t p n m)
+theorem Own.New.tidy (f : other.New k (own.bytes h) (own.given h) t p n m al)
     (d : own.Tidy h) : other.Tidy k := by
   have new := f.unused d
   constructor
@@ -82,6 +84,64 @@ theorem Own.New.tidy (f : other.New k (own.bytes h) (own.given h) t p n m)
     · exact d.out r j l u y (f.outOf u x)
     · exact ne rfl
 
+def Own.reclaimAll (own : Own) (ps : List (BitVec 64)) : Own :=
+  { own with bytes := fun h q => own.bytes h q ∨ ∃ p ∈ ps, own.Block h p q
+             given := fun h r m => own.given h r m ∧ r ∉ ps }
+
+theorem Own.Tidy.backAll (d : own.Tidy h) (ps : List (BitVec 64)) :
+    (own.reclaimAll ps).Tidy h where
+  pos a j x := d.pos a j x.1
+  one a i j x y := d.one a i j x.1 y.1
+  out a i x r b := by
+    rintro (l | ⟨p,mp,j,g,e⟩)
+    · exact d.out a i x.1 r b l
+    · exact d.apart a i p j x.1 g (fun eq => x.2 (eq.symm ▸ mp)) r b e
+  apart a i r j x y := d.apart a i r j x.1 y.1
+
+variable {fresh : List (BitVec 64 × Nat × Nat)} {align : Nat}
+
+theorem Own.NewAll.first (f : other.NewAll k (own.bytes h) (own.given h) t align fresh)
+    {b} (mb : b ∈ fresh) : Claim.bytes b.1 b.2.2 b.1 :=
+  heap_first _ (Nat.le_trans (f.each b mb).2.1 (f.each b mb).2.2.1)
+
+theorem Own.NewAll.unused (f : other.NewAll k (own.bytes h) (own.given h) t align fresh)
+    (d : own.Tidy h) {b} (mb : b ∈ fresh) (j : Nat) : ¬ own.given h b.1 j :=
+  fun g => d.out _ _ g _ (heap_first _ (d.pos _ _ g).2)
+    ((f.each b mb).2.2.2.2.2.1 _ (f.first mb)).1
+
+theorem Own.NewAll.tidy (f : other.NewAll k (own.bytes h) (own.given h) t align fresh)
+    (d : own.Tidy h) : other.Tidy k := by
+  let R := fun (a b : BitVec 64 × Nat × Nat) =>
+    a = b ∨ ∀ q, Claim.bytes a.1 a.2.2 q → ¬ Claim.bytes b.1 b.2.2 q
+  have pair : ∀ ⦃a⦄, a ∈ fresh → ∀ ⦃b⦄, b ∈ fresh → R a b :=
+    List.Pairwise.forall_of_forall_of_flip (R := R) (fun _ _ => .inl rfl)
+      (f.apart.imp fun r => .inr r) (f.apart.imp fun r => .inr fun q x y => r q y x)
+  constructor
+  · intro a j g
+    rcases (f.given a j).mp g with x | ⟨b,mb,rfl,rfl⟩
+    · exact d.pos a j x
+    · exact ⟨(f.each _ mb).1,Nat.le_trans (f.each _ mb).2.1 (f.each _ mb).2.2.1⟩
+  · intro a i j b e
+    rcases (f.given a i).mp b with x | ⟨u,mu,rfl,rfl⟩ <;>
+      rcases (f.given _ j).mp e with y | ⟨v,mv,eq,rfl⟩
+    · exact d.one _ _ _ x y
+    · exact f.unused d mv _ (eq.symm ▸ x) |>.elim
+    · exact f.unused d mu _ y |>.elim
+    · rcases pair mu mv with rfl | sep
+      · rfl
+      · exact (sep _ (f.first mu) (eq ▸ f.first mv)).elim
+  · intro a i b r x l
+    rcases (f.given a i).mp b with g | ⟨u,mu,rfl,rfl⟩
+    · exact d.out a i g r x ((f.bytes r).mp l).1
+    · exact ((f.bytes r).mp l).2 ⟨u,mu,x⟩
+  · intro a i r j b e ne q x y
+    rcases (f.given a i).mp b with g | ⟨u,mu,rfl,rfl⟩ <;>
+      rcases (f.given r j).mp e with l | ⟨v,mv,rfl,rfl⟩
+    · exact d.apart _ _ _ _ g l ne q x y
+    · exact d.out _ _ g q x ((f.each v mv).2.2.2.2.2.1 q y).1
+    · exact d.out _ _ l q y ((f.each u mu).2.2.2.2.2.1 q x).1
+    · exact (pair mu mv).elim (fun eq => ne (congrArg Prod.fst eq)) (fun sep => sep q x y)
+
 theorem Own.GoesOn.tidy (go : own.GoesOn h c o) (d : own.Tidy h) : own.Tidy (c :: h) := by
   cases o with
   | quiet => exact d.same go
@@ -101,6 +161,10 @@ theorem Own.GoesOn.tidy (go : own.GoesOn h c o) (d : own.Tidy h) : own.Tidy (c :
       · exact d.same s
       · exact Own.New.tidy (own := own.reclaim (arg 64 c.first r)) f (d.back _)
 
+    | told may align =>
+      obtain ⟨_,_,⟨_,_,f⟩,_⟩ := go
+      exact Own.NewAll.tidy (own := own.reclaimAll c.dealt.gone) f (d.backAll _)
+
 def Own.Within (own : Own) (h : History) : Prop := ∀ q, own.bytes h q → own.whole q
 
 theorem Own.Starts.iff (st : own.Starts bs) (q : BitVec 64) :
@@ -118,6 +182,15 @@ theorem Own.Tidy.block_whole (d : own.Tidy h) (due : p = 0 ∨ own.Ours h p)
   rcases due with e | ⟨j, l, w⟩
   · exact absurd e (d.pos p i g).1
   · exact w q (d.one p i j g l ▸ x)
+
+theorem Own.Within.reclaimAll (w : own.Within h) (d : own.Tidy h)
+    {may : List Place} (due : own.OwesBlock h c.first (.system (.told may align)))
+    (places : ∀ p ∈ c.dealt.gone, p ≠ 0#64 ∧ ∃ x ∈ may, x.address c.first = p) :
+    (own.reclaimAll c.dealt.gone).Within h := by
+  rintro q (lib|⟨p,mp,b⟩)
+  · exact w q lib
+  · obtain ⟨_,x,mx,rfl⟩ := places p mp
+    exact d.block_whole (due.1 x mx) b
 
 theorem Own.GoesOn.within (go : own.GoesOn h c o) (d : own.Tidy h) (w : own.Within h)
     (due : own.OwesBlock h c.first o) : own.Within (c :: h) := by
@@ -140,6 +213,10 @@ theorem Own.GoesOn.within (go : own.GoesOn h c o) (d : own.Tidy h) (w : own.With
       rcases go with ⟨_, s, _⟩ | ⟨⟨_, f⟩, _⟩
       · exact same s
       · exact fun q b => ((f.bytes q).mp b).1.elim (w q) (d.block_whole due.2)
+
+    | told may align =>
+      obtain ⟨_,places,⟨_,_,f⟩,_⟩ := go
+      exact fun q b => w.reclaimAll (c := c) (align := align) d due places q ((f.bytes q).mp b).1
 
 variable {H : Header} {a : Assumption} {E : Env}
 
@@ -165,8 +242,8 @@ theorem Header.InOrder.within (ok : H.InOrder own h) (start : own.Tidy [])
     exact go.within (prev.tidy start) (ih prev) due
 
 theorem Header.mine_cons (hit : H.assumed[c.number]? = some a) :
-    H.mine bs (c :: h) = a.outside.handsOut c.first c.back ++
-      (H.mine bs h).filter (fun b => !(a.outside.takesBack c.first c.back).contains b.1) := by
+    H.mine bs (c :: h) = c.new a.outside ++
+      (H.mine bs h).filter (fun b => !(c.gone a.outside).contains b.1) := by
   simp only [Header.mine, Header.news, Header.still, Header.took, hit, List.append_assoc,
     List.filter_append, List.filter_filter, List.contains_append, Bool.not_or]
 
@@ -205,7 +282,7 @@ theorem Own.Accounted.remove (l : own.Accounted h bs) (p : BitVec 64) :
   obtain ⟨j, le, low, g, w⟩ := l.given b mem
   exact ⟨j, le, low, ⟨g, by simpa using ne⟩, w⟩
 
-theorem Own.New.add (f : other.New k (own.bytes h) (own.given h) t p n m)
+theorem Own.New.add (f : other.New k (own.bytes h) (own.given h) t p n m al)
     (d : own.Tidy h) (l : own.Accounted h bs) (w : own.Within h)
     (eq : other.whole = own.whole) : other.Accounted k ((p, n) :: bs) := by
   have tail : other.Accounted k bs := l.keep eq fun a j g => (f.given a j).mpr (.inl g)
@@ -226,27 +303,62 @@ theorem Own.New.add (f : other.New k (own.bytes h) (own.given h) t p n m)
 theorem filter_all_blocks (bs : List (BitVec 64 × Nat)) : bs.filter (fun _ => true) = bs :=
   List.filter_eq_self.mpr fun _ _ => rfl
 
+theorem Own.Accounted.removeAll (l : own.Accounted h bs) (ps : List (BitVec 64)) :
+    (own.reclaimAll ps).Accounted h (bs.filter fun b => !ps.contains b.1) := by
+  refine ⟨?_, (List.filter_sublist.map Prod.fst).nodup l.once⟩
+  intro b mem
+  obtain ⟨mem, ne⟩ := List.mem_filter.mp mem
+  obtain ⟨j, le, low, g, w⟩ := l.given b mem
+  exact ⟨j, le, low, ⟨g, by simpa using ne⟩, w⟩
+
+theorem Own.NewAll.add (f : other.NewAll k (own.bytes h) (own.given h) t align fresh)
+    (d : own.Tidy h) (l : own.Accounted h bs) (w : own.Within h)
+    (eq : other.whole = own.whole) :
+    other.Accounted k (fresh.map (fun b => (b.1,b.2.1)) ++ bs) := by
+  constructor
+  · intro b mem
+    rcases List.mem_append.mp mem with m | m
+    · obtain ⟨u,mu,rfl⟩ := List.mem_map.mp m
+      obtain ⟨_,_,le,low,_,inside,_⟩ := f.each u mu
+      refine ⟨_,le,low,(f.given _ _).mpr (.inr ⟨u,mu,rfl,rfl⟩),?_⟩
+      rw [eq]
+      exact fun q x => w q (inside q x).1
+    · exact (l.keep eq fun p j g => (f.given p j).mpr (.inl g)).given b m
+  · rw [List.map_append, List.map_map, List.nodup_append]
+    refine ⟨?_,l.once,?_⟩
+    · rw [List.Nodup, List.pairwise_map]
+      apply List.Pairwise.imp_of_mem _ f.apart
+      intro a b ma mb sep same
+      change a.1 = b.1 at same
+      exact sep _ (f.first ma) (same.symm ▸ f.first mb)
+    · intro p mp r mr same
+      obtain ⟨u,mu,rfl⟩ := List.mem_map.mp mp
+      obtain ⟨v,mv,rfl⟩ := List.mem_map.mp mr
+      obtain ⟨j,_,_,g,_⟩ := l.given v mv
+      change u.1 = v.1 at same
+      exact f.unused d mu _ (same.symm ▸ g)
+
 theorem Own.GoesOn.accounted (go : own.GoesOn h c o) (d : own.Tidy h) (w : own.Within h)
     (due : own.OwesBlock h c.first o) (l : own.Accounted h bs) :
-    own.Accounted (c :: h) (o.handsOut c.first c.back ++
-      bs.filter (fun b => !(o.takesBack c.first c.back).contains b.1)) := by
+    own.Accounted (c :: h) (c.new o ++
+      bs.filter (fun b => !(c.gone o).contains b.1)) := by
   cases o with
-  | quiet => simpa [filter_all_blocks, Outside.handsOut, Outside.takesBack] using l.same go
+  | quiet => simpa [filter_all_blocks, Call.new, Call.gone, Outside.handsOut, Outside.takesBack] using l.same go
   | system b =>
     cases b with
-    | none => simpa [filter_all_blocks, Outside.handsOut, Outside.takesBack] using l.same go
+    | none => simpa [filter_all_blocks, Call.new, Call.gone, Outside.handsOut, Outside.takesBack] using l.same go
     | gives z =>
       rcases go with ⟨e, s⟩ | ⟨_, f⟩
-      · simpa [filter_all_blocks, Outside.handsOut, Outside.takesBack, e] using l.same s
-      · simpa [filter_all_blocks, Outside.handsOut, Outside.takesBack, f.some] using f.add d l w rfl
+      · simpa [filter_all_blocks, Call.new, Call.gone, Outside.handsOut, Outside.takesBack, e] using l.same s
+      · simpa [filter_all_blocks, Call.new, Call.gone, Outside.handsOut, Outside.takesBack, f.some] using f.add d l w rfl
     | takes r =>
       by_cases e : arg 64 c.first r = 0
-      · simpa [filter_all_blocks, Outside.handsOut, Outside.takesBack, e] using l.same (go.1 e)
-      · simp only [Outside.handsOut, Outside.takesBack, ite_eq_right e, List.nil_append]
+      · simpa [filter_all_blocks, Call.new, Call.gone, Outside.handsOut, Outside.takesBack, e] using l.same (go.1 e)
+      · simp only [Call.new, Call.gone, Outside.handsOut, Outside.takesBack, ite_eq_right e, List.nil_append]
         exact (l.remove _).keep rfl fun p j => ((go.2 e).2 p j).mpr
     | moves r z =>
       rcases go with ⟨e, s, _⟩ | ⟨⟨_, f⟩, _⟩
-      · simpa [filter_all_blocks, Outside.handsOut, Outside.takesBack, e] using l.same s
+      · simpa [filter_all_blocks, Call.new, Call.gone, Outside.handsOut, Outside.takesBack, e] using l.same s
       · have w' : (own.reclaim (arg 64 c.first r)).Within h :=
           fun q x => x.elim (w q) (d.block_whole due.2)
         have add := Own.New.add (own := own.reclaim (arg 64 c.first r)) f
@@ -258,11 +370,18 @@ theorem Own.GoesOn.accounted (go : own.GoesOn h c o) (d : own.Tidy h) (w : own.W
             obtain ⟨j, _, _, g, _⟩ := l.given b mem
             simpa [zero] using (d.pos _ _ g).1
           rw [clear] at add
-          simpa [filter_all_blocks, Outside.handsOut, Outside.takesBack, f.some, zero] using add
+          simpa [filter_all_blocks, Call.new, Call.gone, Outside.handsOut, Outside.takesBack, f.some, zero] using add
         · have nz : arg 64 c.back 0 ≠ 0 := f.some
-          simp only [Outside.handsOut, Outside.takesBack, ite_eq_right nz,
+          simp only [Call.new, Call.gone, Outside.handsOut, Outside.takesBack, ite_eq_right nz,
             ite_eq_right (not_or_intro nz zero), List.singleton_append]
           exact add
+
+    | told may align =>
+      obtain ⟨_,places,⟨xs,eq,f⟩,_⟩ := go
+      have add := Own.NewAll.add (own := own.reclaimAll c.dealt.gone) f
+        (d.backAll _) (l.removeAll _) (w.reclaimAll (c := c) (align := align) d due places) rfl
+      rw [eq] at add
+      exact add
 
 theorem Header.InOrder.mine (ok : H.InOrder own h) (heap : HeapGiven own E bs)
     (st : own.Starts bs) : own.Accounted h (H.mine bs h) := by
@@ -365,7 +484,7 @@ theorem Own.GoesOn.taken (go : own.GoesOn h c o)
   | quiet => cases took
   | system b =>
     cases b with
-    | none | gives => cases took
+    | none | gives | told => cases took
     | takes r =>
       simp only [Outside.takesBack] at took
       split at took
@@ -390,7 +509,7 @@ theorem Own.OwesBlock.taken (due : own.OwesBlock h c.first o)
   | quiet => cases took
   | system b =>
     cases b with
-    | none | gives => cases took
+    | none | gives | told => cases took
     | takes r =>
       simp only [Outside.takesBack] at took
       split at took
@@ -420,7 +539,13 @@ theorem scope_taken (away : AwayOr own size s bs all) (heap : HeapGiven own E bs
   have d := ok.tidy heap.tidy
   have whole := d.block_whole (.inr (due.taken took)) old
   have b := (scope_split away mem).resolve_left (fun no => no whole)
-  rw [Header.mine_cons hit] at b
+  have pair : c.new a.outside = a.outside.handsOut c.first c.back ∧
+      c.gone a.outside = a.outside.takesBack c.first c.back := by
+    generalize a.outside = o at took ⊢
+    cases o with
+    | quiet => exact ⟨rfl,rfl⟩
+    | system z => cases z <;> first | exact ⟨rfl,rfl⟩ | cases took
+  rw [Header.mine_cons hit, pair.1, pair.2] at b
   obtain ⟨r, mr, x⟩ := b
   rcases List.mem_append.mp mr with fresh | kept
   · exact ⟨r, fresh, x⟩
@@ -544,8 +669,8 @@ theorem Own.shift_steady (steady : ∀ h k, own.Same (h ++ h₀) (k ++ h₀)) :
   fun h k => steady (h.map (renumber number)) (k.map (renumber number))
 
 theorem Own.shift_new {L : BitVec 64 → Prop} {G : BitVec 64 → Nat → Prop}
-    (f : own.New (joined number h₀ h) L G t p n m) :
-    (Own.shift number h₀ own bs).New h L G t p n m :=
+    (f : own.New (joined number h₀ h) L G t p n m al) :
+    (Own.shift number h₀ own bs).New h L G t p n m al :=
   ⟨f.some, f.size, f.aligned, f.outOf, f.notErrno, f.bytes, f.given, f.usable⟩
 
 theorem Own.GoesOn.shift
@@ -564,6 +689,10 @@ theorem Own.GoesOn.shift
       rcases go with fail | ⟨⟨m, f⟩, copied⟩
       · exact .inl fail
       · exact .inr ⟨⟨m, Own.shift_new (h := c :: h) f⟩, copied⟩
+
+    | told may align =>
+      obtain ⟨nd,places,⟨xs,eq,f⟩,saved⟩ := go
+      exact ⟨nd,places,⟨xs,eq,⟨f.each,f.apart,f.bytes,f.given⟩⟩,saved⟩
 
 def ExtendsPlan (plan plan' : AccessPlan) : Prop :=
   ∀ p x, plan p = some x → plan' p = some x
@@ -621,16 +750,22 @@ def Heap.put (L : Heap) (p : BitVec 64) : Heap where
 
 def Heap.get (L : Heap) (p : BitVec 64) (m : Nat) : Heap where
   bytes q := L.bytes q ∧ ¬ Claim.bytes p m q
-  given r j := L.given r j ∨ (r = p ∧ j = m)
+  given r j := L.given r j ∨ (r = p ∧ j = m ∧ 1 ≤ m)
+
+def Heap.putAll (L : Heap) (ps : List (BitVec 64)) : Heap where
+  bytes q := L.bytes q ∨ ∃ p ∈ ps, ∃ m, L.given p m ∧ Claim.bytes p m q
+  given p m := L.given p m ∧ p ∉ ps
 
 def Heap.next (L : Heap) (c : Call) (m : Nat) : Outside → Heap
   | .quiet | .system .none => L
-  | .system (.gives _) =>
+  | .system (.gives ..) =>
     if arg 64 c.back 0 = 0 then L else L.get (arg 64 c.back 0) m
   | .system (.takes r) =>
     if arg 64 c.first r = 0 then L else L.put (arg 64 c.first r)
-  | .system (.moves r _) =>
+  | .system (.moves r _ _) =>
     if arg 64 c.back 0 = 0 then L else (L.put (arg 64 c.first r)).get (arg 64 c.back 0) m
+
+  | .system (.told ..) => L.putAll c.dealt.gone
 
 def Heap.after (start : Heap) (size : History → Nat) (kind : Nat → Outside) : History → Heap
   | [] => start
@@ -638,7 +773,7 @@ def Heap.after (start : Heap) (size : History → Nat) (kind : Nat → Outside) 
 
 def Heap.owner (start : Heap) (size : History → Nat) (kind : Nat → Outside)
     (errno : BitVec 64) (handed : List (BitVec 64 × Nat))
-    (comes : History → State → State → Prop) : Own where
+    (comes : History → State → State → Dealt → Prop) : Own where
   bytes h := (start.after size kind h).bytes
   given h := (start.after size kind h).given
   errno := errno
@@ -646,29 +781,35 @@ def Heap.owner (start : Heap) (size : History → Nat) (kind : Nat → Outside)
   comes := comes
 
 /-- Conditions on the result alone, without the equations for the next heap. -/
-structure Heap.Fits (L : Heap) (errno : BitVec 64) (t : State) (n m : Nat) : Prop where
+structure Heap.Fits (L : Heap) (errno : BitVec 64) (t : State) (n m : Nat) (align : Align := .c) : Prop where
   size : n ≤ m ∧ 1 ≤ m ∧ (arg 64 t 0).toNat + m ≤ 2^55
-  aligned : ∀ a ∈ [1, 2, 4, 8, 16], a ≤ n → (arg 64 t 0).toNat % a = 0
+  aligned : align.holds (arg 64 t 0).toNat n
   outOf : ∀ q, Claim.bytes (arg 64 t 0) m q → L.bytes q
   notErrno : ∀ q, Claim.bytes (arg 64 t 0) m q → ¬ Claim.bytes errno 4 q
   usable : Usable t (arg 64 t 0) n
 
 def Heap.Allowed (L : Heap) (errno : BitVec 64) (c : Call) (m : Nat) : Outside → Prop
-  | .system (.gives z) =>
-    arg 64 c.back 0 ≠ 0 → L.Fits errno c.back (z.of c.first) m
-  | .system (.moves r z) =>
+  | .system (.gives z al) =>
+    arg 64 c.back 0 ≠ 0 → L.Fits errno c.back (z.of c.first) m al
+  | .system (.moves r z al) =>
     let old := arg 64 c.first r
     if arg 64 c.back 0 = 0 then
       let block := fun q => ∃ j, L.given old j ∧ Claim.bytes old j q
       StaysFor block c.first c.back ∧ ∀ q, block q → (memory c.first q).isSome = true → memory c.back q = memory c.first q
     else
-      (L.put old).Fits errno c.back (z.of c.first) m ∧
+      (L.put old).Fits errno c.back (z.of c.first) m al ∧
       ∀ j, L.given old j → ∀ i < min j (z.of c.first), (memory c.first (old + BitVec.ofNat 64 i)).isSome = true →
         memory c.back (arg 64 c.back 0 + BitVec.ofNat 64 i) = memory c.first (old + BitVec.ofNat 64 i)
+  | .system (.told may _) =>
+    c.dealt.new = [] ∧ c.dealt.gone.Nodup ∧
+    (∀ p ∈ c.dealt.gone, p ≠ 0#64 ∧ ∃ x ∈ may, x.address c.first = p) ∧
+    ∀ x ∈ may, x.address c.first ∉ c.dealt.gone →
+      let block := fun q => ∃ j, L.given (x.address c.first) j ∧ Claim.bytes (x.address c.first) j q
+      StaysFor block c.first c.back ∧ ∀ q, block q → (memory c.first q).isSome = true → memory c.back q = memory c.first q
   | _ => True
 
 variable {start : Heap} {measure : History → Nat} {kind : Nat → Outside}
-  {errno : BitVec 64} {comes : History → State → State → Prop}
+  {errno : BitVec 64} {comes : History → State → State → Dealt → Prop}
 
 theorem Heap.starts : (start.owner measure kind errno bs comes).Starts bs := by
   cases bs with
@@ -685,17 +826,16 @@ theorem Heap.goesOn
   have same (e : start.after measure kind (c :: h) = L) : u.Same h (c :: h) := by
     unfold Own.Same
     simp only [u, Heap.owner, e, L, iff_self, implies_true, and_self]
-  have new {A : Heap} {n : Nat} (nz : arg 64 c.back 0 ≠ 0)
-      (f : A.Fits errno c.back n (measure (c :: h)))
+  have new {alignment : Align} {A : Heap} {n : Nat} (nz : arg 64 c.back 0 ≠ 0)
+      (f : A.Fits errno c.back n (measure (c :: h)) alignment)
       (e : start.after measure kind (c :: h) = A.get (arg 64 c.back 0) (measure (c :: h))) :
-      u.New (c :: h) A.bytes A.given c.back (arg 64 c.back 0) n (measure (c :: h)) := by
+      u.New (c :: h) A.bytes A.given c.back (arg 64 c.back 0) n (measure (c :: h)) alignment := by
     refine ⟨nz, f.size, f.aligned, f.outOf, f.notErrno, ?_, ?_, f.usable⟩
     · intro q
       simp only [u, Heap.owner, e]
       exact Iff.rfl
     · intro p j
-      simp only [u, Heap.owner, e]
-      exact Iff.rfl
+      simp only [u, Heap.owner, e, Heap.get, f.size.2.1, and_true]
   cases e : kind c.number with
   | quiet => exact same (by rw [Heap.after, e]; rfl)
   | system b =>
@@ -726,6 +866,14 @@ theorem Heap.goesOn
         exact .inl ⟨ret, same (by rw [Heap.after, e, Heap.next, ite_eq_left ret]), allowed⟩
       · simp only [Heap.Allowed, ite_eq_right ret] at allowed
         exact .inr ⟨⟨_, new ret allowed.1 (by rw [Heap.after, e, Heap.next, ite_eq_right ret])⟩, allowed.2⟩
+
+    | told may align =>
+      obtain ⟨empty,nd,places,saved⟩ := allowed
+      refine ⟨nd,places,⟨[],empty.symm,?_,?_,?_,?_⟩,saved⟩
+      · simp
+      · simp
+      · simp [Heap.owner, Heap.after, e, Heap.next, Heap.putAll, Own.Block]
+      · simp [Heap.owner, Heap.after, e, Heap.next, Heap.putAll]
 
 namespace FourBlocks
 open CertiFFI.Card.Rules.Release.Export
@@ -764,11 +912,11 @@ def pool : Heap where
 def operation (i : Nat) : Outside :=
   if i = 0 then .system (.gives (.reg 0)) else .system (.takes 0)
 
-def library : Own := pool.owner (fun _ => 64) operation 4352 [] (fun _ _ _ => True)
+def library : Own := pool.owner (fun _ => 64) operation 4352 [] (fun _ _ _ _ => True)
 
-def alloc : Call := ⟨0, state 1, state 4096⟩
-def fail : Call := ⟨0, state 1, state 0⟩
-def release : Call := ⟨1, state 4096, state 0⟩
+def alloc : Call := ⟨0, state 1, state 4096, .none⟩
+def fail : Call := ⟨0, state 1, state 0, .none⟩
+def release : Call := ⟨1, state 4096, state 0, .none⟩
 
 theorem initial : library.Tidy [] := by
   exact ⟨fun _ _ h => False.elim h, fun _ _ _ h => False.elim h,
@@ -823,7 +971,7 @@ theorem give_new {h : History} (d : library.Tidy h) (go : library.GoesOn h alloc
   have sizeEq : library.given (alloc :: h) 4096 64 := by
     change (pool.after (fun _ => 64) operation (alloc :: h)).given 4096 64
     rw [Heap.after, show operation alloc.number = .system (.gives (.reg 0)) from rfl, Heap.next, ite_eq_right (by decide +kernel : arg 64 alloc.back 0 ≠ 0)]
-    exact .inr ⟨rfl, rfl⟩
+    exact .inr ⟨rfl, rfl, by decide⟩
   rcases go with ⟨e, _⟩ | ⟨j, f⟩
   · exact absurd e (by decide +kernel)
   · have assigned := (f.given _ _).mpr (.inr ⟨rfl, rfl⟩)
@@ -832,8 +980,8 @@ theorem give_new {h : History} (d : library.Tidy h) (go : library.GoesOn h alloc
     exact f
 
 theorem returns (h : History) (x : BitVec 64) :
-    Returns (operation 0) machine (state 1) (state x) library h :=
-  ⟨⟨rfl, rfl⟩, trivial⟩
+    Returns (operation 0) machine (state 1) (state x) .none library h :=
+  ⟨⟨rfl, rfl⟩, trivial, rfl⟩
 
 open IsaWitness.Release.Export IsaWitness.Std.Translate
 open IsaWitness.Std.UserView
@@ -910,13 +1058,26 @@ open FourBlocks in
 theorem malloc_can_give :
     ∃ (u : Own) (E : Env) (c : Call), u.Starts [] ∧ HeapGiven u E [] ∧
       arg 64 c.first 0 = 1 ∧ arg 64 c.back 0 = 4096 ∧
-      Returns (.system (.gives (.reg 0))) E c.first c.back u [] ∧
+      Returns (.system (.gives (.reg 0))) E c.first c.back c.dealt u [] ∧
       Kept (.system (.gives (.reg 0))) false .last (Known.contract u [] .malloc) E 0 c.first c.back u [] ∧
       u.GoesOn [] c (.system (.gives (.reg 0))) ∧ u.Tidy [c] ∧
       u.New [c] (u.bytes []) (u.given []) c.back (arg 64 c.back 0) 1 64 := by
   have one := give (h := []) first_available
   exact ⟨library, machine, alloc, Heap.starts, reach, rfl, rfl, returns [] 4096, kept [] 4096,
     one, one.tidy initial, give_new initial one⟩
+
+/-- Each start that meets the conditions of the claim has the premise `Bounded` of `OwnExists` and `OwnGives`. -/
+theorem bounded_of_heap {H : Header} {own : Own} {E : Env} {bs : List (BitVec 64 × Nat)}
+    (heap : HeapGiven own E bs) (st : own.Starts bs) : Bounded H own := by
+  intro _ _ _ p m g whole
+  have first := heap_first p (heap.tidy.pos p m g).2
+  rcases (st.iff p).mp whole with lib | ⟨b,mb,block⟩
+  · exact (heap.tidy.out _ _ g _ first lib).elim
+  · have eq := heap.tidy.same_start (p := p) (q := p) ⟨m,g,first⟩ block
+    obtain ⟨_,j,_,low,gj⟩ := heap.given b mb
+    subst p
+    rw [heap.tidy.one _ _ _ g gj]
+    exact low
 
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

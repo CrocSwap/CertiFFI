@@ -25,8 +25,8 @@ theorem retAll {h : History} {c : Library.Contract} {n : Nat}
     (way : Library.Way (Library.Until E v) 1 v t) (back : Library.Back c E n v t) :
     Behaves .quiet false .call c E n v Own.none h := by
   have ret : Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t := ⟨back.ready.1, back.sp⟩
-  refine ⟨⟨t, ret, 1, way⟩, ?_⟩
-  rintro d ⟨home, k, other⟩
+  refine ⟨⟨t, .none, ⟨ret, 1, way⟩, rfl⟩, ?_⟩
+  rintro d _ ⟨⟨home, k, other⟩, _⟩
   obtain ⟨_,_,_,p,_,a⟩ := way 0 (OSWitness.Standard.v1QuietK 0 0)
   obtain ⟨_,_,_,q,_,b⟩ := other 0 (OSWitness.Standard.v1QuietK 0 0)
   obtain rfl := (Library.first_unique p q a b (.inl ret) (.inl home)).1
@@ -74,7 +74,7 @@ theorem realPointer {base : BitVec 64} (good : E.Safe) (det : CodeDet E.code)
     have w : Walks (seeReset s) (seeReset v) := walk
     have lr : v.regs.gpr[30] = base + BitVec.ofNat 64 0x5b8 + 4#64 := by rw [c.link,here.1]
     refine ⟨leaf good det codeAt (c.there.at_ (w.unguarded page)) due.home (by rw [lr]; exact ne),?_⟩
-    exact fun _ _ => ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩
+    exact fun _ _ _ => ⟨⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩, trivial⟩
 end
 
 namespace Concrete

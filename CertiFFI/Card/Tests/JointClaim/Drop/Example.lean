@@ -94,7 +94,7 @@ def begin_ : Own where
   errno := 0x100000040#64
   given := fun _ p m => p = 0x100000020#64 ∧ m = 16
   whole := fun q => bytes 0x100000040#64 4 q ∨ bytes 0x100000020#64 16 q
-  comes := fun _ _ _ => False
+  comes := fun _ _ _ _ => False
 theorem lies {a n : Nat} {q : BitVec 64} (small : a + n < 2^64) : bytes (BitVec.ofNat 64 a) n q → a ≤ q.toNat ∧ q.toNat < a + n := by
   rintro ⟨i, hi, rfl⟩
   rw [← BitVec.ofNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega
@@ -132,7 +132,7 @@ theorem fits : ∃ own, Fits own := by
       cases List.mem_singleton.mp mem
       have e : release.entry.start base first = 0x80030000#64 := target
       rw [e]; exact ⟨⟨_, ret_code⟩, fun _ => apart⟩)
-    distinct (fun _ => tidy) (fun i hi => ⟨i, hi, rfl⟩)
+    (by intro a mem; cases List.mem_singleton.mp mem; intro bad; cases bad) distinct (fun _ => tidy) (fun i hi => ⟨i, hi, rfl⟩)
   exact ⟨own, e, w, b, g, fun touch => (h touch).1 nofun⟩
 
 variable {own : Own}
@@ -205,7 +205,7 @@ theorem ordinary : Ordinary header.blocks header.arrays first held.blocks held.a
 /-- ONE call in which all premises hold, the struct is there, and `release` is really called with a block. -/
 theorem call {full : Bool} {used_ : Option Nat} (which : used_ = none ∨ used_ = some 0) : Joint.Example header .anywhere full used_ none models allowed (fun _ _ => 64) 64 (exactly value) handed := by
   obtain ⟨own, f⟩ := fits
-  refine ⟨base, accessPlan base, machine, first, own, (), held, ⟨by decide, by decide⟩, loaded_, safe, det, entered, by decide, link, ⟨[⟨0, 0, 0, 0, none⟩], over [0x100000020#64], nofun, rfl, trivial⟩, nofun, nofun, nofun,
+  refine ⟨base, accessPlan base, machine, first, own, (), held, ⟨by decide, by decide⟩, loaded_, safe, det, entered, by decide, link, ⟨[⟨0, 0, 0, 0, none, .none, []⟩], over [0x100000020#64], nofun, rfl, trivial⟩, nofun, nofun, nofun,
     ⟨fun _ => f.holds _, trivial⟩, ?_, ?_, ⟨nofun, nofun, trivial, trivial, nofun, ⟨box_given, trivial⟩, trivial, trivial, trivial, trivial, trivial, trivial⟩, ?_, by rw [stackPointer]; decide, fun _ => room_, rfl, ?_,
     fun _ => ?_, nofun, ?_, fun _ => ⟨nofun, ?_⟩, fun _ => ⟨?_, fun i hi => ?_⟩, fun _ => ⟨?_, only⟩, fun _ => ⟨?_, ordinary, trivial, trivial, nofun⟩, nofun, distinct⟩
   · intro k e

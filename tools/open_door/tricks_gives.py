@@ -54,6 +54,8 @@ def cases(functions):
             "quiet": (stated(second=outside(".quiet")), malloc), "no_blocks": (stated(second=outside(".system .none")), malloc), "takes": (stated(second=outside(".system (.takes 0)")), malloc),
             "moves": (stated(second=outside(".system (.moves 0 (.reg 1))")), closed),
             "strlen_gives": (stated(first=outside(".system (.gives (.reg 0))")), closed),
+            "aligned": (stated(second=outside(".system (.gives (.reg 0) (.every 16))")), malloc),
+            "own_allocator": (stated(first={"says": ".library (.allocator (.gives (.reg 0) (.every 16)) false)", "outside": ".system (.gives (.reg 0) (.every 16))"}), r"`\.library \(\.allocator \.\.\.\)` for strlen is not opened yet"),
             "as_calloc": (stated(contracts=("strlen", "calloc", "memcpy")), r"another contract than that of malloc"),
             "as_free": (stated(contracts=("strlen", "free", "memcpy")), r"another contract than that of malloc"),
             "own_description": (stated(second={"says": f".described {described}"}, models="((), (fun _ _ _ => True), (), ())"), r"gives malloc a description of the author's own, but it is given with --library"),
@@ -75,6 +77,9 @@ def cases(functions):
             "with_a_description": (stated(first={"says": f".described {described}", "outside": ".system .none"}, models=any_), new_from("malloc")),
             "another_taker": (stated(first={"says": f".described {described}", "outside": ".system (.takes 0)"}, models=any_), r"malloc hands out blocks and strlen takes some back\. Nobody has said that both belong to the same allocator"),
             "described_gives": (stated(first={"says": f".described {described}", "outside": ".system (.gives (.reg 0))"}, models=any_), closed),
+            "told": (stated(first={"says": f".described {described}", "outside": ".system (.told [.reg 0] 16)"}, models=any_), r"`outside` of strlen in .*: `\.told` is not opened yet"),
+            "dealing": (stated(first={"says": f".dealing {described} [.reg 0]", "outside": ".system (.told [.reg 0] 16)"}, models="((fun _ _ _ _ => True), (), (), ())"), r"`\.dealing` for strlen is not opened yet"),
+            "one_heap": (stated(first={"says": f".described {described[:-2]}, oneHeap := true }}", "outside": ".system .none"}, models=any_), r"`oneHeap` in the description of strlen in .* is not opened yet"),
         },
     }
 

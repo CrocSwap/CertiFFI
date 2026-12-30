@@ -62,10 +62,10 @@ theorem HeapRest.inner {k room distance : Nat} {f : Far} {next : BitVec 64} {c :
     (hit : fars[k]? = some f) (entry : f.entry = .at_ distance) (aim : f.target = target) (same : f.own = own) (place : Layout.pc base t i ∈ f.places .inner)
     (clear : ∀ q, Library.Lent room out q → ¬ own.whole q) (d : f.outside.allocates = true → own.Tidy h) (within : own.Within h)
     (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .inner (Layout.pc base t i) target h v → Owed E s (.at_ distance) .inner target room v → c.Owes room E v →
-      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) → Behaves f.outside false .inner c E room v own h ∧ ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) → Behaves f.outside false .inner c E room v own h ∧ ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (owes : ∀ v, First origin out v → c.Owes room E v ∧ own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
-    (rest : ∀ v t w, First origin out v → c.Gives v t → own.GoesOn h ⟨k, v, t⟩ f.outside → w.g = t.regs.gpr → w.V = memory t → AfterHeap room out (c.Changes v) w →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) next w) : HeapRest plan E scope fars own Done s origin h (Layout.pc base t i) out := by
+    (rest : ∀ v t record w, First origin out v → c.Gives v t → own.GoesOn h ⟨k, v, t, record⟩ f.outside → w.g = t.regs.gpr → w.V = memory t → AfterHeap room out (c.Changes v) w →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) next w) : HeapRest plan E scope fars own Done s origin h (Layout.pc base t i) out := by
   intro u prev here snap
   obtain ⟨v, moved, log, atV, snapV⟩ := stepB (P := scope h) caller there good det ok here snap
   have regs : v.regs.gpr = out.g := snapV.2.1
@@ -81,11 +81,11 @@ theorem HeapRest.inner {k room distance : Nat} {f : Far} {next : BitVec 64} {c :
   have atPlace : u.regs._PC ∈ f.places .inner := by rw [here.1]; exact place
   have go : Goes E f.entry How.inner.jump f.target u v := by rw [entry, aim]; exact goes
   refine .far (how := .inner) hit (by decide) atPlace go (fun _ => log) (height ▸ below) (by rw [same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   have passed := prev.passed.back (how := .inner) hit (by decide) atPlace go ret
   rw [same] at ret
   have kept : At E v.regs.gpr[30] t ∧ BackSystem c E room v t own h f.outside := by
-    have b := behaves.2 t ret
+    have b := behaves.2 t record ret
     revert b
     cases f.outside with
     | system => exact fun b => ⟨b.1, b.2.1⟩
@@ -95,7 +95,7 @@ theorem HeapRest.inner {k room distance : Nat} {f : Far} {next : BitVec 64} {c :
     rintro q (no | err)
     · exact .inl ⟨fun b => no (within _ b), fun b => no (taken_whole block d b)⟩
     · exact .inr err))
-  refine rest v t ⟨t.regs.gpr, out.sp, none, memory t⟩ first back.gives (update t ret) rfl rfl ⟨rfl, ?_, ?_⟩ t
+  refine rest v t record ⟨t.regs.gpr, out.sp, none, memory t⟩ first back.gives (update t record ret) rfl rfl ⟨rfl, ?_, ?_⟩ t
     ⟨passed, low_trans (low_trans prev.floats (low_run moved)) back.float, go_on⟩ (link ▸ ready) ⟨.refl _, rfl, back.sp.trans height, trivial, fun _ _ => rfl⟩
   · intro j hj ge ne
     refine (back.saved j hj ge ne).trans ?_
@@ -114,10 +114,10 @@ theorem HeapRest.tail {k room distance : Nat} {f : Far} {c : Library.Contract} {
     (hit : fars[k]? = some f) (entry : f.entry = .at_ distance) (aim : f.target = target) (same : f.own = own) (place : Layout.pc base t i ∈ f.places .last)
     (clear : ∀ q, Library.Lent room out q → ¬ own.whole q) (d : f.outside.allocates = true → own.Tidy h) (within : own.Within h)
     (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .last (Layout.pc base t i) target h v → Owed E s (.at_ distance) .last target room v → c.Owes room E v →
-      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) → Behaves f.outside signs .last c E room v own h ∧ ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) → Behaves f.outside signs .last c E room v own h ∧ ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (owes : ∀ v, First origin out v → c.Owes room E v ∧ own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
-    (post : ∀ v t, First origin out v → c.Gives v t → own.GoesOn h ⟨k, v, t⟩ f.outside → AfterHeap room out (c.Changes v) ⟨t.regs.gpr, out.sp, none, memory t⟩ → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → LowFloats s t → StaysFor own.leaves s t →
-      Done (⟨k, v, t⟩ :: h) t) : HeapRest plan E scope fars own Done s origin h (Layout.pc base t i) out := by
+    (post : ∀ v t record, First origin out v → c.Gives v t → own.GoesOn h ⟨k, v, t, record⟩ f.outside → AfterHeap room out (c.Changes v) ⟨t.regs.gpr, out.sp, none, memory t⟩ → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → LowFloats s t → StaysFor own.leaves s t →
+      Done (⟨k, v, t, record⟩ :: h) t) : HeapRest plan E scope fars own Done s origin h (Layout.pc base t i) out := by
   intro u prev here snap
   obtain ⟨v, moved, log, atV, snapV⟩ := stepB (P := scope h) caller there good det ok here snap
   have regs : v.regs.gpr = out.g := snapV.2.1
@@ -132,14 +132,14 @@ theorem HeapRest.tail {k room distance : Nat} {f : Far} {c : Library.Contract} {
   obtain ⟨behaves, update⟩ := assume v ⟨u, prev.passed, here, goes, stays⟩
     ⟨atV, ⟨home, top⟩, by rw [height]; exact stays.budget stack fun q b => .inl (clear q b), by rw [height]; exact level⟩ due changes
   refine .last hit (by rw [here.1]; exact place) (by rw [entry, aim]; exact goes) (fun _ => log) top home (by rw [same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   rw [same] at ret
   have came : Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t := by
     cases o : f.outside with
-    | quiet => rw [o] at ret; exact ret.1
+    | quiet => rw [o] at ret; exact ret.1.1
     | system => rw [o] at ret; exact ret.1
-  have back := kept_last came (behaves.2 t ret)
-  refine post v t first back.gives (update t ret) ⟨rfl, ?_, ?_⟩ (came.1.trans home) (came.2.trans top) (low_trans (low_trans prev.floats (low_run moved)) back.float) (stays.trans (back.stays.weaken ?_))
+  have back := kept_last came (behaves.2 t record ret)
+  refine post v t record first back.gives (update t record ret) ⟨rfl, ?_, ?_⟩ (came.1.trans home) (came.2.trans top) (low_trans (low_trans prev.floats (low_run moved)) back.float) (stays.trans (back.stays.weaken ?_))
   · intro j hj ge ne
     refine (back.saved j hj ge ne).trans ?_
     simp only [regs]

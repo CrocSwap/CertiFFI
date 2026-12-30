@@ -2,11 +2,12 @@
 """Tests of handbook.py without Lean: every Lean file below docs/ stands in its table once, and what it calls red is red."""
 import hashlib
 import pathlib
+import re
 import tempfile
 import unittest
 from unittest import mock
 
-from . import handbook
+from . import check, handbook
 
 
 class Table(unittest.TestCase):
@@ -33,6 +34,17 @@ class Table(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn(end, ("checked", "conditional", None))
                 self.assertFalse(end is None and options)
+
+    def test_a_claim_for_vector_registers_has_a_result(self):
+        """`check` refuses such a function without --result, before Lean starts. The proof names the claim, so the table can be compared without gcc.
+        Not seen: a function with vector instructions whose statement is its own or uses another claim."""
+        claims, seen = re.compile(rf"\b({'|'.join(c.rsplit('.', 1)[1] for c in sorted(check.VECTOR))})\b"), []
+        for name, (_, _, options, callees, end) in handbook.RUNS.items():
+            if end and any(claims.search(f.read_text(encoding="utf-8")) for fn in (name, *callees) for f in (handbook.EXAMPLES / fn).glob("*.lean")):
+                seen.append(name)
+                with self.subTest(name):
+                    self.assertRegex(options, rf"--result ({'|'.join(check.RESULTS)})\b")
+        self.assertIn("copy4", seen)
 
 
 class Order(unittest.TestCase):

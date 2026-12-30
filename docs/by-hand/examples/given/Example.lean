@@ -63,7 +63,7 @@ theorem stack : StackGiven 16 machine start := by
   exact Platform.Linked.byteBudget (d := args) (bytes := page) (sites := sites) (ret := home) 0x80000870#64 writable 8176 16 (by decide) (by decide) (by decide +kernel) rfl
 
 /-- No function is assumed, so nobody asks for the library's memory. -/
-def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ => False, whole := InFootX 0x1000#64 4 }
+def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ _ => False, whole := InFootX 0x1000#64 4 }
 def held : header.Held := ⟨(), (), (), (), (), (), ()⟩
 theorem example_ : Example header .anywhere true none none () (fun _ _ => True) (fun _ _ => 16) 16 (exactly value) := by
   have single : ∀ x : Area, ApartAll [] [x] := by

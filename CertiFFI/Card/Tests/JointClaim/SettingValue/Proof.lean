@@ -220,7 +220,7 @@ theorem works : WorksJoint header ((), ()) 0 allowed (fun _ _ => 544) none (exac
   refine Rest.ends (far := Assumption.far 0 own s strcmp) (more := []) (out := initial s) start (startSnap s) fun low link => ?_
   refine from_entry l good det given same (fun hist v c o w => ?_) (fun out sp => ?_) (fun hist out e => ?_)
   · have b := (assume .call 0x1000081c (List.mem_singleton.mpr rfl) hist v c o ⟨w, trivial⟩ nofun).1
-    exact ⟨b.1, fun t r => ⟨{ (b.2 t r).1 with gives := (b.2 t r).1.gives.1, same := fun q u no far => (b.2 t r).1.same q u (fun c => c.elim no False.elim) far }, (b.2 t r).2⟩⟩
+    exact ⟨b.1, fun t r ret => ⟨{ (b.2 t r ret).1 with gives := (b.2 t r ret).1.gives.1, same := fun q u no far => (b.2 t r ret).1.same q u (fun c => c.elim no False.elim) far }, (b.2 t r ret).2⟩⟩
   · have small := stack.low
     have r := Library.Site.of (F := 32) (room := 512) (library := [strcmpPC]) (target := strcmpPC) (i := 11) (out := out) l good (by decide +kernel) code (List.mem_singleton.mpr rfl) stack sp (by decide) (by decide) (by decide)
     have at11 : Layout.pc image.setting_valuePC listing 11 = callPC := by decide +kernel

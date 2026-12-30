@@ -178,7 +178,7 @@ theorem structs_given : StructsGiven settings machine s0 rows := by
 theorem key_given : ArrayGiven key machine s0 (efgh ++ [0#8]) := text_given (.reg 1) 0x50 a1 efgh rfl (by decide) (by decide) (by decide +kernel)
 
 /-- The library's own memory: four bytes at 0x1000, `errno` in them. -/
-def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, whole := InFootX 0x1000#64 4, comes := fun _ _ _ => False }
+def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, whole := InFootX 0x1000#64 4, comes := fun _ _ _ _ => False }
 def held : header.Held := ⟨(), (efgh ++ [0#8], ()), (), (), (), (rows, ()), ()⟩
 theorem struct_areas : Memory.structAreas s0 [settings] (rows, ()) = [⟨false, 0x100000000#64, 32⟩, ⟨false, 0x100000020#64, 8⟩] := by
   show [(⟨false, arg 64 s0 0, 32⟩ : Area), ⟨false, (settings.at 2).base s0 + BitVec.ofNat 64 0, 8⟩] = _

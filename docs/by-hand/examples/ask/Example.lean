@@ -27,8 +27,8 @@ theorem leafLast {h : History} {base : BitVec 64} (good : E.Safe) (det : CodeDet
   obtain ⟨t, moved, stop, snap, _⟩ := Recorded.stepReturn (plan := fun _ => some (.ret ⟨30⟩,1)) (P := fun _ => False) (v := initial v) good det codeAt (by change (v.regs.gpr[30]).toNat < _; rw [lr]; exact low) lr here (startSnap v) rfl
   have way := retWay moved (fun bad => ne (here.1.symm.trans (bad.trans lr)))
   have ret : Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t := ⟨stop.trans lr.symm, snap.2.2.1⟩
-  refine ⟨⟨t, ret, 1, way⟩, ?_⟩
-  rintro d ⟨home, k, other⟩
+  refine ⟨⟨t, .none, ⟨ret, 1, way⟩, rfl⟩, ?_⟩
+  rintro d _ ⟨⟨home, k, other⟩, _⟩
   obtain ⟨_,_,_,p,_,a⟩ := way 0 (OSWitness.Standard.v1QuietK 0 0)
   obtain ⟨_,_,_,q,_,b⟩ := other 0 (OSWitness.Standard.v1QuietK 0 0)
   obtain rfl := (Library.first_unique p q a b (.inl ret) (.inl home)).1
@@ -61,7 +61,7 @@ theorem realPointer {base : BitVec 64} (good : E.Safe) (det : CodeDet E.code) (c
     have c : Through.Jumps E s.regs.gpr[0] u v := step
     have w : Walks (seeReset s) (seeReset v) := walk
     refine ⟨leafLast good det codeAt (landed_br c.there (w.unguarded page)) due.home.1 low ne (owes.1.2.1 rfl),?_⟩
-    exact fun _ _ => ⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩
+    exact fun _ _ _ => ⟨⟨fun _ => Iff.rfl, fun _ _ => Iff.rfl⟩, trivial⟩
 
 namespace Concrete
 open Platform.Linked

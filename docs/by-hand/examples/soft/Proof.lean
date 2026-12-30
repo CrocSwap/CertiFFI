@@ -533,11 +533,11 @@ variable {E : Env} {s : State} {m : header.Held} {own : Own} {plan : AccessPlan}
 variable {r d y : BitVec 32} {t : State}
 
 theorem predicted.more (v u : State) (model : predicted b own E s m h r y) :
-    predicted b own E s m (⟨1,v,u⟩ :: h) r y := by
+    predicted b own E s m (⟨1,v,u,.none⟩ :: h) r y := by
   refine ⟨⟨model.1, ?_⟩, ?_⟩
   · intro mem
     exact absurd mem (show 1 ∉ [0] by decide)
-  · change value (header.seen s (repliesOf true own [0] (⟨1,v,u⟩ :: h))) m = _
+  · change value (header.seen s (repliesOf header.assumed true own [0] (⟨1,v,u,.none⟩ :: h))) m = _
     rw [replies_other (by change 1 ∉ [0]; decide)]
     exact model.2
 
@@ -643,7 +643,7 @@ theorem stepDue (b : BitVec 64) (m : header.Held) (g : ErrnoGiven own [] E v tru
 theorem firstCall
     (ev : PathCall.Entry E (b + BitVec.ofNat 64 0x7f0) (site (image b) 3) s (entryOut (image b) s) v)
     (g : ErrnoGiven own [] E v true m.errno) (t : State) :
-    followed b own E s m [⟨0,v,t⟩] := by
+    followed b own E s m [⟨0,v,t,.none⟩] := by
   refine ⟨trivial, fun _ => ⟨⟨0, by decide⟩, ([((header.seen s).x 0 |>.setWidth 32).toNat], (), m),
     rfl, rfl, ?_, rfl, m, found b m g, trivial, trivial, rfl, rfl, rfl⟩⟩
   have arg0 : v.regs.gpr[0] = s.regs.gpr[0] :=
@@ -653,12 +653,12 @@ theorem firstCall
 
 theorem afterStep (f : RunFacts b plan own E s)
     (a : SavedFrame own s w) (g : w.g = t.regs.gpr) (mem : w.V = memory t)
-    (first : followed b own E s m [⟨0,v,t⟩]) (word : WordAt own (memory t) d)
+    (first : followed b own E s m [⟨0,v,t,.none⟩]) (word : WordAt own (memory t) d)
     (cases' : (t.regs.gpr[0].setWidth 32 = 0#32 ∧ d = m.errno) ∨
       t.regs.gpr[0].setWidth 32 = -1#32) :
-    rest b plan own E s m t [⟨0,v,t⟩] (site (image b) 4) w := by
+    rest b plan own E s m t [⟨0,v,t,.none⟩] (site (image b) 4) w := by
   have view : WordAt own w.V d := mem ▸ word
-  have eq : value (header.seen s (header.replies own [⟨0,v,t⟩])) m =
+  have eq : value (header.seen s (header.replies own [⟨0,v,t,.none⟩])) m =
       if t.regs.gpr[0].setWidth 32 = 0#32 then answer 0#32 m.errno else
       answer (-1#32) (if errnoIn true own t = some 13#32 then 1#32 else (errnoIn true own t).getD 0#32) := rfl
   rcases cases' with ⟨zero, same⟩ | fail

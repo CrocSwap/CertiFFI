@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.JointHeapRules
+import CertiFFI.Card.Entry.CallSafety.ThroughRules
 /-! Proof rules for functions with allocators: transport of access and `Usable`, and filled-in
 call rules for `strlen`, `memcpy`, `malloc`, `calloc`, `realloc`, and `free` (START.md part C).
 A proof made with these rules is CONDITIONAL on the assumptions in the header. -/
@@ -119,15 +120,15 @@ theorem HeapRest.callStays {k distance : Nat} {f : Far} {c : Library.Contract} {
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v ∧
       own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q →
         own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
-    (rest : ∀ v t w, PathCall.Entry E target pc origin out v → c.Gives v t →
-      own.GoesOn h ⟨k, v, t⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
+    (rest : ∀ v t record w, PathCall.Entry E target pc origin out v → c.Gives v t →
+      own.GoesOn h ⟨k, v, t, record⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
       AfterHeap room out (c.Changes v) w →
       StaysFor (fun q => (¬ own.bytes h q ∧ ¬ own.Taken h v f.outside q) ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, ent⟩ := Return.enter (scope := scope h) good det site.row
@@ -147,17 +148,17 @@ theorem HeapRest.callStays {k distance : Nat} {f : Far} {c : Library.Contract} {
   have atPlace : u.regs._PC ∈ f.places .call := by rw [here.1]; exact place
   refine .far (how := .call) hit (by decide) atPlace go (fun _ => ent.log)
     (height ▸ site.below) (by rw [same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   have passed := prev.passed.back (how := .call) hit (by decide) atPlace go ret
   rw [same] at ret
-  obtain ⟨ready, back⟩ := kept_system (behaves.2 t ret)
+  obtain ⟨ready, back⟩ := kept_system (behaves.2 t record ret)
   have continue_ : StaysFor own.leaves s t := stays.trans (back.stays.weaken (by
     rintro q (no | err)
     · exact .inl ⟨fun b => no (within _ b), fun b => no (block.taken_whole d b)⟩
     · exact .inr err))
   have stepStays := (StaysFor.ofWalks ev.snap.1).trans back.stays
   let w : StateSnap := ⟨t.regs.gpr, out.sp, none, memory t⟩
-  refine rest v t w ev back.gives (update t ret) rfl rfl ⟨rfl, ?_, ?_⟩ stepStays t
+  refine rest v t record w ev back.gives (update t record ret) rfl rfl ⟨rfl, ?_, ?_⟩ stepStays t
     ⟨passed, low_trans (low_trans prev.floats (low_run ent.run)) back.float, continue_⟩
     (link ▸ ready) ⟨.refl _, rfl, back.sp.trans height, trivial, fun _ _ => rfl⟩
   · intro j hj ge ne
@@ -193,14 +194,14 @@ theorem HeapRest.strlen {k distance : Nat} {f : Far} {c : Library.Contract} {tar
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (arg0 : out.g[0] = p) (nz : NoZero xs)
     (src : Library.C.Source (own.bytes h) origin room out p (xs ++ [0#8]))
-    (rest : ∀ v t w, w.g[0] = BitVec.ofNat 64 xs.length →
-      own.Same h (⟨k, v, t⟩ :: h) →
+    (rest : ∀ v t record w, w.g[0] = BitVec.ofNat 64 xs.length →
+      own.Same h (⟨k, v, t, record⟩ :: h) →
       AfterHeap room out (own.bytes h) w →
       StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
     (ent.regs.regs 0 (by decide) (by decide)).trans arg0
@@ -213,7 +214,7 @@ theorem HeapRest.strlen {k distance : Nat} {f : Far} {c : Library.Contract} {tar
     rcases (is v).changes q ch with lib | taken
     · exact .inl lib
     · exact False.elim taken
-  · intro v t w ent gives go regs _ after stays
+  · intro v t record w ent gives go regs _ after stays
     have g : t.regs.gpr[0] = BitVec.ofNat 64 xs.length :=
       ((is v).gives t gives) xs nz (one ent).area.none
     rw [quiet] at go stays
@@ -221,7 +222,7 @@ theorem HeapRest.strlen {k distance : Nat} {f : Far} {c : Library.Contract} {tar
       after.weaken fun q ch => ((is v).changes q ch).elim id False.elim
     have stays' : StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t :=
       stays.weaken fun q hq => hq.imp_left fun no => ⟨no, id⟩
-    exact rest v t w (by rw [regs]; exact g) go after' stays'
+    exact rest v t record w (by rw [regs]; exact g) go after' stays'
 
 /-- `memcpy(x0, x1, x2)` in a function with an allocator: owes that the destination bytes lie in
 `scope h`, copies `xs` into `dst`, leaves heap ownership unchanged, and keeps access outside `own.bytes h`. -/
@@ -238,19 +239,19 @@ theorem HeapRest.memcpy {k distance : Nat} {f : Far} {c : Library.Contract} {tar
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (arg0 : out.g[0] = dst) (arg1 : out.g[1] = src) (count : out.g[2].toNat = xs.length)
     (source : Library.C.Source (own.bytes h) origin room out src xs)
     (dest : Library.C.Dest (own.bytes h) E origin room out dst xs.length)
     (apart : ∀ i < xs.length, ∀ j < xs.length, dst + BitVec.ofNat 64 i ≠ src + BitVec.ofNat 64 j)
     (inScope : ∀ q, InFootX dst xs.length q → scope h q)
-    (rest : ∀ v t w, w.g[0] = dst →
+    (rest : ∀ v t record w, w.g[0] = dst →
       (∀ i (hi : i < xs.length), w.V (dst + BitVec.ofNat 64 i) = some xs[i]) →
       w.V = memory t →
-      own.Same h (⟨k, v, t⟩ :: h) →
+      own.Same h (⟨k, v, t, record⟩ :: h) →
       AfterHeap room out (Library.C.Writes (own.bytes h) dst xs.length) w →
       StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
     (ent.regs.regs 0 (by decide) (by decide)).trans arg0
@@ -274,7 +275,7 @@ theorem HeapRest.memcpy {k distance : Nat} {f : Far} {c : Library.Contract} {tar
       exact .inr (.inr (inScope q inDst))
     · exact .inl lib
     · exact False.elim taken
-  · intro v t w ent gives go regs mem after stays
+  · intro v t record w ent gives go regs mem after stays
     have g := (is v).gives t gives
     have g0 : t.regs.gpr[0] = dst := g.1.trans (a0 ent)
     have gCopy : ∀ i < xs.length, memory t (dst + BitVec.ofNat 64 i) = memory v (src + BitVec.ofNat 64 i) := by
@@ -290,7 +291,7 @@ theorem HeapRest.memcpy {k distance : Nat} {f : Far} {c : Library.Contract} {tar
         · exact False.elim taken
     have stays' : StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t :=
       stays.weaken fun q hq => hq.imp_left fun no => ⟨no, id⟩
-    refine rest v t w (by rw [regs]; exact g0) (fun i hi => ?_) mem go after' stays'
+    refine rest v t record w (by rw [regs]; exact g0) (fun i hi => ?_) mem go after' stays'
     rw [mem, gCopy i hi]
     exact (source.source.area ent).byte hi
 
@@ -308,18 +309,18 @@ theorem HeapRest.malloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (arg0 : out.g[0] = sz)
-    (onNull : ∀ v t w, arg 64 v 0 = sz → w.g[0] = 0#64 → arg 64 t 0 = 0#64 →
-      own.Same h (⟨k, v, t⟩ :: h) →
+    (onNull : ∀ v t record w, arg 64 v 0 = sz → w.g[0] = 0#64 → arg 64 t 0 = 0#64 →
+      own.Same h (⟨k, v, t, record⟩ :: h) →
       AfterHeap room out (own.bytes h) w →
       StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w)
-    (onNew : ∀ v t w m, arg 64 v 0 = sz → w.g[0] = arg 64 t 0 →
-      own.New (⟨k, v, t⟩ :: h) (own.bytes h) (own.given h) t (arg 64 t 0) sz.toNat m →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w)
+    (onNew : ∀ v t record w m, arg 64 v 0 = sz → w.g[0] = arg 64 t 0 →
+      own.New (⟨k, v, t, record⟩ :: h) (own.bytes h) (own.given h) t (arg 64 t 0) sz.toNat m →
       AfterHeap room out (own.bytes h) w →
       StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
     (ent.regs.regs 0 (by decide) (by decide)).trans arg0
@@ -330,7 +331,7 @@ theorem HeapRest.malloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
     rcases (is v).changes q ch with lib | taken
     · exact .inl lib
     · exact False.elim taken
-  · intro v t w ent _ go regs _ after stays
+  · intro v t record w ent _ go regs _ after stays
     have av : arg 64 v 0 = sz := a0 ent
     rw [kind] at go stays
     have after' : AfterHeap room out (own.bytes h) w :=
@@ -338,9 +339,9 @@ theorem HeapRest.malloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
     have stays' : StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t :=
       stays.weaken fun q hq => hq.imp_left fun no => ⟨no, id⟩
     rcases go with ⟨zero, sameH⟩ | ⟨m, fresh⟩
-    · exact onNull v t w av (by rw [regs]; exact zero) zero sameH after' stays'
+    · exact onNull v t record w av (by rw [regs]; exact zero) zero sameH after' stays'
     · rw [Size.of, av] at fresh
-      exact onNew v t w m av (by rw [regs]; rfl) fresh after' stays'
+      exact onNew v t record w m av (by rw [regs]; rfl) fresh after' stays'
 
 /-- `calloc(x0, x1)`: splits into NULL and a new `Usable` block whose `cnt * sz` requested bytes are zero. -/
 theorem HeapRest.calloc {k distance : Nat} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
@@ -356,19 +357,19 @@ theorem HeapRest.calloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (arg0 : out.g[0] = cnt) (arg1 : out.g[1] = sz)
-    (onNull : ∀ v t w, arg 64 v 0 = cnt → arg 64 v 1 = sz →
-      w.g[0] = 0#64 → arg 64 t 0 = 0#64 → own.Same h (⟨k, v, t⟩ :: h) →
+    (onNull : ∀ v t record w, arg 64 v 0 = cnt → arg 64 v 1 = sz →
+      w.g[0] = 0#64 → arg 64 t 0 = 0#64 → own.Same h (⟨k, v, t, record⟩ :: h) →
       AfterHeap room out (own.bytes h) w →
       StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w)
-    (onNew : ∀ v t w m, arg 64 v 0 = cnt → arg 64 v 1 = sz → w.g[0] = arg 64 t 0 →
-      own.New (⟨k, v, t⟩ :: h) (own.bytes h) (own.given h) t (arg 64 t 0) (cnt.toNat * sz.toNat) m →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w)
+    (onNew : ∀ v t record w m, arg 64 v 0 = cnt → arg 64 v 1 = sz → w.g[0] = arg 64 t 0 →
+      own.New (⟨k, v, t, record⟩ :: h) (own.bytes h) (own.given h) t (arg 64 t 0) (cnt.toNat * sz.toNat) m →
       (∀ i < cnt.toNat * sz.toNat, w.V (arg 64 t 0 + BitVec.ofNat 64 i) = some 0#8) →
       AfterHeap room out (own.bytes h) w →
       StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
     (ent.regs.regs 0 (by decide) (by decide)).trans arg0
@@ -381,7 +382,7 @@ theorem HeapRest.calloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
     rcases (is v).changes q ch with lib | taken
     · exact .inl lib
     · exact False.elim taken
-  · intro v t w ent gives go regs mem after stays
+  · intro v t record w ent gives go regs mem after stays
     have av0 : arg 64 v 0 = cnt := a0 ent
     have av1 : arg 64 v 1 = sz := a1 ent
     have zbytes := (is v).gives t gives
@@ -391,7 +392,7 @@ theorem HeapRest.calloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
     have stays' : StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t :=
       stays.weaken fun q hq => hq.imp_left fun no => ⟨no, id⟩
     rcases go with ⟨zero, sameH⟩ | ⟨m, fresh⟩
-    · exact onNull v t w av0 av1 (by rw [regs]; exact zero) zero sameH after' stays'
+    · exact onNull v t record w av0 av1 (by rw [regs]; exact zero) zero sameH after' stays'
     · rw [Size.of, av0, av1] at fresh
       have zeros : ∀ i < cnt.toNat * sz.toNat, w.V (arg 64 t 0 + BitVec.ofNat 64 i) = some 0#8 := by
         rcases zbytes with zero | allZ
@@ -399,7 +400,7 @@ theorem HeapRest.calloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
         · intro i hi
           rw [mem]
           exact allZ i (by simp [Size.of, av0, av1]; exact hi)
-      exact onNew v t w m av0 av1 (by rw [regs]; rfl) fresh zeros after' stays'
+      exact onNew v t record w m av0 av1 (by rw [regs]; rfl) fresh zeros after' stays'
 
 /-- `realloc(x0, x1)`: requires `sz ≠ 0` and `p = 0 ∨ own.Ours h p`; splits into NULL (old block
 kept with `StaysFor` and unchanged contents) and a new `Usable` block with copied prefix. -/
@@ -416,24 +417,24 @@ theorem HeapRest.realloc {k distance : Nat} {f : Far} {c : Library.Contract} {ta
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (arg0 : out.g[0] = p) (arg1 : out.g[1] = sz)
     (nz : sz.toNat ≠ 0) (due : p = 0#64 ∨ own.Ours h p)
-    (onNull : ∀ v t w, arg 64 v 0 = p → arg 64 v 1 = sz →
-      w.g[0] = 0#64 → arg 64 t 0 = 0#64 → own.Same h (⟨k, v, t⟩ :: h) →
+    (onNull : ∀ v t record w, arg 64 v 0 = p → arg 64 v 1 = sz →
+      w.g[0] = 0#64 → arg 64 t 0 = 0#64 → own.Same h (⟨k, v, t, record⟩ :: h) →
       StaysFor (own.Block h p) v t →
       (∀ q, own.Block h p q → (memory v q).isSome = true → memory t q = memory v q) →
       AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
       StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w)
-    (onNew : ∀ v t w m, arg 64 v 0 = p → arg 64 v 1 = sz → w.g[0] = arg 64 t 0 →
-      own.New (⟨k, v, t⟩ :: h) (fun q => own.bytes h q ∨ own.Block h p q)
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w)
+    (onNew : ∀ v t record w m, arg 64 v 0 = p → arg 64 v 1 = sz → w.g[0] = arg 64 t 0 →
+      own.New (⟨k, v, t, record⟩ :: h) (fun q => own.bytes h q ∨ own.Block h p q)
         (fun r j => own.given h r j ∧ r ≠ p) t (arg 64 t 0) sz.toNat m →
       (∀ j, own.given h p j → ∀ i < min j sz.toNat, (memory v (p + BitVec.ofNat 64 i)).isSome = true →
         w.V (arg 64 t 0 + BitVec.ofNat 64 i) = memory v (p + BitVec.ofNat 64 i)) →
       AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
       StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
     (ent.regs.regs 0 (by decide) (by decide)).trans arg0
@@ -453,7 +454,7 @@ theorem HeapRest.realloc {k distance : Nat} {f : Far} {c : Library.Contract} {ta
     rcases (is v).changes q ch with lib | taken
     · exact .inl lib
     · exact .inr (.inl taken)
-  · intro v t w ent _ go regs mem after stays
+  · intro v t record w ent _ go regs mem after stays
     have av0 : arg 64 v 0 = p := a0 ent
     have av1 : arg 64 v 1 = sz := a1 ent
     rw [kind] at go stays
@@ -468,9 +469,9 @@ theorem HeapRest.realloc {k distance : Nat} {f : Far} {c : Library.Contract} {ta
       stays.weaken fun q hq => hq.imp_left fun ⟨h1, h2⟩ => ⟨h1, fun ht => h2 ((takenIff q).mp ht)⟩
     rcases go with ⟨zero, sameH, stayOld, copyOld⟩ | ⟨⟨m, fresh⟩, copied⟩
     · rw [av0] at stayOld copyOld
-      exact onNull v t w av0 av1 (by rw [regs]; exact zero) zero sameH stayOld copyOld after' stays'
+      exact onNull v t record w av0 av1 (by rw [regs]; exact zero) zero sameH stayOld copyOld after' stays'
     · rw [Size.of, av0, av1] at fresh copied
-      exact onNew v t w m av0 av1 (by rw [regs]; rfl) fresh (fun j g i hi there => by rw [mem]; exact copied j g i hi there) after' stays'
+      exact onNew v t record w m av0 av1 (by rw [regs]; rfl) fresh (fun j g i hi there => by rw [mem]; exact copied j g i hi there) after' stays'
 
 /-- `free(x0)`: requires `p = 0 ∨ own.Ours h p`, reclaims the block (if non-null), and changes
 only `own.bytes h`, the freed block, and the callee's stack. -/
@@ -487,13 +488,13 @@ theorem HeapRest.free {k distance : Nat} {f : Far} {c : Library.Contract} {targe
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (arg0 : out.g[0] = p) (due : p = 0#64 ∨ own.Ours h p)
-    (rest : ∀ v t w, arg 64 v 0 = p →
-      own.GoesOn h ⟨k, v, t⟩ (.system (.takes 0)) →
+    (rest : ∀ v t record w, arg 64 v 0 = p →
+      own.GoesOn h ⟨k, v, t, record⟩ (.system (.takes 0)) →
       AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
       StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
     (ent.regs.regs 0 (by decide) (by decide)).trans arg0
@@ -509,7 +510,7 @@ theorem HeapRest.free {k distance : Nat} {f : Far} {c : Library.Contract} {targe
     rcases (is v).changes q ch with lib | taken
     · exact .inl lib
     · exact .inr (.inl taken)
-  · intro v t w ent _ go _ _ after stays
+  · intro v t record w ent _ go _ _ after stays
     have av0 : arg 64 v 0 = p := a0 ent
     rw [kind] at go stays
     have takenIff : ∀ q, own.Taken h v (.system (.takes 0)) q ↔ p ≠ 0#64 ∧ own.Block h p q := by
@@ -521,7 +522,239 @@ theorem HeapRest.free {k distance : Nat} {f : Far} {c : Library.Contract} {targe
         · exact .inr ((takenIff q).mp taken)
     have stays' : StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t :=
       stays.weaken fun q hq => hq.imp_left fun ⟨h1, h2⟩ => ⟨h1, fun ht => h2 ((takenIff q).mp ht)⟩
-    exact rest v t w av0 go after' stays'
+    exact rest v t record w av0 go after' stays'
+
+/-! ## Calls through function pointers -/
+
+theorem HeapRest.blrStays {k : Nat} {ptr : Place} {rn : BitVec 5} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Through.Site E targets s pc target rn room out)
+    (there : ∃ i, E.code target i)
+    (hit : fars[k]? = some f) (entry : f.entry = .behind ptr) (aim : f.target = target)
+    (same : f.own = own) (place : pc ∈ f.places .call)
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (d : own.Tidy h) (within : own.Within h)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.behind ptr) .call pc target h v →
+      Owed E s (.behind ptr) .call target room v → c.Owes room E v →
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
+      Behaves f.outside false .call c E room v own h ∧
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
+    (owes : ∀ v, Through.Came E target pc origin out v → c.Owes room E v ∧
+      own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q →
+        own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
+    (rest : ∀ v t record w, Through.Came E target pc origin out v → Returns f.outside E v t record own h → c.Gives v t →
+      own.GoesOn h ⟨k, v, t, record⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
+      AfterHeap room out (c.Changes v) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ own.Taken h v f.outside q) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out := by
+  intro u prev here snap
+  obtain ⟨v, calls, walk, regs, height, mem⟩ :=
+    Through.stepBlr good det site.code there site.hrn site.reg here snap
+  have ev : Through.Came E target pc origin out v := ⟨calls.there, walk, regs, height, mem⟩
+  have link := ev.link
+  have go : Goes E f.entry false f.target u v := by rw [entry, aim]; exact calls
+  have stays := prev.stays.trans (.ofWalks walk)
+  obtain ⟨due, block, changes⟩ := owes v ev
+  obtain ⟨behaves, update⟩ := assume v ⟨u, prev.passed, here, calls, stays⟩
+    ⟨calls.there, by show ∃ w, E.code v.regs.gpr[30] w; rw [link]; exact site.resume,
+     by rw [height]; exact stays.budget site.stack fun q b => .inl (clear q b),
+     by rw [height]; exact site.level⟩ due changes
+  have atPlace : u.regs._PC ∈ f.places .call := by rw [here.1]; exact place
+  refine .far (how := .call) hit (by decide) atPlace go (fun no => by rw [entry] at no; cases no)
+    (height ▸ site.below) (by rw [same]; exact behaves.1) ?_
+  intro t record ret
+  have passed := prev.passed.back (how := .call) hit (by decide) atPlace go ret
+  rw [same] at ret
+  obtain ⟨ready, back⟩ := kept_system (behaves.2 t record ret)
+  have continue_ : StaysFor own.leaves s t := stays.trans (back.stays.weaken (by
+    rintro q (no | err)
+    · exact .inl ⟨fun b => no (within _ b), fun b => no (block.taken_whole d b)⟩
+    · exact .inr err))
+  have stepStays := (StaysFor.ofWalks walk).trans back.stays
+  let w : StateSnap := ⟨t.regs.gpr, out.sp, none, memory t⟩
+  refine rest v t record w ev ret back.gives (update t record ret) rfl rfl ⟨rfl, ?_, ?_⟩ stepStays t
+    ⟨passed, low_trans (low_trans prev.floats (low_run calls.step)) back.float, continue_⟩
+    (link ▸ ready) ⟨.refl _, rfl, back.sp.trans height, trivial, fun _ _ => rfl⟩
+  · intro j hj ge ne
+    refine (back.saved j hj ge ne).trans ?_
+    exact ev.reg j hj ne
+  · intro q low has no far
+    have atV : memory v q = out.V q := mem q low
+    refine (back.same q low (by rwa [atV]) no ?_).trans atV
+    unfold Library.Stack
+    rw [height]
+    exact far
+
+theorem HeapRest.allocator {k : Nat} {ptr : Place} {rn : BitVec 5} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+    {z : Size} {al : Align} {zeros : Bool} {sz : Nat}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Through.Site E targets s pc target rn room out)
+    (there : ∃ i, E.code target i)
+    (hit : fars[k]? = some f) (entry : f.entry = .behind ptr) (aim : f.target = target)
+    (same : f.own = own) (kind : f.outside = .system (.gives z al)) (place : pc ∈ f.places .call)
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (d : own.Tidy h) (within : own.Within h)
+    (is : ∀ v, Says.IsWith c (Known.contract own h (.allocator (.gives z al) zeros)) own h (.system (.gives z al)) v)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.behind ptr) .call pc target h v →
+      Owed E s (.behind ptr) .call target room v → c.Owes room E v →
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
+      Behaves f.outside false .call c E room v own h ∧
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
+    (size : ∀ v, Through.Came E target pc origin out v → z.of v = sz ∧ z.fits v) (nz : sz ≠ 0)
+    (onNull : ∀ v t w, Through.Came E target pc origin out v → w.g[0] = 0#64 → arg 64 t 0 = 0#64 →
+      own.Same h (⟨k, v, t, .none⟩ :: h) →
+      AfterHeap room out (own.bytes h) w →
+      StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w)
+    (onNew : ∀ v t w m, Through.Came E target pc origin out v → w.g[0] = arg 64 t 0 →
+      own.New (⟨k, v, t, .none⟩ :: h) (own.bytes h) (own.given h) t (arg 64 t 0) sz m al →
+      (zeros = true → ∀ i < sz, w.V (arg 64 t 0 + BitVec.ofNat 64 i) = some 0#8) →
+      w.V = memory t →
+      AfterHeap room out (own.bytes h) w →
+      StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out := by
+  refine HeapRest.blrStays good det site there hit entry aim same place clear d within assume ?_ ?_
+  · intro v ent
+    refine ⟨(is v).owes room E ⟨fun e => nz ((size v ent).1.symm.trans e), (size v ent).2⟩ trivial, by rw [kind]; trivial, ?_⟩
+    intro q ch
+    rcases (is v).changes q ch with lib | taken
+    · exact .inl lib
+    · exact False.elim taken
+  · intro v t record w ent ret gives go regs mem after stays
+    rw [kind] at ret go stays
+    obtain rfl : record = Dealt.none := ret.2.2
+    have after' : AfterHeap room out (own.bytes h) w :=
+      after.weaken fun q ch => ((is v).changes q ch).elim id False.elim
+    have stays' : StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t :=
+      stays.weaken fun q hq => hq.imp_left fun no => ⟨no, id⟩
+    rcases go with ⟨zero, sameH⟩ | ⟨m, fresh⟩
+    · exact onNull v t w ent (by rw [regs]; exact zero) zero sameH after' stays'
+    · have av := (size v ent).1
+      rw [av] at fresh
+      exact onNew v t w m ent (by rw [regs]; rfl) fresh (fun yes => by
+        have zero := ((is v).gives t gives yes).resolve_left fresh.some
+        rw [mem, ← av]
+        exact zero) mem after' stays'
+
+theorem HeapRest.allocatorMove {k : Nat} {ptr : Place} {rn : BitVec 5} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+    {p : BitVec 64} {r sz : Nat} {z : Size} {al : Align}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Through.Site E targets s pc target rn room out)
+    (there : ∃ i, E.code target i)
+    (hit : fars[k]? = some f) (entry : f.entry = .behind ptr) (aim : f.target = target)
+    (same : f.own = own) (kind : f.outside = .system (.moves r z al)) (place : pc ∈ f.places .call)
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (d : own.Tidy h) (within : own.Within h)
+    (is : ∀ v, Says.IsWith c (Known.contract own h (.allocator (.moves r z al) false)) own h (.system (.moves r z al)) v)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.behind ptr) .call pc target h v →
+      Owed E s (.behind ptr) .call target room v → c.Owes room E v →
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
+      Behaves f.outside false .call c E room v own h ∧
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
+    (pointer : ∀ v, Through.Came E target pc origin out v → arg 64 v r = p)
+    (size : ∀ v, Through.Came E target pc origin out v → z.of v = sz ∧ z.fits v)
+    (nz : sz ≠ 0) (due : p = 0#64 ∨ own.Ours h p)
+    (onNull : ∀ v t w, arg 64 v r = p → z.of v = sz →
+      w.g[0] = 0#64 → arg 64 t 0 = 0#64 → own.Same h (⟨k, v, t, .none⟩ :: h) →
+      StaysFor (own.Block h p) v t →
+      (∀ q, own.Block h p q → (memory v q).isSome = true → memory t q = memory v q) →
+      AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w)
+    (onNew : ∀ v t w m, arg 64 v r = p → z.of v = sz → w.g[0] = arg 64 t 0 →
+      own.New (⟨k, v, t, .none⟩ :: h) (fun q => own.bytes h q ∨ own.Block h p q)
+        (fun r j => own.given h r j ∧ r ≠ p) t (arg 64 t 0) sz m al →
+      (∀ j, own.given h p j → ∀ i < min j sz, (memory v (p + BitVec.ofNat 64 i)).isSome = true →
+        w.V (arg 64 t 0 + BitVec.ofNat 64 i) = memory v (p + BitVec.ofNat 64 i)) →
+      AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out := by
+  refine HeapRest.blrStays good det site there hit entry aim same place clear d within assume ?_ ?_
+  · intro v ent
+    have av0 : arg 64 v r = p := pointer v ent
+    have av1 : z.of v = sz := (size v ent).1
+    have owesB : own.OwesBlock h v (.system (.moves r z al)) := by
+      refine ⟨?_, ?_⟩
+      · show z.of v ≠ 0; rwa [av1]
+      · rwa [av0]
+    refine ⟨(is v).owes room E ⟨owesB.1, (size v ent).2⟩ owesB, by rw [kind]; exact owesB, ?_⟩
+    intro q ch
+    rw [kind]
+    rcases (is v).changes q ch with lib | taken
+    · exact .inl lib
+    · exact .inr (.inl taken)
+  · intro v t record w ent ret _ go regs mem after stays
+    have av0 : arg 64 v r = p := pointer v ent
+    have av1 : z.of v = sz := (size v ent).1
+    rw [kind] at ret go stays
+    obtain rfl : record = Dealt.none := ret.2.2
+    have takenIff : ∀ q, own.Taken h v (.system (.moves r z al)) q ↔ p ≠ 0#64 ∧ own.Block h p q := by
+      intro q; change arg 64 v r ≠ 0#64 ∧ own.Block h (arg 64 v r) q ↔ _; rw [av0]
+    have after' : AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w :=
+      after.weaken fun q ch => by
+        rcases (is v).changes q ch with lib | taken
+        · exact .inl lib
+        · exact .inr ((takenIff q).mp taken)
+    have stays' : StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t :=
+      stays.weaken fun q hq => hq.imp_left fun ⟨h1, h2⟩ => ⟨h1, fun ht => h2 ((takenIff q).mp ht)⟩
+    rcases go with ⟨zero, sameH, stayOld, copyOld⟩ | ⟨⟨m, fresh⟩, copied⟩
+    · rw [av0] at stayOld copyOld
+      exact onNull v t w av0 av1 (by rw [regs]; exact zero) zero sameH stayOld copyOld after' stays'
+    · rw [av0, av1] at fresh copied
+      exact onNew v t w m av0 av1 (by rw [regs]; rfl) fresh (fun j g i hi there => by rw [mem]; exact copied j g i hi there) after' stays'
+
+theorem HeapRest.takes {k : Nat} {ptr : Place} {rn : BitVec 5} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+    {p : BitVec 64} {r : Nat}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Through.Site E targets s pc target rn room out)
+    (there : ∃ i, E.code target i)
+    (hit : fars[k]? = some f) (entry : f.entry = .behind ptr) (aim : f.target = target)
+    (same : f.own = own) (kind : f.outside = .system (.takes r)) (place : pc ∈ f.places .call)
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (d : own.Tidy h) (within : own.Within h)
+    (dueCall : ∀ v, Through.Came E target pc origin out v → c.Owes room E v)
+    (changes : ∀ v q, c.Changes v q → own.bytes h q ∨ own.Taken h v (.system (.takes r)) q)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.behind ptr) .call pc target h v →
+      Owed E s (.behind ptr) .call target room v → c.Owes room E v →
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
+      Behaves f.outside false .call c E room v own h ∧
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
+    (pointer : ∀ v, Through.Came E target pc origin out v → arg 64 v r = p) (due : p = 0#64 ∨ own.Ours h p)
+    (rest : ∀ v t w, Through.Came E target pc origin out v → w.V = memory t →
+      own.GoesOn h ⟨k, v, t, .none⟩ (.system (.takes r)) →
+      AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out := by
+  refine HeapRest.blrStays good det site there hit entry aim same place clear d within assume ?_ ?_
+  · intro v ent
+    have av0 : arg 64 v r = p := pointer v ent
+    have owesB : own.OwesBlock h v (.system (.takes r)) := by
+      show arg 64 v r = 0 ∨ own.Ours h (arg 64 v r)
+      rwa [av0]
+    refine ⟨dueCall v ent, by rw [kind]; exact owesB, ?_⟩
+    intro q ch
+    rw [kind]
+    rcases changes v q ch with lib | taken
+    · exact .inl lib
+    · exact .inr (.inl taken)
+  · intro v t record w ent ret _ go _ mem after stays
+    have av0 : arg 64 v r = p := pointer v ent
+    rw [kind] at ret go stays
+    obtain rfl : record = Dealt.none := ret.2.2
+    have takenIff : ∀ q, own.Taken h v (.system (.takes r)) q ↔ p ≠ 0#64 ∧ own.Block h p q := by
+      intro q; change arg 64 v r ≠ 0#64 ∧ own.Block h (arg 64 v r) q ↔ _; rw [av0]
+    have after' : AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w :=
+      after.weaken fun q ch => by
+        rcases changes v q ch with lib | taken
+        · exact .inl lib
+        · exact .inr ((takenIff q).mp taken)
+    have stays' : StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t :=
+      stays.weaken fun q hq => hq.imp_left fun ⟨h1, h2⟩ => ⟨h1, fun ht => h2 ((takenIff q).mp ht)⟩
+    exact rest v t w ent mem go after' stays'
 
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

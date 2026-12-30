@@ -54,19 +54,25 @@ theorem Kept.of_quiet {c : Library.Contract} {E : Env} {room : Nat} {v t : State
       have k : Library.Back c E room v t ∧ (signs = true → Pac.SameKey v t) := k
       exact ⟨k.1.ready, ⟨.ofWalks k.1.walk, k.1.sp, k.1.saved, k.1.float, fun q low _ => k.1.same q low, k.1.gives⟩, fun _ => key⟩
 
-/-- `NeverContradicts` for EVERY described function that passes the header check, also with system calls and also if it takes a block back; the library's memory need not be steady.
-Nothing is said here about `Own.GoesOn`. For the described functions that are allowed it doesn't speak of the state at the return, only of `own`; that there is such an `own` is `Heap.goesOn` in `JointHeap`. -/
-theorem never_contradicts (H : Header) (a : Assumption) (value : a.says.Model) (base : BitVec 64) (own : Own) (E : Env) (s v : State) (how : How) (h : History)
+theorem never_contradicts_record (H : Header) (a : Assumption) (value : a.says.Model) (base : BitVec 64) (own : Own) (E : Env) (s v : State) (how : How) (h : History)
     (member : a ∈ H.assumed) (sound : Assumption.sound H a = true) (desc : a.says.described? = true) (fair : a.says.Fair value) (safe : E.Safe)
     (owed : Owed E s a.entry how (a.entry.start base s) a.room v) (owes : (a.contract value H.caller base own h).Owes a.room E v) :
-    ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ Kept a.outside H.signs how (a.contract value H.caller base own h) E a.room v t own h := by
-  obtain ⟨g, z, W, view⟩ := quiet_views H a value base own E v member sound desc fair owes
+    ∃ t r, NoNew a.says r ∧ a.says.Fits base own h v t r value ∧ Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ Kept a.outside H.signs how (a.contract value H.caller base own h) E a.room v t own h := by
+  obtain ⟨g, z, W, recd, empty, fits, view⟩ := quiet_views_record H a value base own E v member sound desc fair owes
   obtain ⟨t, r⟩ := state_can safe owed view.writable (g := g) view.saved (some z)
   have low : t.regs._Z[0].extractLsb' 0 64 = z := by
     have e := r.v0
     simpa [lane] using e
-  exact ⟨t, r.returned, .of_quiet a.outside r.returned r.kernel
+  exact ⟨t, recd, empty, fits t r.regs low r.mem, r.returned, .of_quiet a.outside r.returned r.kernel
     (view.kept r.returned r.atHome r.walk r.regs low r.fpcr r.enabled r.float (fun _ _ => r.key) r.mem)⟩
+
+/-- A state that keeps the description, including the case with system calls. -/
+theorem never_contradicts (H : Header) (a : Assumption) (value : a.says.Model) (base : BitVec 64) (own : Own) (E : Env) (s v : State) (how : How) (h : History)
+    (member : a ∈ H.assumed) (sound : Assumption.sound H a = true) (desc : a.says.described? = true) (fair : a.says.Fair value) (safe : E.Safe)
+    (owed : Owed E s a.entry how (a.entry.start base s) a.room v) (owes : (a.contract value H.caller base own h).Owes a.room E v) :
+    ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ Kept a.outside H.signs how (a.contract value H.caller base own h) E a.room v t own h := by
+  obtain ⟨t,_,_,_,ret,kept⟩ := never_contradicts_record H a value base own E s v how h member sound desc fair safe owed owes
+  exact ⟨t,ret,kept⟩
 
 theorem never_contradicts_quiet : NeverContradicts :=
   fun H a value base own E s v how h member _ _ sound desc fair _ safe owed owes => never_contradicts H a value base own E s v how h member sound desc fair safe owed owes

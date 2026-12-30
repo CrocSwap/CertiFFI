@@ -229,7 +229,7 @@ theorem fair (f : Bytes8 → BitVec 64) : Each (fun a m => a.says.Fair m ∧ a.s
     let args : SynCore.Input := ⟨page, (Vector.replicate 31 0).setIfInBounds 0 0x100000000, 0x8000, false, 0#2⟩
     let mapping := Platform.Linked.mappingFor [0x80000600] 0x100000000 [1]
     let v := @Platform.Linked.state args mapping 0x80000600#64
-    let own : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False, comes := fun _ _ _ => False, whole := fun _ => False }
+    let own : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False, comes := fun _ _ _ _ => False, whole := fun _ => False }
     let E := Platform.Linked.outputEnv page [0x80000600] 0x5000 0 0
     have addr : arg 64 v 0 = 0x100000000#64 := by decide +kernel
     have area : Library.Area 16384 v (arg 64 v 0) [0#8] := by

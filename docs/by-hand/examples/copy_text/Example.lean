@@ -36,7 +36,7 @@ def own : Own :=
   { bytes := fun _ => Claim.bytes 0x1000#64 4
     errno := 0x1000#64
     given := fun _ _ _ => False
-    comes := fun _ _ _ => False
+    comes := fun _ _ _ _ => False
     whole := Claim.bytes 0x1000#64 4 }
 
 abbrev baseEnv : Env := Platform.Linked.outputEnv page sites home 7632 560
@@ -294,7 +294,7 @@ open Steps.copy_text
 
 def pool (q : BitVec 64) := Claim.bytes 0x1000#64 4 q ∨ Claim.bytes 0x1100#64 64 q
 
-def own : Own := ⟨fun _ => pool, 0x1000, fun _ _ _ => False, pool, fun _ _ _ => False⟩
+def own : Own := ⟨fun _ => pool, 0x1000, fun _ _ _ => False, pool, fun _ _ _ _ => False⟩
 
 abbrev machine : Env := { baseEnv with writes := fun q => baseEnv.writes q ∨ own.whole q }
 
@@ -434,7 +434,7 @@ theorem ret : machine.code 0x100001c4#64 0xd65f03c0#32 :=
 
 theorem stub {v : State} (here : At machine 0x100001c0#64 v)
     (link : v.regs.gpr[30] = 0x10000158#64) :
-    ∃ t, Returns .quiet machine v t own [] ∧ At machine 0x10000158#64 t ∧
+    ∃ t, Returns .quiet machine v t .none own [] ∧ At machine 0x10000158#64 t ∧
       atState v (v.regs.gpr.setIfInBounds 0 4#64) v.regs.SP_EL0 none (memory v) t ∧
       Library.LowFloats v t := by
   have resume : machine.code 0x10000158#64 (listing.words 6) := Example.fn_code 6 (by decide)
@@ -453,8 +453,8 @@ theorem stub {v : State} (here : At machine 0x100001c0#64 v)
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     rfl (by decide) (by decide) (by simp [link])
   obtain ⟨t, _, r2, last, st⟩ := step' u mid m
-  refine ⟨t, ⟨⟨last.1.trans link.symm, st.2.2.1⟩, 2,
-    Library.Way.append (single r1 ?_) (single r2 ?_)⟩, last, st, low_run (r1.append r2)⟩
+  refine ⟨t, ⟨⟨⟨last.1.trans link.symm, st.2.2.1⟩, 2,
+    Library.Way.append (single r1 ?_) (single r2 ?_)⟩, rfl⟩, last, st, low_run (r1.append r2)⟩
   · rintro (h | h)
     · have e := h.1
       rw [here.1, link] at e
@@ -557,7 +557,7 @@ theorem through_strlen :
   have same : ∀ q, Untagged q → memory t q = memory v q := endSnap.2.2.2.2
   have height := endSnap.2.2.1
   let w : StateSnap := ⟨t.regs.gpr, saved.sp, none, saved.V⟩
-  refine ⟨[⟨0, v, t⟩], t, w, ?_, ?_, last,
+  refine ⟨[⟨0, v, t, .none⟩], t, w, ?_, ?_, last,
     ⟨ev.snap.1.trans endSnap.1, rfl, height.trans ev.regs.sp, trivial,
       fun q low => (same q low).trans (ev.snap.2.2.2.2 q low)⟩,
     x0, stack_at start, rfl⟩
@@ -611,8 +611,8 @@ theorem reaches :
 theorem gives : header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) (fun _ _ => []) := by
   obtain ⟨h, v, came, described, five, fit⟩ := reaches
   refine ⟨0, accessPlan, machine, start, own, (), held, ready,
-    malloc, (), .call, h, v, .reg 0, 0x1100#64, came, described, rfl, ?_⟩
-  change Fitting machine (own.bytes []) own.errno v 0x1100#64 (arg 64 v 0).toNat
+    malloc, (), .call, h, v, .reg 0, .c, 0x1100#64, came, described, rfl, ?_⟩
+  change Fitting machine (own.bytes []) own.errno v 0x1100#64 (arg 64 v 0).toNat .c
   rw [five]
   exact fit
 

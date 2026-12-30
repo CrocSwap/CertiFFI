@@ -88,17 +88,17 @@ theorem pair_after {c : Call} (heap : HeapGiven own E (blocks s m)) (st : own.St
     rw [first]
     exact fun e => once.1 (List.mem_singleton.mpr e)
 
-theorem both_gone {v t u d : State} (first : arg 64 v 0 = text m)
+theorem both_gone {r₁ r₂ : Dealt} {v t u d : State} (first : arg 64 v 0 = text m)
     (second : arg 64 u 0 = pair s) (nz : pair s ≠ 0#64) :
-    let h : History := [⟨0,u,d⟩, ⟨0,v,t⟩]
+    let h : History := [⟨0,u,d,r₂⟩, ⟨0,v,t,r₁⟩]
     header.news h = [] ∧ header.still (blocks s m) h = [] ∧ header.gone (blocks s m) h = blocks s m := by
   have e : (header.seen s).x 0 = pair s := rfl
   by_cases zero : text m = 0#64
   · simp [Header.news, Header.still, Header.gone, Header.took, blocks, handed, e,
-      header, free, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
+      header, free, Call.gone, Call.new, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
   · 
     simp [Header.news, Header.still, Header.gone, Header.took, blocks, handed, e,
-      header, free, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
+      header, free, Call.gone, Call.new, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
 
 abbrev frameBase (s : State) := s.regs.SP_EL0 - BitVec.ofNat 64 32
 abbrev entryOut (s : State) (m : header.Held) := path0.out image (initial s) (text m)
@@ -284,9 +284,9 @@ theorem free_call {origin : State} {h : History} {w : StateSnap} {Done : History
     (clear : Clear own s) (grant : ByteBudget E s (frameBase s) 32)
     (frame : SavedFrame own s w) (tidy : own.Tidy h) (within : own.Within h)
     (arg0 : w.g[0] = x) (due : x = 0 ∨ own.Ours h x)
-    (post : ∀ v t z, arg 64 v 0 = x → own.GoesOn h ⟨0,v,t⟩ (.system (.takes 0)) →
+    (post : ∀ v t r₁ z, arg 64 v 0 = x → own.GoesOn h ⟨0,v,t,r₁⟩ (.system (.takes 0)) →
       SavedFrame own s z → z.g[19] = w.g[19] →
-      HeapRest plan E (touch s m) (calls s own) own Done s t (⟨0,v,t⟩ :: h) (pc + 4#64) z) :
+      HeapRest plan E (touch s m) (calls s own) own Done s t (⟨0,v,t,r₁⟩ :: h) (pc + 4#64) z) :
     HeapRest plan E (touch s m) (calls s own) own Done s origin h pc w := by
   obtain ⟨_, _, ask⟩ := assume (show (0x10000260 : BitVec 64) ≠ 0#64 by decide)
   have atEntry (v : State) (e : PathCall.Entry E 0x10000260 pc origin w v) :
@@ -302,13 +302,14 @@ theorem free_call {origin : State} {h : History} {w : StateSnap} {Done : History
     exact List.mem_map.mpr ⟨offset, place, rfl⟩
   · intro v came owed c changes
     rw [atPC] at came
-    exact ask .call offset place h v came owed c (fun _ => changes)
+    let b := ask .call offset place h v came owed c (fun _ => changes)
+    exact ⟨b.1,fun t r ret => (b.2 t r ret).1⟩
   · intro v e
     exact ⟨⟨trivial, owes v e⟩, owes v e, fun _ hit => hit.imp_right Or.inl⟩
-  · intro v t z e _ go _ _ after
+  · intro v t r₁ z e _ go _ _ after
     have lib : ∀ q, (free.contract () header.caller 0 own h).Changes v q → own.whole q :=
       fun q hit => hit.elim (within q) (fun b => (owes v e).taken_whole tidy b)
-    refine post v t z (atEntry v e) go ⟨after.sp.trans frame.sp, ?_,
+    refine post v t r₁ z (atEntry v e) go ⟨after.sp.trans frame.sp, ?_,
       frame.slots.after after frame.sp grant (fun q change inside =>
         clear q (Library.frame_stack inside) (lib q change)),
       after.far frame.sp lib frame.far⟩ (after.saved 19 (by decide) (by decide) (by decide))
@@ -347,12 +348,12 @@ theorem works_written : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ 
     (by decide) (by decide) (by decide)
   refine free_call (offset := 0x100001a4) good det ask site5 (by decide) (by decide +kernel)
     clear grant (saved_entry own s m) heap.tidy st.within (entry_regs s m).1 (text_due heap st) ?_
-  intro v t w first go after x19
+  intro v t r₁ w first go after x19
   have due : own.OwesBlock [] v (.system (.takes 0)) := by
     show arg 64 v 0 = 0 ∨ own.Ours [] (arg 64 v 0)
     rw [first]
     exact text_due heap st
-  have firstGo : own.GoesOn [] ⟨0,v,t⟩ (.system (.takes 0)) := go
+  have firstGo : own.GoesOn [] ⟨0,v,t,r₁⟩ (.system (.takes 0)) := go
   refine HeapRest.path apart (path1.body (img := image) l good det t _ w) ?_
   have site7 := Library.Site.of (library := [0x10000260]) (target := 0x10000260) (i := 7)
     l good (by decide +kernel) there List.mem_cons_self stack after.copy.sp
@@ -363,8 +364,8 @@ theorem works_written : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ 
   refine free_call (offset := 0x100001ac) good det ask site7 (by decide) (by decide +kernel)
     clear grant after.copy (firstGo.tidy heap.tidy) (firstGo.within heap.tidy st.within due)
     pair0 (.inr (pair_after heap st first firstGo)) ?_
-  intro u d z second _ saved _
-  let h : History := [⟨0,u,d⟩, ⟨0,v,t⟩]
+  intro u d r₂ z second _ saved _
+  let h : History := [⟨0,u,d,r₂⟩, ⟨0,v,t,r₁⟩]
   refine HeapRest.grant grant (fun q b => clear q (Library.frame_stack b)) ?_
   intro grant'
   have sp8 : z.sp = frameBase s + BitVec.ofNat 64 0 :=
@@ -385,7 +386,7 @@ theorem works_written : WorksJoint header ((), ()) 0 (fun _ _ => True) (fun _ _ 
   intro endState stop floats stays snap
   classical
   let V : Bytes := fun q => if KitMem.Untagged q then z.V q else memory s q
-  obtain ⟨news, still, gone⟩ := both_gone (t := t) (d := d) first second nz
+  obtain ⟨news, still, gone⟩ := both_gone (r₁ := r₁) (r₂ := r₂) (t := t) (d := d) first second nz
   have tells : header.Tells (blocks s m) h endState V [] ((blocks s m).map Prod.fst) := by
     unfold Header.Tells
     rw [show header.allocates = true by rfl]

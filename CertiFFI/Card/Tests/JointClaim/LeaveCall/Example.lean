@@ -49,7 +49,7 @@ theorem exits : ∀ e ∈ header.exits, ∃ w, machine.code (e.start 0) w := by
   cases List.mem_singleton.mp he
   exact ⟨_, stop⟩
 
-def own : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False, comes := fun _ _ _ => False, whole := fun _ => False }
+def own : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False, comes := fun _ _ _ _ => False, whole := fun _ => False }
 def held : header.Held := ⟨(), (), (), (), (), (), ()⟩
 
 variable (n : BitVec 64)

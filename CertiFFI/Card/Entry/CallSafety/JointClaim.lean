@@ -43,8 +43,16 @@ def FloatResult : Option Nat → Type | none => Unit | some w => BitVec w
 def FloatResult.Holds (t : State) : (r : Option Nat) → FloatResult r → Prop | none, _ => True | some w, x => lane t 0 w = x
 
 /-! ## 2. What a model sees and gives, for our function and for one that it calls -/
-/-- What came back from a listed call: which assumption, x0 and x1, and the lower half of v0. `errno`: its value at that return, if our own function works with `errno` (then it could read it there), otherwise `none`. -/
-structure Reply where (number : Nat) (x0 x1 : BitVec 64) (v0 : BitVec 64) (errno : Option (BitVec 32))
+/-- What a call did with blocks, AS ITS DESCRIPTION SAYS IT: the new ones (address, bytes asked for), and the addresses that are gone. A record beside the states, for memory doesn't show it: a buffer that grows at its place has the same address afterwards. Empty for all functions but those with `.told`. -/
+structure Dealt where (new : List (BitVec 64 × Nat)) (gone : List (BitVec 64))
+def Dealt.none : Dealt := ⟨[], []⟩
+/-- What came back from a listed call: which assumption, x0 and x1, and the lower half of v0. `dealt`: the blocks that it handed out or took back, for a function with `.told`; so a model can name the new address in a later call. `errno`: its value at that return, if our own function works with `errno` (then it could read it there), otherwise `none`.
+`left`: what stood in the memory that the DESCRIPTION of the called function names, when this call came back: one list of bytes for each block, then one for each array, in the order of the description (`leftBy`). It is READ FROM THE RUN, as x0 is; the description need not promise it; WHAT these bytes are, only the description says. An array that is changed in place and whose end is marked in its contents or by a pointer shows nothing. `Reply.word` and `Reply.element` take a number out of it. -/
+structure Reply where (number : Nat) (x0 x1 : BitVec 64) (v0 : BitVec 64) (errno : Option (BitVec 32)) (dealt : Dealt) (left : List (List (Option (BitVec 8))))
+/-- The `n`-byte number that begins at byte `at_` of list `k` of `left`, lowest byte first. `none` if one of its bytes is not there, never silently 0. A model that gives `True` for `none` promises nothing in that case. -/
+def Reply.word (r : Reply) (k at_ n : Nat) : Option (BitVec (n * 8)) :=
+  let bytes := (((r.left[k]?).getD []).drop at_).take n
+  if bytes.length = n ∧ bytes.all (·.isSome) = true then some (Versions.pack (fun i => ((bytes[i]?).join).getD 0) n) else none
 /-- x0 to x7, the declared arguments in v0, v1, ..., and what came back so far from the calls that the header lists: none at the start, none ever if it lists none. -/
 structure Seen (floats : List Nat) where (x : Args) (v : Floats floats) (replies : List Reply)
 def seen (ws : List Nat) (s : State) (replies : List Reply := []) : Seen ws := ⟨argsOf s, floatsOf s 0 ws, replies⟩
@@ -92,7 +100,7 @@ def nullableSound (arrays : List ArrayArg) (nullable : List Nat) : Bool := nulla
 
 /-! ## 3. Functions that are assumed -/
 /-- One call that came back: the number of the assumption, the first state in the called function, and its return. -/
-structure Call where (number : Nat) (first back : State)
+structure Call where (number : Nat) (first back : State) (dealt : Dealt)
 /-- The calls so far, the latest one first. -/
 abbrev History := List Call
 /-- The memory that is not ours, AFTER THE CALLS `h`. `bytes h`: what belongs to the called functions themselves, the C library's memory and that of an allocator of the program; also every address that the library may ever hand out and where no memory
@@ -104,25 +112,58 @@ structure Own where
   errno : BitVec 64
   given : History → BitVec 64 → Nat → Prop
   whole : BitVec 64 → Prop
-  /-- `comes h v t`: after the calls `h`, a call with system calls that begins in `v` can come back in `t`. ANY relation: the claim is about every one that keeps the description. It says nothing about the machine: that the real returns are among
+  /-- `comes h v t r`: after the calls `h`, a call with system calls that begins in `v` can come back in `t`, and has then dealt with blocks as the record `r` says. ANY relation: the claim is about every one that keeps the description. It says nothing about the machine: that the real returns are among
   these is a premise of the theorem about interrupted runs, not of this claim. -/
-  comes : History → State → State → Prop
-/-- A number of bytes, from the arguments: a register, or the product of two, as a natural number, so nothing is lost. -/
-inductive Size | reg (r : Nat) | times (r q : Nat)  deriving DecidableEq
-def Size.of (v : State) : Size → Nat | .reg r => (arg 64 v r).toNat | .times r q => (arg 64 v r).toNat * (arg 64 v q).toNat
+  comes : History → State → State → Dealt → Prop
+/-- How many bytes a call asks for, by the numbers of its argument registers: one register (`malloc`), or the product of two (`calloc`), as a natural number, so nothing is lost. `bits`: the function reads all 64 bits of the register, or the low 32. -/
+inductive Size
+  | reg (r : Nat) (bits : Nat := 64)
+  | times (r q : Nat) (rBits qBits : Nat := 64)
+  deriving DecidableEq
+def Size.of (v : State) : Size → Nat
+  | .reg r w => (arg w v r).toNat
+  | .times r q w u => (arg w v r).toNat * (arg u v q).toNat
+/-- The product fits into the width in which the function multiplies: 32 bits if one of the two factors has 32, else 64. OUR function owes it at the call of an allocator of the program's own. So nothing is assumed about a call in which the product overflows. -/
+def Size.fits (v : State) (z : Size) : Prop :=
+  match z with
+  | .reg .. => True
+  | .times _ _ w u => z.of v < 2^(if w = 32 ∨ u = 32 then 32 else 64 : Nat)
+theorem Size.reg64 (v : State) (r : Nat) :
+    (Size.reg r).of v = (arg 64 v r).toNat := rfl
+theorem Size.times64 (v : State) (r q : Nat) :
+    (Size.times r q).of v = (arg 64 v r).toNat * (arg 64 v q).toNat := rfl
+
+/-- What is ASSUMED about the address of a new block. `.c`: what C promises for this size. `.every a`: a multiple of `a`, whatever the size. For an allocator of the program's own the author says it, and nobody has compared it with the code of the allocator. -/
+inductive Align | c | every (a : Nat) deriving DecidableEq
+def Align.holds : Align → Nat → Nat → Prop
+  | .c, p, n => ∀ a ∈ [1, 2, 4, 8, 16], a ≤ n → p % a = 0
+  | .every a, p, _ => p % a = 0
+theorem Align.c_holds (p n : Nat) :
+    Align.c.holds p n ↔ ∀ a ∈ [1, 2, 4, 8, 16], a ≤ n → p % a = 0 := Iff.rfl
+
 /-- What a function does with blocks of memory, by the numbers of its argument registers: nothing; it `gives` one (`malloc`, `calloc`); it `takes` one back (`free`); it `moves` one (`realloc`). A new block, or NULL, comes back in x0. -/
-inductive Blocks | none | gives (size : Size) | takes (pointer : Nat) | moves (pointer : Nat) (size : Size)  deriving DecidableEq
+inductive Blocks
+  | none
+  | gives (size : Size) (align : Align := .c)
+  | takes (pointer : Nat)
+  | moves (pointer : Nat) (size : Size) (align : Align := .c)
+  /-- An assumed function that hands out new blocks, or takes some back, ANYWHERE: its description says which (`Says.dealing`). A helper that appends to a buffer with room left writes into a block that it may take back: tell it as gone and new at the same address. Then `Fair` asks for an answer without a block there, too, so "with room it always succeeds" can't be said. `may`: the places where a block may stand that it takes back. `align`: every new block stands at a multiple of it. -/
+  | told (may : List Place) (align : Nat)
+  deriving DecidableEq
 /-- What a called function may do outside of our memory. `quiet`: no system call. `system`: it may make system calls, and deals with blocks as it says. So nobody can write "new memory, but no system call". -/
 inductive Outside | quiet | system (blocks : Blocks)  deriving DecidableEq
 def Outside.allocates : Outside → Bool | .quiet | .system .none => false | .system _ => true
 /-- Blocks (address, size ASKED FOR) that a call from `v` to `t` hands out, and addresses that it takes back. After NULL from `realloc` the old block is still ours. -/
 def Outside.handsOut : Outside → State → State → List (BitVec 64 × Nat)
-  | .system (.gives z), v, t | .system (.moves _ z), v, t => if arg 64 t 0 = 0 then [] else [(arg 64 t 0, z.of v)]
+  | .system (.gives z _), v, t | .system (.moves _ z _), v, t => if arg 64 t 0 = 0 then [] else [(arg 64 t 0, z.of v)]
   | _, _, _ => []
 def Outside.takesBack : Outside → State → State → List (BitVec 64)
   | .system (.takes r), v, _ => if arg 64 v r = 0 then [] else [arg 64 v r]
-  | .system (.moves r _), v, t => if arg 64 t 0 = 0 ∨ arg 64 v r = 0 then [] else [arg 64 v r]
+  | .system (.moves r _ _), v, t => if arg 64 t 0 = 0 ∨ arg 64 v r = 0 then [] else [arg 64 v r]
   | _, _, _ => []
+/-- The same two lists for one call of the history: with `.told` out of the record. -/
+def Call.new (c : Call) : Outside → List (BitVec 64 × Nat) | .system (.told ..) => c.dealt.new | o => o.handsOut c.first c.back
+def Call.gone (c : Call) : Outside → List (BitVec 64) | .system (.told ..) => c.dealt.gone | o => o.takesBack c.first c.back
 /-- `q` lies in one of these blocks (address, size). -/
 def InBlocks (bs : List (BitVec 64 × Nat)) (q : BitVec 64) : Prop := ∃ b ∈ bs, bytes b.1 b.2 q
 /-- `q` lies in the block that was given out at `p`, with all its bytes. -/
@@ -148,15 +189,21 @@ structure Usable (t : State) (p : BitVec 64) (n : Nat) : Prop where
   read : Access.ReadGrant t p n
   write : ∀ i < n, StoreAccess t (p + BitVec.ofNat 64 i) 1
 /-- After the calls `h` a new block of `m` bytes stands at `p`, of which `n` were asked for. It came out of `from_`, and the blocks `had` are still given out. C promises a multiple of 1, 2, 4, 8 or 16, as far as that is not larger than `n`. -/
-structure Own.New (own : Own) (h : History) (from_ : BitVec 64 → Prop) (had : BitVec 64 → Nat → Prop) (t : State) (p : BitVec 64) (n m : Nat) : Prop where
+structure Own.New (own : Own) (h : History) (from_ : BitVec 64 → Prop) (had : BitVec 64 → Nat → Prop) (t : State) (p : BitVec 64) (n m : Nat) (align : Align := .c) : Prop where
   some : p ≠ 0#64
   size : n ≤ m ∧ 1 ≤ m ∧ p.toNat + m ≤ 2^55
-  aligned : ∀ a ∈ [1, 2, 4, 8, 16], a ≤ n → p.toNat % a = 0
+  aligned : align.holds p.toNat n
   outOf : ∀ q, Claim.bytes p m q → from_ q
   notErrno : ∀ q, Claim.bytes p m q → ¬ Claim.bytes own.errno 4 q
   bytes : ∀ q, own.bytes h q ↔ from_ q ∧ ¬ Claim.bytes p m q
   given : ∀ p' k, own.given h p' k ↔ had p' k ∨ (p' = p ∧ k = m)
   usable : Usable t p n
+/-- As `Own.New`, for several blocks at once: (address, bytes asked for, bytes given). They come out of `from_`, share no byte, and each has at least one byte. -/
+structure Own.NewAll (own : Own) (h : History) (from_ : BitVec 64 → Prop) (had : BitVec 64 → Nat → Prop) (t : State) (align : Nat) (bs : List (BitVec 64 × Nat × Nat)) : Prop where
+  each : ∀ b ∈ bs, b.1 ≠ 0#64 ∧ 1 ≤ b.2.1 ∧ b.2.1 ≤ b.2.2 ∧ b.1.toNat + b.2.2 ≤ 2^55 ∧ b.1.toNat % align = 0 ∧ (∀ q, Claim.bytes b.1 b.2.2 q → from_ q ∧ ¬ Claim.bytes own.errno 4 q) ∧ Usable t b.1 b.2.1
+  apart : bs.Pairwise fun a b => ∀ q, Claim.bytes a.1 a.2.2 q → ¬ Claim.bytes b.1 b.2.2 q
+  bytes : ∀ q, own.bytes h q ↔ from_ q ∧ ¬ ∃ b ∈ bs, Claim.bytes b.1 b.2.2 q
+  given : ∀ p k, own.given h p k ↔ had p k ∨ ∃ b ∈ bs, b.1 = p ∧ b.2.2 = k
 /-- What the library can't take away from us: everything outside its memory, and `errno`. FOR `system`: from the start to a call it stays so; for ONE call after the calls `h` it is everything outside `own.bytes h`, without the block that the call takes back. -/
 def Own.leaves (own : Own) (q : BitVec 64) : Prop := ¬ own.whole q ∨ Claim.bytes own.errno 4 q
 open IsaWitness.Release.Export.ReadReadyView (NormalLeaf) in
@@ -169,22 +216,30 @@ such addresses from the start. New memory: NULL and nothing has changed, or a bl
 Only bytes that could be read at the call are compared: the block may be larger than what was asked for, and nobody promises that the rest is in memory. -/
 def Own.GoesOn (own : Own) (h : History) (c : Call) : Outside → Prop
   | .quiet | .system .none => own.Same h (c :: h)
-  | .system (.gives z) => (arg 64 c.back 0 = 0 ∧ own.Same h (c :: h)) ∨ ∃ m, own.New (c :: h) (own.bytes h) (own.given h) c.back (arg 64 c.back 0) (z.of c.first) m
+  | .system (.gives z al) => (arg 64 c.back 0 = 0 ∧ own.Same h (c :: h)) ∨ ∃ m, own.New (c :: h) (own.bytes h) (own.given h) c.back (arg 64 c.back 0) (z.of c.first) m al
   | .system (.takes r) => (arg 64 c.first r = 0 → own.Same h (c :: h)) ∧ (arg 64 c.first r ≠ 0 →
       (∀ q, own.bytes (c :: h) q ↔ own.bytes h q ∨ own.Block h (arg 64 c.first r) q) ∧ ∀ p m, own.given (c :: h) p m ↔ own.given h p m ∧ p ≠ arg 64 c.first r)
-  | .system (.moves r z) =>
+  | .system (.moves r z al) =>
       (arg 64 c.back 0 = 0 ∧ own.Same h (c :: h) ∧ StaysFor (own.Block h (arg 64 c.first r)) c.first c.back ∧ ∀ q, own.Block h (arg 64 c.first r) q → (memory c.first q).isSome = true → memory c.back q = memory c.first q) ∨
-      ((∃ m, own.New (c :: h) (fun q => own.bytes h q ∨ own.Block h (arg 64 c.first r) q) (fun p k => own.given h p k ∧ p ≠ arg 64 c.first r) c.back (arg 64 c.back 0) (z.of c.first) m) ∧
+      ((∃ m, own.New (c :: h) (fun q => own.bytes h q ∨ own.Block h (arg 64 c.first r) q) (fun p k => own.given h p k ∧ p ≠ arg 64 c.first r) c.back (arg 64 c.back 0) (z.of c.first) m al) ∧
         ∀ m, own.given h (arg 64 c.first r) m → ∀ i < min m (z.of c.first), (memory c.first (arg 64 c.first r + BitVec.ofNat 64 i)).isSome = true →
           memory c.back (arg 64 c.back 0 + BitVec.ofNat 64 i) = memory c.first (arg 64 c.first r + BitVec.ofNat 64 i))
+  -- First the blocks that are gone become the library's, then the new ones come out of its memory, so the same address may come back. A block that MAY be gone and isn't has the same contents and can still be used.
+  | .system (.told may align) =>
+      c.dealt.gone.Nodup ∧ (∀ p ∈ c.dealt.gone, p ≠ 0#64 ∧ ∃ x ∈ may, x.address c.first = p) ∧
+      (∃ bs, bs.map (fun b => (b.1, b.2.1)) = c.dealt.new ∧ own.NewAll (c :: h) (fun q => own.bytes h q ∨ ∃ p ∈ c.dealt.gone, own.Block h p q) (fun p k => own.given h p k ∧ p ∉ c.dealt.gone) c.back align bs) ∧
+      ∀ x ∈ may, x.address c.first ∉ c.dealt.gone → StaysFor (own.Block h (x.address c.first)) c.first c.back ∧
+        ∀ q, own.Block h (x.address c.first) q → (memory c.first q).isSome = true → memory c.back q = memory c.first q
 /-- What our function owes for the blocks in a call that begins in `v`. `free(NULL)` is allowed, and `realloc(NULL, n)`, which is `malloc(n)`. `realloc(p, 0)` is not: glibc then frees the block and answers NULL, which looks as if the block were still ours. -/
 def Own.OwesBlock (own : Own) (h : History) (v : State) : Outside → Prop
   | .system (.takes r) => arg 64 v r = 0 ∨ own.Ours h (arg 64 v r)
-  | .system (.moves r z) => z.of v ≠ 0 ∧ (arg 64 v r = 0 ∨ own.Ours h (arg 64 v r))
+  | .system (.moves r z _) => z.of v ≠ 0 ∧ (arg 64 v r = 0 ∨ own.Ours h (arg 64 v r))
+  | .system (.told may _) => (∀ x ∈ may, x.address v = 0 ∨ own.Ours h (x.address v)) ∧ ((may.map (·.address v)).filter (· != 0)).Nodup
   | _ => True
 /-- The bytes of the block that the call may take: they may change. -/
 def Own.Taken (own : Own) (h : History) (v : State) : Outside → BitVec 64 → Prop
-  | .system (.takes r), q | .system (.moves r _), q => arg 64 v r ≠ 0 ∧ own.Block h (arg 64 v r) q
+  | .system (.takes r), q | .system (.moves r _ _), q => arg 64 v r ≠ 0 ∧ own.Block h (arg 64 v r) q
+  | .system (.told may _), q => ∃ x ∈ may, x.address v ≠ 0 ∧ own.Block h (x.address v) q
   | _, _ => False
 /-- What stays of the access to memory. `quiet`: the page tables are the same. `system`: Linux may have changed them, and what was ours can still be used. -/
 def Stays : Outside → (BitVec 64 → Prop) → State → State → Prop | .quiet, _, s, t => Walks (seeReset s) (seeReset t) | .system _, P, s, t => StaysFor P s t
@@ -222,6 +277,8 @@ structure Described where
   an assumption about THIS library, for the C standard promises it for few functions. -/
   errno : Bool := false
   allowed : Seen floats → Held blocks arrays vars errno coded → Prop
+  /-- THE AUTHOR SAYS that the blocks of this function belong to the same allocator as those of every other assumed function that deals with blocks, `free` for example. Nobody can see that from the outside; it is assumed. -/
+  oneHeap : Bool := false
 /-- A RELATION: the answers that are allowed. So a function that may answer NULL or a block, or that has a memory of its own, can be described. For a function that computes one answer: `exactly`. -/
 abbrev Described.Model (d : Described) : Type := Seen d.floats → Held d.blocks d.arrays d.vars d.errno d.coded → Gives d.answer d.float d.blocks d.arrays d.vars d.errno → Prop
 def exactly {α β γ : Type} (f : α → β → γ) : α → β → γ → Prop := fun a b c => c = f a b
@@ -240,32 +297,82 @@ def Described.contract (d : Described) (value : d.Model) (library : Bool) (base 
   Gives v t := (d.usesFloat = true → t.regs.FPCR = 0#64) ∧ ∀ E m, d.Finds base own h E v m → ∃ out, value (seen d.floats v) m out ∧
     d.answer.Holds v t.regs.gpr out.result (lengths d.arrays m.arrays) ∧ FloatResult.Holds t _ out.float ∧ out.left.Holds base own.errno v (memory t) m
 
+/-- The model of a function that deals with blocks by its own description: which answers are allowed, `fresh` in them (ALL new blocks that it hands to our function), and the addresses of our blocks that are gone. -/
+abbrev Described.Dealing (d : Described) : Type := Seen d.floats → Held d.blocks d.arrays d.vars d.errno d.coded → Gives d.answer d.float d.blocks d.arrays d.vars d.errno → List (BitVec 64) → Prop
+/-- An answer that the model allows and that the state `t` and the record `r` show. ONE answer for registers, memory, new blocks and lost ones. -/
+def Described.Deals (d : Described) (value : d.Dealing) (base : BitVec 64) (own : Own) (h : History) (v t : State) (r : Dealt) : Prop :=
+  ∀ E m, d.Finds base own h E v m → ∃ out, value (seen d.floats v) m out r.gone ∧ r.new = out.fresh.map (fun f => (f.at_, f.bytes.length)) ∧
+    (∀ f ∈ out.fresh, ∀ (i : Nat) (b : BitVec 8), f.bytes[i]? = some (some b) → memory t (f.at_ + BitVec.ofNat 64 i) = some b) ∧
+    d.answer.Holds v t.regs.gpr out.result (lengths d.arrays m.arrays) ∧ FloatResult.Holds t _ out.float ∧ out.left.Holds base own.errno v (memory t) m
+/-- `contract`, for such a function. It owes one thing more: no area that the function WRITES lies in a block that it may take back. So the old contents of a buffer can be read by the description, and nothing is said about them after the block is gone. -/
+def Described.dealing (d : Described) (value : d.Dealing) (may : List Place) (library : Bool) (base : BitVec 64) (own : Own) (h : History) : Library.Contract :=
+  let c := d.contract (fun x m out => ∃ gone, value x m out gone) library base own h
+  { Owes := fun room E v => c.Owes room E v ∧ ∀ m, d.Finds base own h E v m → ∀ a ∈ d.areas base v m, a.written = true → ∀ q, bytes a.start a.size q → ∀ x ∈ may, ¬ own.Block h (x.address v) q
+    Changes := c.Changes, Gives := c.Gives }
+
 /-- THE LIST of the C library functions with a reviewed contract (LibraryC.lean). A header names one of them; nobody can write a name beside another contract. -/
-inductive Known | strlen | strcmp | strchr | memcmp | memmove | memcpy | memset | errnoLocation | malloc | calloc | realloc | free  deriving DecidableEq
+inductive Known | strlen | strcmp | strchr | memcmp | memmove | memcpy | memset | errnoLocation | malloc | calloc | realloc | free
+  /-- An allocator of the program's own: what it `does` with blocks, and if a new block holds `zeros`. ALL of it is ASSUMED, as for malloc, but here no standard stands behind it. It is also assumed that a call changes no memory that our function can see, except for its own stack, `errno` and the blocks. Many allocators break this: they keep their place in a struct that the caller passes. If the header names that struct, the assumption is false. -/
+  | allocator (does : Blocks) (zeros : Bool) deriving DecidableEq
+
+def Size.arguments : Size → Nat
+  | .reg r _ => r + 1
+  | .times r q _ _ => max r q + 1
+def Blocks.arguments : Blocks → Nat
+  | .none => 0
+  | .takes p => p + 1
+  | .gives z _ => z.arguments
+  | .moves p z _ => max (p + 1) z.arguments
+  | .told .. => 0
+
+def Size.validReg (r w : Nat) (pointer : Option Nat) : Bool :=
+  decide (r < 8) && (w == 32 || w == 64) && pointer != some r
+def Size.sound (pointer : Option Nat) : Size → Bool
+  | .reg r w => validReg r w pointer
+  | .times r q w u => validReg r w pointer && validReg q u pointer && r != q
+def Align.sound : Align → Bool
+  | .c => false
+  | .every a => [1,2,4,8,16].contains a
+def Known.sound : Known → Bool
+  | .allocator (.gives z al) _ => al.sound && z.sound none
+  | .allocator (.moves p z al) zeros => al.sound && decide (p < 8) && z.sound (some p) && !zeros
+  | .allocator .. => false
+  | _ => true
+
 /-- What each does with blocks: fixed by its name, not chosen by the author. -/
-def Known.blocks : Known → Blocks | .malloc => .gives (.reg 0) | .calloc => .gives (.times 0 1) | .realloc => .moves 0 (.reg 1) | .free => .takes 0 | _ => .none
+def Known.blocks : Known → Blocks | .malloc => .gives (.reg 0) | .calloc => .gives (.times 0 1) | .realloc => .moves 0 (.reg 1) | .free => .takes 0 | .allocator b _ => b | _ => .none
 /-- For the four that deal with blocks, almost everything stands in `Own.GoesOn` and `Own.OwesBlock`. Here: only the library's memory changes (and the block, see `Assumption.contract`), and `calloc` gives zeros. -/
+def Blocks.amount : Blocks → Size
+  | .gives z _ | .moves _ z _ => z
+  | _ => .reg 0
 def Known.contract (own : Own) (h : History) : Known → Library.Contract
   | .strlen => Library.C.strlen (own.bytes h) | .strcmp => Library.C.strcmp (own.bytes h) | .strchr => Library.C.strchr (own.bytes h) | .memcmp => Library.C.memcmp (own.bytes h)
   | .memmove => Library.C.memmove (own.bytes h) | .memcpy => Library.C.memcpy (own.bytes h) | .memset => Library.C.memset (own.bytes h) | .errnoLocation => Library.C.errnoLocation (own.bytes h) own.errno
   | .malloc | .realloc | .free => ⟨fun _ _ _ => True, fun _ => own.bytes h, fun _ _ => True⟩
+  | .allocator b zeros => ⟨fun _ _ v => b.amount.of v ≠ 0 ∧ b.amount.fits v,
+      fun _ => own.bytes h, fun v t => zeros = true →
+        arg 64 t 0 = 0 ∨ ∀ i < b.amount.of v, memory t (arg 64 t 0 + BitVec.ofNat 64 i) = some 0#8⟩
   | .calloc => ⟨fun _ _ _ => True, fun _ => own.bytes h, fun v t => arg 64 t 0 = 0 ∨ ∀ i < (Size.times 0 1).of v, memory t (arg 64 t 0 + BitVec.ofNat 64 i) = some 0#8⟩
 /-- How many of x0, x1, ... are its arguments. -/
-def Known.arguments : Known → Nat | .strlen | .malloc | .free => 1 | .strcmp | .strchr | .calloc | .realloc => 2 | .errnoLocation => 0 | .memcmp | .memmove | .memcpy | .memset => 3
+def Known.arguments : Known → Nat | .allocator b _ => b.arguments | .strlen | .malloc | .free => 1 | .strcmp | .strchr | .calloc | .realloc => 2 | .errnoLocation => 0 | .memcmp | .memmove | .memcpy | .memset => 3
 /-- What the list of calls tells of a call: for each function a type of its own. Today the numbers in x0, x1, ... (`none`: the claim does not tell it, for example the address of a local). ROOM: for a function that prints or opens a file the TEXT, as
 it stood at the call. -/
 def Known.Words : Known → Type := fun _ => List (Option (BitVec 64))
 def Known.Asks (v : State) (f : Known) (ws : f.Words) : Prop :=
   List.length (α := Option (BitVec 64)) ws = f.arguments ∧ ∀ (r : Nat) (x : BitVec 64), (show List (Option (BitVec 64)) from ws)[r]? = some (some x) → Claim.arg 64 v r = x
 /-- What is assumed: a contract from the list, or an own description. -/
-inductive Says | library (name : Known) | described (d : Described)
-def Says.Model : Says → Type | .library .. => Unit | .described d => d.Model
+inductive Says | library (name : Known) | described (d : Described) | dealing (d : Described) (may : List Place)
+def Says.Model : Says → Type | .library .. => Unit | .described d => d.Model | .dealing d _ => d.Dealing
 def Says.contract (library : Bool) (base : BitVec 64) (own : Own) (h : History) : (w : Says) → w.Model → Library.Contract
   | .library f, _ => f.contract own h
   | .described d, m => d.contract m library base own h
-def Says.described? : Says → Bool | .library .. => false | .described _ => true
-def Says.library? : Says → Bool | .library .. => true | .described d => d.library
-def Says.usesFloat : Says → Bool | .library .. => false | .described d => d.usesFloat
+  | .dealing d may, m => d.dealing m may library base own h
+/-- The record fits what the model says. Nothing to say for the others: their record is empty (`Returns`). -/
+def Says.Fits (base : BitVec 64) (own : Own) (h : History) (v t : State) (r : Dealt) : (w : Says) → w.Model → Prop
+  | .dealing d _, m => d.Deals m base own h v t r | _, _ => True
+def Says.described? : Says → Bool | .library .. => false | .described _ | .dealing .. => true
+def Says.library? : Says → Bool | .library .. => true | .described d | .dealing d _ => d.library
+def Says.usesFloat : Says → Bool | .library .. => false | .described d | .dealing d _ => d.usesFloat
 /-- The same contents where the function READS. What stands in memory that it only fills is not known. -/
 def SameBlocks : (bs : List Block) → Ins bs → Ins bs → Prop
   | [], _, _ => True | b :: bs, x, y => (match b.use.reads with | true => x.1 = y.1 | false => (OrNull.option b.null x.1).isSome = (OrNull.option b.null y.1).isSome) ∧ SameBlocks bs x.2 y.2
@@ -273,10 +380,10 @@ def SameArrays : (as_ : List ArrayArg) → Rows as_ → Rows as_ → Prop
   | [], _, _ => True | a :: more, x, y => (match a.use.reads with | true => x.1 = y.1 | false => x.1.length = y.1.length) ∧ SameArrays more x.2 y.2
 /-- What a listed call says of its arguments: for the C library see `Known.Words`; otherwise the numbers that the description names (`inputs`), the d registers, and the
 contents of the described memory AT THAT MOMENT, not only pointers. -/
-def Says.Words : Says → Type | .library f => f.Words | .described d => List Nat × Floats d.floats × Held d.blocks d.arrays d.vars d.errno d.coded
+def Says.Words : Says → Type | .library f => f.Words | .described d | .dealing d _ => List Nat × Floats d.floats × Held d.blocks d.arrays d.vars d.errno d.coded
 def Says.Asks (base : BitVec 64) (own : Own) (h : History) (E : Env) (v : State) : (w : Says) → w.Words → Prop
   | .library f, ws => f.Asks v ws
-  | .described d, ws => ws.1 = d.inputs.map (fun w => ((Claim.reg 64 v.regs.gpr w.reg).extractLsb' w.low w.bits).toNat) ∧ ws.2.1 = floatsOf v 0 d.floats ∧
+  | .described d, ws | .dealing d _, ws => ws.1 = d.inputs.map (fun w => ((Claim.reg 64 v.regs.gpr w.reg).extractLsb' w.low w.bits).toNat) ∧ ws.2.1 = floatsOf v 0 d.floats ∧
       ∃ m, d.Finds base own h E v m ∧ SameBlocks d.blocks m.blocks ws.2.2.blocks ∧ SameArrays d.arrays m.arrays ws.2.2.arrays ∧ m.vars = ws.2.2.vars ∧ m.errno = ws.2.2.errno ∧ m.coded = ws.2.2.coded
 
 /-- How we reach an assumed function: by a call; by a jump with which our function ends (`last`: x30 is our own return address); or by a jump with which a KNOWN function ends that we have called (`inner`: a jump by its step, a call by its
@@ -326,11 +433,11 @@ def Goes (E : Env) : Entry → (jump : Bool) → (target : BitVec 64) → State 
   | .at_ _, true, target, u, v => Run E 1 u v ∧ At E target v ∧ v.regs.gpr = u.regs.gpr
   | .behind _, true, target, u, v => Through.Jumps E target u v
 /-- No library, and no call that comes back. -/
-def Own.none : Own := ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ => False⟩
+def Own.none : Own := ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ _ => False⟩
 /-- `t` is a return of the call that began in `v`. `quiet`: the first one on its way, over user instructions. `system`: one that `own.comes` allows. -/
-def Returns (o : Outside) (E : Env) (v t : State) (own : Own) (h : History) : Prop := match o with
-  | .quiet => Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ ∃ n, Library.Way (Library.Until E v) n v t
-  | .system _ => Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ own.comes h v t
+def Returns (o : Outside) (E : Env) (v t : State) (r : Dealt) (own : Own) (h : History) : Prop := match o with
+  | .quiet => (Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ ∃ n, Library.Way (Library.Until E v) n v t) ∧ r = .none
+  | .system b => Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ own.comes h v t r ∧ match b with | .told .. => True | _ => r = .none
 /-- What the run has to know of an assumed function. -/
 structure Far where (own : Own) (outside : Outside) (entry : Entry) (target : BitVec 64) (places : How → List (BitVec 64))
 
@@ -341,8 +448,8 @@ def Inside (fars : List Far) (x : State) : Prop := fars.any (·.outside.allocate
 inductive Passed (fars : List Far) (E : Env) (s : State) : History → State → Prop
   | start : Passed fars E s [] s
   | on {h : History} {n : Nat} {a b : State} : Passed fars E s h a → Library.Way (fun x => Library.Home E s x ∨ Inside fars x) n a b → Passed fars E s h b
-  | back {h : History} {k : Nat} {f : Far} {how : How} {u v t : State} : Passed fars E s h u → fars[k]? = some f → how ≠ .last → u.regs._PC ∈ f.places how → Goes E f.entry how.jump f.target u v →
-      Returns f.outside E v t f.own h → Passed fars E s (⟨k, v, t⟩ :: h) t
+  | back {h : History} {k : Nat} {f : Far} {how : How} {u v t : State} {r : Dealt} : Passed fars E s h u → fars[k]? = some f → how ≠ .last → u.regs._PC ∈ f.places how → Goes E f.entry how.jump f.target u v →
+      Returns f.outside E v t r f.own h → Passed fars E s (⟨k, v, t, r⟩ :: h) t
 /-- Our function really comes to this place, after the calls `h`, without having returned before, and goes into the called function. -/
 def Comes (o : Outside) (fars : List Far) (own : Own) (E : Env) (s : State) (e : Entry) (how : How) (pc target : BitVec 64) (h : History) (v : State) : Prop :=
   ∃ u, Passed fars E s h u ∧ At E pc u ∧ Goes E e how.jump target u v ∧ Stays o own.leaves s v
@@ -371,7 +478,7 @@ def Kept (o : Outside) (signs : Bool) (how : How) (c : Library.Contract) (E : En
   | .quiet, .last => Through.BackHome c E room v t | .quiet, _ => Library.Back c E room v t ∧ (signs = true → Pac.SameKey v t)
   | .system b, .last => BackSystem c E room v t own h (.system b) | .system b, _ => At E v.regs.gpr[30] t ∧ BackSystem c E room v t own h (.system b) ∧ (signs = true → IsaWitness.Std.Agree Pac.kernelLocs (seeReset v).regs (seeReset t).regs)
 /-- AT LEAST ONE return comes, and EACH return that can come is as the contract says. -/
-def Behaves (o : Outside) (signs : Bool) (how : How) (c : Library.Contract) (E : Env) (room : Nat) (v : State) (own : Own) (h : History) : Prop := (∃ t, Returns o E v t own h) ∧ ∀ t, Returns o E v t own h → Kept o signs how c E room v t own h
+def Behaves (o : Outside) (signs : Bool) (how : How) (c : Library.Contract) (E : Env) (room : Nat) (v : State) (own : Own) (h : History) : Prop := (∃ t r, Returns o E v t r own h) ∧ ∀ t r, Returns o E v t r own h → Kept o signs how c E room v t own h
 
 /-- THE ASSUMPTION about one function, for the call of our function that begins in `s`: if there is an address (a pointer can be NULL), there stands code, behind a pointer it is not ours, and every call or jump that our
 function really makes, and for which it has supplied what the contract asks, goes as the contract says, and the library's memory goes on as `GoesOn` says. `k`: its number. With an allocator in the header our function owes one thing more: what the called function may change
@@ -381,7 +488,7 @@ def Assumption.Holds (a : Assumption) (value : a.says.Model) (us : Caller) (base
   target ≠ 0#64 → (∃ i, E.code target i) ∧ (a.entry.pointer = true → Through.Apart target fs) ∧
     ∀ how, ∀ d ∈ a.places how, ∀ h v, Comes us.outside fars own E s a.entry how (base + BitVec.ofNat 64 d) target h v → Owed E s a.entry how target a.room v →
       (a.contract value us base own h).Owes a.room E v → (us.allocates = true → ∀ q, (a.contract value us base own h).Changes v q → own.bytes h q ∨ own.Taken h v a.outside q ∨ touch h q) →
-        Behaves a.outside us.signs how (a.contract value us base own h) E a.room v own h ∧ ∀ t, Returns a.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ a.outside
+        Behaves a.outside us.signs how (a.contract value us base own h) E a.room v own h ∧ ∀ t r, Returns a.outside E v t r own h → own.GoesOn h ⟨k, v, t, r⟩ a.outside ∧ a.says.Fits base own h v t r value
 
 /-! ## 4. The header: everything about the function but its model -/
 /-- A place where the function may leave for good (`abort`, `exit`). What stands there Lean doesn't know. -/
@@ -438,6 +545,10 @@ def Header.library : Bool := H.assumed.any (·.says.library?)
 def Header.outside : Outside := (H.assumed.map (·.outside)).foldr Outside.join .quiet
 /-- May a called function make a system call? -/
 def Header.enters : Bool := H.outside != .quiet
+/-- With a `.told` function beside another one that deals with blocks, each of them that the author describes must say `oneHeap`: the claim knows only one heap, so a block of the one may go back to the other. -/
+def Says.sameHeap : Says → Bool | .library .. => true | .described d | .dealing d _ => d.oneHeap
+def Outside.isTold : Outside → Bool | .system (.told ..) => true | _ => false
+def Header.heapSaid : Bool := let l := H.assumed.filter (·.outside.allocates); l.length ≤ 1 || !l.any (·.outside.isTold) || l.all (·.says.sameHeap)
 /-- Does a called function deal with blocks of memory? -/
 def Header.allocates : Bool := H.assumed.any (·.outside.allocates)
 def Header.caller : Caller := ⟨H.signs, H.vectors, H.library, H.outside, H.allocates⟩
@@ -525,10 +636,10 @@ inductive Sure (vectors : Bool) (plan : AccessPlan) (env : History → Env) (sco
   | own {h : History} {n : Nat} {s t : State} : OwnRun vectors plan (env h) (scope h) n s t → Sure vectors plan env scope fars lands top Done h t → Sure vectors plan env scope fars lands top Done h s
   | land {h : History} {s v : State} : Landing plan (env h) lands s v → Sure vectors plan env scope fars lands top Done h v → Sure vectors plan env scope fars lands top Done h s
   | far {h : History} {k : Nat} {f : Far} {how : How} {s v : State} : fars[k]? = some f → how ≠ .last → s.regs._PC ∈ f.places how → Goes (env h) f.entry how.jump f.target s v → (f.entry.pointer = false → Recorded plan (env h) (scope h) 1 s v) →
-      v.regs.SP_EL0.toNat < top.toNat → (∃ t, Returns f.outside (env h) v t f.own h) → (∀ t, Returns f.outside (env h) v t f.own h → Sure vectors plan env scope fars lands top Done (⟨k, v, t⟩ :: h) t) →
+      v.regs.SP_EL0.toNat < top.toNat → (∃ t r, Returns f.outside (env h) v t r f.own h) → (∀ t r, Returns f.outside (env h) v t r f.own h → Sure vectors plan env scope fars lands top Done (⟨k, v, t, r⟩ :: h) t) →
       Sure vectors plan env scope fars lands top Done h s
   | last {h : History} {k : Nat} {f : Far} {s v : State} : fars[k]? = some f → s.regs._PC ∈ f.places .last → Goes (env h) f.entry true f.target s v → (f.entry.pointer = false → Recorded plan (env h) (scope h) 1 s v) →
-      v.regs.SP_EL0 = top → v.regs.gpr[30] = (env h).ret → (∃ t, Returns f.outside (env h) v t f.own h) → (∀ t, Returns f.outside (env h) v t f.own h → Done (⟨k, v, t⟩ :: h) t) →
+      v.regs.SP_EL0 = top → v.regs.gpr[30] = (env h).ret → (∃ t r, Returns f.outside (env h) v t r f.own h) → (∀ t r, Returns f.outside (env h) v t r f.own h → Done (⟨k, v, t, r⟩ :: h) t) →
       Sure vectors plan env scope fars lands top Done h s
 
 /-- `lands`: the places where a register jump may land. Without assumed functions, exits and those: `Ended`, or `VectorEnded` if it works with vector registers, the ends of today. Otherwise `Sure`, and the number of steps can't be named. -/
@@ -547,12 +658,12 @@ def Assumption.far (base : BitVec 64) (own : Own) (s : State) (a : Assumption) :
 def Header.news : History → List (BitVec 64 × Nat)
   | [] => []
   | c :: h => match H.assumed[c.number]? with
-    | some a => a.outside.handsOut c.first c.back ++ (Header.news h).filter fun b => !(a.outside.takesBack c.first c.back).contains b.1
+    | some a => c.new a.outside ++ (Header.news h).filter fun b => !(c.gone a.outside).contains b.1
     | none => Header.news h
 /-- Every address that was given back. -/
 def Header.took : History → List (BitVec 64)
   | [] => []
-  | c :: h => (match H.assumed[c.number]? with | some a => a.outside.takesBack c.first c.back | none => []) ++ Header.took h
+  | c :: h => (match H.assumed[c.number]? with | some a => c.gone a.outside | none => []) ++ Header.took h
 /-- The blocks of the caller that are still there, and those that are gone. Once gone, always gone: if the allocator hands out the same address again, that is a new block. -/
 def Header.still (handed : List (BitVec 64 × Nat)) (h : History) : List (BitVec 64 × Nat) := handed.filter fun b => !(H.took h).contains b.1
 def Header.gone (handed : List (BitVec 64 × Nat)) (h : History) : List (BitVec 64 × Nat) := handed.filter fun b => (H.took h).contains b.1
@@ -592,11 +703,42 @@ def Header.Premises (models : Models H.assumed) (base : BitVec 64) (allowed : H.
 def errnoIn (e : Bool) (own : Own) (t : State) : Option (BitVec 32) := match e with
   | false => none
   | true => if ((List.range 4).all fun i => (memory t (own.errno + BitVec.ofNat 64 i)).isSome) = true then some (number (memory t) own.errno 4) else none
+/-- Does the description give byte `i` of its block a meaning? -/
+def Part.covers (p : Part) (i : Nat) : Bool := decide (p.offset ≤ i) && decide (i < p.offset + p.size * p.count)
+/-- What stands in one block of a called function when it came back in `t`; `v` is its first state, and the block's address is taken there. Empty for a block that is only read or is scratch space, and for a pointer that is 0. `none`: a byte that belongs to no part, or that can't be read.
+In an `update` block that the function left alone these are the old bytes, and after a call that failed whatever stands there. So ask the result first, as a C programmer does. -/
+def leftBlock (v t : State) (b : Block) : List (Option (BitVec 8)) :=
+  if b.place.address v = 0 then [] else match b.use with
+    | .update | .fill => (List.range b.size).map fun i => if b.parts.any (Part.covers · i) then memory t (b.place.address v + BitVec.ofNat 64 i) else none
+    | .read | .scratch => []
+/-- How many elements an array has, as far as the call tells it; the same numbers as in `ArrayGiven`. `none`: the end is marked in the contents or by a pointer, or nobody names the length. `Assumption.sound` asks for one of the others where the array is filled (`.fill`), but not where it is changed in place (`.update`), such as a text turned into small letters. -/
+def leftCount (v : State) (a : ArrayArg) : Option Nat := match a.length with
+  | .fixed n => some n
+  | .reg r => some (arg 64 v r).toNat
+  | .sum k ts => some (ts.foldl (fun n t => n + t.1 * (arg 64 v t.2).toNat) k)
+  | .stored p o z => some (if p.address v = 0 then 0 else (number (memory v) (p.address v + BitVec.ofNat 64 o) z).toNat)
+  | .computed n p o t => some (n.length v p o t)
+  | .asMany p r z => some (((arg 64 v r).toNat - (arg 64 v p).toNat) / z)
+  | .anywhere n => some (8 * n)
+  | .endAt _ | .upTo .. | .given => none
+/-- The same for one array: all its bytes. Empty also for an array that is changed in place and has no `leftCount`: it shows nothing. -/
+def leftArray (v t : State) (a : ArrayArg) : List (Option (BitVec 8)) :=
+  if a.place.address v = 0 then [] else match a.use, leftCount v a with
+    | .update, some n | .fill, some n => (List.range (a.size * n)).map fun i => memory t (a.place.address v + BitVec.ofNat 64 i)
+    | _, _ => []
+/-- `Reply.left` of one call: the blocks of the description, then its arrays, so array `j` has the number `d.blocks.length + j`. Empty for a function of the fixed list. NOT in it: `vars`, variables of the program that the called function changes. Two entries that share bytes each show them. Two calls that write to one place: each reply has the bytes of ITS return. -/
+def leftBy (all : List Assumption) (c : Call) : List (List (Option (BitVec 8))) := match all[c.number]? with
+  | some a => match a.says with
+    | .described d | .dealing d _ => d.blocks.map (leftBlock c.first c.back) ++ d.arrays.map (leftArray c.first c.back)
+    | .library _ => []
+  | none => []
+/-- Element `i` of array `j` of the description `d`, whose elements have `size` bytes. -/
+def Reply.element (r : Reply) (d : Described) (j size i : Nat) : Option (BitVec (size * 8)) := r.word (d.blocks.length + j) (size * i) size
 /-- What came back from the listed calls, the first one first. By recursion on the history, so each call adds one step and nothing is computed twice. -/
-def repliesOf (e : Bool) (own : Own) (l : List Nat) : History → List Reply
+def repliesOf (all : List Assumption) (e : Bool) (own : Own) (l : List Nat) : History → List Reply
   | [] => []
-  | c :: h => if c.number ∈ l then repliesOf e own l h ++ [⟨c.number, c.back.regs.gpr[0], c.back.regs.gpr[1], lane c.back 0 64, errnoIn e own c.back⟩] else repliesOf e own l h
-def Header.replies (own : Own) (h : History) : List Reply := match H.listed with | [] => [] | l => repliesOf H.errno own l h
+  | c :: h => if c.number ∈ l then repliesOf all e own l h ++ [⟨c.number, c.back.regs.gpr[0], c.back.regs.gpr[1], lane c.back 0 64, errnoIn e own c.back, c.dealt, leftBy all c⟩] else repliesOf all e own l h
+def Header.replies (own : Own) (h : History) : List Reply := match H.listed with | [] => [] | l => repliesOf H.assumed H.errno own l h
 /-- This call is the one that the model names: the same function, and at that moment these arguments and contents. -/
 def Header.Asked (base : BitVec 64) (own : Own) (E : Env) (h : History) (c : Call) (k : Fin H.assumed.length) (words : H.assumed[k].says.Words) : Prop :=
   c.number = k ∧ H.assumed[k].says.Asks base own h E c.first words
@@ -604,7 +746,7 @@ def Header.Asked (base : BitVec 64) (own : Own) (E : Env) (h : History) (c : Cal
 def Header.FollowsAll (base : BitVec 64) (own : Own) (E : Env) (value : H.Seen → H.Held → End H → Prop) (s : State) (m : H.Held) : History → Prop
   | [] => True
   | c :: h => FollowsAll base own E value s m h ∧
-      (c.number ∈ H.listed → ∃ k words, value (H.seen s (repliesOf H.errno own H.listed h)) m (.asks k words) ∧ H.Asked base own E h c k words)
+      (c.number ∈ H.listed → ∃ k words, value (H.seen s (repliesOf H.assumed H.errno own H.listed h)) m (.asks k words) ∧ H.Asked base own E h c k words)
 def Header.Follows (base : BitVec 64) (own : Own) (E : Env) (value : H.Seen → H.Held → End H → Prop) (s : State) (m : H.Held) (h : History) : Prop :=
   match H.listed with | [] => True | _ => H.FollowsAll base own E value s m h
 
@@ -693,6 +835,23 @@ def pointerAt (blocks : List Block) (arrays : List ArrayArg) : Place → Bool
   | _ => false
 def codedSound (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) (cs : List CodedArg) : Bool :=
   cs.all (fun c => pointerAt blocks arrays c.place && inputs.all fun w => c.place.direct != some w.reg) && ((cs.map (·.place)).eraseDups.length == cs.length)
+/-! From JointHanded.lean, unchanged. -/
+/-- One field of 8 bytes at byte `o` of a struct. -/
+def Part.isPointer (o : Nat) (p : Part) : Bool := p.offset == o && p.size == 8 && p.count == 1
+/-- What this field holds. -/
+def fieldIn (o : Nat) : (ps : List Part) → Contents ps → Option (BitVec 64)
+  | [], _ => none
+  | p :: ps, x => if h : Part.isPointer o p = true then some ((x.1[0]'(by simp only [Part.isPointer, Bool.and_eq_true, beq_iff_eq] at h; omega)).setWidth 64) else fieldIn o ps x.2
+/-- Is this block at `base`, does our function read it, and does it have such a field? -/
+def Block.points (base : Place) (o : Nat) (b : Block) : Bool := b.place == base && (b.use == .read || b.use == .update) && b.parts.any (Part.isPointer o)
+/-- The pointer at byte `o` of the struct at `base`; `none` if the struct isn't there. -/
+def fieldOf (base : Place) (o : Nat) : (bs : List Block) → Ins bs → Option (BitVec 64)
+  | [], _ => none
+  | b :: bs, x => if Block.points base o b = true then (OrNull.option b.null x.1).bind (fieldIn o b.parts) else fieldOf base o bs x.2
+def pointerIn (blocks : List Block) (args : Args) (m : Ins blocks) : Place → Option (BitVec 64)
+  | .reg r => if h : r < 8 then some (args ⟨r, h⟩) else none
+  | .stored base o => fieldOf base o blocks m
+  | _ => none
 /-- At most eight arguments, each of 32 or 64 bits, and such a result. -/
 def widths (ws : List Nat) (r : Option Nat) : Bool := decide (ws.length ≤ 8) && ws.all (fun w => w == 32 || w == 64) && r.all (fun w => w == 32 || w == 64)
 
@@ -700,7 +859,7 @@ def widths (ws : List Nat) (r : Option Nat) : Bool := decide (ws.length ≤ 8) &
 def tellable : Answer → Bool | .void => true | .bits _ low w => low == 0 && decide (w ≤ 64) | .wide _ _ => true | .both a b => tellable a && tellable b | _ => false
 def answerRegisters : Answer → List Nat | .bits r _ _ => [r] | .wide lo hi => [lo, hi] | .both a b => answerRegisters a ++ answerRegisters b | _ => []
 /-- Registers that hold the result: a description that also `keeps` one of them would contradict itself. -/
-def Says.results : Says → List Nat | .library .. => [0] | .described d => answerRegisters d.answer
+def Says.results : Says → List Nat | .library .. => [0] | .described d | .dealing d _ => answerRegisters d.answer
 
 /-- What the kernel computes about the header. A function that makes system calls must be allowed to change the library's memory (`library`): Linux itself writes there, for example the time page. Without that the assumption would be false for every
 real run. -/
@@ -708,8 +867,16 @@ def Assumption.sound (H : Header) (a : Assumption) : Bool :=
   (match a.entry with | .at_ d => decide (0 < d) && decide (d < 2^54) && d % 4 == 0 | .behind p => pointerAt H.blocks H.arrays p) &&
   !a.everywhere.isEmpty && a.keeps.all (fun r => decide (r < 19) && !a.says.results.contains r) && a.everywhere.all (fun d => decide (d < 2^54) && d % 4 == 0) &&
   (a.outside == .quiet || a.says.library?) && match a.says with
-  | .library f => (a.entry.pointer == false || a.outside.allocates) && a.room % 16 == 0 && (match a.outside with | .quiet => f.blocks == .none | .system b => f.blocks == b)
-  | .described d => (match a.outside with | .system (.takes r) => d.library && decide (r < 8) | .system (.gives _) | .system (.moves ..) => false | _ => true) && (!d.errno || (d.library && H.errno)) && Works.headerSound d.blocks d.arrays d.inputs [] 18 d.answer [] a.room && d.blocks.all (fun b => b.use != .scratch) &&
+  | .library f => f.sound && (a.entry.pointer == false || a.outside.allocates) && a.room % 16 == 0 && (match a.outside with | .quiet => f.blocks == .none | .system b => f.blocks == b)
+  | .described d => (match a.outside with | .system (.takes r) => d.library && decide (r < 8) | .system (.gives ..) | .system (.moves ..) | .system (.told ..) => false | _ => true) && (!d.errno || (d.library && H.errno)) && Works.headerSound d.blocks d.arrays d.inputs [] 18 d.answer [] a.room && d.blocks.all (fun b => b.use != .scratch) &&
+      d.arrays.all (fun b => decide (0 < b.size) && b.use != .scratch && b.length != .given && (b.use.reads || b.length.settled)) && (tellable d.answer && (answerRegisters d.answer).all fun r => decide (r ≤ 17)) && widths d.floats d.float &&
+      nullableSound d.arrays d.nullable && codedSound d.blocks d.arrays d.inputs d.coded && (!d.usesFloat || match H.vectors with | .float .. => true | _ => false) &&
+      variablesSound [] d.vars && d.vars.all fun v => H.vars.any fun w => w.at_ == v.at_ && w.size == v.size && (!v.written || w.written)
+  -- As for a description, and: the same places in both, each a whole argument register that the description names, or a pointer in a struct that it reads, none twice; an alignment that C knows; the function may change the library's memory.
+  | .dealing d may => (match a.outside with | .system (.told more align) => d.library && more == may && [1, 2, 4, 8, 16].contains align | _ => false) &&
+      may.all (fun p => match p with
+        | .reg r => decide (r < 8) && (d.inputs.any (fun w => w.reg == r && w.low == 0 && w.bits == 64) || (registerRows d.blocks d.arrays []).any fun row => row.1 == r)
+        | .stored base o => d.blocks.any (Block.points base o) | _ => false) && (may.eraseDups.length == may.length) && (!d.errno || (d.library && H.errno)) && Works.headerSound d.blocks d.arrays d.inputs [] 18 d.answer [] a.room && d.blocks.all (fun b => b.use != .scratch) &&
       d.arrays.all (fun b => decide (0 < b.size) && b.use != .scratch && b.length != .given && (b.use.reads || b.length.settled)) && (tellable d.answer && (answerRegisters d.answer).all fun r => decide (r ≤ 17)) && widths d.floats d.float &&
       nullableSound d.arrays d.nullable && codedSound d.blocks d.arrays d.inputs d.coded && (!d.usesFloat || match H.vectors with | .float .. => true | _ => false) &&
       variablesSound [] d.vars && d.vars.all fun v => H.vars.any fun w => w.at_ == v.at_ && w.size == v.size && (!v.written || w.written)
@@ -726,13 +893,25 @@ def structsByArguments (blocks : List Block) (t : StructArray) : Bool :=
 /-- Each landing place is an instruction of a code that the claim compares with the file. Else the premise would speak of a page that has nothing to do with the function.
 REFUSED for now, together with such places: a called function that may make system calls, for nothing says that the page is still not guarded after them. -/
 def Header.landsSound : Bool := (H.lands.isEmpty || !H.enters) && H.lands.all fun d => (H.code 0 :: H.reaches 0).any fun c => let first := (Layout.pc c.pc c.text 0).toNat; decide (first ≤ d) && (d - first) % 4 == 0 && decide (d < first + 4 * c.text.count)
+/-- To which allocator a function belongs that deals with blocks: `some true`, the C library's; `some false`, the program's own; `none`, the one of the others, because its author says so (`oneHeap`). -/
+def Assumption.family (a : Assumption) : Option Bool :=
+  match a.says with
+  | .library .malloc | .library .calloc | .library .realloc | .library .free => some true
+  | .library _ => some false
+  | .described d | .dealing d _ => if d.oneHeap then none else some false
+
+/-- The claim knows only ONE heap: a block that one of the assumed functions handed out may go back to any other that takes blocks. So malloc and an allocator of the program's own don't stand together. ASSUMED, and not checked: that several allocators of the program's own belong together. Two of them that don't pass here, too; whoever reads the result must be told. -/
+def Header.oneFamily (H : Header) : Bool :=
+  let handlers := H.assumed.filter (·.outside.allocates)
+  handlers.all (·.family != some false) || handlers.all (·.family != some true)
+
 def Header.sound (maxStack : Nat) : Bool :=
   Works.headerSound H.blocks H.arrays H.inputs H.meet H.kept H.answer H.results maxStack && constantsSound H.data && variablesSound (H.links.map (fun l => ⟨l.1, bytes8 0⟩) ++ H.data) H.vars &&
   pairwise (fun a b => decide (a.1 + 8 ≤ b.1) || decide (b.1 + 8 ≤ a.1)) H.links && H.links.all (fun l => decide (0 < l.1) && l.1 % 8 == 0 && decide (l.1 + 8 ≤ 2^54) && decide (l.2 < 2^54) &&
     H.data.all fun c => decide (c.at_ + c.bytes.length ≤ l.1) || decide (l.1 + 8 ≤ c.at_)) &&
   (match H.guard with | none => true | some slot => guardedSound slot H.data && H.vars.all (fun v => v.apart slot 8) && H.links.all fun l => decide (l.1 + 8 ≤ slot) || decide (slot + 8 ≤ l.1)) &&
   nullableSound H.arrays H.nullable && codedSound H.blocks H.arrays H.inputs H.coded && H.points.all (fun p => pointerAt H.blocks H.arrays p.1 && decide (0 < p.2) && decide (p.2 < 2^54)) && ((H.points.map (·.1)).eraseDups.length == H.points.length) &&
-  H.assumed.all (Assumption.sound H) &&
+  H.assumed.all (Assumption.sound H) && H.oneFamily && H.heapSaid &&
   H.startsClear && ((H.assumed.map (·.entry)).eraseDups.length == H.assumed.length) &&
   ((H.assumed.flatMap fun a => a.everywhere).eraseDups.length == (H.assumed.flatMap fun a => a.everywhere).length) &&
   (H.exits.isEmpty || !H.allocates) && H.exits.all (fun e => decide (0 < e.distance) && decide (e.distance < 2^54) && e.distance % 4 == 0 && tellable e.said && e.said.sound []) && ((H.exits.map (·.distance)).eraseDups.length == H.exits.length) &&
@@ -754,22 +933,32 @@ def Says.Fair : (w : Says) → w.Model → Prop
       KeepsNull d.blocks m.blocks out.left.blocks ∧ KeepsValid d.blocks m.blocks out.left.blocks ∧ KeepsLength d.arrays m.arrays out.left.arrays) ∧
       ∀ c c' m m', d.SameArguments c.x c'.x → c.v = c'.v → SameBlocks d.blocks m.blocks m'.blocks → SameArrays d.arrays m.arrays m'.arrays → m.vars = m'.vars → m.errno = m'.errno → m.coded = m'.coded →
         value c m = value c' m' ∧ d.allowed c m = d.allowed c' m'
+  /- As for a description. AND THERE IS AN ANSWER WITHOUT A NEW BLOCK for every allowed call, for the library may have no memory left: otherwise the assumption would be false then, and everything would follow from it. In every answer: only blocks are gone that stand at one of the places, none twice,
+  and each new block has at least one byte. -/
+  | .dealing d may, value => (∀ c ∈ d.coded, c.Settled) ∧ (∀ c m, d.allowed c m → (∃ out gone, value c m out gone ∧ out.fresh = []) ∧ ∀ out gone, value c m out gone →
+      KeepsNull d.blocks m.blocks out.left.blocks ∧ KeepsValid d.blocks m.blocks out.left.blocks ∧ KeepsLength d.arrays m.arrays out.left.arrays ∧
+      gone.Nodup ∧ (∀ p ∈ gone, p ≠ 0#64 ∧ ∃ x ∈ may, pointerIn d.blocks c.x m.blocks x = some p) ∧ ∀ f ∈ out.fresh, f.bytes ≠ []) ∧
+      ∀ c c' m m', d.SameArguments c.x c'.x → c.v = c'.v → SameBlocks d.blocks m.blocks m'.blocks → SameArrays d.arrays m.arrays m'.arrays → m.vars = m'.vars → m.errno = m'.errno → m.coded = m'.coded →
+        value c m = value c' m' ∧ d.allowed c m = d.allowed c' m'
 /-- What a description asks can be met: some call supplies it. -/
-def Says.Possible (room : Nat) (library : Bool) : (w : Says) → w.Model → Prop | .library .., _ => True | .described d, m => ∃ base own h E v, Placed base ∧ (d.contract m library base own h).Owes room E v
+def Says.Possible (room : Nat) (library : Bool) : (w : Says) → w.Model → Prop | .library .., _ => True | .described d, m => ∃ base own h E v, Placed base ∧ (d.contract m library base own h).Owes room E v | .dealing d may, m => ∃ base own h E v, Placed base ∧ (d.dealing m may library base own h).Owes room E v
 /-- PROVED, once for all: `never_contradicts_quiet` in JointClaimNever. A described function that passes the header check and is `Fair` does not contradict itself. Whatever supplies what it asks, some state meets everything that it
 promises. That contains: the same call fixes the lengths and contents of every form that a description may use. -/
 def NeverContradicts : Prop := ∀ (H : Header) (a : Assumption) (value : a.says.Model) (base : BitVec 64) (own : Own) (E : Env) (s v : State) (how : How) (h : History), a ∈ H.assumed → own.Steady → a.outside = .quiet → Assumption.sound H a = true → a.says.described? = true →
   a.says.Fair value → Placed base → E.Safe → Owed E s a.entry how (a.entry.start base s) a.room v → (a.contract value H.caller base own h).Owes a.room E v →
     ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ Kept a.outside H.signs how (a.contract value H.caller base own h) E a.room v t own h
+/-- `Bounded`: if a function is assumed as told (`.told`), each block that the caller holds at the start ends at or below 2^55. Each start that meets the claim's conditions has this (`bounded_of_heap` in JointHeap). For a header without such a function it says nothing. -/
+def Bounded (H : Header) (start : Own) : Prop := ∀ a ∈ H.assumed, a.outside.isTold = true → ∀ p m, start.given [] p m → start.whole p → p.toNat + m ≤ 2^55
+
 /-- PROVED, once for all: `own_exists` in JointClaimOwnAll, with a memory in which `malloc`, `calloc` and `realloc` always answer NULL. The same for functions that make system calls or deal with blocks, all of them TOGETHER. `comes`, `bytes` and `given` are ours to choose there, so the question is whether they can be chosen at all. For every start with the heap
 in order there is a memory of the library that begins like it, that goes on over every call as `GoesOn` says, and with which every assumption about such a function holds. The functions without system calls stand in `NeverContradicts`; here only that the library's memory goes on over their calls.
 Why this belongs to `Example`, which brings an `own` of its own: the premises look at `own` only at its start, in `Steady` and in the assumptions. So from that `own` this makes one that fits, with the same start. `Example` gives `Distinct`, too.
 WHAT IT DOES NOT SHOW: that `malloc` can give a block. Here it may always answer NULL. That needs one proved call that ends in `Own.New`, once, not for each header. -/
 def OwnExists : Prop := ∀ (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State), (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → Placed base → E.Safe →
   (∀ a ∈ H.assumed, a.outside ≠ .quiet → a.entry.start base s ≠ 0#64 → (∃ i, E.code (a.entry.start base s) i) ∧ (a.entry.pointer = true → Through.Apart (a.entry.start base s) (H.code base :: H.reaches base))) →
-  H.Distinct base s → (H.allocates = true → start.Tidy []) → (∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i)) →
+  Bounded H start → H.Distinct base s → (H.allocates = true → start.Tidy []) → (∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i)) →
     ∃ own : Own, own.errno = start.errno ∧ (∀ q, own.whole q ↔ start.whole q) ∧ (∀ q, own.bytes [] q ↔ start.bytes [] q) ∧ (∀ p m, own.given [] p m ↔ start.given [] p m) ∧ (H.allocates = false → own.Steady) ∧
-      (∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t, own.GoesOn h ⟨k, v, t⟩ .quiet) ∧
+      (∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t r, own.GoesOn h ⟨k, v, t, r⟩ .quiet) ∧
       ∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models
 
 /-- Each place of a call or a jump lies in a code that Lean knows, and behind a call there is an instruction. -/

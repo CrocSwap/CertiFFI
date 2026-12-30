@@ -37,19 +37,19 @@ theorem paths_meet {avoid : State → Prop} {main : Nat} {a b c d : LinuxK} {s t
       rw [← samePost edge next (pre.trans eq.symm)] at tail
       exact ih tail (fun z h => hx z (List.mem_cons_of_mem _ h)) (fun z h => hy z (List.mem_cons_of_mem _ h)) ht
 
-theorem returns_once {own : Own} {h : History} {E : Env} {v t u : State} (one : Returns .quiet E v t own h) (two : Returns .quiet E v u own h) : t = u := by
-  obtain ⟨at1, n, way1⟩ := one
-  obtain ⟨at2, m, way2⟩ := two
+theorem returns_once {own : Own} {h : History} {E : Env} {v t u : State} {r z : Dealt} (one : Returns .quiet E v t r own h) (two : Returns .quiet E v u z own h) : t = u := by
+  obtain ⟨at1, n, way1⟩ := one.1
+  obtain ⟨at2, m, way2⟩ := two.1
   obtain ⟨xs, ks, os, px, _, ax⟩ := way1 0 (v1QuietK 1 0#64)
   obtain ⟨ys, ls, ps, py, _, ay⟩ := way2 0 (v1QuietK 1 0#64)
   exact paths_meet px py ax ay (.inl at1) (.inl at2)
 
 /-- So today's words about a called function and the new ones say the same. -/
 theorem behaves_iff {own : Own} {h : History} {c : Library.Contract} {E : Env} {room : Nat} {v : State} : Behaves .quiet false .call c E room v own h ↔ Library.Behaves c E room v :=
-  ⟨behaves_old, behaves_new fun _ _ => returns_once⟩
+  ⟨behaves_old, behaves_new fun _ _ _ _ => returns_once⟩
 /-- The same for a jump at the end. -/
 theorem behaves_jump_iff {own : Own} {h : History} {signs : Bool} {c : Library.Contract} {E : Env} {room : Nat} {v : State} : Behaves .quiet signs .last c E room v own h ↔ Through.BehavesLast c E room v :=
-  ⟨fun ⟨⟨t, back, n, way⟩, each⟩ => ⟨n, t, back, way, each t ⟨back, n, way⟩⟩,
-   fun ⟨n, t, back, way, holds⟩ => ⟨⟨t, back, n, way⟩, fun _ other => returns_once (own := own) (h := h) ⟨back, n, way⟩ other ▸ holds⟩⟩
+  ⟨fun ⟨⟨t, r, ⟨back, n, way⟩, eq⟩, each⟩ => ⟨n, t, back, way, each t r ⟨⟨back, n, way⟩, eq⟩⟩,
+   fun ⟨n, t, back, way, holds⟩ => ⟨⟨t, .none, ⟨back, n, way⟩, rfl⟩, fun _ _ other => returns_once (own := own) (h := h) (r := .none) ⟨⟨back, n, way⟩, rfl⟩ other ▸ holds⟩⟩
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

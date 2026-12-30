@@ -519,6 +519,8 @@ NUMBER_FORMS = ((0x1f000000, 0x10000000, (0,)),             # ADR, ADRP
                 (0x1f800000, 0x11000000, (0, 5)),           # ADD, SUB with a number
                 (0x1f800000, 0x12000000, (0, 5)),           # AND, ORR, EOR with a number
                 (0x1f800000, 0x13000000, (0, 5)),           # SBFM, BFM, UBFM: shifts and bit fields
+                (0x1f000000, 0x0a000000, (0, 5, 16)),       # AND, ORR, EOR, BIC and their like with a shifted register, also MOV of a register: bits 10-15 are the shift
+                (0x1f200000, 0x0b000000, (0, 5, 16)),       # ADD, SUB with a shifted register, also CMP and NEG
                 (0x3b000000, 0x39000000, (0, 5)),           # load or store, unsigned offset
                 (0x3b200000, 0x38000000, (0, 5)),           # load or store, signed offset, also with writeback
                 (0x3a000000, 0x28000000, (0, 5, 10)))       # load or store of a pair

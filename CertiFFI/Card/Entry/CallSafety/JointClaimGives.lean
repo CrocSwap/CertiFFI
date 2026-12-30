@@ -56,11 +56,16 @@ def Header.AsDescribed (H : Header) (models : Models H.assumed) (base : BitVec 6
 theorem Header.AsDescribed.quiet {H : Header} {models : Models H.assumed} {base : BitVec 64} {E : Env} {own : Own} {h : History} (d : H.AsDescribed models base E own h) : H.QuietSoFar h :=
   fun c m => let ⟨b, _, p, q, _⟩ := d c m; ⟨b, p.get, q⟩
 
+/-- There is ONE call in which everything stands that the claim asks but the assumptions (`Ready`), and in it a call of an assumed function, begun in a state `v` after the calls `h`, of which `shown` holds. `ExampleGives` here and `ExampleTold` in JointClaimTold.lean are this, each with its own `shown`. -/
+def Header.InOneCall (H : Header) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
+    (shown : BitVec 64 → Env → State → Own → (a : Assumption) → a.says.Model → How → History → State → Prop) : Prop :=
+  ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
+    H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m ∧ ∃ a x how h v, shown base E s own a x how h v
+
 /-- See the head of this file. `Own.calm`: before the call the library's memory is that of the start. -/
 def Header.ExampleGives (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) : Prop :=
-  ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
-    H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m ∧
-    ∃ a x how h v z p, H.ComesTo models base E s (own.calm own.comes) k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z) ∧ Fitting E (own.bytes []) own.errno v p (z.of v)
+  H.InOneCall allowed stack handed fun base E s own a x how h v => ∃ z al p,
+    H.ComesTo models base E s (own.calm own.comes) k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧ Fitting E (own.bytes []) own.errno v p (z.of v) al
 
 /-! ## From one memory of the library to another with the same start -/
 theorem Passed.other {H : Header} {base : BitVec 64} {E : Env} {s u : State} {own : Own} (own' : Own) {h : History}
@@ -81,7 +86,7 @@ theorem Passed.other {H : Header} {base : BitVec 64} {E : Env} {s u : State} {ow
   | on _ w ih =>
     rw [inside] at w
     exact .on (ih quiet) w
-  | @back h k f how u v t _ hit ne place go ret ih =>
+  | @back h k f how u v t r _ hit ne place go ret ih =>
     obtain ⟨b, hb, q⟩ := quiet _ (List.mem_cons_self ..)
     have hb : H.assumed[k]? = some b := hb
     rw [List.getElem?_map, hb] at hit
@@ -91,21 +96,21 @@ theorem Passed.other {H : Header} {base : BitVec 64} {E : Env} {s u : State} {ow
     exact ret
 
 /-- The library's memory after `h`, as a memory that never changes. -/
-def Own.now (own : Own) (h : History) : Own := ⟨fun _ => own.bytes h, own.errno, fun _ => own.given h, own.whole, fun _ _ _ => False⟩
+def Own.now (own : Own) (h : History) : Own := ⟨fun _ => own.bytes h, own.errno, fun _ => own.given h, own.whole, fun _ _ _ _ => False⟩
 
 theorem contract_now (a : Assumption) (x : a.says.Model) (us : Caller) (base : BitVec 64) (own : Own) (h : History) :
     a.contract x us base own h = a.contract x us base (own.now h) [] := by
   obtain ⟨_, _, _, _, _, _, o, w⟩ := a
   cases w with
   | library f => cases f <;> cases o with | quiet => rfl | system b => cases b <;> rfl
-  | described d => cases o with | quiet => rfl | system b => cases b <;> rfl
+  | described d | dealing d _ => cases o with | quiet => rfl | system b => cases b <;> rfl
 
-theorem quiet_same {H : Header} {own : Own} (goes : ∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t, own.GoesOn h ⟨k, v, t⟩ .quiet) :
+theorem quiet_same {H : Header} {own : Own} (goes : ∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t r, own.GoesOn h ⟨k, v, t, r⟩ .quiet) :
     ∀ h, H.QuietSoFar h → own.bytes h = own.bytes [] ∧ own.given h = own.given []
   | [], _ => ⟨rfl, rfl⟩
   | c :: h, quiet => by
       obtain ⟨b, hb, q⟩ := quiet c (List.mem_cons_self ..)
-      have step : own.Same h (c :: h) := goes c.number b hb q h c.first c.back
+      have step : own.Same h (c :: h) := goes c.number b hb q h c.first c.back c.dealt
       obtain ⟨x, y⟩ := quiet_same goes h fun c m => quiet c (List.mem_cons_of_mem _ m)
       exact ⟨(funext fun q => propext (step.1 q)).trans x, (funext fun p => funext fun m => propext (step.2 p m)).trans y⟩
 
@@ -143,13 +148,13 @@ theorem both_answers (H : Header) (k : Nat) (models : Models H.assumed) (allowed
     ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
       H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
-      ∃ a x how h v z p, H.ComesTo models base E s own k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z) ∧
-        (∃ t, Returns a.outside E v t own h ∧ arg 64 t 0 = 0#64) ∧
-        ∃ t n, Returns a.outside E v t own h ∧ arg 64 t 0 = p ∧ own.New (⟨k, v, t⟩ :: h) (own.bytes h) (own.given h) t p (z.of v) n := by
-  obtain ⟨base, plan, E, s, own, hid, m, ready, a, x, how, h, v, z, p, ⟨pick, nz, ⟨d, md, u, passed, here, go, stays⟩, owed, owes⟩, described, out, fit⟩ := ex
+      ∃ a x how h v z al p, H.ComesTo models base E s own k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧
+        (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
+        ∃ t r n, Returns a.outside E v t r own h ∧ arg 64 t 0 = p ∧ own.New (⟨k, v, t, r⟩ :: h) (own.bytes h) (own.given h) t p (z.of v) n al := by
+  obtain ⟨base, plan, E, s, own, hid, m, ready, a, x, how, h, v, z, al, p, ⟨pick, nz, ⟨d, md, u, passed, here, go, stays⟩, owed, owes⟩, described, out, fit⟩ := ex
   have quiet := described.quiet
   obtain ⟨own', e, w, b, g, _, goes, holds, answers⟩ := own_gives H models base own E s sound fair ready.placed ready.safe
-    (fun a m _ => ready.there a m) ready.distinct (fun _ => ready.heap.tidy) ready.errno
+    (fun a m _ => ready.there a m) (bounded_of_heap ready.heap ready.starts) ready.distinct (fun _ => ready.heap.tidy) ready.errno
   have w : own'.whole = own.whole := funext fun q => propext (w q)
   have b : own'.bytes [] = own.bytes [] := funext fun q => propext (b q)
   have g : own'.given [] = own.given [] := funext fun p => funext fun m => propext (g p m)
@@ -174,15 +179,15 @@ theorem both_answers (H : Header) (k : Nat) (models : Models H.assumed) (allowed
     rw [w, e]
   have comes : Comes H.outside (H.assumed.map (Assumption.far base own' s)) own' E s a.entry how (base + BitVec.ofNat 64 d) (a.entry.start base s) h v :=
     ⟨u, passed.other own' quiet, here, go, by rw [leaves]; exact stays⟩
-  obtain ⟨null, block⟩ := (answers k a x pick nz how h v owed owes').1 z out
-  obtain ⟨t, ret, at_⟩ := block p (by rw [bh, b, e]; exact fit)
-  refine ⟨base, plan, E, s, own', hid, m, ready.move e w b g, holds, a, x, how, h, v, z, p, ⟨pick, nz, ⟨d, md, comes⟩, owed, owes'⟩, described', out, null, t, ?_⟩
+  obtain ⟨null, block⟩ := (answers k a x pick nz how h v owed owes').1 z al out
+  obtain ⟨t, r, ret, at_⟩ := block p (by rw [bh, b, e]; exact fit)
+  refine ⟨base, plan, E, s, own', hid, m, ready.move e w b g, holds, a, x, how, h, v, z, al, p, ⟨pick, nz, ⟨d, md, comes⟩, owed, owes'⟩, described', out, null, t, r, ?_⟩
   have hold := EachFrom.pick pick 0 (holds fun _ _ => True) (by rw [out]; nofun) nz
-  have on := (hold.2.2 how d md h v comes owed owes' fun _ _ _ => .inr (.inr trivial)).2 t ret
+  have on := (hold.2.2 how d md h v comes owed owes' fun _ _ _ => .inr (.inr trivial)).2 t r ret
   rw [Nat.zero_add, out] at on
-  rcases on with ⟨zero, _⟩ | ⟨n, new⟩
+  rcases on.1 with ⟨zero, _⟩ | ⟨n, new⟩
   · exact absurd (at_.symm.trans zero) fit.some
-  · have at' : arg 64 (⟨k, v, t⟩ : Call).back 0 = p := at_
+  · have at' : arg 64 (⟨k, v, t, r⟩ : Call).back 0 = p := at_
     rw [at'] at new
     exact ⟨n, ret, at_, new⟩
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint

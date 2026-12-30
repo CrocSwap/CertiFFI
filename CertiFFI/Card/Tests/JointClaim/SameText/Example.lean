@@ -138,7 +138,7 @@ theorem givenB : ArrayGiven ⟨1, .reg 1, .upTo [(0, 0)] none, .read⟩ machine 
     exact congrArg some (BitVec.eq_of_toNat_eq (by simp; rfl))
 
 /-- The library's own memory: four bytes at 0x1000, `errno` in them. -/
-def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ => False, whole := InFootX 0x1000#64 4 }
+def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ _ => False, whole := InFootX 0x1000#64 4 }
 def held : header.Held := ⟨(), (text, second, ()), (), (), (), (), ()⟩
 theorem areas_ : header.allAreas 0 start () 528 held = [⟨true, 7664#64, 528⟩, ⟨false, 0x100000000#64, 5⟩, ⟨false, 0x100000010#64, 5⟩] := by
   show [(⟨true, below start 528, 528⟩ : Area), ⟨false, arg 64 start 0, 5⟩, ⟨false, arg 64 start 1, 5⟩] = _

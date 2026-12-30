@@ -424,11 +424,12 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
     (fun v came owed c ch => by
       have pc5 : site image 5 = 0 + BitVec.ofNat 64 0x10000154 := by decide +kernel
       rw [pc5] at came
-      exact callStrlen .call 0x10000154 (by decide) [] v came owed c (fun _ => ch))
+      let b := callStrlen .call 0x10000154 (by decide) [] v came owed c (fun _ => ch)
+      exact ⟨b.1, fun t r ret => (b.2 t r ret).1⟩)
     (entry_regs s).1 nz src0 ?_
-  intro v₁ d₁ w₁ w1_0 same₁ after₁ _
+  intro v₁ d₁ r₁ w₁ w1_0 same₁ after₁ _
   rw [show site image 5 + 4#64 = site image 6 by decide +kernel]
-  let c₁ : Call := ⟨0, v₁, d₁⟩
+  let c₁ : Call := ⟨0, v₁, d₁, r₁⟩
   have tidy₁ : own.Tidy [c₁] := heap.tidy.same same₁
   have within₁ : own.Within [c₁] := fun q b => st.within q ((same₁.1 q).mp b)
   have frame₁ : SavedFrame own s w₁ := frame0.afterCall after₁ clear grant st.within
@@ -452,10 +453,11 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
     (fun v came owed c ch => by
       have pc8 : site image 8 = 0 + BitVec.ofNat 64 0x10000160 := by decide +kernel
       rw [pc8] at came
-      exact callMalloc .call 0x10000160 (by decide) [c₁] v came owed c (fun _ => ch))
+      let b := callMalloc .call 0x10000160 (by decide) [c₁] v came owed c (fun _ => ch)
+      exact ⟨b.1, fun t r ret => (b.2 t r ret).1⟩)
     p1_0 ?_ ?_
   · -- Branch 1: malloc returned NULL
-    intro v₂ d₂ w₂ _ w2_0 retZero _ after₂ _
+    intro v₂ d₂ r₂ w₂ _ w2_0 retZero _ after₂ _
     rw [show site image 8 + 4#64 = site image 9 by decide +kernel]
     have frame₂ : SavedFrame own s w₂ := frame₁'.afterCall after₂ clear grant within₁
     refine HeapRest.path apartFar (path2.body (img := image) l good det d₂ _ w₂ (path2_guard w₂ w2_0)) ?_
@@ -474,14 +476,14 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
     intro endState _ _
     unfold Header.Tells
     rw [show header.allocates = true by rfl]
-    have newsNull : header.news [⟨1, v₂, d₂⟩, c₁] = [] := by
-      simp [c₁, Header.news, strlen, malloc, Outside.handsOut, Outside.takesBack, retZero]
+    have newsNull : header.news [⟨1, v₂, d₂, r₂⟩, c₁] = [] := by
+      simp [c₁, Header.news, strlen, malloc, Call.new, Call.gone, Outside.handsOut, Outside.takesBack, retZero]
     exact ⟨by rw [newsNull]; exact .refl _, .refl _, nofun⟩
   · -- Branch 2: malloc returned a new block `p ≠ 0`
-    intro v₂ d₂ w₂ mPhys av₂ w2_0 fresh after₂ _
+    intro v₂ d₂ r₂ w₂ mPhys av₂ w2_0 fresh after₂ _
     rw [show site image 8 + 4#64 = site image 9 by decide +kernel]
     let p : BitVec 64 := arg 64 d₂ 0
-    let c₂ : Call := ⟨1, v₂, d₂⟩
+    let c₂ : Call := ⟨1, v₂, d₂, r₂⟩
     let h₂ : History := [c₂, c₁]
     rw [toNatCount] at fresh
     have frame₂ : SavedFrame own s w₂ := frame₁'.afterCall after₂ clear grant within₁
@@ -520,7 +522,7 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
       have szV : Size.of v₂ (.reg 0) = m.arrays.1.length := by
         show (arg 64 v₂ 0).toNat = m.arrays.1.length
         rw [av₂]; exact toNatCount
-      simp [h₂, c₂, c₁, Header.news, header, strlen, malloc, Outside.handsOut, Outside.takesBack,
+      simp [h₂, c₂, c₁, Header.news, header, strlen, malloc, Call.new, Call.gone, Outside.handsOut, Outside.takesBack,
         show arg 64 d₂ 0 ≠ 0#64 from fresh.some, szV, p]
     have inScopeP : ∀ q, InFootX p m.arrays.1.length q → touch s m h₂ q := fun q b =>
       .inr ⟨(p, m.arrays.1.length), by rw [Header.mine, news₂]; exact List.mem_cons_self .., b⟩
@@ -535,10 +537,11 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
       (fun v came owed c ch => by
         have pc13 : site image 13 = 0 + BitVec.ofNat 64 0x10000174 := by decide +kernel
         rw [pc13] at came
-        exact callMemcpy .call 0x10000174 (by decide) h₂ v came owed c (fun _ => ch))
+        let b := callMemcpy .call 0x10000174 (by decide) h₂ v came owed c (fun _ => ch)
+        exact ⟨b.1, fun t r ret => (b.2 t r ret).1⟩)
       (p3_0.trans w2_0) (p3_1.trans w2_21) (by rw [p3_2, w2_20]; exact toNatCount)
       src₃ dst₃ apartCopy inScopeP ?_
-    intro v₃ d₃ w₃ _ copied w3_mem _ after₃ stays₃
+    intro v₃ d₃ r₃ w₃ _ copied w3_mem _ after₃ stays₃
     rw [show site image 13 + 4#64 = site image 14 by decide +kernel]
     have writesWhole : ∀ q, Library.C.Writes (own.bytes h₂) p m.arrays.1.length q → own.whole q :=
       fun q hw => hw.elim (pWhole q) (within₂ q)
@@ -555,8 +558,8 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
     intro endState walkEnd memEnd
     unfold Header.Tells
     rw [show header.allocates = true by rfl]
-    have news₃ : header.news (⟨2, v₃, d₃⟩ :: h₂) = [(p, m.arrays.1.length)] := by
-      unfold Header.news; rw [news₂]; simp [memcpy, Outside.handsOut, Outside.takesBack]
+    have news₃ : header.news (⟨2, v₃, d₃, r₃⟩ :: h₂) = [(p, m.arrays.1.length)] := by
+      unfold Header.news; rw [news₂]; simp [memcpy, Call.new, Call.gone, Outside.handsOut, Outside.takesBack]
     refine ⟨by rw [news₃]; simp, .refl _, ?_⟩
     intro f mf
     obtain rfl := List.mem_singleton.mp mf

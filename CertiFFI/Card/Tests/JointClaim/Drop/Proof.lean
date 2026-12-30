@@ -112,7 +112,7 @@ abbrev fars (base : BitVec 64) (own : Own) (s : State) : List Far := [release.fa
 def More (base : BitVec 64) (own : Own) (touch : History → BitVec 64 → Prop) (v : State) : Prop := ∀ q, (contract base own).Changes v q → own.bytes [] q ∨ own.Taken [] v release.outside q ∨ touch [] q
 def Assumed (E : Env) (s : State) (base : BitVec 64) (own : Own) (touch : History → BitVec 64 → Prop) : Prop := arg 64 s 1 ≠ 0#64 → (∃ i, E.code (arg 64 s 1) i) ∧ Through.Apart (arg 64 s 1) [code base] ∧
   ∀ v, Comes (.system .none) (fars base own s) own E s (.behind (.reg 1)) .last (base + BitVec.ofNat 64 0x568) (arg 64 s 1) [] v → Owed E s (.behind (.reg 1)) .last (arg 64 s 1) 64 v → (contract base own).Owes 64 E v → More base own touch v →
-    Behaves (.system (.takes 0)) false .last (contract base own) E 64 v own [] ∧ ∀ t, Returns (.system (.takes 0)) E v t own [] → own.GoesOn [] ⟨0, v, t⟩ (.system (.takes 0))
+    Behaves (.system (.takes 0)) false .last (contract base own) E 64 v own [] ∧ ∀ t r, Returns (.system (.takes 0)) E v t r own [] → own.GoesOn [] ⟨0, v, t, r⟩ (.system (.takes 0))
 theorem finds (base : BitVec 64) (own : Own) (h : History) (E : Env) (v : State) : takesOne.Finds base own h E v ⟨(), (), (), (), (), (), ()⟩ := ⟨trivial, trivial, trivial, trivial, trivial, trivial⟩
 /-- What `release` asks can be paid with our stack pointer and `b->data` in x0. -/
 theorem owes (known : Known E s own m all) {v : State} (sp : v.regs.SP_EL0 = s.regs.SP_EL0) (x0 : arg 64 v 0 = data m) : (contract base own).Owes 64 E v := by
@@ -189,10 +189,10 @@ theorem last_jump {scope : History → BitVec 64 → Prop} (good : E.Safe) (det 
     · exact .inl mine
     · exact nomatch (show b ∈ ([] : List Memory.Area) from mem)
     · exact .inr (.inl taken)
-  · intro v t first _ _ back pc top low stays
+  · intro v t r first _ _ back pc top low stays
     classical
     have due := owes (base := base) known (first.sp.trans a.sp) (x0 v first)
-    have took : header.took [⟨0, v, t⟩] = if data m = 0#64 then [] else [data m] := by
+    have took : header.took [⟨0, v, t, r⟩] = if data m = 0#64 then [] else [data m] := by
       show (if arg 64 v 0 = 0 then [] else [arg 64 v 0]) ++ [] = _
       rw [x0 v first, List.append_nil]; rfl
     let W : Bytes := fun q => if Untagged q then memory t q else memory s q
@@ -240,7 +240,9 @@ theorem works_block (base : BitVec 64) (lowBase : base.toNat < 2^54) : WorksJoin
     | cons _ _ => rw [l] at away; exact fun q inside => away.1 _ (List.mem_singleton_self _) q inside
   have known : Known E s own m (header.allAreas base s h 64 m ++ header.errnoArea own) := ⟨blocks.1, lent (by show 64 ≠ 0; decide), starts, heap, stackAway, rfl, rfl⟩
   have assumed : Assumed E s base own (header.scope (header.allAreas base s h 64 m ++ header.errnoArea own) (block m)) := fun ne =>
-    ⟨(each.1 ne).1, (each.1 ne).2.1 rfl, fun v comes owed owes more => (each.1 ne).2.2 .last 0x568 (List.mem_singleton_self _) [] v comes owed owes fun _ => more⟩
+    ⟨(each.1 ne).1, (each.1 ne).2.1 rfl, fun v comes owed owes more =>
+      let b := (each.1 ne).2.2 .last 0x568 (List.mem_singleton_self _) [] v comes owed owes fun _ => more
+      ⟨b.1, fun t r ret => (b.2 t r ret).1⟩⟩
   have mine : NoFar plan (fars base own s) := by
     refine .of only (fun f mem => ?_) fun f mem => ?_
     · rw [List.mem_singleton.mp mem, first_ base lowBase]; have c : (code base).text.count = 3 := rfl; rw [c]; omega

@@ -2,6 +2,98 @@
 
 ## Unreleased
 
+- **Proofs by hand on the joint claim: most old proofs need small changes.** A result that you have stays good for the
+  version that it names; the changes are needed only if you want to check it with this one. The statement stays as it
+  is, unless it writes a `Reply` out in full.
+  - In a file that writes an `Own` of its own, often the `Example.lean`, `comes` takes four arguments in place of
+    three: `comes := fun _ _ _ _ => False`. Of our nine examples `combine` needed no change, and in `down`, `given` and
+    `text_size` this was the only one.
+  - A `Call`, `⟨number, first, back⟩`, has one more part, `dealt`: `⟨number, first, back, .none⟩`. In the rules for
+    calls your proof gets it as a new name behind the state after the call: `intro v t dealt first ..` in place of
+    `intro v t first ..`. If you leave it out, Lean's errors come some lines later and speak of other things.
+  - A `Reply`, `⟨number, x0, x1, v0, errno⟩`, has two more parts, `dealt` and `left`:
+    `⟨number, x0, x1, v0, errno, .none, []⟩`, with `[]` if the description of the called function names no block and no
+    array; otherwise `left` has one list for each of them, see `leftBy`.
+  - `dealt` is `.none` for every function that `check` accepts today.
+  - `Returns` takes the `dealt` of the call as a new argument in front of the `Own`: `Returns o E v t dealt own h` in
+    place of `Returns o E v t own h`. Its type is `Dealt`, so a lemma of your own gets `{dealt : Dealt}`. The proof of a
+    `Returns` says at the end that `dealt` is `.none`. For a function that makes no system call: `⟨⟨back, way⟩, rfl⟩` in
+    place of `⟨back, way⟩`. For one that may make some: `⟨back, comes, rfl⟩` in place of `⟨back, comes⟩`. Where you take
+    a `Returns` of the first kind apart, `ret.1` and `ret.2` become `ret.1.1` and `ret.1.2`.
+  - `repliesOf`, `replies_listed` and `replies_other` take the assumptions of the header (`H.assumed`) as a new first
+    argument. If `rw [replies_listed ..]` closed your goal before, put `; rfl` behind it.
+  - `Blocks` has one more case, `told`. If your proof goes through its cases by name, add it, or close the rest with
+    `| _ => ..`.
+  - What the claim says about each return of an assumed function has a second part, `Fits`. Where your example proves
+    it, add `trivial`: `fun _ _ _ => ⟨⟨..⟩, trivial⟩`. Where a rule for a call gives you both parts and the next rule
+    asks for the first alone, take that one: `let b := callStrlen ..; exact ⟨b.1, fun t r ret => (b.2 t r ret).1⟩`.
+  - In the theorem `Example.gives_malloc` or `Example.gives_calloc`, name `.c` behind the place, or places, of the size:
+    `.reg 0, .c, 0x1100#64` in place of `.reg 0, 0x1100#64`. `Fitting` takes the same `.c` as its last argument. It
+    stands for the alignment that C promises for a new block.
+  - If you open `Header.news` with `simp`, add `Call.new` and `Call.gone` to the list.
+  - `own_exists` has one more premise, `Bounded`, in front of `Distinct`. It asks something only of functions that tell
+    which blocks they handed over, and `check` accepts none of them today. If the `given` of your `Own` is
+    `fun _ _ _ => False`, the argument is `fun _ _ _ _ _ given _ => False.elim given`. If it is not, and your theorem
+    assumes one function, `by intro a mem; cases List.mem_singleton.mp mem; intro bad; cases bad` does it.
+  - The examples `text_size`, `copy_text`, `drop_pair`, `soft`, `ask` and `keep` show the new form. `left` can't be used
+    in a statement yet: `check --joint` refuses it and says so.
+- **The handbook names one more condition for `free`.** No block that is handed over reaches beyond address 2^55. The
+  claim always demanded this; the handbook's list of conditions left it out, and `check` doesn't print it yet. If you
+  have such a result, look whether your answer says it.
+- **One more condition for an assumed function behind a pointer.** The address in the pointer must not lie in the code
+  that is proved: neither in the function itself nor in a called function that is proved with it. For a call with such
+  an address the result says nothing. The claim always demanded this; the handbook didn't say it, and `check` doesn't
+  print it yet. If you have such a result, look whether your answer says it. A pointer to a function that is proved with
+  it (`points`) is something else and stays as it was.
+- **`check --joint` names the memory in the description of an assumed function.** For each block it prints the place,
+  the size, and whether the function only reads it, may change it, or may write it. Before, it said this only for
+  arrays, and you had to find the blocks in the printed statement. If you have a result with a described function, look
+  whether your answer names all its blocks. This is not printed for functions given with `--library`: their contracts
+  stand in the library.
+- **An assumed function may fill or change an array.** Its description may now also change an array whose length is
+  fixed or comes from a number that stands in a register when that function is called, for example the buffer into which
+  `snprintf` writes. What the function writes there is assumed, not proved, so such a result is conditional. We have
+  taken whole proofs through `check` for both, filling and changing, but so far only with single bytes and a length from
+  a register. Still refused: an array that the function changes and whose length stands in memory, for example a text up
+  to its zero byte.
+- **`check --joint` knows reviewed descriptions of a clock and a lock.** The library has described `clock_gettime`,
+  `pthread_mutex_lock` and `pthread_mutex_unlock` since the version before, but `check` called these descriptions the
+  author's own. Now it says that they come from the library's reviewed list, and prints their limits, if your theorem
+  uses the library's own constants. Reviewed means here: one reader, not the author, has compared them with the machine
+  code of one library, glibc 2.39 of Ubuntu. Most of the work of `clock_gettime` is done by code that Linux itself puts
+  into the process; the reader has read that of one Linux version only. Nobody has proved that the code keeps them, so a
+  result with them stays conditional. `clock_gettime` counts as reviewed only if the code has exactly one place that
+  calls it. The description holds only if your function calls it at most once; `check` says so, but can't see whether
+  that place lies in a loop. The description of the unlock doesn't hold for a call in which a waiting thread takes the
+  lock before `pthread_mutex_unlock` has come back.
+- **`check --joint` prints one more condition for `printf` and its relatives,** such as `snprintf`, `vfprintf` and
+  `__snprintf_chk`. It is assumed that no part of the program, and no library, has registered conversions of its own for
+  them. If the program file names a function that does this, `check` says so. If you have a result with one of these
+  functions, look whether your answer names this condition.
+- **`check --joint` accepts `handedFrom`.** With it a statement can hand over blocks whose start or size the function
+  works out from numbers in a struct, an array of structs that is itself a block, and the blocks behind a pointer in
+  each struct of an array. For each such entry you show one call in which it names a block. If the statement doesn't say
+  how large a block is, `check` prints that the function may not read or write it. There is no finished example yet. As
+  far as we know, a whole proof has gone through `check` only with `.at_` and `.computed`, not with `.array` or `.each`.
+  `handedAt` stays as it is.
+- **Proofs by hand: called functions of your own together with assumed ones.** New rules for a function that calls other
+  functions of its program and also functions that are assumed, such as `malloc`: `heapRest_own_bl`, `heapRest_own_jump`
+  and `heapRest_own_ret` for the call, the last jump and the return; `readOK_filled`, `writeOK_after_system` and
+  `writeNormalOK_after_system` for your own memory after a call that may make system calls. No old proof has to change
+  for them.
+- **`listing` and `paths` could refuse a function by mistake.** That happened if a plain `mov`, a logical operation, or
+  an ADD or SUB with a shifted register stands between an ADRP and its use: they could take the shift for a register.
+  This concerned only files that Linux may load at any address. Nothing wrong was accepted because of it.
+- **Proofs by hand: the step proofs of a long function compile faster, and with somewhat less memory.** This concerns
+  the file that `paths` writes for a function with more than 128 instructions. In one measurement each, with 301
+  instructions: 74 seconds in place of 137 and 3.5 GB in place of 3.8 for a function that uses the stack; 32 seconds in
+  place of 78 and 2.5 GB in place of 3.2 for one that leaves the stack pointer alone. With 1,001 instructions of the
+  second kind Lean stopped before at a limit that the file sets for its computing steps; now the file compiles, in 104
+  seconds with 3.2 GB. The names and statements of the theorems are the same, so this change alone asks nothing of a
+  proof that you have. Other files of such a proof can still run out of memory.
+- **New command `plain` (proofs by hand).** For most instructions on a path it writes theorems that say in ordinary
+  values what the instruction does to the registers, the stack pointer, the flags and the memory. Lean checks them.
+  Chapter 5 of `docs/by-hand/README.md` shows how to use it.
 - **`check --joint` names the memory that an assumed function keeps for itself.** One paragraph, OWN MEMORY, says for
   which functions your statement leaves such memory open, and that nothing is said about its contents afterwards.
 - **Proofs by hand: reviewed descriptions of `strtod`, `getpriority`, `setpriority` and `epoll_ctl`.** The library has
@@ -27,11 +119,13 @@
   answer names this limit.
 - **Proofs by hand: less memory for the listing of a long function.** For a function with more than 256 instructions
   `listing` now writes its theorems for 64 instructions at a time. For 1,037 instructions Lean needs 2.0 GB for this
-  file, 4.5 GB without the pieces. If your function has more than 256 instructions, run `listing` again with the same
-  options before `check`: a file from an older version is refused as "not what `listing` writes".
-  Other files of such a proof can still run out of memory. In tests with 301 and 340 instructions that happened at one
-  step of `Example.lean`, which we then wrote differently by hand; and 300 instructions on one path needed more than
-  8 GB for `Memory.lean`.
+  file, 4.5 GB without the pieces. If your function has more than 128 instructions, run `listing` and `paths` again
+  before `check`, with the same options as before (for `paths` each `--cut`): a file from an older version is refused as
+  "not what `listing` writes". If you used `states`, run it again after `paths`, and then delete the line that begins
+  with `macro "flat_` and the comment line above it at the end of `Paths.lean`: `check` refuses that line. Other files
+  of such a proof can still run out of memory. In tests with 301 and 340 instructions that happened at one step of
+  `Example.lean`, which we then wrote differently by hand; and 300 instructions on one path needed more than 8 GB for
+  `Memory.lean`.
 - **Proofs by hand: the joint claim is open for much more.** Until now `check --joint` took a program with fixed
   addresses, one text and calls of `strlen`. Now one statement can also have arrays and structs, tables and variables of
   the program, your own called functions, a function that calls itself, `errno`, a stack guard, a signed return address,
@@ -78,8 +172,11 @@
 - **Two examples of a call through a pointer with doubles (proofs by hand):** [keep](docs/by-hand/examples/keep), a call
   while a double waits in a register, and [ask](docs/by-hand/examples/ask), a jump at the end. The function behind the
   pointer is described by you and assumed, so both results are CONDITIONAL.
-- **If you have a proof with `CertifiedJoint` from the version before,** compile it again. It may have to change in
-  a few places, as the two Lean files of the example `text_size` did. The form may still grow.
+- **If you have a proof with `CertifiedJoint` made with commit `a09882ec`, the first version that has this claim,**
+  compile it again. It may have to change in a few places, as the two Lean files of the example `text_size` did. Three
+  places are usual: the `intro` of your proof gets one more name before the premises (`handed`); at the end of the run,
+  the registers and the memory come before the first `rfl`; and the example call has three more parts, the last of them
+  `by unfold Header.Distinct; decide`. The form may still grow.
 - **`check` now says which pointers must not be NULL (proofs by hand).** One line that begins with `NULL:` names them,
   also pointers that are read out of memory. The conditions themselves have not changed; they were harder to see.
 - **Try a model before you prove it (proofs by hand).** The new command `try_model` gives the compiled function and your
@@ -149,18 +246,19 @@
   needs less memory: 1.7 GB in place of 4.6 GB for a file that we measured. The last step of `check` needs less, too:
   6.4 to 8.1 GB for the examples of the handbook, before 8.1 to 9.8 GB; and 7.2 GB for a function of 340 instructions,
   before 9.0 GB with the same files. What is proved, and what the claims say, does not change. `check` refuses a
-  `Memory.lean` from an older version: run `memory` again, without `--example`. Your `Proof.lean` and `Example.lean` can
-  stay as they are. If you write `Example.lean` again, too, `Proof.lean` must begin as
-  [sum_ab/Proof.lean](docs/by-hand/examples/sum_ab/Proof.lean) does: with `module`, `public import` and `@[expose]
-  public noncomputable section`. The same holds for further files that it imports.
+  `Memory.lean` from an older version: run `memory` again with the same options as before, also `--elf`, but without
+  `--example`. Your `Proof.lean` and `Example.lean` can stay as they are. If you write `Example.lean` again, too,
+  `Proof.lean` must begin as [sum_ab/Proof.lean](docs/by-hand/examples/sum_ab/Proof.lean) does: with `module`, `public
+  import` and `@[expose] public noncomputable section`. The same holds for further files that it imports.
 - **`check` now says which areas of memory must lie apart (proofs by hand).** If a function writes to one of several
   areas, the statement says nothing about a call in which that area overlaps another one, for example if two pointers
   are the same. That was so before, too, but `check` did not say it. Put it into your letter. Two claims, `Writes` and
   `Updates`, say this in words of their own and get no such line.
 - **Repaired: a proof could not use by name the facts that `states` writes (proofs by hand).** A proof file that begins
-  with `module` could not use its tactic either. Now both work. `states` now also writes the facts after an instruction
-  that saves two registers and moves the stack pointer (`stp` with write-back); before, it left this state out and said
-  so. The facts stand in `Paths.lean`: to get the new ones, run `states` again.
+  with `module` could not use its tactic either. Now Lean accepts both. `states` now also writes the facts after an
+  instruction that saves two registers and moves the stack pointer (`stp` with write-back); before, it left this state
+  out and said so. The facts stand in `Paths.lean`: to get the new ones, run `states` again. `check` still refuses the
+  line that defines the tactic: [chapter 12 of the handbook](docs/by-hand/README.md) says what to do before `check`.
 - **New: ten shared words for contracts (proofs by hand).** If several authors write contracts for the functions of one
   program, the contracts fit together more easily when words like "text" or "heap" mean the same in all of them.
   `docs/by-hand/Words.lean` has ten such definitions and lemmas for calls. Nobody has to use them, and no check asks for
@@ -454,8 +552,9 @@
   import the file from IsaWitness; most are in `IsaWitness/Release/Export`, some with `Facts` at the end of the name.
   What a pass means does not change.
   If you have a proof by hand from an older version, the files that `paths`, `states` and `memory` wrote for it may not
-  fit any more: `check` then says `NOT CHECKED`. Run these commands again with the same options. Your own `Proof.lean`
-  may need the new `open` lines at its top; the examples in docs/by-hand/examples have them.
+  fit any more: `check` then says `NOT CHECKED`. Run these commands again with the same options (after `states`, see
+  chapter 12 of the handbook). Your own `Proof.lean` may need the new `open` lines at its top; the examples in
+  docs/by-hand/examples have them.
 - **Some more names moved, to OSWitness.** 95 names of facts and definitions about Linux and about the start of a
   program now come from OSWitness. They stand in the same list, [docs/moved-names.tsv](docs/moved-names.tsv). If a proof
   by hand of yours names one of them, write the new name, and import the file from OSWitness: `CertiFFI.Deploy.Seccomp`,

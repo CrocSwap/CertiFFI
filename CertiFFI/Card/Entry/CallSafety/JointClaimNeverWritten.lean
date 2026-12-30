@@ -797,16 +797,105 @@ theorem vector_control {t : State} (same : t.regs.FPCR = s.regs.FPCR)
   | used => exact ⟨en, id⟩
   | float => exact ⟨en, fun h => same.trans h⟩
 
-theorem quiet_views (H : Header) (a : Assumption) (model : a.says.Model)
+theorem dealing_fair {may : List Place} {x : d.Dealing}
+    (fair : Says.Fair (.dealing d may) x) :
+    Says.Fair (.described d) (fun c m y => ∃ l, x c m y l) := by
+  refine ⟨fair.1, ?_, ?_⟩
+  · intro c m ok
+    obtain ⟨⟨y,l,h,_⟩,all⟩ := fair.2.1 c m ok
+    refine ⟨⟨y,l,h⟩, ?_⟩
+    rintro z ⟨r,hr⟩
+    obtain ⟨n,v,len,_⟩ := all z r hr
+    exact ⟨n,v,len⟩
+  · intro c c' m m' a b e f g i j
+    obtain ⟨eq,ok⟩ := fair.2.2 c c' m m' a b e f g i j
+    exact ⟨by funext y; dsimp; rw [eq],ok⟩
+
+def NoNew (w : Says) (r : Dealt) : Prop :=
+  r.new = [] ∧ match w with | .dealing .. => True | _ => r = .none
+
+theorem dealing_views {may : List Place} {x : d.Dealing}
+    (member : a ∈ H.assumed) (sound : Assumption.sound H a = true)
+    (said : a.says = .dealing d may) (fair : Says.Fair (.dealing d may) x)
+    (due : (d.dealing x may H.library base own hist).Owes a.room E s) :
+    ∃ g z W r, NoNew (.dealing d may) r ∧
+      QuietView ({ a with says := .dealing d may }.contract x H.caller base own hist) E s g z W ∧
+      (∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z →
+        (∀ q, Untagged q → memory t q = W q) → d.Deals x base own hist s t r) ∧
+      ∀ p ∈ may, ∀ q, own.Block hist (p.address s) q → Untagged q → ¬ ErrByte own d.errno q → W q = memory s q := by
+  let b : Assumption := {a with outside := .quiet, says := .described d}
+  let K : Header := {H with assumed := b :: H.assumed}
+  have lib : K.library = H.library := by
+    have e : d.library = true → H.library = true := by
+      intro hd
+      exact List.any_eq_true.mpr ⟨a,member,by rw [said]; exact hd⟩
+    change (b.says.library? || H.library) = H.library
+    change (d.library || H.library) = H.library
+    cases h : d.library with
+    | false => rfl
+    | true => rw [e h]; rfl
+  have good : Assumption.sound K b = true := by
+    unfold Assumption.sound at sound
+    rw [said] at sound
+    simp only [Bool.and_eq_true] at sound
+    simp only [Assumption.sound, K, b, Assumption.everywhere, Says.results,
+      Bool.and_eq_true, beq_self_eq_true, Bool.true_or, true_and]
+    exact ⟨⟨sound.1.1,trivial⟩,
+      ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨sound.2.1.1.1.1.1.1.1.1.1.1.2, sound.2.1.1.1.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.2⟩, sound.2.1.1.1.1.2⟩, sound.2.1.1.1.2⟩, sound.2.1.1.2⟩, sound.2.1.2⟩, sound.2.2⟩⟩
+  let f : d.Model := fun c m y => ∃ l, x c m y l
+  have owes : (d.contract f K.library base own hist).Owes b.room E s := by
+    rw [lib]; exact due.1
+  have proj : Says.Fair (.described d) f := dealing_fair fair
+  have bs : b.says = .described d := rfl
+  obtain ⟨m,finds,_⟩ := owes.2.2
+  obtain ⟨out,gone,allowed,empty⟩ := (fair.2.1 _ m finds.2.2.2.2.2).1
+  obtain ⟨g,z,W,h⟩ := written (value := f) (out := out) List.mem_cons_self good bs proj owes finds ⟨gone,allowed⟩
+  have deals : ∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z →
+      (∀ q, Untagged q → memory t q = W q) → d.Deals x base own hist s t ⟨[],gone⟩ := by
+    intro t rg rz eq F m' h'
+    obtain ⟨bl,ar,v,e,c,_⟩ := finds_fixed good bs proj finds h'
+    have same := (fair.2.2 (seen d.floats s) (seen d.floats s) m m' (d.same_self _) rfl bl ar v e c).1
+    obtain ⟨_,r,_,left⟩ := h.gives F m' h'
+    refine ⟨out,by rw [← same]; exact allowed,by simp [empty],by simp [empty],
+      rg.symm ▸ r,h.float t rz,left _ (fun q hit => eq q (target_access finds hit).1)⟩
+  refine ⟨g,z,W,⟨[],gone⟩,⟨rfl,trivial⟩,⟨h.saved,h.view.tags,?_,?_,?_⟩,deals,?_⟩
+  · intro q low no
+    apply h.view.plain q low
+    rintro (hit|⟨e,hq⟩)
+    · exact no (.inl (.inr ⟨E,m,finds,hit⟩))
+    · exact no (.inl (.inl ⟨(checked good bs).errno e, (errno_grant finds.2.2.2.2.1 e).2 q hq⟩))
+  · intro q low diff
+    obtain ⟨hit,there⟩ := h.view.changed q low diff
+    exact ⟨there,(target_access finds hit).2⟩
+  · intro t rg rz fp en eq
+    refine ⟨⟨fun hf => fp.trans (owes.2.1 hf), ?_⟩, ?_, vector_control fp en H.vectors⟩
+    · intro F m' h'
+      obtain ⟨y,ok,_,_,regs,fl,left⟩ := deals t rg rz eq F m' h'
+      exact ⟨y,⟨gone,ok⟩,regs,fl,left⟩
+    · intro i mi hi
+      rw [rg]
+      exact h.keeps i mi hi
+  · intro p mp q block low ne
+    apply h.view.plain q low
+    rintro (⟨u,mu,w,hit⟩|err)
+    · exact due.2 m finds u mu w q hit p mp block
+    · exact ne err
+
+theorem quiet_views_record (H : Header) (a : Assumption) (model : a.says.Model)
     (base : BitVec 64) (own : Own) (E : Env) (s : State)
     (member : a ∈ H.assumed)
     (sound : Assumption.sound H a = true) (desc : a.says.described? = true)
     (fair : a.says.Fair model)
     (owes : (a.contract model H.caller base own hist).Owes a.room E s) :
-    ∃ g z W, QuietView (a.contract model H.caller base own hist) E s g z W := by
+    ∃ g z W r, NoNew a.says r ∧ (∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z →
+      (∀ q, Untagged q → memory t q = W q) → a.says.Fits base own hist s t r model) ∧
+      QuietView (a.contract model H.caller base own hist) E s g z W := by
   obtain ⟨entry,room,calls,jumps,inner,keeps,o,w⟩ := a
   cases w with
   | library => cases desc
+  | dealing d may =>
+    obtain ⟨g,z,W,r,n,v,f,_⟩ := dealing_views (x := model) member sound rfl fair owes.1
+    exact ⟨g,z,W,r,n,f,v⟩
   | described d =>
     let a : Assumption := ⟨entry,room,calls,jumps,inner,keeps,o,.described d⟩
     have said : a.says = .described d := rfl
@@ -814,7 +903,7 @@ theorem quiet_views (H : Header) (a : Assumption) (model : a.says.Model)
     obtain ⟨m,finds,_⟩ := due.2.2
     obtain ⟨out,allowed⟩ := (fair.2.1 _ m finds.2.2.2.2.2).1
     obtain ⟨g,z,W,h⟩ := written (value := model) member sound said fair due finds allowed
-    refine ⟨g,z,W,h.saved,h.view.tags,?_,?_,?_⟩
+    refine ⟨g,z,W,.none,⟨rfl,rfl⟩,fun _ _ _ _ => trivial,h.saved,h.view.tags,?_,?_,?_⟩
     · intro q low no
       apply h.view.plain q low
       rintro (hit|⟨e,hq⟩)
@@ -831,6 +920,16 @@ theorem quiet_views (H : Header) (a : Assumption) (model : a.says.Model)
       · intro i mi hi
         rw [rg]
         exact h.keeps i mi hi
+
+theorem quiet_views (H : Header) (a : Assumption) (model : a.says.Model)
+    (base : BitVec 64) (own : Own) (E : Env) (s : State)
+    (member : a ∈ H.assumed)
+    (sound : Assumption.sound H a = true) (desc : a.says.described? = true)
+    (fair : a.says.Fair model)
+    (owes : (a.contract model H.caller base own hist).Owes a.room E s) :
+    ∃ g z W, QuietView (a.contract model H.caller base own hist) E s g z W := by
+  obtain ⟨g,z,W,_,_,_,v⟩ := quiet_views_record H a model base own E s member sound desc fair owes
+  exact ⟨g,z,W,v⟩
 
 /- Exact boundaries of the stronger, informal frame requirements. -/
 

@@ -59,7 +59,7 @@ theorem works_plain {allowed : Args → Ins blocks → Rows arrays → Prop} {st
         (steps.map fun k s => k (argsOf s)) (fun s => value (argsOf s)) := by
   constructor
   · rintro ⟨_, w⟩ plan E s l good det entry hi xs hx ys hy ha n all room apart
-    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ => False⟩ () ⟨xs, ys, (), (), (), (), ()⟩
+    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ _ => False⟩ () ⟨xs, ys, (), (), (), (), ()⟩
       ⟨nofun, trivial, nofun, ⟨nofun, nofun, trivial, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, trivial⟩, ha, room, by
         simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, seen, all, n] using apart, nofun, nofun, nofun, nofun⟩
     simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
@@ -83,7 +83,7 @@ theorem works_vars {signs : Bool} {data : List Constant} {vars : List Variable} 
       WorksVars signs base data vars f reaches blocks arrays inputs meet free18 kept answer results allowed stack steps value := by
   constructor
   · rintro ⟨_, w⟩ plan E s l good det entry sign fd hi xs hx ys hy zs hz ha n out all room apart
-    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ => False⟩ () ⟨xs, ys, zs, (), (), (), ()⟩
+    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ _ => False⟩ () ⟨xs, ys, zs, (), (), (), ()⟩
       ⟨sign, trivial, nofun, ⟨fd, nofun, trivial, trivial, hi, hx, hy, trivial, hz, trivial, trivial, trivial⟩, ha, room, by
         simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, seen, all, n] using apart, nofun, nofun, nofun, nofun⟩
     simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
@@ -112,7 +112,7 @@ theorem works_guarded {signs : Bool} {slot : Nat} {data : List Constant} {allowe
   constructor
   · rintro ⟨_, w⟩ g v eight plan E s l good det entry _ fd hi xs hx ys hy ha n all room apart
     obtain ⟨sign, ha⟩ := ha
-    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ => False⟩ (g, v) ⟨xs, ys, (), (), (), (), ()⟩
+    have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ _ => False⟩ (g, v) ⟨xs, ys, (), (), (), (), ()⟩
       ⟨sign, trivial, nofun, ⟨(file.mp fd).2, nofun, ⟨eight, (file.mp fd).1⟩, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, trivial⟩, ha, room, by
         simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, seen, all, n, two] using apart, nofun, nofun, nofun, nofun⟩
     simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, Ends, Vectors.any, Others, Header.library, Header.enters,  Header.scope, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
@@ -130,8 +130,8 @@ end
 inductive Way1 (vectors : Bool) (plan : AccessPlan) (env : History → Env) (scope : History → BitVec 64 → Prop) (fars : List Far) (lands : List (BitVec 64)) : History → State → History → State → Prop
   | nil (h : History) (s : State) : Way1 vectors plan env scope fars lands h s h s
   | own {h h' : History} {n : Nat} {s t u : State} : OwnRun vectors plan (env h) (scope h) n s t → Way1 vectors plan env scope fars lands h t h' u → Way1 vectors plan env scope fars lands h s h' u
-  | far {h h' : History} {k : Nat} {f : Far} {how : How} {s v t u : State} : fars[k]? = some f → Goes (env h) f.entry how.jump f.target s v → Returns f.outside (env h) v t f.own h →
-      Way1 vectors plan env scope fars lands (⟨k, v, t⟩ :: h) t h' u → Way1 vectors plan env scope fars lands h s h' u
+  | far {h h' : History} {k : Nat} {f : Far} {how : How} {s v t u : State} {r : Dealt} : fars[k]? = some f → Goes (env h) f.entry how.jump f.target s v → Returns f.outside (env h) v t r f.own h →
+      Way1 vectors plan env scope fars lands (⟨k, v, t, r⟩ :: h) t h' u → Way1 vectors plan env scope fars lands h s h' u
   | land {h h' : History} {s v u : State} : Landing plan (env h) lands s v → Way1 vectors plan env scope fars lands h v h' u → Way1 vectors plan env scope fars lands h s h' u
 theorem Sure.way {vectors : Bool} {plan : AccessPlan} {env : History → Env} {scope : History → BitVec 64 → Prop} {fars : List Far} {lands : List (BitVec 64)} {top : BitVec 64} {Done : History → State → Prop} {h : History} {s : State}
     (sure : Sure vectors plan env scope fars lands top Done h s) : ∃ h' t, Way1 vectors plan env scope fars lands h s h' t ∧ Done h' t := by
@@ -139,8 +139,8 @@ theorem Sure.way {vectors : Bool} {plan : AccessPlan} {env : History → Env} {s
   | done d => exact ⟨_, _, .nil _ _, d⟩
   | own r _ ih => obtain ⟨h', t, w, d⟩ := ih; exact ⟨h', t, .own r w, d⟩
   | land l _ ih => obtain ⟨h', t, w, d⟩ := ih; exact ⟨h', t, .land l w, d⟩
-  | far f _ _ g _ _ some _ ih => obtain ⟨t, back⟩ := some; obtain ⟨h', u, w, d⟩ := ih t back; exact ⟨h', u, .far f g back w, d⟩
-  | last f _ g _ _ _ some all => obtain ⟨t, back⟩ := some; exact ⟨_, t, .far (how := .last) f g back (.nil _ _), all t back⟩
+  | far f _ _ g _ _ some _ ih => obtain ⟨t, r, back⟩ := some; obtain ⟨h', u, w, d⟩ := ih t r back; exact ⟨h', u, .far f g back w, d⟩
+  | last f _ g _ _ _ some all => obtain ⟨t, r, back⟩ := some; exact ⟨_, t, .far (how := .last) f g back (.nil _ _), all t r back⟩
 /-- What is proved of the end may be weakened. -/
 theorem Sure.mono {vectors : Bool} {plan : AccessPlan} {env : History → Env} {scope : History → BitVec 64 → Prop} {fars : List Far} {lands : List (BitVec 64)} {top : BitVec 64} {Done Done' : History → State → Prop} {h : History} {s : State}
     (weaker : ∀ h t, Done h t → Done' h t) (sure : Sure vectors plan env scope fars lands top Done h s) : Sure vectors plan env scope fars lands top Done' h s := by
@@ -149,16 +149,31 @@ theorem Sure.mono {vectors : Bool} {plan : AccessPlan} {env : History → Env} {
   | own r _ ih => exact .own r ih
   | land l _ ih => exact .land l ih
   | far f x p g l d some _ ih => exact .far f x p g l d some ih
-  | last f p g l d x some all => exact .last f p g l d x some fun t b => weaker _ _ (all t b)
+  | last f p g l d x some all => exact .last f p g l d x some fun t r b => weaker _ _ (all t r b)
 /-- The new words about a called function give those of today (`Library.Behaves`), and today's give the new ones if the called function has only one return. -/
 theorem behaves_old {own : Own} {h : History} {c : Library.Contract} {E : Env} {room : Nat} {v : State} (b : Behaves .quiet false .call c E room v own h) : Library.Behaves c E room v := by
-  obtain ⟨⟨t, back, n, way⟩, each⟩ := b; exact ⟨n, t, back, way, (each t ⟨back, n, way⟩).1⟩
-theorem behaves_new {own : Own} {h : History} {c : Library.Contract} {E : Env} {room : Nat} {v : State} (one : ∀ t u, Returns .quiet E v t own h → Returns .quiet E v u own h → t = u) (b : Library.Behaves c E room v) :
+  obtain ⟨⟨t, r, ⟨back, n, way⟩, hr⟩, each⟩ := b; exact ⟨n, t, back, way, (each t r ⟨⟨back, n, way⟩, hr⟩).1⟩
+theorem behaves_new {own : Own} {h : History} {c : Library.Contract} {E : Env} {room : Nat} {v : State} (one : ∀ t u r r', Returns .quiet E v t r own h → Returns .quiet E v u r' own h → t = u) (b : Library.Behaves c E room v) :
     Behaves .quiet false .call c E room v own h := by
-  obtain ⟨n, t, back, way, holds⟩ := b; exact ⟨⟨t, back, n, way⟩, fun u other => one t u ⟨back, n, way⟩ other ▸ ⟨holds, nofun⟩⟩
+  obtain ⟨n, t, back, way, holds⟩ := b; exact ⟨⟨t, .none, ⟨back, n, way⟩, rfl⟩, fun u r other => one t u .none r ⟨⟨back, n, way⟩, rfl⟩ other ▸ ⟨holds, nofun⟩⟩
 /-- One call in front of the history: for a listed one an answer more, for another one nothing. -/
-theorem replies_listed {e : Bool} {own : Own} {l : List Nat} {c : Call} {h : History} (here : c.number ∈ l) : repliesOf e own l (c :: h) = repliesOf e own l h ++ [⟨c.number, c.back.regs.gpr[0], c.back.regs.gpr[1], lane c.back 0 64, errnoIn e own c.back⟩] := ite_eq_left here
-theorem replies_other {e : Bool} {own : Own} {l : List Nat} {c : Call} {h : History} (other : c.number ∉ l) : repliesOf e own l (c :: h) = repliesOf e own l h := ite_eq_right other
+theorem replies_listed {all : List Assumption} {e : Bool} {own : Own} {l : List Nat} {c : Call} {h : History} (here : c.number ∈ l) : repliesOf all e own l (c :: h) = repliesOf all e own l h ++ [⟨c.number, c.back.regs.gpr[0], c.back.regs.gpr[1], lane c.back 0 64, errnoIn e own c.back, c.dealt, leftBy all c⟩] := ite_eq_left here
+theorem replies_other {all : List Assumption} {e : Bool} {own : Own} {l : List Nat} {c : Call} {h : History} (other : c.number ∉ l) : repliesOf all e own l (c :: h) = repliesOf all e own l h := ite_eq_right other
+/-- The number of elements in `Reply.left` is the one that the claim gives the array. -/
+theorem leftCount_given {a : ArrayArg} {E : Env} {v : State} {xs : List (BitVec (a.size * 8))} (given : ArrayGiven a E v xs) (settled : a.length.settled = true) : leftCount v a = some xs.length := by
+  obtain ⟨size, place, length, use⟩ := a
+  have count := given.count
+  cases length <;> first | exact absurd settled Bool.false_ne_true | exact congrArg some count | exact congrArg some count.symm
+/-- So each written array that is there stands in `Reply.left` with all its bytes. -/
+theorem leftArray_given {a : ArrayArg} {E : Env} {v t : State} {xs : List (BitVec (a.size * 8))} (given : ArrayGiven a E v xs) (settled : a.length.settled = true) (some : a.place.address v ≠ 0) (use : a.use = .update ∨ a.use = .fill) :
+    leftArray v t a = (List.range (a.size * xs.length)).map fun i => memory t (a.place.address v + BitVec.ofNat 64 i) := by
+  unfold leftArray
+  rw [ite_eq_right some, leftCount_given given settled]
+  rcases use with u | u <;> rw [u]
+/-- Lowest byte first, from byte 8 on. -/
+example : Reply.word ⟨0, 0, 0, 0, none, .none, [(List.range 16).map fun i => some (BitVec.ofNat 8 i)]⟩ 0 8 8 = some 0x0F0E0D0C0B0A0908#64 := by decide
+/-- One byte is missing: no number, and not one with a 0 in it. -/
+example : Reply.word ⟨0, 0, 0, 0, none, .none, [(List.range 16).map fun i => if i = 12 then none else some (BitVec.ofNat 8 i)]⟩ 0 8 8 = none := by decide
 /-- With no list of calls there is nothing to show of the calls. -/
 theorem follows_none {H : Header} (none : H.listed = []) (base : BitVec 64) (own : Own) (E : Env) (value : H.Seen → H.Held → End H → Prop) (s : State) (m : H.Held) (h : History) : H.Follows base own E value s m h := by
   unfold Header.Follows; split

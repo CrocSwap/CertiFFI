@@ -46,7 +46,7 @@ theorem entered (n : BitVec 64) : At machine (Layout.pc code.pc code.text 0) (st
   exact Platform.Linked.initialAt (d := args n) (i := 0x100000e0) rfl checked (by decide +kernel)
 
 def own : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False,
-                    comes := fun _ _ _ => False, whole := fun _ => False }
+                    comes := fun _ _ _ _ => False, whole := fun _ => False }
 def held : header.Held := ⟨(), (), (), (), (), (), ()⟩
 
 theorem witness (n : BitVec 64) (full : Bool) (e : Option (Fin header.exits.length))

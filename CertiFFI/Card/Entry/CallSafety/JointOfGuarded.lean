@@ -119,6 +119,7 @@ def SatisfiableSmall (signs : Bool) (slot : Nat) (data : List Constant) (code : 
       (fun s xs ys => signsToo signs allowed s xs ys ∧ (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).Small base s (stack (argsOf s) xs ys) ⟨xs, ys, (), (), (), (), ()⟩)
       (fun s => stack (argsOf s)) maxStack
 
+set_option maxHeartbeats 400000 in
 /-- The whole certificate, for a program that is loaded at any address. `one`: the example call. `sound`: the header check of the joint claim, by `decide`. -/
 theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Root × Nat × Nat)} {maxStack : Nat} {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat}
     {steps : Option (Args → Ins blocks → Rows arrays → Nat)} {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays}

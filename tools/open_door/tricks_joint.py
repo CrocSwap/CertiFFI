@@ -51,7 +51,7 @@ def described(at, call):
                 f"def header_NAME : Header := {head}\ndef NAME : Prop := CertifiedJoint header_NAME (Choice := {choice}) .anywhere .back ({models}) [] [] (fun _ _ => True) (fun _ _ => 544) 544 none (fun _ _ _ _ => True)\n")
     closed = lambda n: rf"`{n}` in the description of adjust in .* is not opened yet"
     return {
-        "d_right": (stated(), r"^accepted: .*rooms \[\(strlen, 512\), \(adjust, 0\)\], not listed \[strlen, adjust\]"),
+        "d_right": (stated(), r"^accepted: .*rooms \[\(strlen, 512\), \(adjust, 0\)\], not listed \[strlen, adjust\].*, descriptions \[\(adjust reads \[\], changes \[8 bytes at x0\], double false\)\]$"),
         "d_any_choice": (stated(choice="Bool"), r"^accepted: .*any choice true"),
         "d_left_out": (stated(assumed="[far_NAME]", models="fun _ => ((), ())"), r"leaves out adjust, which the compared code calls"),
         "d_other_place": (stated(entry={"entry": f".at_ {at + 4:#x}"}), rf"has a function at {at + 4:#x}\. No function given with --library or --assumed"),
@@ -78,7 +78,7 @@ def described(at, call):
         "d_errno_not_the_library": (stated({"errno": "true"}, header={"errno": "true"}), r"the description of adjust in .* tells the value of `errno`, so it must say `library := true`"),
         "d_errno_left_open": (stated({"library": "true"}, header={"errno": "true"}), r"^accepted: .*, errno \[\(adjust, any\)\]$"),
         "d_errno_not_changed": (stated(header={"errno": "true"}), r"^accepted: .*, errno \[\(adjust, same\)\]$"),
-        "d_float": (stated({"float": "some 64"}), r"^accepted: .*descriptions \[\(adjust reads \[\], double true\)\]$"),
+        "d_float": (stated({"float": "some 64"}), r"^accepted: .*descriptions \[\(adjust reads \[\], changes \[8 bytes at x0\], double true\)\]$"),
         "d_float_32": (stated({"float": "some 32"}), r"`float` in the description of adjust in .* is not opened yet for this size"),
         "d_float_hidden": (stated({"float": "(if 1 = 1 then some 32 else some 64)"}), r"`float` in the description of adjust in .* is not opened yet for this size"),
         "d_arrays": (stated({"arrays": f"[{TEXT}]", "blocks": "[]"}), r"^accepted: .*descriptions \[\(adjust reads \[elements of 1 byte at x0, up to the first one that is 0, this one included\], double false\)\]$"),
@@ -87,9 +87,31 @@ def described(at, call):
         "d_arrays_limit": (stated({"arrays": "[⟨1, .reg 0, .upTo [(0, 0), (10, 13)] (some (.reg 1)), .read⟩, ⟨1, .reg 2, .upTo [] (some (.minus 3 2)), .read⟩]", "blocks": "[]"}),
                            r"^accepted: .*at x0, up to the first one that is 0 or 10 to 13, this one included, and at most the number in x1, elements of 1 byte at x2, always x3 - x2, and none if that is negative\]"),
         "d_arrays_no_end": (stated({"arrays": "[⟨1, .reg 0, .upTo [] none, .read⟩]", "blocks": "[]"}), r"has an array that ends nowhere"),
-        "d_arrays_changed": (stated({"arrays": f"[{TEXT.replace('.read', '.update')}]", "blocks": "[]"}), r"`arrays` in the description of adjust in .* names an array that the function may change\. That is not opened yet"),
-        "d_arrays_filled": (stated({"arrays": f"[{TEXT.replace('.read', '.fill').replace('.upTo [(0, 0)] none', '.fixed 4')}]", "blocks": "[]"}), r"names an array that the function may change\. That is not opened yet"),
-        "d_arrays_changed_second": (stated({"arrays": f"[{TEXT}, {TEXT.replace('.read', '(if 1 = 1 then .update else .read)').replace('.reg 0', '.reg 1')}]", "blocks": "[]"}), r"names an array that the function may change\. That is not opened yet"),
+        **{f"d_arrays_{use}_{n}": (stated({"arrays": f"[⟨2, .reg 0, .{n}{how}, .{use}⟩]", "blocks": "[]"}), rf"^accepted: .*adjust reads \[\], {does} \[elements of 2 bytes at x0, [^\]]+\], double false\)\]$") for use, does in (("update", "changes"), ("fill", "fills"))
+           for n, how in {"fixed": " 4", "reg": " 1", "sum": " 1 [(1, 1)]", "computed": " (.reg 1 32 false) 1 0 1"}.items()},
+        **{f"d_arrays_{use}_{n}": (stated({"arrays": f"[⟨1, .reg 0, .{n}{how}, .{use}⟩]", "blocks": "[]"}), rf"`\.{n}` in the length of an array that the function may change, in `arrays` in the description of adjust in .* is not opened yet") for use in ("update", "fill")
+           for n, how in {"upTo": " [(0, 0)] none", "endAt": " 1", "stored": " (.reg 1) 0 8", "anywhere": " 4"}.items()},
+        **{f"d_arrays_{use}_counted_{n}": (stated({"arrays": f"[⟨4, .reg 0, .computed (.stored (.reg {r}) 0 4 false) 0 1 1, .{use}⟩]", "blocks": blocks}), r"`\.stored` in the count of an array that the function may change, in `arrays` in the description of adjust in .* is not opened yet") for use in ("update", "fill")
+           for n, (r, blocks) in {"in_itself": (0, "[]"), "in_a_block": (1, "[⟨.reg 1, 8, 8, [number], .update, false, false⟩]")}.items()},
+        "d_arrays_changed_as_many": (stated({"arrays": "[⟨8, .reg 0, .endAt 1, .read⟩, ⟨4, .reg 2, .asMany 0 1 8, .fill⟩]", "blocks": "[]"}), r"^accepted: .*adjust reads \[elements of 8 bytes at x0, [^\]]+\], fills \[elements of 4 bytes at x2, as many as the array of the same description that ends at the address in x1 has\], double false\)\]$"),
+        "d_arrays_changed_second": (stated({"arrays": f"[{TEXT}, ⟨1, .reg 1, .fixed 4, (if 1 = 1 then .update else .read)⟩]", "blocks": "[]"}), r"^accepted: .*adjust reads \[elements of 1 byte at x0, [^\]]+\], changes \[elements of 1 byte at x1, [^\]]+\], double false\)\]$"),
+        "d_arrays_use_unknown": (stated({"arrays": "[⟨1, .reg 0, .fixed 4, Classical.choice ⟨.read⟩⟩]", "blocks": "[]"}), r"the kernel can't compute `use` in `arrays` in the description of adjust"),
+        "d_arrays_scratch": (stated({"arrays": "[⟨1, .reg 0, .fixed 4, .scratch⟩]", "blocks": "[]"}), r"`\.scratch` in `arrays` in the description of adjust in .* is not opened yet"),
+        **{f"d_blocks_{n}": (stated({"blocks": f"[{b}]"}), rf"^accepted: .*, descriptions \[\(adjust {said}, double false\)\]$") for n, (b, said) in {
+            "read": ("⟨.reg 0, 8, 8, [number], .read, false, false⟩", r"reads \[8 bytes at x0\]"), "fill": ("⟨.reg 0, 8, 8, [number], .fill, false, false⟩", r"reads \[\], fills \[8 bytes at x0\]"),
+            "null": ("⟨.reg 0, 8, 8, [number], .update, true, false⟩", r"reads \[\], changes \[8 bytes at x0, or nothing if that pointer is NULL\]"),
+            "part": ("⟨.reg 0, 24, 8, [⟨16, 4, 1, []⟩, number], .update, false, false⟩", r"reads \[\], changes \[24 bytes at x0, of these only bytes 0 to 7 and 16 to 19, and the bytes of it that are not named stay as they are\]"),
+            "touching": ("⟨.reg 0, 8, 8, [⟨4, 4, 1, []⟩, ⟨0, 1, 4, []⟩], .fill, false, false⟩", r"reads \[\], fills \[8 bytes at x0\]"),
+            "one_byte": ("⟨.reg 0, 8, 8, [⟨3, 1, 1, []⟩], .fill, false, true⟩", r"reads \[\], fills \[8 bytes at x0, of these only byte 3, and the bytes of it that are not named may hold anything afterwards\]"),
+            "range": ("⟨.reg 0, 24, 8, [⟨0, 8, 1, [(0, 9)]⟩, ⟨8, 2, 8, [(1, 1), (5, 7)]⟩], .update, false, false⟩", r"reads \[\], changes \[24 bytes at x0, and it is assumed that the number of 8 bytes at byte 0 of it is 0 to 9 when the function comes back, "
+                      r"and it is assumed that each number of 2 bytes from byte 8 of it on, 8 of them, is 1 or 5 to 7 when the function comes back\]"),
+            "range_filled": ("⟨.reg 0, 8, 8, [⟨0, 8, 1, [(0, 9)]⟩], .fill, false, false⟩", r"reads \[\], fills \[8 bytes at x0, and it is assumed that the number of 8 bytes at byte 0 of it is 0 to 9 when the function comes back\]"),
+            "range_read": ("⟨.reg 0, 8, 8, [⟨0, 8, 1, [(0, 9)]⟩], .read, false, false⟩", r"reads \[8 bytes at x0\]"),
+            "no_part": ("⟨.reg 0, 8, 8, [], .update, false, false⟩", r"reads \[\], changes \[8 bytes at x0, none of them named, and the bytes of it that are not named stay as they are\]")}.items()},
+        "d_blocks_scratch": (stated({"blocks": "[⟨.reg 0, 8, 8, [], .scratch, false, false⟩]"}), r"`\.scratch` in `blocks` in the description of adjust in .* is not opened yet"),
+        "d_blocks_use_unknown": (stated({"blocks": "[⟨.reg 0, 8, 8, [number], Classical.choice ⟨.read⟩, false, false⟩]"}), r"the kernel can't compute `use` in `blocks` in the description of adjust"),
+        "d_blocks_unknown": (stated({"blocks": "(Classical.choice ⟨[]⟩)"}), r"`blocks` in the description of adjust in .* is not a list that the kernel can compute"),
+        "d_blocks_size_unknown": (stated({"blocks": "[⟨.reg 0, (Classical.choice ⟨8⟩), 8, [number], .update, false, false⟩]"}), r"`blocks` in the description of adjust"),
         "d_arrays_unknown": (stated({"arrays": "(Classical.choice ⟨[]⟩)", "blocks": "[]"}), r"`arrays` in the description of adjust in .* is not a list that the kernel can compute"),
         "d_nullable": (stated({"arrays": f"[{TEXT}]", "nullable": "[0]", "blocks": "[]"}), closed("nullable")),
         "d_coded": (stated({"coded": "[⟨.reg 1, fun _ => none⟩]"}), closed("coded")),
@@ -109,9 +131,25 @@ def cases():
         return (f"{own}def header_NAME : Header := {head}\ndef NAME : Prop := {front}CertifiedJoint header_NAME (Choice := {choice}) {load} {back} ({models.replace('MODELS', units)}) [] [] "
                 f"(fun _ _ => True) (fun _ _ => 544) 544 {steps} ({value})\n")
 
+    def replied(test, more=""):
+        return stated({"listed": "[0]"}, more=more, value=f"fun _ c _ _ => c.replies.all (fun r => {test}) = true")
+
+    def kept(says):
+        return stated({"listed": "[0]"}, more=f"inductive Kept_NAME : Reply → Prop | mk (r : Reply) (h : {says}) : Kept_NAME r\n", value="fun _ c _ _ => ∀ r ∈ c.replies, Kept_NAME r")
+
+    left = r"`value` in \S+ reads what a listed call has left in memory \(`Reply\.left`\)\. That is not opened yet"
     return {
         "right": (stated(), r"^accepted: vectors kept, one answer false, counted false, rooms \[\(strlen, 512\)\], not listed \[strlen\], variables that may change \[true\]$"),
         "listed_call": (stated({"listed": "[0]"}), r"^accepted: .*not listed \[\]"),
+        "reply_result": (replied("r.x0 == 0"), r"^accepted: .*not listed \[\]"),
+        "reply_errno": (replied("r.errno.isNone"), r"^accepted: .*not listed \[\]"),
+        "reply_left": (replied("r.left.isEmpty"), left),
+        "reply_word": (replied("(r.word 0 0 8).isNone"), left),
+        "reply_element": (replied("(r.element { answer := .void, allowed := fun _ _ => True } 0 8 0).isNone"), left),
+        "reply_left_behind_a_name": (replied("sees_NAME r", more="def sees_NAME (r : Reply) : Bool := r.left.isEmpty\n"), left),
+        "reply_left_in_an_inductive": (kept("r.left = []"), left),
+        "reply_result_in_an_inductive": (kept("r.x0 = 0"), r"^accepted: .*not listed \[\]"),
+        "reply_taken_apart": (stated({"listed": "[0]"}, value="fun _ c _ _ => match c.replies with | ⟨_, x, _, _, _, _, _⟩ :: _ => x = 0 | [] => True"), r"`value` in \S+ takes a whole reply of a listed call apart"),
         "behind_a_name": (stated(more="def short_NAME : List Nat := [0x8c0]\n", strlen={"calls": "short_NAME"}), r"^accepted: "),
         "one_answer": (stated(more="def f_NAME {H : Header} (g : H.Seen → H.Held → End H) : Unit → H.Seen → H.Held → End H → Prop := fun _ => exactly g\n",
                               value="f_NAME fun c m => .returns ⟨c.x 0, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩"), r"^accepted: .*one answer true"),

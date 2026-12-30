@@ -19,6 +19,7 @@ bl = lambda at, to: 0x94000000 | (to - at) // 4 & 0x3ffffff
 WORDS = [bl(PLACE, STRTOD), bl(PLACE + 4, G), 0xD65F03C0]
 FIELDS = {"arrays": "[⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩]", "inputs": "[⟨1, 0, 64, []⟩]", "library": "true", "answer": ".void", "float": "some 64", "allowed": "fun c _ => c.x 1 = 0#64"}
 HEAD = """import CertiFFI.Card.Entry.CallSafety.LibraryDescribed
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribedLock
 import OpenDoor.w
 noncomputable section
 namespace OpenDoor.trials
@@ -37,6 +38,8 @@ end Library.C
 """
 LIB = "_root_.CertiFFI.Card.Entry.CallSafety.Claim.Library.C."
 SAYS, MODEL, ANSWER = LIB + "strtodSays", LIB + "strtodModel", LIB + "strtodAnswer"
+CLOCK, CLOCK_SAYS, TIME = LIB + "clockGettimeModel", LIB + "clockGettimeSays", "BitVec 64 × BitVec 64"
+LOCK, UNLOCK = LIB + "mutexLock", LIB + "mutexUnlock"
 ANY = "(fun _ _ _ => True)"
 SYSTEM, ERRNO = {"outside": ".system .none"}, {"errno": "true"}         # `errno`: of the header, for a description that tells the value.
 
@@ -87,6 +90,32 @@ def cases():
         "epoll_ctl_answers_0": ("epoll_ctl", one("fun _ => ((fun _ _ out => out.result = 0#32), ())", "Unit", f"{LIB}epollCtlSays", SYSTEM), False, False),
         "setpriority_changed_field": ("setpriority", one(f"fun _ => ({LIB}setpriorityKeepsErrnoModel, ())", "Unit", f"{{ {LIB}setpriorityKeepsErrnoSays with inputs := [⟨0, 0, 32, []⟩, ⟨1, 0, 32, []⟩] }}", SYSTEM | ERRNO), False, False),
         "description_of_another": ("setpriority", one(f"fun _ => ({LIB}getpriorityKeepsErrnoModel, ())", "Unit", f"{LIB}getpriorityKeepsErrnoSays", SYSTEM | ERRNO), False, False),
+        # The clock: a time is a pair, so both its numbers must be free, each by itself.
+        "clock": ("clock_gettime", one(f"fun now => ({CLOCK} now, ())", TIME, CLOCK_SAYS, SYSTEM), True, False),
+        "clock_pattern": ("clock_gettime", one(f"fun (a, b) => ({CLOCK} (a, b), ())", TIME, CLOCK_SAYS, SYSTEM), True, False),
+        "clock_in_a_product": ("clock_gettime", one(f"fun c => ({CLOCK} c.2.1, ())", f"BitVec 64 × ({TIME}) × Bool", CLOCK_SAYS, SYSTEM), True, False),
+        "clock_and_g": ("clock_both", two(f"fun now => ({CLOCK} now, {ANY}, ())", TIME, CLOCK_SAYS, SYSTEM), True, False),
+        "clock_g_uses_nanoseconds": ("clock_both", two(f"fun now => ({CLOCK} now, (fun _ _ out => out.result = now.2), ())", TIME, CLOCK_SAYS, SYSTEM), True, True),
+        "clock_fixed": ("clock_gettime", one(f"fun _ => ({CLOCK} (0, 0), ())", "Unit", CLOCK_SAYS, SYSTEM), False, False),
+        "clock_fixed_beside_a_choice": ("clock_gettime", one(f"fun _ => ({CLOCK} (0, 0), ())", TIME, CLOCK_SAYS, SYSTEM), False, False),
+        "clock_no_nanoseconds": ("clock_gettime", one(f"fun now => ({CLOCK} (now.1, 0), ())", TIME, CLOCK_SAYS, SYSTEM), False, False),
+        "clock_one_number_twice": ("clock_gettime", one(f"fun now => ({CLOCK} (now.1, now.1), ())", TIME, CLOCK_SAYS, SYSTEM), False, False),
+        "clock_one_number": ("clock_gettime", one(f"fun n => ({CLOCK} (n, n), ())", "BitVec 64", CLOCK_SAYS, SYSTEM), False, False),
+        "clock_changed": ("clock_gettime", one(f"fun now => ({CLOCK} (now.1, now.2 &&& 1), ())", TIME, CLOCK_SAYS, SYSTEM), False, False),
+        "clock_smaller_type": ("clock_gettime", one(f"fun now => ({CLOCK} now.1, ())", "{now : " + TIME + " // now.2 = 0}", CLOCK_SAYS, SYSTEM), False, False),
+        "clock_and_more": ("clock_gettime", one(f"fun now => ((fun c m out => {CLOCK} now c m out ∧ out.result = 0#32), ())", TIME, CLOCK_SAYS, SYSTEM), False, False),
+        "clock_other_clock": ("clock_gettime", one(f"fun now => ({CLOCK} now, ())", TIME, f"{{ {CLOCK_SAYS} with allowed := fun _ _ => True }}", SYSTEM), False, False),
+        "clock_at_two_places": ("clock_twice", one(f"fun now => ({CLOCK} now, ())", TIME, CLOCK_SAYS, SYSTEM | {"calls": f"[{PLACE:#x}, {PLACE + 4:#x}]"}), False, False),
+        "clock_call_and_jump": ("clock_jump", one(f"fun now => ({CLOCK} now, ())", TIME, CLOCK_SAYS, SYSTEM | {"jumps": f"[{PLACE + 4:#x}]"}), False, False),
+        "clock_exchanged": ("clock_gettime", one(f"fun now => ({CLOCK} (now.2, now.1), ())", TIME, CLOCK_SAYS, SYSTEM), False, False),          # Harmless, but not the form that the judge knows.
+        # The lock: nothing is open.
+        "lock": ("pthread_mutex_lock", one(f"fun _ => ({LOCK}Model, ())", "Unit", LOCK + "Says", SYSTEM), True, False),
+        "unlock": ("pthread_mutex_unlock", one(f"fun _ => ({UNLOCK}Model, ())", "Unit", UNLOCK + "Says", SYSTEM), True, False),
+        "lock_any_answer": ("pthread_mutex_lock", one(f"fun _ => ({ANY}, ())", "Unit", LOCK + "Says", SYSTEM), False, False),
+        "lock_free_afterwards": ("pthread_mutex_lock", one(f"fun _ => ((fun c m out => {LOCK}Model c m out ∧ out.left.blocks.1.1[0] = 1#32), ())", "Unit", LOCK + "Says", SYSTEM), False, False),
+        "lock_any_kind": ("pthread_mutex_lock", one(f"fun _ => ({LOCK}Model, ())", "Unit", f"{{ {LOCK}Says with allowed := fun _ _ => True }}", SYSTEM), False, False),
+        "unlock_as_lock": ("pthread_mutex_lock", one(f"fun _ => ({UNLOCK}Model, ())", "Unit", UNLOCK + "Says", SYSTEM), False, False),
+        "trylock": ("pthread_mutex_trylock", one(f"fun _ => ({LOCK}Model, ())", "Unit", LOCK + "Says", SYSTEM), False, False),
         # What stands beside the description.
         "other_name": ("atof", one(f"fun f => ({MODEL} f, ())"), False, False),
         "system_calls": ("strtod", one(f"fun f => ({MODEL} f, ())", more={"outside": ".system .none"}), False, False),
@@ -94,10 +123,15 @@ def cases():
     }
 
 
+def first(kind):
+    """The name of the function that is called first."""
+    return {"both": "strtod", "own": "strtod", "clock_both": "clock_gettime", "clock_twice": "clock_gettime", "clock_jump": "clock_gettime"}.get(kind, kind)
+
+
 def told(kind):
     """What the judge learns about the program: the functions that it calls, and those whose code the file itself has."""
-    far = [dict(name="strtod" if kind in ("both", "own") else kind, contract="", start=STRTOD, calls=[PLACE], inner=[], jumps=[])]
-    far += [dict(name="g", contract="", start=G, calls=[PLACE + 4], inner=[], jumps=[])] if kind == "both" else []
+    far = [dict(name=first(kind), contract="", start=STRTOD, calls=[PLACE] + [PLACE + 4] * (kind == "clock_twice"), inner=[], jumps=[PLACE + 4] * (kind == "clock_jump"))]
+    far += [dict(name="g", contract="", start=G, calls=[PLACE + 4], inner=[], jumps=[])] if kind in ("both", "clock_both") else []
     return joint.facts(None, False, {}, far, False, codes={"w": (PLACE, WORDS)}, own=["strtod"] if kind == "own" else [])
 
 
@@ -126,7 +160,7 @@ def main():
     bad = 0
     for name, (kind, _, reviewed, uses) in tried.items():
         got = " ".join(answers.get(name, "no answer").split())
-        right = got.startswith("accepted: ") and (f"reviewed [{kind if kind not in ('both', 'own') else 'strtod'}]" in got) == reviewed and ("reviewed [" in got) == reviewed and ("uses the answers of others [(g, [strtod])]" in got) == uses
+        right = got.startswith("accepted: ") and (f"reviewed [{first(kind)}]" in got) == reviewed and ("reviewed [" in got) == reviewed and (f"uses the answers of others [(g, [{first(kind)}])]" in got) == uses
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}: {got[:500]}")
     print(f"END: {len(tried)} trials, " + ("all as expected" if not bad else f"{bad} BAD"))

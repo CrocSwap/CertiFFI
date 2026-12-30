@@ -266,7 +266,19 @@ theorem body … (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
 
 You prove the `span`, `perm` and `guard` conditions and say what `out` holds. The generator has done the rest.
 
-**Compile in this order,** because each file needs the one before: `NAME.lean`, `NAME/Paths.lean`, `NAME/Proof.lean`, `NAME/Example.lean`. A further file (see chapter 11) comes before the files that import it. The command in chapter 11 does all of it. While you work on one file, compile only that one:
+**Let `plain` say what each instruction does.** `out` and `afterI` are written in terms of the processor model, which are hard to read. Run `paths` first, then this command with the same options:
+
+```
+python3 -B -m tools.open_door.plain --elf F --function draw --cut 2 --out work
+```
+
+It writes only `work/OpenDoor/draw/Plain.lean`, with theorems in ordinary values. Lean checks them. Don't edit the file. If you ran `states` before, run `paths` again first: `plain` and `states` can't be used together. Write `public import OpenDoor.draw.Plain` into your `Proof.lean`.
+- `pathK.afterI_g`, `_sp`, `_fl` and `_V` give the registers, the stack pointer, the flags and the memory after instruction I, from those before it. For `draw`, `path2.after3_g` says: `(after3 img t).g = (after2 img t).g.setIfInBounds 1 ((after2 img t).g[1] - 1#64)`.
+- `pathK.guardI_iff` says the same about the condition `guardI` of a branch.
+
+The last line that it prints counts the different instructions, for `draw`: `6 plain, 0 not plain`. For one that is not plain, the term of the model stays, with the comment `-- No plain form`. Returns, calls and vector steps have no such theorems. What the function should do, and the proof of it, are still your work. Chapter 8 shows a proof with `plain`; more in [the page of the tools](../../tools/open_door/README.md).
+
+**Compile in this order,** because each file needs the one before: `NAME.lean`, `NAME/Paths.lean`, `NAME/Plain.lean` if you made it, `NAME/Proof.lean`, `NAME/Example.lean`. A further file (see chapter 11) comes before the files that import it. The command in chapter 11 does all of it. While you work on one file, compile only that one:
 
 ```
 L=$(lake env printenv LEAN); P=$(lake env printenv LEAN_PATH)          # once, in the CertiFFI folder
@@ -412,6 +424,21 @@ python3 -B -m tools.open_door.index find index WORD --core
 Look at the statement, not only at the name. Don't invent names. If a search finds nothing, look in the examples for the same instruction.
 
 ## 8. From registers to the model
+
+**Use `plain` first (chapter 5).** It has done the step from the processor model to ordinary values for most instructions. You need the tables below for the others, and for a proof without `plain`. One round of the loop in `draw`, with `Plain.lean`:
+
+```lean
+theorem after0 (t : StateSnap) : (path2.out image t).g[0] = next t.g[0] := by
+  change (path2.after5 image t).g[0] = _
+  simp [path2.after5_g, path2.after4_g, path2.after3_g, path2.after2_g, next]
+  bv_omega
+
+theorem after1 (t : StateSnap) : (path2.out image t).g[1] = t.g[1] - 1 := by
+  change (path2.after5 image t).g[1] = _
+  simp [path2.after5_g, path2.after4_g, path2.after3_g, path2.after2_g]
+```
+
+`after5` is the last state of this way; `out` is another name for it. [draw/Proof.lean](examples/draw/Proof.lean) proves the same two theorems by hand. We put these two in their place, and `others` and `again` in the same way: `check` gave exit 0. This way has only four instructions. On a long one, use `rw` with only the steps back to the last write of your register, as [the page of the tools](../../tools/open_door/README.md) shows.
 
 `Paths.lean` writes each result as a term of the processor model, for example `(AddSubShift.result false false ⟨1, 0, 0, 0, 1, 0⟩ (KitL1.onGpr g)).1`. One library lemma turns it into an ordinary value, here `g[1] + g[0]`. [Values.lean](Values.lean) has one checked line for each of the common instructions. Copy the line and change the register numbers.
 
@@ -640,7 +667,7 @@ Only the theorem `result` counts. A block that it does not use says nothing abou
 
 **Look for conditions at the end of the statement, too:** a `→`, an `if`, a `match`, or an "or". `can_hold` doesn't cover them. If no call meets such a condition, the theorem says nothing behind it, and the command accepts it all the same.
 
-**Do you have an older result?** Run the check again before you rely on it. Two things are often needed. If Lean refuses `Paths.lean`, the file may come from an older version: run `paths` again with the same options. If you have changed the file by hand, keep a copy first. And if `can_hold` is missing, the check prints the theorem that you have to add. Before `can_hold`, the check also accepted theorems whose conditions no call can meet.
+**Do you have an older result?** Run the check again before you rely on it. Two things are often needed. If `check` or Lean refuses a file that `listing`, `paths` or `memory` wrote, it may come from an older version: run the same command again with the same options, for `paths` each `--cut`, for `memory` also `--elf`, but without `--example`. `paths` writes `Paths.lean` anew: if you had used `states`, run it again afterwards and see chapter 12. If you have changed the file by hand, keep a copy first. And if `can_hold` is missing, the check prints the theorem that you have to add. Before `can_hold`, the check also accepted theorems whose conditions no call can meet.
 
 Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
 
@@ -672,7 +699,7 @@ If you did not finish, say in the first sentence what is missing. An honest part
 | `unexpected token`, or a strange error, at a name of yours or of a C function | the name is a reserved word. With the imports of our examples these are reserved in addition to the words of Lean: `allowing`, `as`, `inlining`, `keep`, `reusing`, `run`, `take`. Of Lean's own words these surprise most: `at`, `by`, `end`, `from`, `have`, `in`, `include`, `infix`, `initialize`, `local`, `match`, `meta`, `notation`, `open`, `prefix`, `postfix`, `private`, `public`, `recall`, `repeat`, `scoped`, `seal`, `section`, `show`, `then`, `until`, `using`, `where`, `with`. Take another name |
 | `maximum recursion depth has been reached`, `deep recursion`, `excessive memory consumption` | Lean compares two whole states, or two different SPs. State one register, SP or the memory at a time, each as a theorem of its own, for a variable state (chapter 6). For `adrp`: the page address as a theorem for every start value |
 | `(kernel) deep recursion detected` at the line of a theorem | Lean means the whole theorem, not that line, and larger limits don't help. Often the cause is a `dsimp` or `rfl` on a fact about a state. Prove that fact with `rw` or `simp only`. To find it, make the steps theorems of their own: then the message names the one that fails |
-| `(deterministic) timeout at whnf` or `maximum number of heartbeats`, also at the word `theorem`; or a file takes minutes and no line is wrong | Often Lean compares two whole states, in a `rfl`, `dsimp only`, `exact` or `repeat` that can be far from the line it names. Try in this order. **1.** Run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths`. It adds one small lemma for each part of a state to `Paths.lean`, which `check` accepts, and the tactic `flat_NAME` that uses them. Then write `by flat_NAME` for a `rfl` about one part, for example `(path3.out image a).sp = a.sp`. It doesn't follow a register or memory that the step changes. **2.** Don't unfold everything: state one register at a time, and simplify after each step. **3.** If the function has several returns and no single step is slow: one theorem for each return instead of one for all. **4.** [slow-proofs.md](slow-proofs.md): six causes, each with its cure |
+| `(deterministic) timeout at whnf` or `maximum number of heartbeats`, also at the word `theorem`; or a file takes minutes and no line is wrong | Often Lean compares two whole states, in a `rfl`, `dsimp only`, `exact` or `repeat` that can be far from the line it names. Try in this order. **1.** Run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths` (not together with `plain`). It adds one small lemma for each part of a state to `Paths.lean`, and at the end the tactic `flat_NAME` that uses them. **`check` accepts the lemmas, but it refuses the tactic.** While you work you can write `by flat_NAME` for a `rfl` about one part, for example `(path3.out image a).sp = a.sp`. Before `check`, put in place of `flat_NAME` (the word `by` stays) what stands in the tactic's line from the second `(` to the last but one `)`, both included, and delete this line, which begins with `macro "flat_`, and the comment line above it. The tactic doesn't follow a register or memory that the step changes. **2.** Don't unfold everything: state one register at a time, and simplify after each step. **3.** If the function has several returns and no single step is slow: one theorem for each return instead of one for all. **4.** [slow-proofs.md](slow-proofs.md): six causes, each with its cure |
 | `object file … does not exist` | compile the file before it (chapter 5) |
 | `sorryAx` in the axioms | an error further up. Repair the first error first |
 

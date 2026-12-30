@@ -62,7 +62,7 @@ theorem RestFp.blr (good : E.Safe) (det : CodeDet E.code)
     (owes : ∀ v, Through.Came E target pc s x.core v → IsaWitness.Std.Simd.bank v = x.v → v.regs.FPCR = 0#64 → c.Owes room E v)
     (still : ∀ v d, c.Gives v d → Simd.Enabled v → v.regs.FPCR = 0#64 → Simd.Enabled d ∧ d.regs.FPCR = 0#64)
     (rest : ∀ v d (w : StateSnap), Through.Came E target pc s x.core v → IsaWitness.Std.Simd.bank v = x.v → c.Gives v d → w.g = d.regs.gpr → (∀ q, Untagged q → w.V q = memory d q) → Behind room x.core (c.Changes v) w →
-      Simd.Frame x.v (IsaWitness.Std.Simd.bank d) → RestFp plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) ⟨w, IsaWitness.Std.Simd.bank d⟩ lands) : RestFp plan E scope fars Done s h pc x lands := by
+      Simd.Frame x.v (IsaWitness.Std.Simd.bank d) → RestFp plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) ⟨w, IsaWitness.Std.Simd.bank d⟩ lands) : RestFp plan E scope fars Done s h pc x lands := by
   intro u ⟨noHeap, passed⟩ here full
   obtain ⟨f, some, quiet, name, aim, place⟩ := site.far
   have row := site.site
@@ -78,8 +78,9 @@ theorem RestFp.blr (good : E.Safe) (det : CodeDet E.code)
   have goes : Goes E f.entry false f.target u v := by rw [name, aim]; exact calls
   refine .far (how := .call) some (by decide) (by rw [here.1]; exact place) goes (fun no => by rw [name] at no; cases no) below (by rw [quiet]; exact behaves.1) ?_
   rw [quiet]
-  intro d came
-  obtain ⟨back, _⟩ : Library.Back c E room v d ∧ (signs = true → Pac.SameKey v d) := behaves.2 d came
+  intro d record came
+  obtain rfl : record = Dealt.none := came.2
+  obtain ⟨back, _⟩ : Library.Back c E room v d ∧ (signs = true → Pac.SameKey v d) := behaves.2 d .none came
   obtain ⟨on, zero⟩ := still v d back.gives enabled fp
   classical
   let w : StateSnap := ⟨d.regs.gpr, x.core.sp, none, fun q => if Untagged q then memory d q else x.core.V q⟩
@@ -109,7 +110,7 @@ theorem RestFp.jump (good : E.Safe) (det : CodeDet E.code)
     (saved : SavedGpr s x.core.g) (frame : Simd.Frame (IsaWitness.Std.Simd.bank s) x.v)
     (owes : ∀ v, Handed s x.core v → IsaWitness.Std.Simd.bank v = x.v → v.regs.FPCR = 0#64 → c.Owes room E v)
     (still : ∀ v d, c.Gives v d → Simd.Enabled v → v.regs.FPCR = 0#64 → Simd.Enabled d ∧ d.regs.FPCR = 0#64)
-    (post : ∀ v t, Handed s x.core v → IsaWitness.Std.Simd.bank v = x.v → Through.BackHome c E room v t → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → SavedGpr s t.regs.gpr → LowFloats s t → Simd.Enabled t → t.regs.FPCR = 0#64 → Done (⟨k, v, t⟩ :: h) t) :
+    (post : ∀ v t, Handed s x.core v → IsaWitness.Std.Simd.bank v = x.v → Through.BackHome c E room v t → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → SavedGpr s t.regs.gpr → LowFloats s t → Simd.Enabled t → t.regs.FPCR = 0#64 → Done (⟨k, v, t, .none⟩ :: h) t) :
     RestFp plan E scope fars Done s h pc x lands := by
   intro u ⟨_, passed⟩ here full
   obtain ⟨f, some, quiet, name, aim, place⟩ := site.far
@@ -124,11 +125,12 @@ theorem RestFp.jump (good : E.Safe) (det : CodeDet E.code)
     ⟨jumps.there, ⟨home, top⟩, by rw [height]; exact site.stack.carry walk, by rw [height]; exact site.level⟩ (owes v handed bank fp)
   refine .last some (by rw [here.1]; exact place) (by rw [name, aim]; exact jumps) (fun no => by rw [name] at no; cases no) top home (by rw [quiet]; exact behaves.1) ?_
   rw [quiet]
-  intro d came
-  have back : Through.BackHome c E room v d := behaves.2 d came
+  intro d record came
+  obtain rfl : record = Dealt.none := came.2
+  have back : Through.BackHome c E room v d := behaves.2 d .none came
   obtain ⟨on, zero⟩ := still v d back.gives enabled fp
   have before : LowFloats s v := low_of_frame (by rw [bank]; exact frame)
-  refine post v d handed bank back (came.1.1.trans home) (came.1.2.trans top) ?_ (low_trans before back.float) on zero
+  refine post v d handed bank back (came.1.1.1.trans home) (came.1.1.2.trans top) ?_ (low_trans before back.float) on zero
   intro j hj ge ne
   exact (back.saved j hj ge ne).trans (by rw [regs]; exact saved j hj ge ne)
 
@@ -170,8 +172,8 @@ theorem firstHome {plan : AccessPlan} {E : Env} (good : E.Safe) {scope : BitVec 
       | zero => exact (Option.some.inj at_).symm
       | succ k => cases at_
     subst e
-    obtain ⟨t, back⟩ := some
-    obtain ⟨h', u, n, w, d⟩ := ih t back
+    obtain ⟨t, record, back⟩ := some
+    obtain ⟨h', u, n, w, d⟩ := ih t record back
     have first : Library.Way (Library.Home E x) 1 s v := by
       have step : ∃ F : Env, F.ret = E.ret ∧ Run F 1 s v := by
         revert goes
@@ -185,7 +187,7 @@ theorem firstHome {plan : AccessPlan} {E : Env} (good : E.Safe) {scope : BitVec 
       obtain ⟨xs, ks, os, p, len, each⟩ := step.path main l
       exact ⟨xs, ks, os, p, len, fun st mem d => (each st mem).1 (d.1.trans same.symm)⟩
     rw [quiet] at back
-    obtain ⟨_, m, way⟩ := back
+    obtain ⟨⟨_, m, way⟩, _⟩ := back
     exact ⟨h', u, _, Library.Way.append (Library.Way.append first (Library.way_home good below way)) w, d⟩
   | @last h k f' s v at_ mem _ _ _ _ _ _ =>
     have e : f' = f := by

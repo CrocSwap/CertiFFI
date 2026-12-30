@@ -31,7 +31,7 @@ def own : Own :=
   { bytes := fun _ => Claim.bytes 4096#64 4
     errno := 4096#64
     given := fun _ _ _ => False
-    comes := fun _ _ _ => False
+    comes := fun _ _ _ _ => False
     whole := Claim.bytes 4096#64 4 }
 abbrev machine : Env := Platform.Linked.outputEnv page sites home 4096 4096
 abbrev args : SynCore.Input :=
@@ -133,7 +133,7 @@ theorem call : Joint.Example header .anywhere true none none models (fun _ _ => 
   refine ⟨0, accessPlan 0, machine, start, own, (), held, ⟨rfl, by decide⟩,
     loaded (by decide) (by decide) fn_code, safe, Platform.Linked.det checked, entered,
     by decide, by decide +kernel,
-    ⟨[⟨0,0#64,0#64,0#64,some 0#32⟩], answer 0#32 0#32, nofun, rfl, trivial⟩,
+    ⟨[⟨0,0#64,0#64,0#64,some 0#32,.none,[]⟩], answer 0#32 0#32, nofun, rfl, trivial⟩,
     nofun, nofun, nofun, ⟨nofun, nofun, trivial⟩, nofun, ?_, ?_, trivial, by rw [sp]; decide,
     fun _ => stack, rfl, apart _, ?_, nofun, apart _, ?_, ?_, nofun, ?_, nofun, ?_⟩
   · intro a mem _

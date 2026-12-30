@@ -97,7 +97,7 @@ theorem Rest.call {k : Nat} {target : BitVec 64} {room : Nat} {c : Library.Contr
     (assume : ∀ v, Comes .quiet fars own E s (.at_ distance) .call pc target h v → Owed E s (.at_ distance) .call target room v → c.Owes room E v → Behaves .quiet signs .call c E room v own h)
     (site : CallSite plan E fars s k pc target room out) (owes : ∀ v, PathCall.Entry E target pc s out v → c.Owes room E v)
     (rest : ∀ v d w, PathCall.Entry E target pc s out v → c.Gives v d → w.g = d.regs.gpr → (∀ q, Untagged q → w.V q = memory d q) → Behind room out (c.Changes v) w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) : Rest plan E scope fars Done s h pc out lands := by
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) : Rest plan E scope fars Done s h pc out lands := by
   intro u sofar here snap
   obtain ⟨f, some, quiet, name, aim, place⟩ := site.far
   obtain ⟨v, ent⟩ := Return.enter (scope := scope) good det site.row ⟨(Run.refl E u).toSysRun, here, ⟨.refl _, snap.2⟩⟩
@@ -114,8 +114,9 @@ theorem Rest.call {k : Nat} {target : BitVec 64} {room : Nat} {c : Library.Contr
   have below : v.regs.SP_EL0.toNat < s.regs.SP_EL0.toNat := by rw [height]; exact site.below
   refine .far (how := .call) some (by decide) (by rw [here.1]; exact place) (by rw [aim]; exact goes) (fun _ => ent.log) below (by rw [quiet]; exact behaves.1) ?_
   rw [quiet]
-  intro d came
-  obtain ⟨back, _⟩ : Library.Back c E room v d ∧ (signs = true → Pac.SameKey v d) := behaves.2 d came
+  intro d r came
+  obtain rfl : r = Dealt.none := came.2
+  obtain ⟨back, _⟩ : Library.Back c E room v d ∧ (signs = true → Pac.SameKey v d) := behaves.2 d .none came
   classical
   let w : StateSnap := ⟨d.regs.gpr, out.sp, none, fun q => if Untagged q then memory d q else out.V q⟩
   have plain : ∀ q, Untagged q → w.V q = memory d q := fun q h => ite_eq_left h

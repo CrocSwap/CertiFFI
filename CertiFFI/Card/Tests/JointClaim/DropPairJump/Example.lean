@@ -33,7 +33,7 @@ def own : Own :=
   { bytes := fun _ => Claim.bytes 0x1000#64 4
     errno := 0x1000#64
     given := fun _ p m => (p = 0x100000000#64 ∧ m = 16) ∨ (p = 0x100000100#64 ∧ m = 8)
-    comes := fun _ _ _ => False
+    comes := fun _ _ _ _ => False
     whole := fun q => Claim.bytes 0x1000#64 4 q ∨ Claim.bytes 0x100000000#64 16 q ∨ Claim.bytes 0x100000100#64 8 q }
 
 abbrev baseEnv : Env := Platform.Linked.outputEnv page sites home 7648 544

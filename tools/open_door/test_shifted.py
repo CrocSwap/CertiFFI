@@ -327,7 +327,11 @@ class ConstantAddresses(unittest.TestCase):
                          (0, 0xf9400083),       # ldr x3, [x4]
                          (1, 0xf8010c85),       # str x5, [x4, #16]!
                          (2, 0x92400863),       # and x3, x3, #7
-                         (3, 0xd3430c85)):      # ubfx x5, x4, #3, #1
+                         (3, 0xd3430c85),       # ubfx x5, x4, #3, #1
+                         (0, 0x2a0103f6),       # mov w22, w1: the shift by 0 has the bits of x0
+                         (3, 0xaa020c85),       # orr x5, x4, x2, lsl #3
+                         (0, 0x8b020083),       # add x3, x4, x2
+                         (3, 0xcb420c85)):      # sub x5, x4, x2, lsr #3
             self.assertEqual(use(rd, word), found, hex(word))
         # Each form with the register itself, once in each field that holds one, read or written: the search still ends there.
         for word, registers in ((0x10000006, (6,)),             # adr x6
@@ -338,6 +342,11 @@ class ConstantAddresses(unittest.TestCase):
                                 (0x92400885, (5, 4)),           # and x5, x4, #7
                                 (0xd3430c85, (5, 4)),           # ubfx x5, x4, #3, #1
                                 (0xb3430c85, (5, 4)),           # bfxil x5, x4, #3, #1
+                                (0x2a0103f6, (22, 1)),          # mov w22, w1
+                                (0xaa020c85, (5, 4, 2)),        # orr x5, x4, x2, lsl #3
+                                (0x8a220c85, (5, 4, 2)),        # bic x5, x4, x2, lsl #3
+                                (0x8b020083, (3, 4, 2)),        # add x3, x4, x2
+                                (0xeb420c85, (5, 4, 2)),        # subs x5, x4, x2, lsr #3
                                 (0xf9400083, (3, 4)),           # ldr x3, [x4]
                                 (0xf9000083, (3, 4)),           # str x3, [x4]
                                 (0xf8010c85, (5, 4)),           # str x5, [x4, #16]!
@@ -346,9 +355,13 @@ class ConstantAddresses(unittest.TestCase):
                                 (0xa9015093, (19, 20, 4))):     # stp x19, x20, [x4, #16]
             for rd in registers:
                 self.assertNotEqual(use(rd, word), found, (hex(word), rd))
-        # Any other form: all four places count, as before. add x3, x4, x2: x2 is a register, and x0 only looks like one.
-        self.assertIsNone(use(2, 0x8b020083))
-        self.assertIsNone(use(0, 0x8b020083))
+        # Any other form: all four places count, as before. csel x3, x4, x2, eq: x2 is a register, and x0 only looks like one. add x3, x4, w2, uxtw: the same with x16.
+        self.assertIsNone(use(2, 0x9a820083))
+        self.assertIsNone(use(0, 0x9a820083))
+        self.assertIsNone(use(2, 0x8b224083))
+        self.assertIsNone(use(16, 0x8b224083))
+        # madd x3, x4, x2, x6: its neighbour with a register in bits 10-14.
+        self.assertIsNone(use(6, 0x9b021883))
 
     def test_step2_instructions_between_adrp_and_use(self):
         # Unrelated instruction touching x2 and imm 0 (register fields are 2, 2, 0, 0 -- none equals 8).

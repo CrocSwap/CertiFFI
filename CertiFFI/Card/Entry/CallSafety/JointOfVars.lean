@@ -57,8 +57,9 @@ theorem ofVars {allowed : Args → Ins blocks → Rows arrays → Before vars �
     exact ⟨nofun, _, rfl, nofun, g, V, rfl, at_, keeps, rfl, result, bits, trivial, trivial, others, b, a, v, trivial, trivial, trivial⟩
 
 /-- No library is there: nothing is assumed. -/
-def nobody : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False, whole := fun _ => False, comes := fun _ _ _ => False }
+def nobody : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False, whole := fun _ => False, comes := fun _ _ _ _ => False }
 
+set_option maxHeartbeats 400000 in
 /-- The whole certificate, for a program with fixed addresses, with the same example call. `sound`: the header check of the joint claim, by `decide`.
 `bounded`: as in `CertifiedVars`, but for every load address, for so the joint claim asks it. -/
 theorem certified_ofVars {anyOf : List (Slice × Ranges)} {shifts : List (Root × Nat × Nat)} {allowed : Args → Ins blocks → Rows arrays → Before vars → Prop}

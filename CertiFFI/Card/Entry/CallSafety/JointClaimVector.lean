@@ -93,7 +93,7 @@ theorem RestFp.call {fs : List Code} {k : Nat} {target : BitVec 64} {room : Nat}
     (owes : ∀ v, PathCall.Entry E target pc s x.core v → IsaWitness.Std.Simd.bank v = x.v → v.regs.FPCR = 0#64 → c.Owes room E v)
     (still : ∀ v d, c.Gives v d → Simd.Enabled v → v.regs.FPCR = 0#64 → Simd.Enabled d ∧ d.regs.FPCR = 0#64)
     (rest : ∀ v d w, PathCall.Entry E target pc s x.core v → IsaWitness.Std.Simd.bank v = x.v → c.Gives v d → w.g = d.regs.gpr → (∀ q, Untagged q → w.V q = memory d q) → Behind room x.core (c.Changes v) w →
-      Simd.Frame x.v (IsaWitness.Std.Simd.bank d) → RestFp plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) ⟨w, IsaWitness.Std.Simd.bank d⟩ lands) : RestFp plan E scope fars Done s h pc x lands := by
+      Simd.Frame x.v (IsaWitness.Std.Simd.bank d) → RestFp plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) ⟨w, IsaWitness.Std.Simd.bank d⟩ lands) : RestFp plan E scope fars Done s h pc x lands := by
   intro u ⟨noHeap, passed⟩ here full
   have snap := full.1.1
   obtain ⟨f, some, quiet, name, aim, place⟩ := site.far
@@ -114,8 +114,9 @@ theorem RestFp.call {fs : List Code} {k : Nat} {target : BitVec 64} {room : Nat}
   have below : v.regs.SP_EL0.toNat < s.regs.SP_EL0.toNat := by rw [height]; exact site.below
   refine .far (how := .call) some (by decide) (by rw [here.1]; exact place) (by rw [aim]; exact goes) (fun _ => recorded_wider ent.log) below (by rw [quiet]; exact behaves.1) ?_
   rw [quiet]
-  intro d came
-  obtain ⟨back, _⟩ : Library.Back c E room v d ∧ (signs = true → Pac.SameKey v d) := behaves.2 d came
+  intro d r came
+  obtain rfl : r = Dealt.none := came.2
+  obtain ⟨back, _⟩ : Library.Back c E room v d ∧ (signs = true → Pac.SameKey v d) := behaves.2 d .none came
   obtain ⟨on, zero⟩ := still v d back.gives enabled fp
   classical
   let w : StateSnap := ⟨d.regs.gpr, x.core.sp, none, fun q => if Untagged q then memory d q else x.core.V q⟩

@@ -64,7 +64,7 @@ def unused : Own where
   bytes _ _ := False
   errno := 0
   given _ _ _ := False
-  comes _ _ _ := False
+  comes _ _ _ _ := False
   whole _ := False
 
 def empty : header.Held := ⟨(),(),(),(),(),(),()⟩

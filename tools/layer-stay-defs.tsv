@@ -8,7 +8,6 @@ CertiFFI.Card.Entry.CallSafety.Access.WriteMap	arm
 CertiFFI.Card.Entry.CallSafety.Assembly.Context	os
 CertiFFI.Card.Entry.CallSafety.Claim.Agrees	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Declared	os
-CertiFFI.Card.Entry.CallSafety.Claim.Joint.Call	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.PreservesHigh	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.ReturnState.finish	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.SavedGpr	arm

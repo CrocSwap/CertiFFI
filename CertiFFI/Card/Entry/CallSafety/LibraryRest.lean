@@ -88,7 +88,7 @@ theorem Rest.library {b : Library.C.Bytes → Library.Contract} {k : Nat} {targe
     (assume : ∀ v, Comes .quiet fars own E s (.at_ distance) .call pc target h v → Owed E s (.at_ distance) .call target room v → c.Owes room E v → Behaves .quiet signs .call c E room v own h)
     (site : CallSite plan E fars s k pc target room out) (owes : ∀ v, PathCall.Entry E target pc s out v → (b own.whole).Owes room E v)
     (rest : ∀ v d w, PathCall.Entry E target pc s out v → (b own.whole).Gives v d → w.g = d.regs.gpr → (∀ q, Untagged q → w.V q = memory d q) → Behind room out ((b own.whole).Changes v) w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) : Rest plan E scope fars Done s h pc out lands := by
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) : Rest plan E scope fars Done s h pc out lands := by
   have is' : ∀ v, Says.Is c (b own.whole) v := fun v => own.steady_eq lasts starts h ▸ is v
   refine Rest.call good det assume site (fun v ent => (is' v).owes room E (owes v ent)) ?_
   intro v d w ent gives regs mem behind
@@ -108,7 +108,7 @@ theorem Rest.strlen {xs : List (BitVec 8)}
     (nz : NoZero xs) (src : Library.C.Source own.whole s room out out.g[0] (xs ++ [0#8]))
     (is : ∀ v, Says.Is c (Library.C.strlen (own.bytes h)) v)
     (rest : ∀ v d w, w.g[0] = BitVec.ofNat 64 xs.length → Behind room out own.whole w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) :
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) :
     Rest plan E scope fars Done s h pc out lands := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 0 (by decide) (by decide)
   have one := fun {v} (ent : PathCall.Entry E target pc s out v) =>
@@ -126,7 +126,7 @@ theorem Rest.strcmp {xs ys : List (BitVec 8)}
     (second : Library.C.Source own.whole s room out out.g[1] (ys ++ [0#8]))
     (is : ∀ v, Says.Is c (Library.C.strcmp (own.bytes h)) v)
     (rest : ∀ v d w, ((w.g[0].setWidth 32).toInt = 0 ↔ xs = ys) → ((w.g[0].setWidth 32).toInt < 0 ↔ List.Lex (fun a b => a.toNat < b.toNat) xs ys) → Behind room out own.whole w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) :
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) :
     Rest plan E scope fars Done s h pc out lands := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 0 (by decide) (by decide)
   have a1 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 1 (by decide) (by decide)
@@ -145,7 +145,7 @@ theorem Rest.strchr {xs : List (BitVec 8)}
     (nz : NoZero xs) (src : Library.C.Source own.whole s room out out.g[0] (xs ++ [0#8]))
     (is : ∀ v, Says.Is c (Library.C.strchr (own.bytes h)) v)
     (rest : ∀ v d w, w.g[0] = firstAt out.g[0] (out.g[1].setWidth 8) (xs ++ [0#8]) → Behind room out own.whole w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) :
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) :
     Rest plan E scope fars Done s h pc out lands := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 0 (by decide) (by decide)
   have a1 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 1 (by decide) (by decide)
@@ -165,7 +165,7 @@ theorem Rest.memcmp {xs ys : List (BitVec 8)}
     (first : Library.C.Source own.whole s room out out.g[0] xs) (second : Library.C.Source own.whole s room out out.g[1] ys)
     (is : ∀ v, Says.Is c (Library.C.memcmp (own.bytes h)) v)
     (rest : ∀ v d w, ((w.g[0].setWidth 32).toInt = 0 ↔ xs = ys) → ((w.g[0].setWidth 32).toInt < 0 ↔ List.Lex (fun a b => a.toNat < b.toNat) xs ys) → Behind room out own.whole w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) :
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) :
     Rest plan E scope fars Done s h pc out lands := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 0 (by decide) (by decide)
   have a1 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 1 (by decide) (by decide)
@@ -190,7 +190,7 @@ theorem Rest.memmove {xs : List (BitVec 8)}
     (dest : Library.C.Dest own.whole E s room out out.g[0] xs.length)
     (is : ∀ v, Says.Is c (Library.C.memmove (own.bytes h)) v)
     (rest : ∀ v d w, w.g[0] = out.g[0] → (∀ i (h : i < xs.length), w.V (out.g[0] + BitVec.ofNat 64 i) = some xs[i]) → Behind room out (Library.C.Writes own.whole out.g[0] xs.length) w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) :
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) :
     Rest plan E scope fars Done s h pc out lands := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 0 (by decide) (by decide)
   have a1 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 1 (by decide) (by decide)
@@ -218,7 +218,7 @@ theorem Rest.memcpy {xs : List (BitVec 8)}
     (apart : ∀ i < xs.length, ∀ j < xs.length, out.g[0] + BitVec.ofNat 64 i ≠ out.g[1] + BitVec.ofNat 64 j)
     (is : ∀ v, Says.Is c (Library.C.memcpy (own.bytes h)) v)
     (rest : ∀ v d w, w.g[0] = out.g[0] → (∀ i (h : i < xs.length), w.V (out.g[0] + BitVec.ofNat 64 i) = some xs[i]) → Behind room out (Library.C.Writes own.whole out.g[0] xs.length) w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) :
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) :
     Rest plan E scope fars Done s h pc out lands := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 0 (by decide) (by decide)
   have a1 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 1 (by decide) (by decide)
@@ -248,7 +248,7 @@ theorem Rest.memset {n : Nat}
     (dest : Library.C.Dest own.whole E s room out out.g[0] n)
     (is : ∀ v, Says.Is c (Library.C.memset (own.bytes h)) v)
     (rest : ∀ v d w, w.g[0] = out.g[0] → (∀ i < n, w.V (out.g[0] + BitVec.ofNat 64 i) = some (out.g[1].setWidth 8)) → Behind room out (Library.C.Writes own.whole out.g[0] n) w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) :
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) :
     Rest plan E scope fars Done s h pc out lands := by
   have a0 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 0 (by decide) (by decide)
   have a1 := fun {v} (ent : PathCall.Entry E target pc s out v) => ent.regs.regs 1 (by decide) (by decide)
@@ -268,7 +268,7 @@ theorem Rest.memset {n : Nat}
 /-- `__errno_location()`: returns the address of `errno` in x0. The four bytes there lie in the library's memory and stay as they are. No byte outside the rest of that memory and the callee's stack changes. -/
 theorem Rest.errnoLocation (is : ∀ v, Says.Is c (Library.C.errnoLocation (own.bytes h) own.errno) v)
     (rest : ∀ v d w, w.g[0] = own.errno → (∀ q, InFootX own.errno 4 q → own.whole q) → Behind room out (fun q => own.whole q ∧ ¬ InFootX own.errno 4 q) w →
-      Rest plan E scope fars Done s (⟨k, v, d⟩ :: h) (pc + 4#64) w lands) : Rest plan E scope fars Done s h pc out lands := by
+      Rest plan E scope fars Done s (⟨k, v, d, .none⟩ :: h) (pc + 4#64) w lands) : Rest plan E scope fars Done s h pc out lands := by
   refine Rest.library (b := fun L => Library.C.errnoLocation L own.errno) good det lasts starts is assume site (fun _ _ => trivial) ?_
   intro v d w _ gives regs _ behind
   exact rest v d w (by rw [regs]; exact gives.1) gives.2 behind

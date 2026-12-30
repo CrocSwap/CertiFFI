@@ -79,7 +79,7 @@ theorem taken_whole {o : Outside} {h : History} {v : State} {q : BitVec 64} (due
     | none => exact hit.elim
     | gives => exact hit.elim
     | takes => exact due.taken_whole (d rfl) hit
-    | moves => exact due.taken_whole (d rfl) hit
+    | moves | told => exact due.taken_whole (d rfl) hit
 
 /-- FOR A HEADER WITHOUT AN ALLOCATOR: the way there with the rules of `Rest`, and from here on those of `HeapRest`, above all the last jump. -/
 theorem Rest.ofHeap {touched : BitVec 64 → Prop} (rest : HeapRest plan E (fun _ => touched) fars own Done s s h pc out) : Rest plan E touched fars Done s h pc out :=
@@ -102,10 +102,10 @@ theorem HeapRest.jump {k room : Nat} {f : Far} {p : Place} {target : BitVec 64} 
     (site : LastSite E s pc target rn room out) (hit : fars[k]? = some f) (entry : f.entry = .behind p) (aim : f.target = target) (same : f.own = own) (place : pc ∈ f.places .last)
     (clear : ∀ q, Library.Lent room out q → ¬ own.whole q) (d : f.outside.allocates = true → own.Tidy h) (within : own.Within h)
     (assume : ∀ v, Comes (.system .none) fars own E s (.behind p) .last pc target h v → Owed E s (.behind p) .last target room v → c.Owes room E v →
-      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) → Behaves f.outside signs .last c E room v own h ∧ ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) → Behaves f.outside signs .last c E room v own h ∧ ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (owes : ∀ v, First origin out v → c.Owes room E v ∧ own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
-    (post : ∀ v t, First origin out v → c.Gives v t → own.GoesOn h ⟨k, v, t⟩ f.outside → AfterHeap room out (c.Changes v) ⟨t.regs.gpr, out.sp, none, memory t⟩ → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → LowFloats s t → StaysFor own.leaves s t →
-      Done (⟨k, v, t⟩ :: h) t) : HeapRest plan E scope fars own Done s origin h pc out := by
+    (post : ∀ v t record, First origin out v → c.Gives v t → own.GoesOn h ⟨k, v, t, record⟩ f.outside → AfterHeap room out (c.Changes v) ⟨t.regs.gpr, out.sp, none, memory t⟩ → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → LowFloats s t → StaysFor own.leaves s t →
+      Done (⟨k, v, t, record⟩ :: h) t) : HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, jumps, walk, regs, height, mem⟩ := Through.stepBr good det site.code site.there site.register site.holds here snap
   have first : First origin out v := ⟨walk, regs, height, mem⟩
@@ -116,14 +116,14 @@ theorem HeapRest.jump {k room : Nat} {f : Far} {p : Place} {target : BitVec 64} 
   obtain ⟨behaves, update⟩ := assume v ⟨u, prev.passed, here, jumps, stays⟩
     ⟨jumps.there, ⟨home, top⟩, by rw [height]; exact stays.budget site.stack fun q b => .inl (clear q b), by rw [height]; exact site.level⟩ due changes
   refine .last hit (by rw [here.1]; exact place) (by rw [entry, aim]; exact jumps) (fun no => by rw [entry] at no; cases no) top home (by rw [same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   rw [same] at ret
   have came : Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t := by
     cases o : f.outside with
-    | quiet => rw [o] at ret; exact ret.1
+    | quiet => rw [o] at ret; exact ret.1.1
     | system => rw [o] at ret; exact ret.1
-  have back := kept_last came (behaves.2 t ret)
-  refine post v t first back.gives (update t ret) ⟨rfl, ?_, ?_⟩ (came.1.trans home) (came.2.trans top) (low_trans (low_trans prev.floats (low_run jumps.step)) back.float) (stays.trans (back.stays.weaken ?_))
+  have back := kept_last came (behaves.2 t record ret)
+  refine post v t record first back.gives (update t record ret) ⟨rfl, ?_, ?_⟩ (came.1.trans home) (came.2.trans top) (low_trans (low_trans prev.floats (low_run jumps.step)) back.float) (stays.trans (back.stays.weaken ?_))
   · intro j hj ge ne
     refine (back.saved j hj ge ne).trans ?_
     simp only [regs]

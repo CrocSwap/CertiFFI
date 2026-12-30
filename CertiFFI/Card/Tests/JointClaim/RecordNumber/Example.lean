@@ -63,7 +63,7 @@ theorem stack : StackGiven 16400 machine start := by
   exact Platform.Linked.byteBudget (d := args) (bytes := page) (sites := sites) (ret := home) 0x800007b0#64 writable 12288 16400 (by decide) (by decide) (by decide +kernel) rfl
 
 /-- The library owns four bytes at 0x1000. -/
-def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ => False, whole := InFootX 0x1000#64 4 }
+def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ _ => False, whole := InFootX 0x1000#64 4 }
 def held : header.Held := ⟨(), (), (), (), (small, ()), (), ()⟩
 
 theorem address : record.place.address start = 0x100000001#64 := by

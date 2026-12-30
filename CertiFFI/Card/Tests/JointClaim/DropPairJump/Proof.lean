@@ -117,17 +117,17 @@ theorem pair_after {c : Call} (heap : HeapGiven own E (blocks s m)) (st : own.St
     rw [first]
     exact fun e => once.1 (List.mem_singleton.mpr e)
 
-theorem both_gone {v t u d : State} (first : arg 64 v 0 = text m)
+theorem both_gone {r₁ r₂ : Dealt} {v t u d : State} (first : arg 64 v 0 = text m)
     (second : arg 64 u 0 = pair s) (nz : pair s ≠ 0#64) :
-    let h : History := [⟨0,u,d⟩, ⟨0,v,t⟩]
+    let h : History := [⟨0,u,d,r₂⟩, ⟨0,v,t,r₁⟩]
     header.news h = [] ∧ header.still (blocks s m) h = [] ∧ header.gone (blocks s m) h = blocks s m := by
   have e : (header.seen s).x 0 = pair s := rfl
   by_cases zero : text m = 0#64
   · simp [Header.news, Header.still, Header.gone, Header.took, blocks, handed, e,
-      header, free, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
+      header, free, Call.gone, Call.new, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
   · 
     simp [Header.news, Header.still, Header.gone, Header.took, blocks, handed, e,
-      header, free, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
+      header, free, Call.gone, Call.new, Outside.takesBack, Outside.handsOut, first, second, nz, zero]
 
 abbrev frameBase (s : State) := s.regs.SP_EL0 - BitVec.ofNat 64 32
 abbrev entryOut (base : BitVec 64) (s : State) (m : header.Held) := path0.out (image base) (initial s) (text m)
@@ -318,9 +318,9 @@ theorem free_call {origin : State} {h : History} {w : StateSnap} {Done : History
     (clear : Clear own s) (grant : ByteBudget E s (frameBase s) 32)
     (frame : SavedFrame own s w) (tidy : own.Tidy h) (within : own.Within h)
     (arg0 : w.g[0] = x) (due : x = 0 ∨ own.Ours h x)
-    (post : ∀ v t z, arg 64 v 0 = x → own.GoesOn h ⟨0,v,t⟩ (.system (.takes 0)) →
+    (post : ∀ v t r₁ z, arg 64 v 0 = x → own.GoesOn h ⟨0,v,t,r₁⟩ (.system (.takes 0)) →
       SavedFrame own s z → z.g[19] = w.g[19] →
-      HeapRest plan E (touch base s m) (calls base s own) own Done s t (⟨0,v,t⟩ :: h) (pc + 4#64) z) :
+      HeapRest plan E (touch base s m) (calls base s own) own Done s t (⟨0,v,t,r₁⟩ :: h) (pc + 4#64) z) :
     HeapRest plan E (touch base s m) (calls base s own) own Done s origin h pc w := by
   obtain ⟨_, _, ask⟩ := assume (stub_some low_)
   have atEntry (v : State) (e : PathCall.Entry E (stub base) pc origin w v) :
@@ -336,13 +336,14 @@ theorem free_call {origin : State} {h : History} {w : StateSnap} {Done : History
     exact List.mem_map.mpr ⟨offset, place, rfl⟩
   · intro v came owed c changes
     rw [atPC] at came
-    exact ask .call offset place h v came owed c (fun _ => changes)
+    let b := ask .call offset place h v came owed c (fun _ => changes)
+    exact ⟨b.1, fun t r ret => (b.2 t r ret).1⟩
   · intro v e
     exact ⟨⟨trivial, owes v e⟩, owes v e, fun _ hit => hit.imp_right Or.inl⟩
-  · intro v t z e _ go _ _ after
+  · intro v t r₁ z e _ go _ _ after
     have lib : ∀ q, (free.contract () header.caller base own h).Changes v q → own.whole q :=
       fun q hit => hit.elim (within q) (fun b => (owes v e).taken_whole tidy b)
-    refine post v t z (atEntry v e) go ⟨after.sp.trans frame.sp, ?_,
+    refine post v t r₁ z (atEntry v e) go ⟨after.sp.trans frame.sp, ?_,
       frame.slots.after after frame.sp grant (fun q change inside =>
         clear q (Library.frame_stack inside) (lib q change)),
       after.far frame.sp lib frame.far⟩ (after.saved 19 (by decide) (by decide) (by decide))
@@ -381,12 +382,12 @@ theorem works_written (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint
     (by decide) (by decide) (by decide)
   refine free_call (offset := 0x604) low_ good det ask site5 (by decide) ((pc_at base 5).trans (congrArg (base + ·) (by decide +kernel)))
     clear grant (saved_entry own s m) heap.tidy st.within (entry_regs s m).1 (text_due heap st) ?_
-  intro v t w first go after x19
+  intro v t r₁ w first go after x19
   have due : own.OwesBlock [] v (.system (.takes 0)) := by
     show arg 64 v 0 = 0 ∨ own.Ours [] (arg 64 v 0)
     rw [first]
     exact text_due heap st
-  have firstGo : own.GoesOn [] ⟨0,v,t⟩ (.system (.takes 0)) := go
+  have firstGo : own.GoesOn [] ⟨0,v,t,r₁⟩ (.system (.takes 0)) := go
   show HeapRest plan E _ _ own _ s t _ (Layout.pc (code base).pc (code base).text 5 + 4#64) w
   rw [pc_next base 5 (by decide +kernel)]
   refine HeapRest.grant grant (fun q b => clear q (Library.frame_stack b)) ?_
@@ -397,9 +398,9 @@ theorem works_written (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint
   have a7 := FrameSlots.grantAt grant' 16 8 8 (by decide) (by decide) (by decide) loc7
   have a8 := FrameSlots.grantAt grant' 0 16 8 (by decide) (by decide) (by decide) sp6
   refine HeapRest.path apart (path1.body (img := image base) l good det t _ w s.regs.gpr[19]
-    s.regs.gpr[29] s.regs.gpr[30] (stack_scope clear src [⟨0,v,t⟩] a7.1)
+    s.regs.gpr[29] s.regs.gpr[30] (stack_scope clear src [⟨0,v,t,r₁⟩] a7.1)
     (FrameSlots.readWord grant' (by decide) loc7 after.slots.x19)
-    (FrameSlots.aligned grant' 0 (by decide) sp6) (stack_scope clear src [⟨0,v,t⟩] a8.1)
+    (FrameSlots.aligned grant' 0 (by decide) sp6) (stack_scope clear src [⟨0,v,t,r₁⟩] a8.1)
     (FrameSlots.aligned grant' 0 (by decide) sp6)
     (FrameSlots.readPair grant' (by decide) sp6 after.slots.fp after.slots.lr)) ?_
   obtain ⟨r0, regs⟩ := restored (base := base) w after.saved
@@ -419,31 +420,32 @@ theorem works_written (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint
     have e : u.regs.gpr[0] = _ := Vector.ext_iff.mp first.regs 0 (by decide)
     exact (arg_of u 0 (by decide)).trans (e.trans x0End)
   show HeapRest plan E _ _ own _ s t _ (Layout.pc (code base).pc (code base).text 9) _
-  refine HeapRest.tail (k := 0) (distance := 0x4f0) (target := stub base) (width := (code base).width) (signs := false) (c := free.contract () header.caller base own [⟨0,v,t⟩]) (f := free.far base own s) good det l there
+  refine HeapRest.tail (k := 0) (distance := 0x4f0) (target := stub base) (width := (code base).width) (signs := false) (c := free.contract () header.caller base own [⟨0,v,t,r₁⟩]) (f := free.far base own s) good det l there
     (jump_free base 9 (by decide +kernel))
     ((regs 30 (by decide) (by decide)).trans link) spEnd (by rw [spEnd]; exact stack_part stack) (by rw [spEnd]; exact stack.aligned) rfl rfl rfl rfl ?_
     (fun q l => clear q (lentIn q l)) (fun _ => tidy) within ?_ ?_ ?_
   · exact List.mem_map.mpr ⟨0x614, List.mem_singleton_self _, ((pc_at base 9).trans (congrArg (base + ·) (by decide +kernel))).symm⟩
   · intro u came owed c changes
     rw [show Layout.pc (code base).pc (code base).text 9 = base + BitVec.ofNat 64 0x614 from (pc_at base 9).trans (congrArg (base + ·) (by decide +kernel))] at came
-    exact asked .last 0x614 (List.mem_singleton_self _) _ u came owed c (fun _ => changes)
+    let b := asked .last 0x614 (List.mem_singleton_self _) _ u came owed c (fun _ => changes)
+    exact ⟨b.1, fun t r ret => (b.2 t r ret).1⟩
   · intro u first'
-    have o : own.OwesBlock [⟨0,v,t⟩] u (.system (.takes 0)) := by
-      show arg 64 u 0 = 0 ∨ own.Ours [⟨0,v,t⟩] (arg 64 u 0)
+    have o : own.OwesBlock [⟨0,v,t,r₁⟩] u (.system (.takes 0)) := by
+      show arg 64 u 0 = 0 ∨ own.Ours [⟨0,v,t,r₁⟩] (arg 64 u 0)
       rw [owesLast u first']
       exact .inr (pair_after heap st first firstGo)
     exact ⟨⟨trivial, o⟩, o, fun _ hit => hit.imp_right Or.inl⟩
-  intro u d first' _ _ back pc top floats stays
+  intro u d r₂ first' _ _ back pc top floats stays
   have second := owesLast u first'
-  let h : History := [⟨0,u,d⟩, ⟨0,v,t⟩]
+  let h : History := [⟨0,u,d,r₂⟩, ⟨0,v,t,r₁⟩]
   classical
   let V : Bytes := fun q => if KitMem.Untagged q then memory d q else memory s q
-  obtain ⟨news, still, gone⟩ := both_gone (t := t) (d := d) first second nz
-  have o : own.OwesBlock [⟨0,v,t⟩] u (.system (.takes 0)) := by
-    show arg 64 u 0 = 0 ∨ own.Ours [⟨0,v,t⟩] (arg 64 u 0)
+  obtain ⟨news, still, gone⟩ := both_gone (r₁ := r₁) (r₂ := r₂) (t := t) (d := d) first second nz
+  have o : own.OwesBlock [⟨0,v,t,r₁⟩] u (.system (.takes 0)) := by
+    show arg 64 u 0 = 0 ∨ own.Ours [⟨0,v,t,r₁⟩] (arg 64 u 0)
     rw [second]
     exact .inr (pair_after heap st first firstGo)
-  have lib : ∀ q, (free.contract () header.caller base own [⟨0,v,t⟩]).Changes u q → own.whole q :=
+  have lib : ∀ q, (free.contract () header.caller base own [⟨0,v,t,r₁⟩]).Changes u q → own.whole q :=
     fun q hit => hit.elim (within q) (fun b => o.taken_whole tidy b)
   have tells : header.Tells (blocks s m) h d V [] ((blocks s m).map Prod.fst) := by
     unfold Header.Tells

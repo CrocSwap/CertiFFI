@@ -63,7 +63,7 @@ theorem heapRest_call_system {k distance room : Nat} {f : Far} {c : Library.Cont
     (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v)
     (rest : ∀ v t w, PathCall.Entry E target pc origin out v → c.Gives v t →
       w.g = t.regs.gpr → w.V = memory t → AfterHeap room out (c.Changes v) w →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, ent⟩ := Return.enter (scope := scope h) good det site.row
@@ -82,10 +82,11 @@ theorem heapRest_call_system {k distance room : Nat} {f : Far} {c : Library.Cont
   have atPlace : u.regs._PC ∈ f.places .call := by rw [here.1]; exact place
   refine .far (how := .call) hit (by decide) atPlace go (fun _ => ent.log)
     (height ▸ site.below) (by rw [sys, same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   have passed := prev.passed.back (how := .call) hit (by decide) atPlace go ret
   rw [sys, same] at ret
-  obtain ⟨ready, back⟩ := kept_system (behaves.2 t ret)
+  obtain rfl : record = Dealt.none := ret.2.2
+  obtain ⟨ready, back⟩ := kept_system (behaves.2 t .none ret)
   have continue_ : StaysFor own.leaves s t := stays.trans (back.stays.weaken (by
     rintro q (no | err)
     · exact .inl ⟨fun b => no ((own.steady lasts starts h q).mp b), nofun⟩
@@ -120,7 +121,7 @@ theorem heapRest_call_quiet {k distance room : Nat} {f : Far} {c : Library.Contr
     (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v)
     (rest : ∀ v t w, PathCall.Entry E target pc origin out v → c.Gives v t →
       w.g = t.regs.gpr → w.V = memory t → AfterHeap room out (c.Changes v) w →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, ent⟩ := Return.enter (scope := scope h) good det site.row
@@ -139,10 +140,11 @@ theorem heapRest_call_quiet {k distance room : Nat} {f : Far} {c : Library.Contr
   have atPlace : u.regs._PC ∈ f.places .call := by rw [here.1]; exact place
   refine .far (how := .call) hit (by decide) atPlace go (fun _ => ent.log)
     (height ▸ site.below) (by rw [sys, same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   have passed := prev.passed.back (how := .call) hit (by decide) atPlace go ret
   rw [sys, same] at ret
-  obtain ⟨ready, back⟩ := kept_system (behaves.2 t ret)
+  obtain rfl : record = Dealt.none := ret.2
+  obtain ⟨ready, back⟩ := kept_system (behaves.2 t .none ret)
   have continue_ : StaysFor own.leaves s t := stays.trans (back.stays.weaken (by
     rintro q (no | err)
     · exact .inl ⟨fun b => no ((own.steady lasts starts h q).mp b), nofun⟩
@@ -176,12 +178,12 @@ theorem heapRest_call_noalloc {k distance room : Nat} {f : Far} {c : Library.Con
     (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .call pc target h v →
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k, v, t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
     (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v)
     (rest : ∀ v t w, PathCall.Entry E target pc origin out v → c.Gives v t →
-      own.GoesOn h ⟨k, v, t⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
+      own.GoesOn h ⟨k, v, t, .none⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
       AfterHeap room out (c.Changes v) w →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, ent⟩ := Return.enter (scope := scope h) good det site.row
@@ -201,10 +203,17 @@ theorem heapRest_call_noalloc {k distance room : Nat} {f : Far} {c : Library.Con
   have atPlace : u.regs._PC ∈ f.places .call := by rw [here.1]; exact place
   refine .far (how := .call) hit (by decide) atPlace go (fun _ => ent.log)
     (height ▸ site.below) (by rw [same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   have passed := prev.passed.back (how := .call) hit (by decide) atPlace go ret
   rw [same] at ret
-  obtain ⟨ready, back⟩ := kept_system (behaves.2 t ret)
+  obtain rfl : record = Dealt.none := by
+    revert ret noAlloc
+    cases f.outside with
+    | quiet => exact fun _ r => r.2
+    | system b => cases b with
+      | none => exact fun _ r => r.2.2
+      | _ => intro no; cases no
+  obtain ⟨ready, back⟩ := kept_system (behaves.2 t .none ret)
   have notTaken : ∀ q, ¬ own.Taken h v f.outside q := by
     cases e : f.outside with
     | quiet => intro q h; exact h
@@ -212,13 +221,13 @@ theorem heapRest_call_noalloc {k distance room : Nat} {f : Far} {c : Library.Con
       rw [e] at noAlloc
       cases b with
       | none => intro q h; exact h
-      | gives _ | takes _ | moves _ _ => cases noAlloc
+      | gives | takes | moves | told => cases noAlloc
   have continue_ : StaysFor own.leaves s t := stays.trans (back.stays.weaken (by
     rintro q (no | err)
     · exact .inl ⟨fun b => no (within _ b), notTaken q⟩
     · exact .inr err))
   let w : StateSnap := ⟨t.regs.gpr, out.sp, none, memory t⟩
-  refine rest v t w ev back.gives (update t ret) rfl rfl ⟨rfl, ?_, ?_⟩ t
+  refine rest v t w ev back.gives (update t .none ret) rfl rfl ⟨rfl, ?_, ?_⟩ t
     ⟨passed, low_trans (low_trans prev.floats (low_run ent.run)) back.float, continue_⟩
     (link ▸ ready) ⟨.refl _, rfl, back.sp.trans height, trivial, fun _ _ => rfl⟩
   · intro j hj ge ne
@@ -256,7 +265,7 @@ theorem heapRest_call_described {k distance room callDist : Nat}
       (∀ r ∈ keeps, ∀ hr : r < 31, t.regs.gpr[r] = v.regs.gpr[r]) →
       w.g = t.regs.gpr → w.V = memory t →
       AfterHeap room out ((d.contract model lib base own h).Changes v) w →
-      HeapRest plan E scope fars own Done s t (⟨k, v, t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   let a : Assumption := ⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d⟩
   let us : Caller := ⟨false, vectors, lib, .system .none, false⟩

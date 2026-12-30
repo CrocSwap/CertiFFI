@@ -56,6 +56,3 @@ theorem inside_an_instruction : { header with lands := [0x1000082a] }.landsSound
 theorem unknown_helper : { header with reaches := fun _ => [] }.landsSound = false := by decide +kernel
 end CertiFFI.Card.Tests.CallOwn.Wrong
 end
-#print axioms CertiFFI.Card.Tests.CallOwn.Wrong.call_too_far
-#print axioms CertiFFI.Card.Tests.CallOwn.Wrong.lost_does_not_come_back
-#print axioms CertiFFI.Card.Tests.CallOwn.Wrong.not_back

@@ -474,6 +474,8 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
         text = anywhere(text, name, fn.pc)
     if len(fn.words) > listing.LONG:
         text = as_listed(text, fn.rows, fn.widths)
+    if len(fn.words) > listing.IN_PIECES:
+        text = in_pieces(text, fn.words)
     below = [c for c in order if any(map(vectors.is_vector, image[c].rows))]
     if apart or below:
         text = with_vectors(text, name, fn.rows, bool(below) or any(map(vectors.is_vector, fn.rows)))
@@ -515,6 +517,18 @@ def as_listed(text, rows, widths):
         raise ValueError("the list of instructions is not as expected")
     rest = text[text.index("\n", width + 1):]
     return f"{text[:begin]}{operations}{text[end:width]}\ndef width (i : Nat) : Nat := {chain}1{rest}"
+
+
+def in_pieces(text, words):
+    """The file for a long function: `decoded` and `loaded` are proved for some instructions at a time, as in the listing. The statements stay."""
+    theorems, all_words, all_rows, _ = listing.in_pieces(words)
+    begin, middle, end = (text.find(s) for s in ("theorem decoded : ", "\ndef width ", "\nabbrev site "))
+    proof, rows = " := by\n  decide +kernel\n", " h (by decide +kernel)\n"
+    if not 0 < begin < middle < end or not text[:middle].endswith(proof) or text.count(rows) != 1:
+        raise ValueError("the listing of the step proofs is not as expected")
+    decoded = text[begin:middle].removesuffix(proof)
+    text = text[:begin] + text[middle + 1:end] + f"\n\n{theorems}\n\n{decoded} := {all_words}\n" + text[end:].replace(rows, f" h ({all_rows})\n")
+    return text.replace("\npublic import ", "\npublic import CertiFFI.Card.Entry.CallSafety.CodePieces\npublic import ", 1)
 
 
 def with_vectors(text, name, rows, lifted=True):

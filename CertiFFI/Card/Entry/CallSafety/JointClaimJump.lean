@@ -40,7 +40,7 @@ theorem Rest.jump {k : Nat} {p : Place} {target : BitVec 64} {rn : BitVec 5} {ro
     (link : s.regs.gpr[30] = E.ret)
     (assume : ∀ v, Comes .quiet fars own E s (.behind p) .last pc target h v → Owed E s (.behind p) .last target room v → c.Owes room E v → Behaves .quiet signs .last c E room v own h)
     (site : JumpSite E fars s k p pc target rn room out) (owes : ∀ v, Handed s out v → c.Owes room E v)
-    (post : ∀ v t, Handed s out v → Through.BackHome c E room v t → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → LowFloats s t → Done (⟨k, v, t⟩ :: h) t) :
+    (post : ∀ v t, Handed s out v → Through.BackHome c E room v t → t.regs._PC = E.ret → t.regs.SP_EL0 = s.regs.SP_EL0 → LowFloats s t → Done (⟨k, v, t, .none⟩ :: h) t) :
     Rest plan E scope fars Done s h pc out lands := by
   intro u sofar here snap
   obtain ⟨f, some, quiet, name, aim, place⟩ := site.far
@@ -52,8 +52,9 @@ theorem Rest.jump {k : Nat} {p : Place} {target : BitVec 64} {rn : BitVec 5} {ro
     ⟨jumps.there, ⟨home, top⟩, by rw [height]; exact site.stack.carry walk, by rw [height]; exact site.level⟩ (owes v handed)
   refine .last some (by rw [here.1]; exact place) (by rw [name, aim]; exact jumps) (fun no => by rw [name] at no; cases no) top home (by rw [quiet]; exact behaves.1) ?_
   rw [quiet]
-  intro d came
-  have back : Through.BackHome c E room v d := behaves.2 d came
-  exact post v d handed back (came.1.1.trans home) (came.1.2.trans top) (low_trans (low_trans sofar.floats (low_run jumps.step)) back.float)
+  intro d r came
+  obtain rfl : r = Dealt.none := came.2
+  have back : Through.BackHome c E room v d := behaves.2 d .none came
+  exact post v d handed back (came.1.1.1.trans home) (came.1.1.2.trans top) (low_trans (low_trans sofar.floats (low_run jumps.step)) back.float)
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

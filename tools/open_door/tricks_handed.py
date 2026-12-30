@@ -17,6 +17,7 @@ from . import check, joint, paths, shifted, tricks_common
 from .tricks_joint import record
 
 HEAD = """import CertiFFI.Card.Entry.CallSafety.JointHandedUnless
+import CertiFFI.Card.Entry.CallSafety.JointHandedFrom
 import OpenDoor.drop
 noncomputable section
 namespace OpenDoor.trials
@@ -24,6 +25,8 @@ open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim CertiFF
 open IsaWitness.Std
 set_option autoImplicit false
 def box : Block := ⟨.reg 0, 16, 8, [⟨0, 4, 1, []⟩, ⟨8, 8, 1, []⟩], .read, false, false⟩
+def number : Handed.Field := ⟨.reg 0, 0, 4⟩
+def rows : StructArray := { first := ⟨.reg 2, 24, 8, [⟨0, 4, 1, []⟩, ⟨8, 8, 1, []⟩], .read, false, false⟩, count := .endsAt (.reg 3) }
 """
 OPEN = "def jointOpen : List Name :=\n  [`fixed,"
 
@@ -46,6 +49,15 @@ def cases(jump):
     but = lambda buts, header="header_NAME": f"handedUnless {header} [(.stored (.reg 0) 8, 0)] [{buts}]"
     bad_but = r"each exception must name a place of the list, and a byte inside a block of the header"
     place = r"each place must be an argument register, x0 to x7, or a field of 8 bytes"
+    fits = r"entry \d of `handed` in \S+ does not fit the header"
+    entries = lambda *list_, header="header_NAME": f"handedFrom {header} [{', '.join(list_)}]"
+    data = lambda more="": f".computed {{ pointer := .stored (.reg 0) 8, size := {{ fixed := 8 }}{more} }}"
+    ranked = {"structs": "[rows]"}
+    from_ = lambda said, shown: r"^accepted: .*, handed from \[" + said + r"\], examples for \[" + shown + r"\]" + taken
+    # The whole entry as the judge writes it, so no number of it can go astray.
+    word = {"struct": "x0", "place": "[x0]", "size": 4}
+    computed = json.dumps([{"kind": "computed", "place": "[x0 + 8]", "before": {"fixed": 0, "each": {"times": 8, "power": False, "number": word}, "more": [{"when": {"number": word, "above": 2}, "bytes": 8}]},
+                            "size": {"fixed": 8, "each": None, "more": []}, "only": [{"number": word, "clear": 31}]}, {"kind": "at", "place": "x0", "size": 16}], sort_keys=True, separators=(",", ":"))[1:-1]
     taken = r", taken by \(some \(the function whose address stands in x1, 0\)\)$"
     return {
         "right": (stated(), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\)\]" + taken),
@@ -53,6 +65,29 @@ def cases(jump):
         "a_register": (stated(at("(.reg 0, 16)")), r"^accepted: .*, handed \[\(x0, 16\)\]" + taken),
         "two_blocks": (stated(at("(.stored (.reg 0) 8, 0), (.reg 0, 16)")), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\), \(x0, 16\)\]" + taken),
         "behind_a_definition": (stated("mine_NAME", more="def mine_NAME : (header_NAME).Seen → (header_NAME).Held → List (BitVec 64 × Nat) := handedAt header_NAME [(.stored (.reg 0) 8, 0)]"), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\)\]" + taken),
+        "from_a_place": (stated(entries(".at_ (.stored (.reg 0) 8) 24")), from_(r"\{[^{}]*\}", "")),
+        "from_computed": (stated(entries(data(", before := { each := some (8, .field number), more := [(.above number 2, 8)] }, only := [.clear number 31]"), ".at_ (.reg 0) 16")), from_(re.escape(computed), "0")),
+        "from_two_conditions": (stated(entries(data(", only := [.clear number 0, .above number 2]"))), from_(r'.*"clear":0.*"above":2.*', "0")),
+        "from_beside_a_changed_block": (stated(entries(data()), told={"blocks": "[⟨.reg 0, 8, 8, [⟨0, 8, 1, []⟩], .update, false, false⟩]"}),
+                                        r"^accepted: .*, descriptions \[\(the function whose address stands in x1 reads \[\], changes \[8 bytes at x0\], double false\)\].*, handed from \[\{.*\}\], examples for \[0\]" + taken),
+        "from_two_to_a_byte": (stated(entries(data(", before := { each := some (8, .twoTo ⟨.reg 0, 4, 1⟩) }")), box="{ box with parts := [⟨0, 4, 1, []⟩, ⟨4, 1, 1, []⟩, ⟨8, 8, 1, []⟩] }"), from_(r'.*"power":true.*', "0")),
+        "from_an_array": (stated(entries(".at_ (.reg 0) 16", ".array ⟨0⟩", ".each ⟨0, 8⟩"), header=ranked), from_(r'.*"kind":"array".*"offset":8.*', "1, 2")),
+        "from_nothing": (stated(entries()), r"hands over no block.*Name the block in `handed`"),
+        "from_another_header": (stated(entries(data(), header="changed_NAME"), more="def changed_NAME : Header := { header_NAME with kept := 0 }"), r"`handedFrom` in .* must get the header of this statement"),
+        "from_nobody_takes": (stated(entries(data()), said={"outside": ".quiet"}), r"hands over blocks, but no assumed function takes a block back"),
+        "from_beside_the_form": (stated("fun x m => (0x1000, 8) :: " + entries(data()) + " x m"), form),
+        "from_a_place_twice": (stated(entries(data(), ".at_ (.stored (.reg 0) 8) 0")), r"names a place twice"),
+        "from_an_array_twice": (stated(entries(".at_ (.reg 2) 0", ".array ⟨0⟩"), header=ranked), r"names a place twice"),
+        "from_a_bit_outside": (stated(entries(data(", only := [.clear number 32]"))), fits),
+        "from_half_a_number": (stated(entries(data(", only := [.above ⟨.reg 0, 0, 2⟩ 1]"))), fits),
+        "from_two_to_four_bytes": (stated(entries(data(", before := { each := some (8, .twoTo number) }"))), fits),
+        "from_no_such_struct": (stated(entries(data(", only := [.above ⟨.reg 4, 0, 4⟩ 1]"))), fits),
+        "from_no_pointer": (stated(entries(".computed { pointer := .stored (.reg 0) 0, size := {} }")), fits),
+        "from_no_such_array": (stated(entries(".array ⟨1⟩"), header=ranked), fits),
+        "from_each_of_no_array": (stated(entries(".each ⟨1, 8⟩"), header=ranked), fits),
+        "from_each_of_4_bytes": (stated(entries(".each ⟨0, 0⟩"), header=ranked), fits),
+        "from_an_ended_array": (stated(entries(".array ⟨0⟩"), header={"structs": "[{ rows with count := .until 0 4 [(0, 0)] }]"}), fits),
+        "from_a_node": (stated(entries(".node ⟨0, 8, .reg 0⟩")), r"`\.node` in entry 0 of `handed` in \S+ is not opened yet"),
         "but_a_buffer": (stated(but("(.stored (.reg 0) 8, .reg 0, 4)")), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\)\], unless \[\(\[x0 \+ 8\], \(x0, 4\)\)\]" + taken),
         "but_nothing": (stated(but("")), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\)\]" + taken),
         "but_behind_the_struct": (stated(but("(.stored (.reg 0) 8, .reg 0, 16)")), bad_but),
@@ -107,6 +142,7 @@ def free_cases(stub, call, ways):
         "own_description": (stated(free={"says": ".described says_NAME"}, models="((fun _ _ _ => True), (fun _ _ _ => True), ())"), r"gives free a description of the author's own"),
         "another_contract": (stated(free={"says": ".library .strlen", "outside": ".quiet"}), r"another contract than that of free"),
         "behind_a_pointer": (stated(release={"says": ".library .free", "outside": ".system (.takes 0)"}, models="((), (), ())"), r"gives the function whose address stands in x1 a contract of the library"),
+        "own_allocator": (stated(release={"says": ".library (.allocator (.gives (.reg 0) (.every 16)) false)", "outside": ".system (.gives (.reg 0) (.every 16))"}, models="((), (), ())"), r"`\.library \(\.allocator \.\.\.\)` for the function whose address stands in x1 is not opened yet"),
         "call_left_out": (stated(free={"calls": "[]"}), r"gives free the calls \[\]"),
     }
 
@@ -162,7 +198,7 @@ def main():
         got = answers.get(name, "no answer")
         right = bool(re.search(wanted if wanted.startswith("^") else "^refused: .*" + wanted, got))
         bad += not right
-        print(f"{'ok' if right else 'BAD'} {name}: {got[:360]}")
+        print(f"{'ok' if right else 'BAD'} {name}: {got[:360] if right else got}")
     print(f"END: {len(tried)} trials, " + ("all as expected" if not bad else f"{bad} BAD"))
     return int(bad > 0)
 

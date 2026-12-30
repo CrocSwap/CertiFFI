@@ -23,7 +23,7 @@ open Steps.copy_text
 
 def pool (q : BitVec 64) := Claim.bytes 0x1000#64 4 q ∨ Claim.bytes 0x1100#64 64 q
 
-def own : Own := ⟨fun _ => pool, 0x1000, fun _ _ _ => False, pool, fun _ _ _ => False⟩
+def own : Own := ⟨fun _ => pool, 0x1000, fun _ _ _ => False, pool, fun _ _ _ _ => False⟩
 
 abbrev machine : Env := { baseEnv with writes := fun q => baseEnv.writes q ∨ own.whole q }
 
@@ -163,7 +163,7 @@ theorem ret : machine.code 0x100001c4#64 0xd65f03c0#32 :=
 
 theorem stub {v : State} (here : At machine 0x100001c0#64 v)
     (link : v.regs.gpr[30] = 0x10000158#64) :
-    ∃ t, Returns .quiet machine v t own [] ∧ At machine 0x10000158#64 t ∧
+    ∃ t, Returns .quiet machine v t .none own [] ∧ At machine 0x10000158#64 t ∧
       atState v (v.regs.gpr.setIfInBounds 0 4#64) v.regs.SP_EL0 none (memory v) t ∧
       Library.LowFloats v t := by
   have resume : machine.code 0x10000158#64 (listing.words 6) := Example.fn_code 6 (by decide)
@@ -182,8 +182,8 @@ theorem stub {v : State} (here : At machine 0x100001c0#64 v)
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     rfl (by decide) (by decide) (by simp [link])
   obtain ⟨t, _, r2, last, st⟩ := step' u mid m
-  refine ⟨t, ⟨⟨last.1.trans link.symm, st.2.2.1⟩, 2,
-    Library.Way.append (single r1 ?_) (single r2 ?_)⟩, last, st, low_run (r1.append r2)⟩
+  refine ⟨t, ⟨⟨⟨last.1.trans link.symm, st.2.2.1⟩, 2,
+    Library.Way.append (single r1 ?_) (single r2 ?_)⟩, rfl⟩, last, st, low_run (r1.append r2)⟩
   · rintro (h | h)
     · have e := h.1
       rw [here.1, link] at e
@@ -286,7 +286,7 @@ theorem through_strlen :
   have same : ∀ q, Untagged q → memory t q = memory v q := endSnap.2.2.2.2
   have height := endSnap.2.2.1
   let w : StateSnap := ⟨t.regs.gpr, saved.sp, none, saved.V⟩
-  refine ⟨[⟨0, v, t⟩], t, w, ?_, ?_, last,
+  refine ⟨[⟨0, v, t, .none⟩], t, w, ?_, ?_, last,
     ⟨ev.snap.1.trans endSnap.1, rfl, height.trans ev.regs.sp, trivial,
       fun q low => (same q low).trans (ev.snap.2.2.2.2 q low)⟩,
     x0, stack_at start, rfl⟩
@@ -340,8 +340,8 @@ theorem reaches :
 theorem gives : header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) (fun _ _ => []) := by
   obtain ⟨h, v, came, described, five, fit⟩ := reaches
   refine ⟨0, accessPlan, machine, start, own, (), held, ready,
-    malloc, (), .call, h, v, .reg 0, 0x1100#64, came, described, rfl, ?_⟩
-  change Fitting machine (own.bytes []) own.errno v 0x1100#64 (arg 64 v 0).toNat
+    malloc, (), .call, h, v, .reg 0, .c, 0x1100#64, came, described, rfl, ?_⟩
+  change Fitting machine (own.bytes []) own.errno v 0x1100#64 (arg 64 v 0).toNat .c
   rw [five]
   exact fit
 
@@ -353,11 +353,11 @@ theorem both :
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet →
         a.Holds value header.caller base lib E s (header.code base :: header.reaches base)
           (header.assumed.map (Assumption.far base lib s)) touch k) 0 header.assumed models) ∧
-      ∃ a x how h v z p, header.ComesTo models base E s lib 1 a x how h v ∧
-        header.AsDescribed models base E lib h ∧ a.outside = .system (.gives z) ∧
-        (∃ t, Returns a.outside E v t lib h ∧ arg 64 t 0 = 0#64) ∧
-        ∃ t n, Returns a.outside E v t lib h ∧ arg 64 t 0 = p ∧
-          lib.New (⟨1, v, t⟩ :: h) (lib.bytes h) (lib.given h) t p (z.of v) n := by
+      ∃ a x how h v z al p, header.ComesTo models base E s lib 1 a x how h v ∧
+        header.AsDescribed models base E lib h ∧ a.outside = .system (.gives z al) ∧
+        (∃ t r, Returns a.outside E v t r lib h ∧ arg 64 t 0 = 0#64) ∧
+        ∃ t r n, Returns a.outside E v t r lib h ∧ arg 64 t 0 = p ∧
+          lib.New (⟨1, v, t, r⟩ :: h) (lib.bytes h) (lib.given h) t p (z.of v) n al := by
   have sound := result.sound
   simp only [Header.sound, Bool.and_eq_true, and_assoc] at sound
   obtain ⟨_, _, _, _, _, _, _, _, _, _, assumed, _⟩ := sound

@@ -35,7 +35,7 @@ def own : Own :=
   { bytes := fun _ => Claim.bytes 0x1000#64 4
     errno := 0x1000#64
     given := fun _ _ _ => False
-    comes := fun _ _ _ => False
+    comes := fun _ _ _ _ => False
     whole := Claim.bytes 0x1000#64 4 }
 
 abbrev baseEnv : Env := Platform.Linked.outputEnv page sites home 7632 560

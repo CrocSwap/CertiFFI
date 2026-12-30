@@ -22,10 +22,11 @@ from .test_stack_guard import JUMP_SLOT, RELATIVE
 MRS, MSR = fpcr.READ, fpcr.WRITE
 # What dev has open. The tests here are about check.py with all of it; which part a version really opens stands in judge.lean, and tricks_open.py tries that.
 ALL = {"fixed", "anywhere", "code", "reaches", "signs", "data", "links", "points", "lands", "vars", "guard", "assumed", "exits", "blocks", "arrays", "written", "nullable", "coded", "inputs", "meet", "free18",
-       "kept", "answer", "results", "vectors", "listed", "structs", "handed", "handed.unless", "structs.more", "structs.is", "structs.endsAt", "structs.until", "structs.texts", "structs.gone", "arrays.before", 
+       "kept", "answer", "results", "vectors", "listed", "structs", "handed", "handed.unless", "handed.computed", "handed.array", "handed.each", "structs.more", "structs.is", "structs.endsAt", "structs.until", "structs.texts", "structs.gone", "arrays.before", 
        "arrays.after", "arrays.stored", "arrays.belowSP", "arrays.wide", "arrays.stop", "arrays.limit", "arrays.more", "length.fixed", "length.reg", "length.endAt", "length.sum", "length.stored", 
        "length.computed", "length.upTo", "length.given", "length.asMany", "length.anywhere", "answer.void", "answer.bits", "answer.wide", "answer.input", "answer.elementAt", "answer.found", 
        "answer.both", "answer.either", "assumed.more", "assumed.jumps", "assumed.inner", "assumed.behind", "assumed.described", "assumed.system", "choice", "errno", "described.errno", "described.vars", "described.blocks", "described.arrays", "described.float", "described.library", "described.inputs", "described.answer", "described.allowed", 
+       "use.read", "use.update", "use.fill", "changed.fixed", "changed.reg", "changed.sum", "changed.computed", "changed.asMany", "counted.reg",
        "known.strlen", "known.strcmp", "known.strchr", "known.memcmp", "known.memmove", "known.memcpy", "known.memset", "known.errnoLocation", "known.free", "known.malloc", "known.calloc", "gives"}
 
 
@@ -37,7 +38,7 @@ def setUpModule():
 
 
 READ_OPENED = joint.opened
-TOLD = {"function": "g", "reads": [], "variables": [], "double": False, "library": True}
+TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True}
 FOUND = {"points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
 ANSWER = {"claim": joint.CLAIM, "statement": "S", "example": "E", "example_name": "OpenDoor.f.Example.runs", "definitions": [], "meanings": [], "axioms": ["propext"], "may_leave_out": {}, "variables": [True]}
 OPTIONS = ("--library", "strlen", "--callee", "g", "--variable", "count")
@@ -274,10 +275,30 @@ class Joint(unittest.TestCase):
                              found={"rooms": [{"function": "strlen", "room": 512}, {"function": "g", "room": 32}], "described": [TOLD | {"reviewed": True}]})
         self.assertIn("did not answer for everything", said)
 
+    def test_the_reviewed_clock_and_lock(self):
+        """One time for the whole call: check says each time that this is assumed, for it can't see a loop. And which library one reader has looked at."""
+        clock, lock = (TOLD | {"function": name, "library": True, "reviewed": True, "chosen": name == "clock_gettime", "follows": []} for name in ("clock_gettime", "pthread_mutex_lock"))
+        said = "\n".join(joint.described_lines([clock, lock], (), "f"))
+        for words in ("ASSUMED, NOT PROVED: AT MOST ONCE. f calls clock_gettime at most once during one call of f, from its start to its end.", "THIS CHECK CAN'T SEE WHETHER THAT PLACE LIES IN A LOOP"):
+            self.assertEqual(said.count(words), 1)
+        for others in ([lock], [clock | {"reviewed": False}]):          # The author's own description may give a time for each call; what it says is the author's.
+            self.assertNotIn("AT MOST ONCE", "\n".join(joint.described_lines(others, (), "f")))
+        for name in ("clock_gettime", "pthread_mutex_lock", "pthread_mutex_unlock"):
+            text = "\n".join(joint.system_lines(name, 4096, False, False, True))
+            self.assertNotIn("author", text.replace("The author chose this number", ""))
+            self.assertIn(joint.LISTED[name][1], text)
+            self.assertIn("One reader, not the one who wrote it, has compared it with the machine code of glibc 2.39 (Ubuntu, 0f1905dc).", text)
+            self.assertIn(f"Claim.Library.C.{joint.LISTED[name][0]}Says in CertiFFI/Card/Entry/CallSafety/LibraryDescribedLock.lean", text)
+            self.assertNotIn("musl", text)
+            self.assertEqual("(the vDSO). The same reader has read that of Linux 7.0.0-1019-nvidia only" in text, name == "clock_gettime")
+            self.assertEqual("This can happen whenever another thread is waiting for the lock." in text, name == "pthread_mutex_unlock")
+        self.assertEqual({name for name, (front, _) in joint.LISTED.items() if front in joint.IN_LOCK}, {"clock_gettime", "pthread_mutex_lock", "pthread_mutex_unlock"})
+        self.assertIn("CallSafety/LibraryDescribed.lean", joint.from_list("strtod"))
+
     def test_what_a_description_reads_and_gives(self):
         options, rooms = ("--joint", "--library", "strlen", "--assumed", "g", "--variable", "count"), [{"function": "strlen", "room": 512}, {"function": "g", "room": 32}]
         text = "elements of 1 byte at x0, up to the first one that is 0, this one included"
-        said, _ = self.asked(*options, found={"rooms": rooms, "described": [TOLD | {"reads": [text], "double": True}]})
+        said, _ = self.asked(*options, found={"rooms": rooms, "described": [TOLD | {"memory": [["read", text]], "double": True}]})
         self.assertEqual(self.code, check.CONDITIONAL, said)
         verdict, = [line for line in said.splitlines() if line.startswith("CHECKED")]
         self.assertIn("NOT A PASS. What g does was written by the author of this proof, not taken from the library's reviewed list. Nobody has proved", verdict)
@@ -295,6 +316,45 @@ class Joint(unittest.TestCase):
         # The judge must speak of each described function, and of no other.
         for described in ([], [TOLD | {"function": "strlen"}], [TOLD, TOLD | {"function": "h"}]):
             self.assertIn("did not answer for everything", self.asked(*options, found={"rooms": rooms, "described": described})[0])
+
+    def test_the_condition_for_printf(self):
+        for who in ("printf", "snprintf", "fprintf", "vsnprintf", "__snprintf_chk", "__vfprintf_chk", "__vsnprintf_chk", "vasprintf", "_IO_printf", "_IO_vfprintf", "__vsnprintf_internal", "__obstack_vprintf_chk", "__syslog_chk", "snprintf@plt", "swprintf"):
+            line, = joint.printf_lines(["strlen", who, "write"])
+            for words in (f"A CONDITION FOR {who}, assumed and not checked: no part of the program, no library either, has registered conversions of its own", "even for %d"):
+                self.assertIn(words, line)
+            self.assertNotIn("NAMES", line)
+        line, = joint.printf_lines(["printf", "snprintf"], ["register_printf_specifier"])
+        self.assertIn("printf and snprintf, assumed", line)
+        self.assertIn("THIS PROGRAM FILE NAMES register_printf_specifier. This check has not looked whether anything calls it", line)
+        for who in ("puts", "strtod", "my_printf", "printf_all", "printf_size", "parse_printf_format", "_dl_printf", "scanf", "register_printf_function"):
+            self.assertEqual(joint.printf_lines([who]), [], who)
+        # In the whole answer: only for a function of that name, whether or not it may make system calls.
+        for system in ([], ["g"]):
+            options, more = ("--joint", "--library", "strlen", "--assumed", "g", "--variable", "count"), dict(found={"rooms": [{"function": "strlen", "room": 512}, {"function": "g", "room": 32}], "described": [TOLD], "system": system})
+            said, _ = self.asked(*options, **more)
+            self.assertEqual(self.code, check.CONDITIONAL, said)
+            self.assertNotIn("A CONDITION FOR", said)
+            with mock.patch.object(joint, "PRINTF", re.compile("g")), mock.patch.object(joint, "REGISTER", ("g",)):
+                said, _ = self.asked(*options, **more)
+            self.assertIn("A CONDITION FOR g, assumed and not checked", said)
+            self.assertIn("THIS PROGRAM FILE NAMES g. This check has not looked whether anything calls it", said)
+
+    def test_what_a_description_changes(self):
+        """Each use has a sentence of its own, so nobody can take a changed block for one that is only read."""
+        options, rooms = ("--joint", "--library", "strlen", "--assumed", "g", "--variable", "count"), [{"function": "strlen", "room": 512}, {"function": "g", "room": 32}]
+        asked = lambda *memory: self.asked(*options, found={"rooms": rooms, "described": [TOLD | {"memory": [list(x) for x in memory]}]})[0]
+        behind = " xN is the register at the call of g, not at the start of the checked function. The proof has shown at each call that this memory is there"
+        read, changed, filled = f"it reads A.{behind}.\n", f"it reads and may change B.{behind} and may be written.\n", f"it may write C, and the statement says nothing of what stood there before.{behind} and may be written.\n"
+        left = "What g leaves in the memory that it changes is said by its model in `models` and, where a range is named above, by that range."
+        for memory, there in (((), ()), ((("read", "A"),), (read,)), ((("update", "B"),), (changed, left)), ((("fill", "C"),), (filled, left)), ((("fill", "C"), ("read", "A"), ("update", "B")), (read, changed, filled, left))):
+            said = asked(*memory)
+            self.assertEqual(self.code, check.CONDITIONAL, said)
+            for words in (read, changed, filled, left):
+                self.assertEqual(words in there, words in said, (memory, words))
+        self.assertIn("it reads A; D.", asked(("read", "A"), ("read", "D")))
+        # A use that joint.py doesn't know, or an entry without one, is never passed over.
+        for wrong in (("scratch", "A"), ("", "A"), ("read",), ("read", "A", "B")):
+            self.assertIn("did not answer for everything", asked(wrong))
 
     def test_a_function_of_another_library_may_change_its_memory(self):
         """strlen is behind a stub, g stands in the file. Only for g may the description say that the library's memory stays."""
@@ -590,6 +650,50 @@ class Joint(unittest.TestCase):
         self.assertIn("No two of these pointers hand over the same block", said)                       # [x0 + 24] may point INTO the block of x0; then it hands over nothing.
         self.assertEqual(joint.handed_lines([], None), [])
 
+    def test_words_for_blocks_that_a_struct_or_a_number_names(self):
+        """The entries of `handedFrom`. The numbers are those of the struct of a table at x1, and of an array of structs whose number the call decides."""
+        takes = {"function": "free", "argument": 0}
+        number = lambda offset, size: {"struct": "x1", "place": f"[x1 + {offset}]", "size": size}
+        large = {"when": {"number": number(11, 1), "above": 2}, "bytes": 8}
+        hashed = {"kind": "computed", "place": "[x1 + 24]", "before": {"fixed": 0, "each": None, "more": [large]}, "size": {"fixed": 0, "each": {"times": 24, "power": True, "number": number(11, 1)}, "more": [large]}, "only": [{"number": number(10, 1), "clear": 6}]}
+        values = {"kind": "computed", "place": "[x1 + 16]", "before": {"fixed": 0, "each": {"times": 8, "power": False, "number": number(12, 4)}, "more": []}, "size": {"fixed": 4, "each": {"times": 9, "power": False, "number": number(12, 4)}, "more": []}, "only": []}
+        plain = {"kind": "at", "place": "x1", "size": 48}
+        array = {"start": "[x0 + 88]", "size": 24, "count": "the number at [x0 + 80], 4 bytes"}
+        lines = lambda *handed: "\n".join(joint.handed_lines([*handed], takes, structs=[array]))
+        said = lines(hashed, values, plain)
+        for words in ("The block that begins (8 if n is above 2) bytes before the address to which the pointer at [x1 + 24] leads, and has at least (24 * 2^n + (8 if n is above 2)) bytes", "n = the unsigned 1-byte number at [x1 + 11], m = the unsigned 1-byte number at [x1 + 10], each as it stands there at the call",
+                      "This block is handed over only if bit 6 of m is clear. Otherwise the statement counts no block here, and the function may not give one back.", "NOT ABOUT CALLS in which this block would reach beyond address 2^55.", "NOT ABOUT CALLS with such a block in which (8 if n is above 2) is not smaller than that address.", "begins (8 * n) bytes before the address to which the pointer at [x1 + 16] leads, and has at least (4 + 9 * n) bytes",
+                      "n = the unsigned 4-byte number at [x1 + 12]", "If the pointer in x1 is not NULL", "at least 48 bytes", "No two of ALL these blocks begin at the same address", "wholly inside the bytes named above", "shows one call in which there is such a block. It does not show that the function gives it back in that call"):
+            self.assertIn(words, said)
+        said = lines({"kind": "computed", "place": "x2", "before": {"fixed": 0, "each": None, "more": []}, "size": {"fixed": 24, "each": None, "more": []}, "only": []})
+        self.assertIn("The block that begins where the pointer in x2 leads, and has at least (24) bytes", said)
+        self.assertIn("No block is handed over if that pointer is NULL.", said)
+        for words in ("handed over only if", "2^55", "NOT ABOUT CALLS with", "isn't there", "No two of", "Bit 0"):
+            self.assertNotIn(words, said)
+        said = lines({"kind": "array", "array": 0}, {"kind": "each", "array": 0, "offset": 8})
+        for words in ("The array of structs at [x0 + 88] is itself a block, unless its address is NULL", "at least 24 bytes for each struct of this array (the number at [x0 + 80], 4 bytes)", "In EACH struct of the array at [x0 + 88]", "if the pointer at offset 8 is not NULL",
+                      "The statement does not say how large such a block is. So the function may not read or write it", "not two that different structs of one array name", "This holds with 0 structs, too: if the address is not NULL, there must be such a block.", "A call in which two do is not covered.", "wholly inside the bytes named above"):
+            self.assertIn(words, said)
+        said = lines({"kind": "each", "array": 0, "offset": 8})
+        self.assertIn("No two of ALL these blocks", said)                                             # One entry, many blocks
+        self.assertNotIn("wholly inside", said)                                                       # Of these blocks no byte is named
+        self.assertNotIn("shows one call", lines(plain))
+        self.assertNotIn("does not say how large", lines(plain))
+        self.assertIn("does not say how large such a block is", lines(plain | {"size": 0}))
+        said = lines(hashed | {"only": [{"number": number(10, 1), "clear": 6}, {"number": number(12, 4), "above": 0}]})
+        self.assertIn("handed over only if bit 6 of m is clear and k is above 0. Otherwise", said)     # Two conditions, one sentence
+        with self.assertRaisesRegex(SystemExit, "no words for blocks of the kind node"):
+            lines({"kind": "node", "list": 0})
+
+    def test_a_changed_block_and_a_block_that_a_number_names_in_one_answer(self):
+        """`described` and `handed` come from two parts of the judge. One answer must have the lines of both."""
+        entry = {"kind": "computed", "place": "[x0 + 8]", "before": {"fixed": 0, "each": None, "more": []}, "size": {"fixed": 8, "each": None, "more": []}, "only": []}
+        found = {"rooms": [{"function": "strlen", "room": 512}, {"function": "g", "room": 32}], "described": [TOLD | {"memory": [["update", "8 bytes at x0"]]}], "system": ["g"], "takes": {"function": "g", "argument": 0}, "handed": [entry]}
+        said, _ = self.asked("--joint", "--library", "strlen", "--assumed", "g", "--variable", "count", found=found)
+        self.assertEqual(self.code, check.CONDITIONAL, said)
+        for words in ("THE DESCRIPTION of g: it reads and may change 8 bytes at x0. xN is the register at the call of g", "What g leaves in the memory that it changes", "The block that begins where the pointer at [x0 + 8] leads, and has at least"):
+            self.assertEqual(said.count(words), 1, (words, said))
+
     def test_words_for_free(self):
         said = joint.free_lines("free", 512, True)
         self.assertEqual([x[:5] for x in said[1:]], [f"  {n}. " for n in range(1, 9)])
@@ -675,7 +779,7 @@ class Joint(unittest.TestCase):
         real, names = READ_OPENED(), ALL
         self.assertLessEqual({"code", "assumed", "arrays", "known.strlen", "fixed"}, real)
         self.assertLessEqual(real, ALL)
-        self.assertFalse(ALL & {"assumed.outside", "assumed.keeps", "lists", "nodes", "described.fpcr"})
+        self.assertFalse(real & {"assumed.outside", "assumed.keeps", "lists", "nodes", "described.fpcr", "use.scratch", "changed.upTo", "changed.endAt", "changed.anywhere", "changed.given", "changed.stored", "counted.stored"})
         strlen = [dict(name="strlen", contract="strlen", jumps=[8], inner=[8])]
         everything = dict(moved=True, variables=["count"], constants=["tab"], callees=["g"], signs=True, slot=8, functions=strlen)
         nothing = dict(moved=False, variables=[], constants=[], callees=[], signs=False, slot=None, functions=[])

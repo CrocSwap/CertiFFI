@@ -187,11 +187,16 @@ def branch(i, row, target, pre, scope, base, at, snap, state="u", checked=False,
     l good det {i} {dest} {fields} {taken} rfl {f"edge{i}" if checked else "(by decide +kernel)"} {at} {snap} {extra}{premise}"""
 
 
+PART = 40
+
+
 def shared_runs(program):
     """Group consecutive steps used by exactly the same paths. Distinguish both outcomes of a branch.
+    On a long path even a run used just once gets its own bounded context.
     A flag reader can depend on an earlier comparison, so keep its proof in the path."""
     if not program.short_context or program.separate or spills(program) or word_checks.signs(program):
         return []
+    long = {k for k, p in enumerate(program.paths) if p.before_ret > word_checks.MOST}
     users = {}
     for k, path in enumerate(program.paths):
         edges = dict(path.edges)
@@ -200,10 +205,10 @@ def shared_runs(program):
                 users.setdefault((i, edges.get(i, i+1)), []).append((k, pos))
     runs, following = [], []
     for edge, places in sorted(users.items()):
-        if len(places) < 2:
+        if len(places) < 2 and places[0][0] not in long:
             continue
         # Positions also prevent joining the end of a loop to its beginning across a cut.
-        if places != following:
+        if places != following or (long and len(runs[-1]) == PART):
             runs.append([])
         runs[-1].append(edge)
         following = [(k, pos+1) for k, pos in places]
@@ -225,7 +230,10 @@ def path_proofs(program, base, finish):
         helpers.append(render(program, part, namespace=name, **args))
         params = render(program, part, namespace=name, names_only=True, **args)
         shared[a, b] = words[-1], name, "".join(" "+p for p in params)
-    return [*helpers, *(render(program, p, shared=shared, finish=finish, **args) for p in program.paths)]
+    proofs = [*helpers, *(render(program, p, shared=shared, finish=finish, **args) for p in program.paths)]
+    if program.words_in_pieces:
+        return word_checks.membership(word_checks.asked(program), proofs)
+    return proofs
 
 
 def render(program, path, *, scope, pre, post, image_type, base, names_only=False, finish=False, namespace=None, shared=None):
@@ -249,10 +257,13 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
     key = "key"
     if signs and finish:
         raise Gap(start, rows[start].tag, "step", "a signed return address has no written exit")
+    joined = bool(shared) and path.before_ret > word_checks.MOST
+    calls = []
     pending = None
     for i in path.words[:path.before_ret]:
         if shared and (part := shared.get((i, edges.get(i, i+1)))):
             last, helper, params = part
+            calls.append(f"({helper}.body l good det s {scope} {prev}{params})")
             pending = last, (f"  obtain ⟨v{last},r{last},a{last},s{last},h{last}⟩ := "
                              f"{helper}.body l good det s {scope} {prev}{params} {state} {at} {snap}")
         row = rows[i]
@@ -353,6 +364,8 @@ def render(program, path, *, scope, pre, post, image_type, base, names_only=Fals
             if pending[0] != i:
                 continue
             proof, pending = pending[1], None
+        else:
+            joined = False
         proofs.append(proof)
         if signs:
             proofs.append(f"  have key{i} := {key}.step sign (l.code {i} (by decide)) (word_key {i} (by decide)) {at} r{i}")
@@ -405,6 +418,11 @@ theorem finish {{img : {image_type}}} {{plan : AccessPlan}} {{E : Env}}
 {indent(ret, "  ")}
 """
     before, after, intro = f"(atSnap s {pre})", f"(atSnap s {out})", "intro u cur snap"
+    # A path covered entirely by helpers needs no intermediate hypotheses.
+    if joined:
+        intro = "exact " + "(RecordedContractN.seq " * (len(calls) - 1) + calls[0]
+        intro += "".join("\n    " + call + ")" for call in calls[1:])
+        tactics = ""
     if signs:
         before = f"(fun u => atSnap s {pre} u ∧ Pac.SameKey s u)"
         after = f"(fun v => atSnap s {out} v ∧ Pac.SameKey s v)"

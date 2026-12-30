@@ -116,6 +116,7 @@ theorem Own.OwesBlock.taken_whole {o : Outside} (due : own.OwesBlock h v o) (tid
     | none | gives => cases hit
     | takes => exact tidy.block_whole due hit.2
     | moves => exact tidy.block_whole due.2 hit.2
+    | told => obtain ⟨x,mx,_,b⟩ := hit; exact tidy.block_whole (due.1 x mx) b
 
 theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
     (good : E.Safe) (det : CodeDet E.code)
@@ -128,14 +129,14 @@ theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targe
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t, Returns f.outside E v t own h → own.GoesOn h ⟨k,v,t⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k,v,t,record⟩ f.outside)
     (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v ∧
       own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q →
         own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
-    (rest : ∀ v t w, PathCall.Entry E target pc origin out v → c.Gives v t →
-      own.GoesOn h ⟨k,v,t⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
+    (rest : ∀ v t record w, PathCall.Entry E target pc origin out v → c.Gives v t →
+      own.GoesOn h ⟨k,v,t,record⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
       AfterHeap room out (c.Changes v) w →
-      HeapRest plan E scope fars own Done s t (⟨k,v,t⟩ :: h) (pc + 4#64) w) :
+      HeapRest plan E scope fars own Done s t (⟨k,v,t,record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, ent⟩ := Return.enter (scope := scope h) good det site.row
@@ -155,16 +156,16 @@ theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targe
   have atPlace : u.regs._PC ∈ f.places .call := by rw [here.1]; exact place
   refine .far (how := .call) hit (by decide) atPlace go (fun _ => ent.log)
     (height ▸ site.below) (by rw [same]; exact behaves.1) ?_
-  intro t ret
+  intro t record ret
   have passed := prev.passed.back (how := .call) hit (by decide) atPlace go ret
   rw [same] at ret
-  obtain ⟨ready, back⟩ := kept_system (behaves.2 t ret)
+  obtain ⟨ready, back⟩ := kept_system (behaves.2 t record ret)
   have continue_ : StaysFor own.leaves s t := stays.trans (back.stays.weaken (by
     rintro q (no | err)
     · exact .inl ⟨fun b => no (within _ b), fun b => no (block.taken_whole d b)⟩
     · exact .inr err))
   let w : StateSnap := ⟨t.regs.gpr, out.sp, none, memory t⟩
-  refine rest v t w ev back.gives (update t ret) rfl rfl ⟨rfl, ?_, ?_⟩ t
+  refine rest v t record w ev back.gives (update t record ret) rfl rfl ⟨rfl, ?_, ?_⟩ t
     ⟨passed, low_trans (low_trans prev.floats (low_run ent.run)) back.float, continue_⟩
     (link ▸ ready) ⟨.refl _, rfl, back.sp.trans height, trivial, fun _ _ => rfl⟩
   · intro j hj ge ne

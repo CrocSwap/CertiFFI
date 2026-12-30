@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.JointClaimOwn
+import CertiFFI.Card.Entry.CallSafety.JointHanded
 import CertiFFI.Card.Entry.CallSafety.LibraryCFacts
 /-! A possible return for each library contract. Allocation always fails.
 This constructs states only. It says nothing about runs of the real functions. -/
@@ -17,7 +18,7 @@ variable {s v t : State} {E : Env} {room : Nat} {c : Library.Contract}
 variable {b : Blocks} {own : Own} {h : History}
 
 def ReplyOK (v t : State) : Blocks → Prop
-  | .gives _ => arg 64 t 0 = 0
+  | .gives .. => arg 64 t 0 = 0
   | .moves .. => arg 64 t 0 = 0 ∧ memory t = memory v ∧ Walks (seeReset v) (seeReset t)
   | _ => True
 
@@ -91,25 +92,93 @@ def Plans : Prop := ∀ (f : Known) (own : Own) (h : History) (room : Nat) (E : 
   (∀ i < 4, own.bytes h (own.errno + BitVec.ofNat 64 i)) →
   (f.contract own h).Owes room E v → Plan (f.contract own h) f.blocks E v
 
-theorem one (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)
+def Protected (own : Own) (h : History) : Prop :=
+  ∀ p, p = 0 ∨ own.Ours h p → ∀ q, own.Block h p q →
+    Untagged q ∧ ¬ Claim.bytes own.errno 4 q
+
+def RecordOK (own : Own) (h : History) (v t : State) (r : Dealt) : Blocks → Prop
+  | .told may _ =>
+    r.new = [] ∧ r.gone.Nodup ∧ (∀ p ∈ r.gone, p ≠ 0#64 ∧ ∃ x ∈ may, x.address v = p) ∧
+    Walks (seeReset v) (seeReset t) ∧
+    (Protected own h → ∀ x ∈ may, ∀ q, own.Block h (x.address v) q → memory t q = memory v q)
+  | _ => r = .none
+
+theorem RecordOK.returns {r : Dealt} (ok : RecordOK own h v t r b) :
+    match b with | .told .. => True | _ => r = .none := by
+  cases b <;> first | trivial | exact ok
+
+theorem place_of_pointer {d : Described} {m : d.Input} {x : Place} {p : BitVec 64}
+    (all : All E v d.blocks m.blocks)
+    (valid : (match x with
+      | .reg r => decide (r < 8) && (d.inputs.any (fun w => w.reg == r && w.low == 0 && w.bits == 64) || (registerRows d.blocks d.arrays []).any fun row => row.1 == r)
+      | .stored base o => d.blocks.any (Block.points base o) | _ => false) = true)
+    (ne : p ≠ 0#64) (ptr : pointerIn d.blocks (seen d.floats v).x m.blocks x = some p) :
+    x.address v = p := by
+  cases x with
+  | reg i =>
+    have lt : i < 8 := of_decide_eq_true (Bool.and_eq_true_iff.mp valid).1
+    simp only [pointerIn, dite_eq_left lt, Option.some.injEq] at ptr
+    exact ptr
+  | stored base o =>
+    have eq := fieldOf_address (base := base) (o := o) all valid 1
+    change fieldOf base o d.blocks m.blocks = some p at ptr
+    rw [ptr] at eq
+    simp only [blockAt, ite_eq_right ne] at eq
+    split at eq
+    · contradiction
+    · exact (Prod.mk.inj (List.cons.inj eq).1).1.symm
+  | belowSP _ | before _ _ | after _ _ => cases valid
+
+theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)
     (base : BitVec 64) (how : How) (mem : a ∈ H.assumed)
     (sound : Assumption.sound H a = true) (fair : a.says.Fair x)
     (safe : E.Safe) (sys : a.outside = .system b)
     (err : ∀ i < 4, own.bytes h (own.errno + BitVec.ofNat 64 i))
     (o : Owed E s a.entry how (a.entry.start base s) a.room v)
     (due : (a.contract x H.caller base own h).Owes a.room E v) :
-    ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
-      Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧ ReplyOK v t b := by
+    ∃ t r, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
+      Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧ ReplyOK v t b ∧
+      a.says.Fits base own h v t r x ∧ RecordOK own h v t r b := by
   obtain ⟨e, room, cs, js, ins, ks, out, says⟩ := a
   change out = .system b at sys
   subst out
   cases says with
   | described d =>
     obtain ⟨t, ret, kept⟩ := never_contradicts H _ x base own E s v how h mem sound rfl fair safe o due
-    refine ⟨t, ret, kept, ?_⟩
+    refine ⟨t, .none, ret, kept, ?_, trivial, ?_⟩
+    · cases b with
+      | none | takes => trivial
+      | gives | moves | told => simp [Assumption.sound] at sound
+    · cases b with
+      | told => simp [Assumption.sound] at sound
+      | _ => rfl
+  | dealing d may =>
+    have ok := sound
     cases b with
-    | none | takes => trivial
-    | gives | moves => simp [Assumption.sound] at sound
+    | none | takes | moves | gives => simp [Assumption.sound] at sound
+    | told more align =>
+      simp only [Assumption.sound, Bool.and_eq_true] at ok
+      have tests := ok.2.1.1.1.1.1.1.1.1.1.1.1.1
+      have same : more = may := eq_of_beq tests.1.1.2
+      subst more
+      let a : Assumption := ⟨e,room,cs,js,ins,ks,.system (.told may align),.dealing d may⟩
+      obtain ⟨g,z,W,r,n,view,deal,unchanged⟩ :=
+        dealing_views (a := a) (x := x) (d := d) (may := may) mem sound rfl fair due.1
+      obtain ⟨t,u⟩ := state_can safe o view.writable (g := g) view.saved (some z)
+      have low : t.regs._Z[0].extractLsb' 0 64 = z := by simpa [lane] using u.v0
+      have fits := deal t u.regs low u.mem
+      obtain ⟨m,finds,_⟩ := due.1.1.2.2
+      obtain ⟨out,yes,_⟩ := fits E m finds
+      obtain ⟨_,_,_,nd,places,_⟩ := (fair.2.1 _ m finds.2.2.2.2.2).2 out r.gone yes
+      refine ⟨t,r,u.returned,.of_quiet _ u.returned u.kernel
+        (view.kept u.returned u.atHome u.walk u.regs low u.fpcr u.enabled u.float (fun _ _ => u.key) u.mem),
+        trivial,fits,n.1,nd,?_,u.walk,?_⟩
+      · intro p mp
+        obtain ⟨nz,y,my,ptr⟩ := places p mp
+        exact ⟨nz,y,my,place_of_pointer (d := d) (m := m) finds.1 (List.all_eq_true.mp tests.2 y my) nz ptr⟩
+      · intro protect y my q block
+        obtain ⟨lo,ne⟩ := protect _ (due.2.1 y my) q block
+        exact (u.mem q lo).trans (unchanged y my q block lo fun hit => ne hit.2)
   | library f =>
     have facts := Bool.and_eq_true_iff.mp sound
     have blocks : f.blocks = b := by
@@ -130,14 +199,31 @@ theorem one (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)
     obtain ⟨t, r, same⟩ := realize safe o writes high
     have first : t.regs.gpr[0] = x0 := by rw [r.regs]; simp [g]
     obtain ⟨ok, answer⟩ := gives t first r.mem same r.walk
-    refine ⟨t, r.returned, .of_quiet _ r.returned r.kernel
-      (r.kept_quiet ?_ ?_ H.signs own h room), blocks ▸ answer⟩
+    refine ⟨t, .none, r.returned, .of_quiet _ r.returned r.kernel
+      (r.kept_quiet ?_ ?_ H.signs own h room), blocks ▸ answer, trivial, ?_⟩
     · exact fun q low no => allowed q low fun ch => no (.inl ch)
     · refine ⟨ok, ?_, vector_control r.fpcr r.enabled H.vectors⟩
       intro j hj lt
       rw [r.regs]
       simp [g, Ne.symm (avoids j hj)]
+    · have good : f.sound = true := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp facts.2).1).1).1
+      rw [← blocks]
+      cases f with
+      | allocator does zeros => cases does <;> first | rfl | (simp [Known.sound] at good)
+      | _ => rfl
 
+
+theorem one (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)
+    (base : BitVec 64) (how : How) (mem : a ∈ H.assumed)
+    (sound : Assumption.sound H a = true) (fair : a.says.Fair x)
+    (safe : E.Safe) (sys : a.outside = .system b)
+    (err : ∀ i < 4, own.bytes h (own.errno + BitVec.ofNat 64 i))
+    (o : Owed E s a.entry how (a.entry.start base s) a.room v)
+    (due : (a.contract x H.caller base own h).Owes a.room E v) :
+    ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
+      Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧ ReplyOK v t b := by
+  obtain ⟨t,_,ret,kept,ok,_⟩ := one_record plans H a x base how mem sound fair safe sys err o due
+  exact ⟨t,ret,kept,ok⟩
 
 theorem calloc : Plan (Known.calloc.contract own h) Known.calloc.blocks E v :=
   unchanged 0 fun _ eq _ _ => ⟨Or.inl eq, eq⟩
@@ -279,6 +365,14 @@ theorem plans : Plans := by
   intro f own h room E v err due
   cases f with
   | malloc => exact malloc
+  | allocator b zeros =>
+    apply unchanged 0
+    intro t eq mem walk
+    refine ⟨fun _ => .inl eq, ?_⟩
+    cases b with
+    | none | takes | told => trivial
+    | gives => exact eq
+    | moves => exact ⟨eq, mem, walk⟩
   | calloc => exact calloc
   | realloc => exact realloc
   | free => exact free

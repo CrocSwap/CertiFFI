@@ -12,22 +12,6 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep Cert
 open IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 
-/-- One field of 8 bytes at byte `o` of a struct. -/
-def Part.isPointer (o : Nat) (p : Part) : Bool := p.offset == o && p.size == 8 && p.count == 1
-/-- What this field holds. -/
-def fieldIn (o : Nat) : (ps : List Part) → Contents ps → Option (BitVec 64)
-  | [], _ => none
-  | p :: ps, x => if h : Part.isPointer o p = true then some ((x.1[0]'(by simp only [Part.isPointer, Bool.and_eq_true, beq_iff_eq] at h; omega)).setWidth 64) else fieldIn o ps x.2
-/-- Is this block at `base`, does our function read it, and does it have such a field? -/
-def Block.points (base : Place) (o : Nat) (b : Block) : Bool := b.place == base && (b.use == .read || b.use == .update) && b.parts.any (Part.isPointer o)
-/-- The pointer at byte `o` of the struct at `base`; `none` if the struct isn't there. -/
-def fieldOf (base : Place) (o : Nat) : (bs : List Block) → Ins bs → Option (BitVec 64)
-  | [], _ => none
-  | b :: bs, x => if Block.points base o b = true then (OrNull.option b.null x.1).bind (fieldIn o b.parts) else fieldOf base o bs x.2
-def pointerIn (blocks : List Block) (args : Args) (m : Ins blocks) : Place → Option (BitVec 64)
-  | .reg r => if h : r < 8 then some (args ⟨r, h⟩) else none
-  | .stored base o => fieldOf base o blocks m
-  | _ => none
 /-- One block: its address, and how many bytes the statement asks for. -/
 def blockAt (size : Nat) : Option (BitVec 64) → List (BitVec 64 × Nat) | none => [] | some a => if a = 0#64 then [] else [(a, size)]
 /-- THE FORM that `check` can say in words: for each place the block to which the pointer there points. -/

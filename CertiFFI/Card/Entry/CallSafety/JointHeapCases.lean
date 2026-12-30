@@ -68,17 +68,17 @@ theorem news_after_free {c : Call} {a : Assumption} {r n : Nat} {p q : BitVec 64
     (List.mem_append_left _ fresh) inBlock
 
 /-- Case 2b (refused): a store into a block of our own `malloc` after `free`. -/
-theorem malloc_after_free {c₁ c₂ : Call} {a₁ a₂ : Assumption} {z : Size} {r : Nat} {p q : BitVec 64}
+theorem malloc_after_free {c₁ c₂ : Call} {a₁ a₂ : Assumption} {z : Size} {al : Align} {r : Nat} {p q : BitVec 64}
     (away : AwayOr own size s bs all) (heap : HeapGiven own E bs) (st : own.Starts bs)
     (ok : H.InOrder own (c₁ :: h))
-    (hit₁ : H.assumed[c₁.number]? = some a₁) (kind₁ : a₁.outside = .system (.gives z))
+    (hit₁ : H.assumed[c₁.number]? = some a₁) (kind₁ : a₁.outside = .system (.gives z al))
     (got : arg 64 c₁.back 0 = p) (ne : p ≠ 0#64)
     (hit₂ : H.assumed[c₂.number]? = some a₂) (kind₂ : a₂.outside = .system (.takes r))
     (argEq : arg 64 c₂.first r = p)
     (inBlock : Claim.bytes p (z.of c₁.first) q) :
     ¬ H.scope all bs (c₂ :: c₁ :: h) q := by
   have fresh : (p, z.of c₁.first) ∈ H.news (c₁ :: h) := by
-    simp [Header.news, hit₁, kind₁, Outside.handsOut, got, ne]
+    simp [Header.news, hit₁, kind₁, Call.new, Call.gone, Outside.handsOut, got, ne]
   exact news_after_free away heap st ok hit₂ kind₂ argEq fresh inBlock
 
 /-- Case 3 (refused): `free` twice fails `OwesBlock` at the second call. -/
@@ -159,8 +159,8 @@ theorem one_past_outside {p : BitVec 64} {n : Nat}
     · exact notOther b mb eq inB
 
 /-- Case 6 (refused): `realloc(p, 0)` fails `OwesBlock`. -/
-theorem realloc_zero {v : State} {r : Nat} {z : Size} (zero : z.of v = 0) :
-    ¬ own.OwesBlock h v (.system (.moves r z)) := by
+theorem realloc_zero {v : State} {r : Nat} {z : Size} {al : Align} (zero : z.of v = 0) :
+    ¬ own.OwesBlock h v (.system (.moves r z al)) := by
   intro due
   exact due.1 zero
 
@@ -170,11 +170,11 @@ theorem realloc_x1_zero {v : State} (zero : arg 64 v 1 = 0#64) :
   realloc_zero (by simp [Size.of, zero])
 
 /-- Case 7 (refused): a store into the old block after a `realloc` that succeeded elsewhere. -/
-theorem old_block_after_realloc_elsewhere {c : Call} {a : Assumption} {r : Nat} {z : Size}
+theorem old_block_after_realloc_elsewhere {c : Call} {a : Assumption} {r : Nat} {z : Size} {al : Align}
     {p p' q : BitVec 64}
     (away : AwayOr own size s bs all) (heap : HeapGiven own E bs) (st : own.Starts bs)
     (ok : H.InOrder own h) (hit : H.assumed[c.number]? = some a)
-    (kind : a.outside = .system (.moves r z))
+    (kind : a.outside = .system (.moves r z al))
     (due : own.OwesBlock h c.first a.outside)
     (argOld : arg 64 c.first r = p) (neOld : p ≠ 0#64)
     (retNew : arg 64 c.back 0 = p') (neNew : p' ≠ 0#64)
@@ -185,20 +185,20 @@ theorem old_block_after_realloc_elsewhere {c : Call} {a : Assumption} {r : Nat} 
   intro mem
   have hOut := scope_taken away heap st ok hit due took old mem
   rw [kind] at hOut
-  simp [Outside.handsOut, retNew, neNew, InBlocks] at hOut
+  simp [Call.new, Call.gone, Outside.handsOut, retNew, neNew, InBlocks] at hOut
   exact elsewhere hOut
 
 /-- Case 7b (refused): after `realloc` moves `p` to a different address `p' ≠ p`, `p` is no longer `Ours`. -/
-theorem old_ptr_not_ours_after_realloc {c : Call} {r : Nat} {z : Size} {p p' : BitVec 64}
-    (go : own.GoesOn h c (.system (.moves r z)))
+theorem old_ptr_not_ours_after_realloc {c : Call} {r : Nat} {z : Size} {al : Align} {p p' : BitVec 64}
+    (go : own.GoesOn h c (.system (.moves r z al)))
     (argOld : arg 64 c.first r = p) (neOld : p ≠ 0#64)
     (retNew : arg 64 c.back 0 = p') (neNew : p' ≠ 0#64) (moved : p' ≠ p) :
     ¬ own.Ours (c :: h) p := by
   intro now
-  have took : p ∈ Outside.takesBack (.system (.moves r z)) c.first c.back := by
+  have took : p ∈ Outside.takesBack (.system (.moves r z al)) c.first c.back := by
     simp [Outside.takesBack, argOld, retNew, neOld, neNew]
   have mem := go.taken took now
-  simp [Outside.handsOut, retNew, neNew] at mem
+  simp [Call.new, Call.gone, Outside.handsOut, retNew, neNew] at mem
   exact moved mem.symm
 
 /-- Case 8a (refused): a live new block that `fresh` does not name makes `Tells` false. -/
@@ -215,29 +215,29 @@ theorem unnamed_fresh_fails_tells {t : State} {V : Bytes} {fresh : List Fresh}
   exact omitted f mf (congrArg Prod.fst eq)
 
 /-- Case 8b (refused): after a `malloc` that returned `p ≠ 0`, omitting `p` from `fresh` makes `Tells` false. -/
-theorem unnamed_malloc_fails_tells {c : Call} {a : Assumption} {z : Size}
+theorem unnamed_malloc_fails_tells {c : Call} {a : Assumption} {z : Size} {al : Align}
     {t : State} {V : Bytes} {fresh : List Fresh} {gone : List (BitVec 64)} {p : BitVec 64}
-    (hit : H.assumed[c.number]? = some a) (kind : a.outside = .system (.gives z))
+    (hit : H.assumed[c.number]? = some a) (kind : a.outside = .system (.gives z al))
     (got : arg 64 c.back 0 = p) (ne : p ≠ 0#64)
     (omitted : ∀ f ∈ fresh, f.at_ ≠ p) :
     ¬ H.Tells bs (c :: h) t V fresh gone := by
   have alloc : H.allocates = true := allocates_of_hit hit (by rw [kind]; rfl)
   have live : (p, z.of c.first) ∈ H.news (c :: h) := by
-    simp [Header.news, hit, kind, Outside.handsOut, got, ne]
+    simp [Header.news, hit, kind, Call.new, Call.gone, Outside.handsOut, got, ne]
   exact unnamed_fresh_fails_tells alloc live omitted
 
 /-- Case 10a (refused: "malloc never gives NULL"): NULL with unchanged heap always satisfies `GoesOn`. -/
-theorem malloc_null_goesOn {c : Call} {z : Size}
+theorem malloc_null_goesOn {c : Call} {z : Size} {al : Align}
     (retZero : arg 64 c.back 0 = 0#64) (same : own.Same h (c :: h)) :
-    own.GoesOn h c (.system (.gives z)) :=
+    own.GoesOn h c (.system (.gives z al)) :=
   .inl ⟨retZero, same⟩
 
 /-- Case 11 (allowed): after a failed `realloc`, the old block remains in `scope`, retains `StoreAccess`
 and `NormalLeaf`, and keeps its byte contents. -/
-theorem failed_realloc_keeps_block {c : Call} {a : Assumption} {r n i : Nat} {z : Size}
+theorem failed_realloc_keeps_block {c : Call} {a : Assumption} {r n i : Nat} {z : Size} {al : Align}
     {p : BitVec 64}
     (heap : HeapGiven own E bs) (st : own.Starts bs) (ok : H.InOrder own h)
-    (hit : H.assumed[c.number]? = some a) (kind : a.outside = .system (.moves r z))
+    (hit : H.assumed[c.number]? = some a) (kind : a.outside = .system (.moves r z al))
     (argOld : arg 64 c.first r = p) (failed : arg 64 c.back 0 = 0#64)
     (go : own.GoesOn h c a.outside)
     (listed : (p, n) ∈ H.mine bs h) (hi : i < n)
@@ -250,7 +250,7 @@ theorem failed_realloc_keeps_block {c : Call} {a : Assumption} {r n i : Nat} {z 
   have alloc : H.allocates = true := allocates_of_hit hit (by rw [kind]; rfl)
   have inMine : (p, n) ∈ H.mine bs (c :: h) := by
     rw [Header.mine_cons hit, kind]
-    simp [Outside.handsOut, Outside.takesBack, failed, listed]
+    simp [Call.new, Call.gone, Outside.handsOut, Outside.takesBack, failed, listed]
   have inScope : H.scope all bs (c :: h) (p + BitVec.ofNat 64 i) := by
     unfold Header.scope
     rw [alloc]
@@ -269,12 +269,12 @@ theorem failed_realloc_keeps_block {c : Call} {a : Assumption} {r n i : Nat} {z 
 
 /-- Case 12a (allowed): with `Tidy h`, `realloc(NULL, n)` (for `n ≠ 0`) satisfies `OwesBlock`, takes no
 bytes, has an empty old block at 0, and its `GoesOn` is equivalent to `malloc(n)`. -/
-theorem realloc_null_as_malloc {c : Call} {r : Nat} {z : Size}
+theorem realloc_null_as_malloc {c : Call} {r : Nat} {z : Size} {al : Align}
     (d : own.Tidy h) (isNull : arg 64 c.first r = 0#64) (nz : z.of c.first ≠ 0) :
-    own.OwesBlock h c.first (.system (.moves r z)) ∧
-    (∀ q, ¬ own.Taken h c.first (.system (.moves r z)) q) ∧
+    own.OwesBlock h c.first (.system (.moves r z al)) ∧
+    (∀ q, ¬ own.Taken h c.first (.system (.moves r z al)) q) ∧
     (∀ q, ¬ own.Block h 0#64 q) ∧
-    (own.GoesOn h c (.system (.moves r z)) ↔ own.GoesOn h c (.system (.gives z))) := by
+    (own.GoesOn h c (.system (.moves r z al)) ↔ own.GoesOn h c (.system (.gives z al))) := by
   have noZero : ∀ m, ¬ own.given h 0#64 m := fun m g => (d.pos 0#64 m g).1 rfl
   have noBlock : ∀ q, ¬ own.Block h 0#64 q := fun q ⟨m, g, _⟩ => noZero m g
   refine ⟨⟨nz, .inl isNull⟩, fun q hT => hT.1 isNull, noBlock, ?_⟩
@@ -319,7 +319,7 @@ byte (`0xA5 ≠ 0`) at the start of the new block. -/
 theorem malloc_not_zero :
     ∃ (u : Own) (E : Env) (c : Call), u.Starts [] ∧ HeapGiven u E [] ∧
       arg 64 c.first 0 = 1 ∧ arg 64 c.back 0 = 4096 ∧
-      Returns (.system (.gives (.reg 0))) E c.first c.back u [] ∧
+      Returns (.system (.gives (.reg 0))) E c.first c.back c.dealt u [] ∧
       Kept (.system (.gives (.reg 0))) false .last (Known.contract u [] .malloc) E 0 c.first c.back u [] ∧
       u.GoesOn [] c (.system (.gives (.reg 0))) ∧ u.Tidy [c] ∧
       u.New [c] (u.bytes []) (u.given []) c.back (arg 64 c.back 0) 1 64 ∧
@@ -337,7 +337,7 @@ theorem malloc_not_zero :
 theorem malloc_can_give_null :
     ∃ (u : Own) (E : Env) (c : Call), u.Starts [] ∧ HeapGiven u E [] ∧
       arg 64 c.first 0 = 1 ∧ arg 64 c.back 0 = 0#64 ∧
-      Returns (.system (.gives (.reg 0))) E c.first c.back u [] ∧
+      Returns (.system (.gives (.reg 0))) E c.first c.back c.dealt u [] ∧
       Kept (.system (.gives (.reg 0))) false .last (Known.contract u [] .malloc) E 0 c.first c.back u [] ∧
       u.GoesOn [] c (.system (.gives (.reg 0))) ∧ u.Tidy [c] :=
   ⟨library, machine, fail, Heap.starts, reach, rfl, rfl, returns [] 0, kept [] 0,
@@ -355,8 +355,8 @@ abbrev entryInput : SynCore.Input :=
   ⟨page, ((Vector.replicate 31 0).setIfInBounds 0 0).setIfInBounds 1 1, 4368, false, 0#2⟩
 abbrev entryState : State := @Platform.Linked.state entryInput mapping 0
 def op (_ : Nat) : Outside := .system (.moves 0 (.reg 1))
-def lib : Own := pool.owner (fun _ => 64) op 4352 [] (fun _ _ _ => True)
-def call : Call := ⟨0, entryState, state 4096⟩
+def lib : Own := pool.owner (fun _ => 64) op 4352 [] (fun _ _ _ _ => True)
+def call : Call := ⟨0, entryState, state 4096, .none⟩
 
 theorem same_cfg (q : BitVec 64) :
     cfgAt (seeReset (state 4096)) q = cfgAt (seeReset entryState) q := by
@@ -409,7 +409,7 @@ theorem realloc_null_can_give :
     ∃ (u : Own) (E : Env) (c : Call), u.Starts [] ∧ HeapGiven u E [] ∧
       arg 64 c.first 0 = 0#64 ∧ arg 64 c.first 1 = 1#64 ∧ arg 64 c.back 0 = 4096#64 ∧
       u.OwesBlock [] c.first (.system (.moves 0 (.reg 1))) ∧
-      Returns (.system (.moves 0 (.reg 1))) E c.first c.back u [] ∧
+      Returns (.system (.moves 0 (.reg 1))) E c.first c.back c.dealt u [] ∧
       Kept (.system (.moves 0 (.reg 1))) false .last (Known.contract u [] .realloc) E 0 c.first c.back u [] ∧
       u.GoesOn [] c (.system (.moves 0 (.reg 1))) ∧ u.Tidy [c] ∧
       u.New [c] (u.bytes []) (u.given []) c.back (arg 64 c.back 0) 1 64 := by
@@ -431,14 +431,14 @@ theorem realloc_null_can_give :
       change (pool.after (fun _ => 64) ReallocNull.op [ReallocNull.call]).given 4096#64 64
       rw [Heap.after, show ReallocNull.op ReallocNull.call.number = .system (.moves 0 (.reg 1)) from rfl,
         Heap.next, ite_eq_right (by rw [hret]; decide : arg 64 ReallocNull.call.back 0 ≠ 0)]
-      exact .inr ⟨hret.symm, rfl⟩
+      exact .inr ⟨hret.symm, rfl, by decide⟩
     have assigned := (f.given 4096#64 m).mpr (.inr ⟨hret.symm, rfl⟩)
     have eq := (f.tidy init).one _ _ _ assigned sizeEq
     subst m
     rw [hsz] at f
     exact ⟨ReallocNull.lib, machine, ReallocNull.call, Heap.starts, hr,
       harg0, harg1, hret, ⟨by rw [hsz]; decide, .inl harg0⟩,
-      ⟨⟨rfl, rfl⟩, trivial⟩, ReallocNull.kept_, go, go.tidy init, f⟩
+      ⟨⟨rfl, rfl⟩, trivial, rfl⟩, ReallocNull.kept_, go, go.tidy init, f⟩
 
 /-- Case 13b (allowed): concrete witness that the same address (4096) can be given out again after `free`. -/
 theorem reuse_after_free :
