@@ -37,15 +37,15 @@ def Says.CanDeal (E : Env) (base : BitVec 64) (own : Own) (h : History) (v : Sta
   | _, _ => False
 
 /-- The judge asks for it beside the certificate, for each assumed function number `k` with `.told`. -/
-def Header.ExampleTold (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) : Prop :=
-  H.InOneCall allowed stack handed fun base E s own a x how h v => ∃ may align,
+def Header.ExampleTold (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
+  H.InOneCall allowed stack handed load fun base E s own a x how h v => ∃ may align,
     H.ComesTo models base E s own k a x how h v ∧ H.Answered models base E s own h ∧ a.outside = .system (.told may align) ∧ a.says.CanDeal E base own h v align x
 
 /-- One call, one memory of the library, both answers. Proved: `both_told` in JointClaimBothTold.lean. -/
-def BothTold : Prop := ∀ (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)),
-  (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → H.ExampleTold k models allowed stack handed →
+def BothTold : Prop := ∀ (H : Header) (load : Load) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)),
+  (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → H.ExampleTold k models allowed stack handed load →
   ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
-    H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m ∧
+    H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
     (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
     ∃ a x how h v, H.ComesTo models base E s own k a x how h v ∧ H.Answered models base E s own h ∧
       (∃ t r, Returns a.outside E v t r own h ∧ r.new = []) ∧ ∃ t r, Returns a.outside E v t r own h ∧ (r.new ≠ [] ∨ r.gone ≠ [] ∧ a.says.NeverGives x)

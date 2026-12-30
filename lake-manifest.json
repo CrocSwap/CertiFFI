@@ -7,10 +7,10 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "ca47f61b049d3bfde8adf37df1a7464bb8ba7079",
+   "rev": "cf0ad5282afacda4142cb849bd76bc24241e8553",
    "name": "IsaWitness",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "ca47f61b049d3bfde8adf37df1a7464bb8ba7079",
+   "inputRev": "cf0ad5282afacda4142cb849bd76bc24241e8553",
    "inherited": false,
    "configFile": "lakefile.toml"
   },
@@ -19,10 +19,10 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "6205b8b4c34de35e868d892d28a60f77d3f179c6",
+   "rev": "6110dea7488616d63c631becaf9291823a6e5c4f",
    "name": "OSWitness",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "6205b8b4c34de35e868d892d28a60f77d3f179c6",
+   "inputRev": "6110dea7488616d63c631becaf9291823a6e5c4f",
    "inherited": false,
    "configFile": "lakefile.toml"
   },
@@ -35,16 +35,6 @@
    "dir": ".lake/packages/IsaWitness/model",
    "copy": false,
    "configFile": "lakefile.toml"
-  },
-  {
-   "type": "path",
-   "scope": "",
-   "name": "IsaWitnessRuntime",
-   "manifestFile": "lake-manifest.json",
-   "inherited": true,
-   "dir": ".lake/packages/IsaWitness/model/runtime",
-   "copy": false,
-   "configFile": "lakefile.lean"
   }
  ],
  "name": "CertiFFI",

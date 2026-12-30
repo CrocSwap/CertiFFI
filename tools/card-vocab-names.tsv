@@ -26156,7 +26156,7 @@ V	IsaWitness.Release.Export.CycleKeepsUserSplitPT.runScopePT
 V	IsaWitness.Release.Export.CycleKeepsUserSplitPT.scallPT
 V	IsaWitness.Release.Export.D2049.RatCarrier.ratLaws
 V	IsaWitness.Release.Export.D2049.RatCarrier.ratReal
-V	IsaWitness.Release.Export.D2049.RatCarrier.ratReal._proof_4
+V	IsaWitness.Release.Export.D2049.RatCarrier.ratReal._proof_1
 V	IsaWitness.Release.Export.D2049.SvebKit24.bcCond_notRaiser
 V	IsaWitness.Release.Export.D2049.SvebKit24.caseOff_mem
 V	IsaWitness.Release.Export.D2049.SvebKit24.csOff
@@ -36032,7 +36032,6 @@ V	Sail.ConcurrencyInterfaceV1.PreSail.PreSailME.run
 V	Sail.ConcurrencyInterfaceV1.PreSail.assert
 V	Sail.ConcurrencyInterfaceV1.PreSail.choose
 V	Sail.ConcurrencyInterfaceV1.PreSail.chooseAt
-V	Sail.ConcurrencyInterfaceV1.PreSail.instInhabitedSequentialStateOracleChoiceSource
 V	Sail.ConcurrencyInterfaceV1.PreSail.internal_pick_at
 V	Sail.ConcurrencyInterfaceV1.PreSail.logEvent
 V	Sail.ConcurrencyInterfaceV1.PreSail.occLabel
@@ -36093,12 +36092,12 @@ V	Sail.ConcurrencyInterfaceV1.instInhabitedAccess_variety
 V	Sail.ConcurrencyInterfaceV1.instInhabitedChoiceLabel
 V	Sail.ConcurrencyInterfaceV1.instInhabitedMem_read_request
 V	Sail.ConcurrencyInterfaceV1.instInhabitedMem_write_request
+V	Sail.ConcurrencyInterfaceV1.instInhabitedSequentialStateOracleChoiceSource
 V	Sail.ConcurrencyInterfaceV1.oracleChoiceSource
 V	Sail.Error
 V	Sail.Error.Assertion
 V	Sail.Error.Exit
 V	Sail.Error.FuelExhausted
-V	Sail.Error.InfiniteNondeterminisim
 V	Sail.Error.OutOfMemoryRange
 V	Sail.Error.RealInexact
 V	Sail.Error.Unreachable
@@ -46670,6 +46669,7 @@ O	OSWitness.Deploy.SingleThread
 O	OSWitness.Deploy.Stop
 O	OSWitness.Deploy.Stop.Admitted
 O	OSWitness.Deploy.Stop.Admitted.match_1
+O	OSWitness.Deploy.Stop.QuietOutsideCalls
 O	OSWitness.Deploy.Stop._sizeOf_1
 O	OSWitness.Deploy.Stop._sizeOf_inst
 O	OSWitness.Deploy.Stop.casesOn
@@ -46862,6 +46862,7 @@ O	OSWitness.Linux.Ids.recOn
 O	OSWitness.Linux.Ids.user
 O	OSWitness.Linux.IdsChange
 O	OSWitness.Linux.IdsLost
+O	OSWitness.Linux.KillSentThr
 O	OSWitness.Linux.LaunchK
 O	OSWitness.Linux.LaunchRegs
 O	OSWitness.Linux.LinuxCfg
@@ -48195,7 +48196,6 @@ O	Sail.ConcurrencyInterfaceV1.PreSail.PreSailME.run
 O	Sail.ConcurrencyInterfaceV1.PreSail.assert
 O	Sail.ConcurrencyInterfaceV1.PreSail.choose
 O	Sail.ConcurrencyInterfaceV1.PreSail.chooseAt
-O	Sail.ConcurrencyInterfaceV1.PreSail.instInhabitedSequentialStateOracleChoiceSource
 O	Sail.ConcurrencyInterfaceV1.PreSail.internal_pick_at
 O	Sail.ConcurrencyInterfaceV1.PreSail.logEvent
 O	Sail.ConcurrencyInterfaceV1.PreSail.occLabel
@@ -48248,12 +48248,12 @@ O	Sail.ConcurrencyInterfaceV1.instInhabitedAccess_variety
 O	Sail.ConcurrencyInterfaceV1.instInhabitedChoiceLabel
 O	Sail.ConcurrencyInterfaceV1.instInhabitedMem_read_request
 O	Sail.ConcurrencyInterfaceV1.instInhabitedMem_write_request
+O	Sail.ConcurrencyInterfaceV1.instInhabitedSequentialStateOracleChoiceSource
 O	Sail.ConcurrencyInterfaceV1.oracleChoiceSource
 O	Sail.Error
 O	Sail.Error.Assertion
 O	Sail.Error.Exit
 O	Sail.Error.FuelExhausted
-O	Sail.Error.InfiniteNondeterminisim
 O	Sail.Error.OutOfMemoryRange
 O	Sail.Error.RealInexact
 O	Sail.Error.Unreachable

@@ -108,8 +108,7 @@ class Try(Case):
         tree = git(self.root, "write-tree")
         self.assertIn("NOT SEALED", self.quiet(pins.trial, self.root, self.isaw))
         found = {p["name"]: (p["type"], p["dir"]) for p in json.loads((self.root / pins.OVERRIDE).read_text())["packages"]}
-        self.assertEqual(found, {"IsaWitness": ("path", f"{self.isaw}"), "IsaWitnessModel": ("path", f"{self.isaw}/model"),
-                                 "IsaWitnessRuntime": ("path", f"{self.isaw}/model/runtime")})
+        self.assertEqual(found, {"IsaWitness": ("path", f"{self.isaw}"), "IsaWitnessModel": ("path", f"{self.isaw}/model")})
         git(self.root, "add", "-A")
         self.assertEqual((git(self.root, "status", "--porcelain"), git(self.root, "write-tree")), ("", tree))
         self.quiet(pins.back, self.root)

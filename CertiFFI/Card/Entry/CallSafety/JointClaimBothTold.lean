@@ -278,7 +278,7 @@ end BothToldProof
 /-- `BothTold`, as stated in `JointClaimTold.lean`. -/
 theorem both_told : BothTold := by
   classical
-  intro H k models allowed stack handed sound fair ex
+  intro H load k models allowed stack handed sound fair ex
   obtain ⟨base, plan, E, s, own, hid, m_held, ready, a, x, how, h, v, may, align,
     ⟨pick, nz, ⟨d_off, md, u_pre, passed, here, go, stays⟩, owed, owes⟩, ans, out_eq, canDeal⟩ := ex
   have mem : a ∈ H.assumed := List.mem_of_getElem? pick.get

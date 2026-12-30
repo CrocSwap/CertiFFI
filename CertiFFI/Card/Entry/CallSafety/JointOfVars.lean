@@ -86,7 +86,7 @@ theorem certified_ofVars {anyOf : List (Slice × Ranges)} {shifts : List (Root �
   shiftsTold := by simpa using c.shiftsTold
   returns := by
     obtain ⟨plan, E, s, xs, ys, zs, l, good, det, start, low, link, sign, file, ranges, all, supply, variables_, may, sp, lent, most, full, apart, clear, ordinary⟩ := c.satisfiable
-    refine ⟨(), 0, plan, E, s, nobody, (), ⟨xs, ys, zs, (), (), (), ()⟩, c.placed, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nofun, nofun, trivial, nofun, nofun,
+    refine ⟨(), 0, plan, E, s, nobody, (), ⟨xs, ys, zs, (), (), (), ()⟩, ⟨rfl, by decide⟩, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nofun, nofun, trivial, nofun, nofun,
       ⟨by simpa [Header.tables] using file, nofun, trivial, trivial, ranges, all, supply, trivial, variables_, trivial, trivial, trivial⟩, may, sp, lent, most, ?_, nofun, nofun, ?_, nofun, nofun, nofun, fun _ => ⟨?_, ordinary, trivial, trivial, nofun⟩, nofun, List.Pairwise.nil⟩
     · simpa [Header.seen, Joint.seen, Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, listAreas, constantAreas] using apart
     · simpa [Header.seen, Joint.seen, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, listAreas, constantAreas] using clear

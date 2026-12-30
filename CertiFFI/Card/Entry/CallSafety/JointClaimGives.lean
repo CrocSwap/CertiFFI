@@ -13,10 +13,11 @@ open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 open IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 
-/-- What `Header.Premises` asks, without the assumptions; besides, what every call begins with, code at the assumed functions, and `Distinct`. -/
+/-- What `Header.Premises` asks, without the assumptions; besides, what every call begins with, code at the assumed functions, and `Distinct`.
+`load`: the word of the certificate. It stands last and has a default, so that finished examples of movable files stay as they are; the judge always writes it. This is one load address, not nearly all: `Small` isn't asked here. -/
 structure Header.Ready (H : Header) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : List (BitVec 64 × Nat))
-    (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held) : Prop where
-  placed : Placed base
+    (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held) (load : Load := .anywhere) : Prop where
+  placed : load.Placed base
   loaded : Loaded plan E (H.code base :: H.reaches base)
   safe : E.Safe
   det : CodeDet E.code
@@ -57,14 +58,14 @@ theorem Header.AsDescribed.quiet {H : Header} {models : Models H.assumed} {base 
   fun c m => let ⟨b, _, p, q, _⟩ := d c m; ⟨b, p.get, q⟩
 
 /-- There is ONE call in which everything stands that the claim asks but the assumptions (`Ready`), and in it a call of an assumed function, begun in a state `v` after the calls `h`, of which `shown` holds. `ExampleGives` here and `ExampleTold` in JointClaimTold.lean are this, each with its own `shown`. -/
-def Header.InOneCall (H : Header) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
+def Header.InOneCall (H : Header) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load)
     (shown : BitVec 64 → Env → State → Own → (a : Assumption) → a.says.Model → How → History → State → Prop) : Prop :=
   ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
-    H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m ∧ ∃ a x how h v, shown base E s own a x how h v
+    H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧ ∃ a x how h v, shown base E s own a x how h v
 
 /-- See the head of this file. `Own.calm`: before the call the library's memory is that of the start. -/
-def Header.ExampleGives (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) : Prop :=
-  H.InOneCall allowed stack handed fun base E s own a x how h v => ∃ z al p,
+def Header.ExampleGives (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
+  H.InOneCall allowed stack handed load fun base E s own a x how h v => ∃ z al p,
     H.ComesTo models base E s (own.calm own.comes) k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧ Fitting E (own.bytes []) own.errno v p (z.of v) al
 
 /-! ## From one memory of the library to another with the same start -/
@@ -123,10 +124,10 @@ theorem ErrnoGiven.move {own own' : Own} {E : Env} {s : State} (e : own'.errno =
       exact g
 
 /-- What stands at the start looks at the library's memory only at its start. -/
-theorem Header.Ready.move {H : Header} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : List (BitVec 64 × Nat)}
+theorem Header.Ready.move {H : Header} {load : Load} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : List (BitVec 64 × Nat)}
     {base : BitVec 64} {plan : AccessPlan} {E : Env} {s : State} {own own' : Own} {hid : Hidden H.guard} {m : H.Held}
-    (r : H.Ready allowed stack handed base plan E s own hid m) (e : own'.errno = own.errno) (w : own'.whole = own.whole) (b : own'.bytes [] = own.bytes []) (g : own'.given [] = own.given []) :
-    H.Ready allowed stack handed base plan E s own' hid m := by
+    (r : H.Ready allowed stack handed base plan E s own hid m load) (e : own'.errno = own.errno) (w : own'.whole = own.whole) (b : own'.bytes [] = own.bytes []) (g : own'.given [] = own.given []) :
+    H.Ready allowed stack handed base plan E s own' hid m load := by
   have area : H.errnoArea own' = H.errnoArea own := by unfold Header.errnoArea; rw [e]
   have block : ∀ p q, own'.Block [] p q ↔ own.Block [] p q := fun p q => by unfold Own.Block; rw [g]
   refine { r with given := ?_, apart := by rw [area]; exact r.apart, clear := by rw [area]; exact r.clear, starts := ?_, away := ?_, errno := by rw [e, b]; exact r.errno, heap := ?_ }
@@ -143,17 +144,17 @@ theorem Header.Ready.move {H : Header} {allowed : H.Seen → H.Held → Prop} {s
   · have t := r.heap.tidy
     exact ⟨⟨by rw [g]; exact t.pos, by rw [g]; exact t.one, by rw [g, b]; exact t.out, by rw [g]; exact t.apart⟩, by rw [g]; exact r.heap.given, r.heap.once, by rw [w]; exact r.heap.reach⟩
 
-theorem both_answers (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
-    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleGives k models allowed stack handed) :
+theorem both_answers (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
+    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleGives k models allowed stack handed load) :
     ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
-      H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m ∧
+      H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
       ∃ a x how h v z al p, H.ComesTo models base E s own k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧
         (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
         ∃ t r n, Returns a.outside E v t r own h ∧ arg 64 t 0 = p ∧ own.New (⟨k, v, t, r⟩ :: h) (own.bytes h) (own.given h) t p (z.of v) n al := by
   obtain ⟨base, plan, E, s, own, hid, m, ready, a, x, how, h, v, z, al, p, ⟨pick, nz, ⟨d, md, u, passed, here, go, stays⟩, owed, owes⟩, described, out, fit⟩ := ex
   have quiet := described.quiet
-  obtain ⟨own', e, w, b, g, _, goes, holds, answers⟩ := own_gives H models base own E s sound fair ready.placed ready.safe
+  obtain ⟨own', e, w, b, g, _, goes, holds, answers⟩ := own_gives H models base own E s sound fair ready.placed.page ready.safe
     (fun a m _ => ready.there a m) (bounded_of_heap ready.heap ready.starts) ready.distinct (fun _ => ready.heap.tidy) ready.errno
   have w : own'.whole = own.whole := funext fun q => propext (w q)
   have b : own'.bytes [] = own.bytes [] := funext fun q => propext (b q)

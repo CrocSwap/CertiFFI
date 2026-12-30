@@ -5,7 +5,7 @@ Usage: stripcheck.py CANONICAL_MODEL_DIR SCRATCH_COPY_DIR [ROOT ...]
 Roots default to ArmFull and Sail.AbstractRealRat (the T0 replay's model imports).
 
 (a) Compute the source import closure of the roots inside CANONICAL_MODEL_DIR. Symlinks are
-    resolved, so Sail -> ../vendor/lean-sail/Sail is followed. Modules not found under the dir
+    resolved, so Sail -> ../vendor/sail-runtime/Sail is followed. Modules not found under the dir
     (Init, Std, Lean) are toolchain modules and are listed, not hashed.
 (b) Apply only the transform used for the copy (perf_postpass L1 undone):
       ArmFull/Fn/*.lean : every line-initial "noncomputable def " becomes "def ";

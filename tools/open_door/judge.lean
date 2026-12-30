@@ -2130,10 +2130,10 @@ def handedShown (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo)
     unless extra.isEmpty do fail s!"axioms beyond the standard ones in {n}: {extra.toList}"
 
 /-- THE EXAMPLE FOR NEW MEMORY. The certificate's own example would hold, too, with an allocator that always answers NULL, or if the function never came to it. So for malloc and calloc the author proves one theorem more, `Header.ExampleGives` in JointClaimGives.lean:
-in one call that meets all conditions the function comes to its call of the allocator, and there a block of the size asked for fits. THE STATEMENT IS WRITTEN HERE, out of the parts of the certificate, so it can't speak of another header, another condition or another function.
+in one call that meets all conditions the function comes to its call of the allocator, and there a block of the size asked for fits. THE STATEMENT IS WRITTEN HERE, out of the parts of the certificate, so it can't speak of another header, another condition, another function or another load address: `load` is the certificate's own word.
 `at_`: the position in `assumed`. -/
 def givesStatement (part : Name → Expr) (at_ : Nat) : Expr :=
-  let body := mkAppN (mkConst (jointNs ++ `Header.ExampleGives)) #[part `H, mkRawNatLit at_, .app (part `models) (.bvar 0), part `allowed, part `stack, part `handed]
+  let body := mkAppN (mkConst (jointNs ++ `Header.ExampleGives)) #[part `H, mkRawNatLit at_, .app (part `models) (.bvar 0), part `allowed, part `stack, part `handed, part `load]
   mkApp2 (mkConst ``Exists [1]) (part `Choice) (.lam `c (part `Choice) body .default)
 def gaveNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (givers : List (String × Nat)) : IO Unit := do
   for (who, at_) in givers do

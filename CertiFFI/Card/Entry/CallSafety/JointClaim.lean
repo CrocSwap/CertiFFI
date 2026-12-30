@@ -794,11 +794,17 @@ def Header.staying (s : State) (n : Nat) (m : H.Held) : List Nat := n :: (H.argu
 def Header.Small (base : BitVec 64) (s : State) (n : Nat) (m : H.Held) : Prop :=
   (H.moving base).length ≤ 17 ∧ (H.moving base).length * (H.staying s n m).sum + (H.staying s n m).length * (H.moving base).sum ≤ most
 def Load.anywhere? : Load → Bool | .fixed => false | .anywhere => true
+/-- Where the example may stand. For `.fixed` the claim speaks of load address 0 alone (`Load.All`), so the example must stand there, too: at another address it would show nothing, for a condition can name an address of the file. The only page start below 1 is 0.
+For `.anywhere`: at one page start, and `Small` does the rest. -/
+def Load.Placed : Load → BitVec 64 → Prop | .fixed, base => base.toNat % 4096 = 0 ∧ base.toNat < 1 | .anywhere, base => CallSafety.Claim.Memory.Placed base
+theorem Load.Placed.page : {load : Load} → {base : BitVec 64} → load.Placed base → CallSafety.Claim.Memory.Placed base
+  | .fixed, _, ⟨a, b⟩ => ⟨a, Nat.lt_of_lt_of_le b (by decide)⟩ | .anywhere, _, h => h
+theorem Load.Placed.zero {base : BitVec 64} (h : Load.fixed.Placed base) : base = 0 := BitVec.eq_of_toNat_eq (Nat.lt_one_iff.mp h.2)
 
 /-- No two assumed functions begin at one address in the call that starts in `s`; NULL is left out. If two did, the assumptions about them could contradict each other, and nothing in a last jump tells which one is meant.
 The claim itself also covers calls in which two pointers are equal. Only the one example must be a call without that. -/
 def Header.Distinct (base : BitVec 64) (s : State) : Prop := ((H.assumed.map fun a => a.entry.start base s).filter fun p => decide (p ≠ 0#64)).Nodup
-/-- ONE call in which ALL premises hold together. `ends`: an end that the model allows for it; with listed calls: after some answers, and nobody shows that these answers can come. `used`: number of an assumption behind a pointer whose function it really calls. If that function takes a block back, this call gives it one, not NULL. `full`: every struct is there and no array is
+/-- ONE call in which ALL premises hold together; for `.fixed` at load address 0, for only there the claim speaks (`Load.Placed`). `ends`: an end that the model allows for it; with listed calls: after some answers, and nobody shows that these answers can come. `used`: number of an assumption behind a pointer whose function it really calls. If that function takes a block back, this call gives it one, not NULL. `full`: every struct is there and no array is
 empty. The guard shares no byte with the slot, a table or a code. Two tables may overlap, as a linker makes them. For assumed functions by name it says only that some instruction stands at their start, not which one, and not that they behave: that is shown for no library. -/
 def Example (load : Load) (full : Bool) (used : Option Nat) (ends : Option (Fin H.exits.length)) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (maxStack : Nat)
     (value : H.Seen → H.Held → End H → Prop) (handed : H.Seen → H.Held → List (BitVec 64 × Nat) := fun _ _ => []) : Prop :=
@@ -810,7 +816,7 @@ def Example (load : Load) (full : Bool) (used : Option Nat) (ends : Option (Fin 
     let fs := H.code base :: H.reaches base
     let hs := H.handed (handed (H.seen s) m)
     let fars := H.assumed.map (Assumption.far base own s)
-    Placed base ∧ Loaded plan E fs ∧ E.Safe ∧ CodeDet E.code ∧ At E (Layout.pc (H.code base).pc (H.code base).text 0) s ∧ E.ret.toNat < 2^55 ∧ s.regs.gpr[30] = E.ret ∧
+    load.Placed base ∧ Loaded plan E fs ∧ E.Safe ∧ CodeDet E.code ∧ At E (Layout.pc (H.code base).pc (H.code base).text 0) s ∧ E.ret.toNat < 2^55 ∧ s.regs.gpr[30] = E.ret ∧
     (∃ replies e, (H.listed = [] → replies = []) ∧ value (H.seen s replies) m e ∧ e.Is ends) ∧ (H.signs = true → CanSign s) ∧ (H.vectors.any = true → Simd.Enabled s) ∧ (∀ e ∈ H.exits, ∃ w, E.code (e.start base) w) ∧
     EachFrom (fun k a value => a.entry.pointer = true → a.Holds value H.caller base own E s fs fars (H.scope all hs) k) 0 H.assumed models ∧
     (∀ k, used = some k → Nth (fun a i => ∃ j, ∃ d ∈ a.places j, ∃ h v, Comes H.outside fars own E s a.entry j (base + BitVec.ofNat 64 d) (a.entry.start base s) h v ∧

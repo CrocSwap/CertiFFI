@@ -178,7 +178,7 @@ Both commands also print advice for the other claims. Here take the example and 
 The addresses and the number of bytes on the stack stand in more places, also in the proof and in `Example.lean`. Change them everywhere. In `Example.lean`, `0x100000d0` and `0x100000f4` are the start and the end of the function, `9` is its number of instructions, and `7664` is 8192 minus the 528 bytes of stack.
 
 3. Proof: `Rest.ends` at the start, `Rest.own` for your own instructions up to the BL, `Rest.strlen` (LibraryRest.lean) for the call, `Rest.own` again behind it, `Rest.finish` for the return. `text_lent` turns the text of your statement into the text that `Rest.strlen` asks for. If the result is an `int`, the end of the proof is no plain copy: it then speaks of `slice` in place of `reg`, and for an ADD of a number to a W register the library has `IsaWitness.Release.Export.KitL1.addSubImmU_val32`.
-4. Example: one call in which everything holds together, as in [text_size/Example.lean](examples/text_size/Example.lean). It goes to `work/OpenDoor/text_size/Example.lean`.
+4. Example: one call in which everything holds together, as in [text_size/Example.lean](examples/text_size/Example.lean). For a program with fixed addresses every example must stand at load address 0, the first value in its proof (`refine ⟨0, ...`). It goes to `work/OpenDoor/text_size/Example.lean`.
 5. Check:
 
 ```

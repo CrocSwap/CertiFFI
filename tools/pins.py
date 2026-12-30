@@ -226,16 +226,15 @@ def checkout(folder, package):
     return folder
 
 
-def entry(package, folder, config="lakefile.toml"):
-    return {"type": "path", "scope": "", "name": package, "manifestFile": "lake-manifest.json", "inherited": False, "dir": str(folder), "configFile": config}
+def entry(package, folder):
+    return {"type": "path", "scope": "", "name": package, "manifestFile": "lake-manifest.json", "inherited": False, "dir": str(folder), "configFile": "lakefile.toml"}
 
 
 def trial(root, isaw, osw=None):
     if (root / ".lake/phasec-prep-owned").exists() or git(root, "rev-parse", "--abbrev-ref", "HEAD").strip() in ("master", "main"):
         raise Stop(f"{root} is no work copy: lands are built here. Make one with `git worktree add`")
     isaw = checkout(isaw, "IsaWitness")
-    packages = [entry("IsaWitness", isaw), entry("IsaWitnessModel", isaw / "model"),
-                entry("IsaWitnessRuntime", isaw / "model/runtime", "lakefile.lean")]
+    packages = [entry("IsaWitness", isaw), entry("IsaWitnessModel", isaw / "model")]
     if osw:
         packages.append(entry("OSWitness", checkout(osw, "OSWitness")))
     version = json.loads((root / "lake-manifest.json").read_text())["version"]

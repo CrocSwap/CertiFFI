@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- **Repaired: `check --joint` could accept a statement that no call can meet.** This concerns proofs by hand for
+  programs with fixed addresses (`Load.fixed` in the statement). The proof contains an example call, sometimes
+  several, to show that the conditions of the statement can be met. An example could stand at another load address
+  than 0, where such a program never is. So a statement whose conditions exclude each other, for example two different
+  addresses for one pointer, could get `VERDICT: checked`, whatever result it promised. No theorem was false, but such
+  a statement says nothing about your function. Now every example must stand at load address 0.
+  - The gap is in every version with `check --joint`. In the first of them we know of no condition with which it does
+    harm; from commit a4eaf58d on there is one. We tried it on 788b8105 and read the others.
+  - If you have such a result, run `check` again with this version. Or look at the proof of each example call,
+    usually in `Example.lean`: the first value in it, as in `refine ⟨0, ...`, is the load address and must be 0.
+  - If your examples stand at 0, you probably have to change nothing, with one exception: a proof for a program with fixed
+    addresses that has the theorem `Example.gives_malloc` or `Example.gives_calloc`. There write `.fixed` behind the
+    last argument of `ExampleGives`, and also of `Ready` if your file uses it. `check` prints the exact line for the
+    theorem itself; the example `copy_text` shows all three places.
+- **The Linux rules are closer to Linux again** (OSWitness v0.32). This matters only if you have a proof of your own
+  about a program that makes these calls:
+  - `mremap` with an old length above 2^64 - 4096 counts it as 0, as Linux does.
+  - `mremap` leaves the free space below the stack as it is, as Linux does.
+  - If Linux can't write the rseq area of a program, it may end the program, even if the program has a handler for
+    SIGSEGV.
+  - `kill`, `tkill` and `tgkill` may remove waiting signals: SIGCONT removes stop signals, and a stop signal removes
+    SIGCONT.
+  - `mmap` at a fixed address in the last 4095 bytes may return this address, which a program reads as an error number.
+  - `openat`, `lseek`, `fcntl`, `newfstatat`, `faccessat` and `readlinkat` may fail with every error number from 1 to
+    4095. `lseek`, `newfstatat` and `faccessat` may also wait or start again. A proof that goes through the numbers one
+    by one has to change.
+  - New: without `MREMAP_FIXED`, `mremap` takes only a place where nothing was mapped before. So you can prove that a
+    `realloc` which moves memory this way overwrites no other memory.
+  - New: if `setuid`, `setgid`, `setreuid`, `setregid`, `setresuid`, `setresgid` or `setgroups` gives 0, the change was
+    made, unless a seccomp filter answers in place of the call. Before, the rule left that open.
+  - New: an exit prints nothing itself, and neither does a kill by a seccomp filter. So you can prove what a whole
+    program prints. The output is what the program itself wrote.
+- **The runtime of the Arm model comes from another source** (IsaWitness v0.32). These are the nine Lean files that the
+  model needs at the start. Seven now come from the main Sail repository, most of them changed, and two are part of our
+  project. All stand in IsaWitness itself; the build fetches none of them. Up to v0.31 the runtime was built from files
+  of `rems-project/lean-sail`. If you have a proof of your own by hand, run `check` again with this version.
 - **Proofs by hand on the joint claim: most old proofs need small changes.** A result that you have stays good for the
   version that it names; the changes are needed only if you want to check it with this one. The statement stays as it
   is, unless it writes a `Reply` out in full.

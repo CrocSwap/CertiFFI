@@ -346,7 +346,7 @@ theorem clear_code (pc : BitVec 64)
     simp only [List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at mc
     rcases mc with rfl | rfl <;> simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at eq hj <;> omega
 
-theorem ready : header.Ready allowed (fun _ _ => 560) [] 0 accessPlan machine start own () held := by
+theorem ready : header.Ready allowed (fun _ _ => 560) [] 0 accessPlan machine start own () held .fixed := by
   refine ⟨⟨rfl, by decide⟩, loaded Example.fn_code, safe, Platform.Linked.det checked,
     Example.entered, by decide, by decide +kernel, nofun, nofun, nofun, ?_, ?_, ?_, ?_,
     by rw [sp]; decide, fun _ => stack, ?_, fun _ => Iff.rfl, away,
@@ -608,7 +608,7 @@ theorem reaches :
     have clear : Clear own start := fun q hit => away _ List.mem_cons_self q hit
     exact fun hit => clear _ hit (.inr ⟨i, by omega, rfl⟩)
 
-theorem gives : header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) (fun _ _ => []) := by
+theorem gives : header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) (fun _ _ => []) .fixed := by
   obtain ⟨h, v, came, described, five, fit⟩ := reaches
   refine ⟨0, accessPlan, machine, start, own, (), held, ready,
     malloc, (), .call, h, v, .reg 0, .c, 0x1100#64, came, described, rfl, ?_⟩
@@ -621,6 +621,6 @@ end OpenDoor.copy_text.Gives
 namespace OpenDoor.copy_text
 open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim CertiFFI.Card.Entry.CallSafety.Claim.Joint in
 /-- "abcd": the function comes to its call of `malloc` and asks for five bytes, and a new block of that size fits. -/
-theorem Example.gives_malloc : ∃ _ : Unit, header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) (fun _ _ => []) := ⟨(), Gives.gives⟩
+theorem Example.gives_malloc : ∃ _ : Unit, header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) (fun _ _ => []) .fixed := ⟨(), Gives.gives⟩
 end OpenDoor.copy_text
 end
