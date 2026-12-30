@@ -92,7 +92,7 @@ theorem example_ : Joint.Example header .anywhere true none none () (fun _ _ => 
     decide
   · intro _
     exact ⟨nofun,⟨nofun,by decide,trivial⟩,trivial,trivial,nofun⟩
-  · exact List.nodup_nil
+  · exact List.Pairwise.nil
 
 end OpenDoor.down.Example
 

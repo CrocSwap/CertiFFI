@@ -1,6 +1,7 @@
-import OpenDoor.folded.Memory
-import OpenDoor.fold.Proof
-noncomputable section
+module
+public import OpenDoor.folded.Memory
+public import OpenDoor.fold.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.folded
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `used` becomes the sum of the two numbers. The result is the second one. -/

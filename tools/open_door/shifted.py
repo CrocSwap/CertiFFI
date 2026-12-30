@@ -548,7 +548,7 @@ def _control(word):
 
 
 def _find_adrp_use(words, i, rd):
-    """From `ADRP x{rd}` at `i`, scan up to 8 instructions for the first instruction with `rd` in a register field.
+    """From `ADRP x{rd}` or `ADR x{rd}` at `i`, scan up to 8 instructions for the first instruction with `rd` in a register field.
     Stop at a branch, call, return, end of function, or after 8 instructions. That instruction must be an accepted ADD or load."""
     if rd >= 31:
         return None
@@ -636,6 +636,8 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
         jump = not plain and tail
         pc_rel = word & 0x1f000000 == 0x10000000 and i not in lost
         if pc_rel and file is not None and word & 0x9f000000 == 0x90000000 and stack_guard.check_adrp(file, name, i, _find_adrp_use(words, i, word & 31), stack_guard.page(at, i, word), ranges, links):
+            pc_rel = False
+        if pc_rel and file is not None and not word >> 31 and stack_guard.check_adr(file, name, i, _find_adrp_use(words, i, word & 31), stack_guard.page(at, i, word)):
             pc_rel = False
         # `switch`: ADR takes the address of an instruction of this very function, to which BR then adds an entry of a table. Nothing is read there, and the step of ADR
         # gives the address for every load address. Where the jump lands is the statement's business (`lands`).

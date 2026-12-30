@@ -155,7 +155,7 @@ theorem retWay {v t : State} (moved : Run E 1 v t) (ne : v.regs._PC ≠ v.regs.g
 /-- With one called function, quiet and never reached by a last jump, `Sure` leads by user instructions alone to an end that is the FIRST return of our function, if each end is a return. -/
 theorem firstHome {plan : AccessPlan} {E : Env} (good : E.Safe) {scope : BitVec 64 → Prop} {f : Far} (quiet : f.outside = .quiet)
     (noLast : f.places .last = []) {Done : History → State → Prop} {x : State} {h : History} {s : State}
-    (sure : Sure true plan (fun _ => E) (fun _ => scope) [f] [] x.regs.SP_EL0 Done h s) :
+    (sure : Sure true plan (fun _ => E) (fun _ => scope) [f] [] x.regs.SP_EL0 Done h s) (stays : f.mayEnd = false := by rfl) :
     ∃ h' t n, Library.Way (Library.Home E x) n s t ∧ Done h' t := by
   induction sure with
   | done d => exact ⟨_, _, 0, fun _ k => ⟨[], [k], [], .nil _ _, rfl, fun _ h => by cases h⟩, d⟩
@@ -182,6 +182,8 @@ theorem firstHome {plan : AccessPlan} {E : Env} (good : E.Safe) {scope : BitVec 
         · exact ⟨E, rfl, goes.1⟩
         · exact ⟨Through.anyBranch E, rfl, goes.step⟩
         · exact ⟨Through.anyBranch E, rfl, goes.step⟩
+        · exact ⟨Through.anyBranch E, rfl, goes.step⟩
+        · exact ⟨Through.anyBranch E, rfl, goes.step⟩
       obtain ⟨F, same, step⟩ := step
       intro main l
       obtain ⟨xs, ks, os, p, len, each⟩ := step.path main l
@@ -197,6 +199,14 @@ theorem firstHome {plan : AccessPlan} {E : Env} (good : E.Safe) {scope : BitVec 
     subst e
     rw [noLast] at mem
     cases mem
+  | @farEnd h k f' how s v at_ ends _ _ _ _ _ _ _ | @lastEnd h k f' s v at_ ends _ _ _ _ _ _ =>
+    have e : f' = f := by
+      cases k with
+      | zero => exact (Option.some.inj at_).symm
+      | succ k => cases at_
+    subst e
+    rw [stays] at ends
+    cases ends
 
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

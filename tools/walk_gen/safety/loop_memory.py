@@ -169,7 +169,7 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     method = "LdrPostNormal" if row.tag == "ldrPost" else row.tag[0].upper() + row.tag[1:]
     if byte_aligned:
         if row.tag not in LOOSE_LOADS | LOOSE_INDEXED | LOOSE_STORES | {"ldrU", "ldrPost"}:
-            raise Unsupported("byte alignment requires a load of 2, 4 or 8 bytes with a constant offset or an index register, LDR with post-increment, or a store of 4 or 8 bytes with a constant offset")
+            raise Unsupported("byte alignment requires a load of 2, 4 or 8 bytes with a constant offset or an index register, LDR with post-increment, or a store of 2, 4 or 8 bytes with a constant offset")
         method = method.removesuffix("Normal") + "Normal"
     operand = "" if write else f" ({data})"
     ix = f"some {row.fields[0]}" if off is None else "none"

@@ -1,9 +1,10 @@
-import OpenDoor.jump_first.Paths
-import OpenDoor.jump_first.Memory
-import OpenDoor.clear_first.Proof
-import CertiFFI.Card.Entry.CallSafety.JointData
-import CertiFFI.Card.Entry.CallSafety.JointJumpArrays
-noncomputable section
+module
+public import OpenDoor.jump_first.Paths
+public import OpenDoor.jump_first.Memory
+public import OpenDoor.clear_first.Proof
+public import CertiFFI.Card.Entry.CallSafety.JointData
+public import CertiFFI.Card.Entry.CallSafety.JointJumpArrays
+@[expose] public noncomputable section
 namespace OpenDoor.jump_first
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Joint IsaWitness.Std IsaWitness.Std.Cycle

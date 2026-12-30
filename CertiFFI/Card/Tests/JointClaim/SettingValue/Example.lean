@@ -98,7 +98,7 @@ theorem text_given (pl : Place) (off : Nat) (at_ : pl.address s0 = 0x100000000#6
 /-! ## The call -/
 def abcd : List (BitVec 8) := [0x61#8, 0x62#8, 0x63#8, 0x64#8]
 def efgh : List (BitVec 8) := [0x65#8, 0x66#8, 0x67#8, 0x68#8]
-def row (p d : BitVec 64) (t : List (BitVec 8)) : StructRow settings := ⟨((show Vector (BitVec 64) 1 from #v[p]), (show Vector (BitVec 64) 1 from #v[d]), ()), [t ++ [0#8]]⟩
+def row (p d : BitVec 64) (t : List (BitVec 8)) : StructRow settings := { fields := ((show Vector (BitVec 64) 1 from #v[p]), (show Vector (BitVec 64) 1 from #v[d]), ()), texts := [t ++ [0#8]] }
 def rows : List (StructRow settings) := [row 0x100000040 0x1234 abcd, row 0x100000048 0x5678 efgh]
 theorem at_ (i : Nat) : (settings.at i).base s0 = 0x100000000#64 + BitVec.ofNat 64 (16 * i) := by
   have b : settings.first.base s0 = 0x100000000#64 := a0
@@ -138,7 +138,7 @@ theorem number_at (i : Nat) (h : i ≤ 2) (d : BitVec 64) (one : ∀ j : Fin 8, 
   exact number_of_view (view (16 * i) 8 d (by omega) one)
 
 theorem structs_given : StructsGiven settings machine s0 rows := by
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, fun i hi => ⟨?_, fun k a => absurd a (Nat.not_lt_zero k)⟩⟩
   · intro i hi
     have hi : i < 2 := hi
     rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
@@ -175,6 +175,8 @@ theorem structs_given : StructsGiven settings machine s0 rows := by
       have a : k < 1 := a
       obtain rfl : k = 0 := by omega
       exact text_given (settings.text 1 0).place 0x48 p1 efgh rfl (by decide) (by decide) (by decide +kernel)
+  · have hi : i < 2 := hi
+    rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> rfl
 theorem key_given : ArrayGiven key machine s0 (efgh ++ [0#8]) := text_given (.reg 1) 0x50 a1 efgh rfl (by decide) (by decide) (by decide +kernel)
 
 /-- The library's own memory: four bytes at 0x1000, `errno` in them. -/
@@ -226,7 +228,7 @@ theorem example_ : Joint.Example header .fixed true none none ((), ()) allowed (
     have data : header.argumentAreas s0 held = [⟨false, 0x100000050#64, 5⟩] := by
       show [(⟨false, arg 64 s0 1, 5⟩ : Area)] = _
       rw [a1]
-    refine ⟨by rw [data]; simp, ⟨?_, ?_, ?_⟩, ⟨by decide, trivial⟩, trivial, ?_⟩
+    refine ⟨by rw [data]; simp, ⟨?_, ?_, ?_⟩, ⟨⟨by decide, fun k h => absurd h (Nat.not_lt_zero k)⟩, trivial⟩, trivial, ?_⟩
     · show ∀ a ∈ [(⟨false, arg 64 s0 1, 5⟩ : Area)], 2^32 ≤ a.start.toNat
       rw [a1]; simp
     · show 5 + 0 < 2^32

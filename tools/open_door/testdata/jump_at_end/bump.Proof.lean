@@ -1,5 +1,6 @@
-import OpenDoor.bump.Memory
-noncomputable section
+module
+public import OpenDoor.bump.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.bump
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Increments the counter by 1. -/

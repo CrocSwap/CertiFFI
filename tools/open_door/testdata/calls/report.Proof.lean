@@ -1,7 +1,8 @@
-import OpenDoor.report.Memory
-import OpenDoor.start.Proof
-import OpenDoor.tell.Proof
-noncomputable section
+module
+public import OpenDoor.report.Memory
+public import OpenDoor.start.Proof
+public import OpenDoor.tell.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.report
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Element 0 becomes 1, element 1 becomes `limit`, and `limit` is the result. -/

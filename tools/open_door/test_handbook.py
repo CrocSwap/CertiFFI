@@ -29,6 +29,21 @@ class Table(unittest.TestCase):
         with mock.patch.dict(handbook.RUNS, {"gone": ("none.elf", "", "", (), "checked")}):
             self.assertEqual(handbook.table_faults(), ["row gone: no Lean file belongs to it", "row gone: nobody builds none.elf"])
 
+    def test_options_of_a_called_function_with_a_row_of_its_own_are_red(self):
+        row = handbook.RUNS["copy4_ok"]
+        with mock.patch.dict(handbook.RUNS, {"copy4_ok": (*row[:3], ("copy4 --cut 2",), row[4])}):
+            self.assertEqual(handbook.table_faults(), ["row copy4_ok: copy4 has a row of its own, so its options here are not read"])
+
+    def test_the_listing_gets_every_name_that_it_asks_for(self):
+        """`listing` refuses an address in the program file that no option names. The row gives the options once, for `paths`; those that both know must reach both."""
+        for name, (elf, options, _, _, _) in handbook.RUNS.items():
+            run, asked = handbook.Run(pathlib.Path("out"), False, "lean", []), {}
+            with self.subTest(name), mock.patch.object(run, "tool", side_effect=lambda log, tool, *more, **_: asked.setdefault(tool, more) and None or (0, "")):
+                run.written("work", "log", elf, name, options)
+                for flag in ("--constant", "--any-address", "--variable"):
+                    self.assertEqual(asked["listing"].count(flag), asked["paths"].count(flag), flag)
+        self.assertIn("--variable", handbook.RUNS["cell"][1])
+
     def test_each_example_with_a_letter_has_a_known_end(self):
         for name, (_, _, options, _, end) in handbook.RUNS.items():
             with self.subTest(name):
@@ -40,7 +55,7 @@ class Table(unittest.TestCase):
         Not seen: a function with vector instructions whose statement is its own or uses another claim."""
         claims, seen = re.compile(rf"\b({'|'.join(c.rsplit('.', 1)[1] for c in sorted(check.VECTOR))})\b"), []
         for name, (_, _, options, callees, end) in handbook.RUNS.items():
-            if end and any(claims.search(f.read_text(encoding="utf-8")) for fn in (name, *callees) for f in (handbook.EXAMPLES / fn).glob("*.lean")):
+            if end and any(claims.search(f.read_text(encoding="utf-8")) for fn in (name, *(c.split()[0] for c in callees)) for f in (handbook.EXAMPLES / fn).glob("*.lean")):
                 seen.append(name)
                 with self.subTest(name):
                     self.assertRegex(options, rf"--result ({'|'.join(check.RESULTS)})\b")

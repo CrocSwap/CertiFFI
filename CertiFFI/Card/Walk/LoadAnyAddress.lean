@@ -3,7 +3,7 @@ module
 public import CertiFFI.Card.Walk.OpStepMem
 
 /-! Loads of 2, 4 or 8 bytes at an address that need not be a multiple of their size: `LDUR`, `LDURH`, `LDRH` and the sign-extending `LDRSH`, `LDRSW`, `LDURSH`, `LDURSW`
-with a fixed offset. For `LDR` see `ldrNormal` (LoadImm.lean). As there, every byte must lie in ordinary memory; alignment checking is off (`Env.Safe`). -/
+with a fixed offset, and `LDRH` with post-increment. For `LDR` see `ldrNormal` (LoadImm.lean). As there, every byte must lie in ordinary memory; alignment checking is off (part of `At`, the state of the processor). -/
 
 section
 open IsaWitness.Release.Export.KitLdpPost (baseVal_see)
@@ -270,6 +270,74 @@ theorem stepOffsetLoadNormalTimed {E : Env} (good : E.Safe) (det : CodeDet E.cod
         (loadVal j.sz j.rs j.signed (Sail.BitVec.castWidth d))) sp fl V) :=
   contractOfLoadTimed good det mem nextMem hw hnext fun _ _ cur hSt =>
     loadOffsetNormal cur.ready j cf enc cur.bt d (loadNormalView_of_atState cur hw nr hSt addr hsp sz read)
+
+/-- `LDRH` post-index (`LdrhImmPost`) at an address that need not be even. `stepLdrhPost` is the same with an even one. -/
+theorem stepLdrhPostNormalTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : LdrhImmPost.Fields) (d : BitVec (dbytes 16 * 8))
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdrhImmPost.form)
+    (enc : LdrhImmPost.encode x = w)
+    (hov : LdrhImmPost.overlap x = false)
+    (addr : baseOf g sp x.Rn = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes 16))
+    (read : ReadOK s₀ V b (dbytes 16) d) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀
+        (if x.Rn.toNat = 31 then g.setIfInBounds x.Rt.toNat
+            (loadVal 16 32 false (Sail.BitVec.castWidth d))
+         else (g.setIfInBounds x.Rt.toNat
+            (loadVal 16 32 false (Sail.BitVec.castWidth d))).setIfInBounds
+            x.Rn.toNat (b + LdrhImmPost.offset x))
+        (if x.Rn.toNat = 31 then b + LdrhImmPost.offset x else sp) fl V) := by
+  intro s hAt hSt
+  obtain ⟨atPC, w', mem', cur'⟩ := hAt
+  have heq : w' = w := det pc w' w mem' mem
+  subst heq
+  obtain ⟨t, _, _, r⟩ := loadWbNormal cur'.ready LdrhImmPost.data rfl cf x enc
+    LdrhImmPost.form.seeIndex [4483, 4484, 4485] 4463 4464 16 32 false x.Rn x.Rt (LdrhImmPost.offset x) true true
+    (IsaWitness.Release.Export.KitLoadPost.ldrhPost_shape x hov Rat) d (loadWbNormal_of_atState cur' hw nr hSt addr hsp sz read)
+  have hp : t.regs._PC = nextPC := by rw [r.pc, atPC, hnext]
+  obtain ⟨run, hAt'⟩ := stepNoWrite good mem nextMem atPC cur' hw r.cycle hp
+    r.extra r.vec (fun q hq => r.frame q hq)
+  refine ⟨t, .succ r.cycle (.zero _), run, hAt', hSt.1.trans run.walk, ?_, ?_,
+    flagsMatch_of_eq hSt.2.2.2.1 r.flags.1 r.flags.2.1 r.flags.2.2.1 r.flags.2.2.2, ?_⟩
+  · rw [r.gpr, hSt.2.1, baseVal_of_atState hSt, addr]
+  · rw [r.sp, hSt.2.2.1, baseVal_of_atState hSt, addr]
+  · intro q hq
+    rw [IsaWitness.Release.Export.Walk.Site.el0ReadByte_seeReset, r.frame q hq.low]
+    exact hSt.2.2.2.2 q hq
+
+theorem stepLdrhPostNormal {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : LdrhImmPost.Fields) (d : BitVec (dbytes 16 * 8))
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some LdrhImmPost.form)
+    (enc : LdrhImmPost.encode x = w)
+    (hov : LdrhImmPost.overlap x = false)
+    (addr : baseOf g sp x.Rn = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes 16))
+    (read : ReadOK s₀ V b (dbytes 16) d) :
+    Contract E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀
+        (if x.Rn.toNat = 31 then g.setIfInBounds x.Rt.toNat
+            (loadVal 16 32 false (Sail.BitVec.castWidth d))
+         else (g.setIfInBounds x.Rt.toNat
+            (loadVal 16 32 false (Sail.BitVec.castWidth d))).setIfInBounds
+            x.Rn.toNat (b + LdrhImmPost.offset x))
+        (if x.Rn.toNat = 31 then b + LdrhImmPost.offset x else sp) fl V) :=
+  Timed.forget (stepLdrhPostNormalTimed good det x d mem nextMem hw nr hnext cf enc hov addr hsp sz read)
+
 end CertiFFI.Card.Walk.OpStep
 end
 end

@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.JointClaimNever
 /-! # The assumptions about functions with system calls can all hold together
-`described_can_hold`: if every function with system calls in the header is DESCRIBED and deals with no blocks, and no two of them start at one address, then for every start there is a memory of the library with which all these assumptions hold. So they do not contradict each other, and a claim that rests on them is not empty for that reason.
+`described_can_hold`: if every function with system calls in the header is DESCRIBED and deals with no blocks, and no two of them start at one address (or only one function that stands there twice, called from other places, see `Header.Distinct`), then for every start there is a memory of the library with which all these assumptions hold. So they do not contradict each other, and a claim that rests on them is not empty for that reason.
 `NeverContradicts` says it for one function and one call; here it is all of them and every call, with ONE relation `comes`.
 WHAT IT DOES NOT SAY
 1. That the real functions keep their descriptions, or that the machine comes to such a state.
@@ -63,20 +63,70 @@ theorem Picks.of_mem {a : Assumption} : ∀ {l : List Assumption} (ms : Models l
       · obtain ⟨k, x, p⟩ := of_mem r m
         exact ⟨k + 1, x, .there p⟩
 
-theorem Header.Distinct.apart {H : Header} {base : BitVec 64} {s : State} (d : H.Distinct base s) {j k : Nat} {a b : Assumption}
-    (ja : H.assumed[j]? = some a) (kb : H.assumed[k]? = some b) (ne : j ≠ k) (there : a.entry.start base s ≠ 0#64) : a.entry.start base s ≠ b.entry.start base s := by
-  unfold Header.Distinct List.Nodup at d
-  rw [List.pairwise_filter, List.pairwise_map, List.pairwise_iff_getElem] at d
-  obtain ⟨hj, ea⟩ := List.getElem?_eq_some_iff.mp ja
-  obtain ⟨hk, eb⟩ := List.getElem?_eq_some_iff.mp kb
-  intro same
-  rcases Nat.lt_or_gt_of_ne ne with lt | lt
-  · have := d j k hj hk lt
-    rw [ea, eb] at this
-    exact this (decide_eq_true there) (decide_eq_true (same ▸ there)) same
-  · have := d k j hk hj lt
-    rw [ea, eb] at this
-    exact this (decide_eq_true (same ▸ there)) (decide_eq_true there) same.symm
+/-- `Comes` says from which place the call came: the only way in is a BL, and that writes x30. -/
+theorem Assumption.CalledFrom.of_comes {o : Outside} {fars : List Far} {own : Own} {E : Env} {s v : State} {base target : BitVec 64} {a : Assumption} {how : How} {d : Nat} {h : History}
+    (mem : d ∈ a.places how) (c : Comes o fars own E s a.entry how (base + BitVec.ofNat 64 d) target h v) : a.CalledFrom base v := by
+  intro only
+  simp only [Assumption.onlyCalled, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_iff] at only
+  obtain ⟨⟨⟨⟨⟨named, _⟩, inner⟩, jumps⟩, _⟩, _⟩ := only
+  cases how with
+  | inner => rw [Assumption.places, inner] at mem; cases mem
+  | last => rw [Assumption.places, jumps] at mem; cases mem
+  | call =>
+    obtain ⟨u, _, here, goes, _⟩ := c
+    cases e : a.entry with
+    | behind p => rw [e] at named; cases named
+    | behindVar p => rw [e] at named; cases named
+    | at_ p =>
+      rw [e] at goes
+      exact ⟨d, mem, by rw [goes.link, here.1]⟩
+/-- A function that deals with blocks stays alone at its address. -/
+theorem Assumption.CalledFrom.of_blocks {base : BitVec 64} {a : Assumption} {v : State} (blocks : a.outside.allocates = true ∨ a.outside.isTold = true) : a.CalledFrom base v := by
+  intro only
+  simp only [Assumption.onlyCalled, Bool.and_eq_true, Bool.not_eq_true'] at only
+  rcases blocks with x | x
+  · exact absurd (only.1.2.symm.trans x) (by decide)
+  · exact absurd (only.2.symm.trans x) (by decide)
+
+theorem Assumption.not_both {base : BitVec 64} {v : State} {a b : Assumption} (apart : ∀ d ∈ a.everywhere, d ∉ b.everywhere)
+    (small : ∀ d ∈ a.everywhere, d < 2^54) (small' : ∀ d ∈ b.everywhere, d < 2^54) (only : a.onlyCalled = true) (only' : b.onlyCalled = true)
+    (from_ : a.CalledFrom base v) (from' : b.CalledFrom base v) : False := by
+  obtain ⟨d, hd, x⟩ := from_ only
+  obtain ⟨e, he, y⟩ := from' only'
+  have md : d ∈ a.everywhere := by simp [Assumption.everywhere, hd]
+  have me : e ∈ b.everywhere := by simp [Assumption.everywhere, he]
+  have ld := small d md
+  have le := small' e me
+  suffices eq : d = e from apart d md (eq ▸ me)
+  have same : base + BitVec.ofNat 64 d + 4#64 = base + BitVec.ofNat 64 e + 4#64 := x.symm.trans y
+  bv_omega
+theorem Assumption.small_of_sound {H : Header} {a : Assumption} (ok : Assumption.sound H a = true) : ∀ d ∈ a.everywhere, d < 2^54 := by
+  simp only [Assumption.sound, Bool.and_eq_true] at ok
+  intro d m
+  have x := List.all_eq_true.mp ok.1.1.2 d m
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at x
+  exact x.1
+
+/-- Address and place of the call together name the entry. -/
+theorem Header.Distinct.same {H : Header} {base : BitVec 64} {s v : State} (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (distinct : H.Distinct base s) {j k : Nat} {a b : Assumption}
+    (ha : H.assumed[k]? = some a) (hb : H.assumed[j]? = some b) (nz : a.entry.start base s ≠ 0#64) (eq : a.entry.start base s = b.entry.start base s)
+    (from_ : a.CalledFrom base v) (from' : b.CalledFrom base v) : k = j := by
+  unfold Header.Distinct at distinct
+  rw [List.pairwise_iff_getElem] at distinct
+  obtain ⟨hk, ea⟩ := List.getElem?_eq_some_iff.mp ha
+  obtain ⟨hj, eb⟩ := List.getElem?_eq_some_iff.mp hb
+  have sa := Assumption.small_of_sound (sound a (List.mem_of_getElem? ha))
+  have sb := Assumption.small_of_sound (sound b (List.mem_of_getElem? hb))
+  rcases Nat.lt_trichotomy k j with lt | same | lt
+  · have x := distinct k j hk hj lt
+    rw [ea, eb] at x
+    obtain ⟨_, oa, ob, y⟩ := x nz eq
+    exact (Assumption.not_both y sa sb oa ob from_ from').elim
+  · exact same
+  · have x := distinct j k hj hk lt
+    rw [ea, eb] at x
+    obtain ⟨_, ob, oa, y⟩ := x (eq ▸ nz) eq.symm
+    exact (Assumption.not_both y sb sa ob oa from' from_).elim
 
 /-- The library's memory as at the start, after all calls. -/
 def Own.calm (start : Own) (comes : History → State → State → Dealt → Prop) : Own where
@@ -89,7 +139,7 @@ def Own.calm (start : Own) (comes : History → State → State → Dealt → Pr
 /-- What can come back from a call that begins in `v`: every state that keeps the description of the function that starts there. -/
 def Header.back (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State) (h : History) (v t : State) (_ : Dealt) : Prop :=
   let own := start.calm fun _ _ _ _ => False
-  ∀ k a x, Picks H.assumed models k a x → a.outside ≠ .quiet → v.regs._PC = a.entry.start base s → ∀ how, Owed E s a.entry how (a.entry.start base s) a.room v →
+  ∀ k a x, Picks H.assumed models k a x → a.outside ≠ .quiet → v.regs._PC = a.entry.start base s → a.CalledFrom base v → ∀ how, Owed E s a.entry how (a.entry.start base s) a.room v →
     (a.contract x H.caller base own h).Owes a.room E v → Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h
 
 theorem Owed.pc {E : Env} {s v : State} {e : Entry} {how : How} {target : BitVec 64} {room : Nat} (o : Owed E s e how target room v) : v.regs._PC = target := by
@@ -97,6 +147,7 @@ theorem Owed.pc {E : Env} {s v : State} {e : Entry} {how : How} {target : BitVec
   cases e with
   | at_ d => exact t.1
   | behind p => cases how <;> exact t.1
+  | behindVar d => cases how <;> exact t.1
 
 /-- What is kept at a call is enough at a last jump, and a call and an inner jump ask for the same. -/
 theorem Kept.how {o : Outside} {signs : Bool} {how how' : How} {c : Library.Contract} {E : Env} {room : Nat} {v t : State} {own : Own} {h : History}
@@ -144,28 +195,28 @@ theorem described_can_hold (H : Header) (models : Models H.assumed) (base : BitV
     (plain : ∀ a ∈ H.assumed, a.outside ≠ .quiet → a.outside = .system .none ∧ a.says.described? = true)
     (code : ∀ a ∈ H.assumed, a.outside ≠ .quiet → a.entry.start base s ≠ 0#64 →
       (∃ i, E.code (a.entry.start base s) i) ∧ (a.entry.pointer = true → Through.Apart (a.entry.start base s) (H.code base :: H.reaches base)))
-    (distinct : ∀ (j k : Nat) (a b : Assumption), H.assumed[j]? = some a → H.assumed[k]? = some b → j ≠ k → a.outside ≠ .quiet → b.outside ≠ .quiet →
-      a.entry.start base s ≠ 0#64 → a.entry.start base s ≠ b.entry.start base s) :
+    (distinct : H.Distinct base s) :
     ∃ own : Own, own.errno = start.errno ∧ (∀ q, own.whole q ↔ start.whole q) ∧ (∀ q, own.bytes [] q ↔ start.bytes [] q) ∧
       (∀ p m, own.given [] p m ↔ start.given [] p m) ∧ own.Steady ∧ (∀ h c, own.GoesOn h c .quiet) ∧
       ∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base)
-        (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models := by
+        (H.fars base own s) touch k) 0 H.assumed models := by
   refine ⟨start.calm (H.back models base start E s), rfl, fun _ => .rfl, fun _ => .rfl, fun _ _ => .rfl, fun _ _ => ⟨fun _ => .rfl, fun _ _ => .rfl⟩,
     fun _ _ => ⟨fun _ => .rfl, fun _ _ => .rfl⟩, fun touch => .of_picks _ _ _ ?_⟩
   intro k a x pick sys there
   have mem : a ∈ H.assumed := List.mem_of_getElem? pick.get
   obtain ⟨none, desc⟩ := plain a mem sys
   refine ⟨(code a mem sys there).1, (code a mem sys there).2, ?_⟩
-  intro how d _ h v _ owed owes _
+  intro how d md h v comes_ owed owes _
+  have from_ : a.CalledFrom base v := .of_comes md comes_
   have only : ∀ t, Kept a.outside H.signs how (a.contract x H.caller base (start.calm fun _ _ _ _ => False) h) E a.room v t (start.calm fun _ _ _ _ => False) h →
       Kept a.outside H.signs how (a.contract x H.caller base (start.calm (H.back models base start E s)) h) E a.room v t (start.calm (H.back models base start E s)) h := by
     intro t kept
     rw [contract_calm a x H.caller base start _ (fun _ _ _ _ => False) h]
     rw [none] at kept ⊢
     exact kept.calm _
-  have can : ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ ∀ how', Owed E s a.entry how' (a.entry.start base s) a.room v →
+  have can (stays : a.says.mayEnd = false) : ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ ∀ how', Owed E s a.entry how' (a.entry.start base s) a.room v →
       Kept a.outside H.signs how' (a.contract x H.caller base (start.calm fun _ _ _ _ => False) h) E a.room v t (start.calm fun _ _ _ _ => False) h := by
-    have one := fun how' o => never_contradicts H a x base (start.calm fun _ _ _ _ => False) E s v how' h mem (sound a mem) desc (fair.pick pick) safe o owes
+    have one := fun how' o => never_contradicts H a x base (start.calm fun _ _ _ _ => False) E s v how' h mem (sound a mem) desc (fair.pick pick) safe o owes stays
     by_cases call : ∃ how', how' ≠ .last ∧ Owed E s a.entry how' (a.entry.start base s) a.room v
     · obtain ⟨how', ne, o⟩ := call
       obtain ⟨t, ret, kept⟩ := one how' o
@@ -173,22 +224,21 @@ theorem described_can_hold (H : Header) (models : Models H.assumed) (base : BitV
     · have last : ∀ how', Owed E s a.entry how' (a.entry.start base s) a.room v → how' = .last := fun how' o => Classical.byContradiction fun ne => call ⟨how', ne, o⟩
       obtain ⟨t, ret, kept⟩ := one how owed
       exact ⟨t, ret, fun how' o => by rw [last how' o, ← last how owed]; exact kept⟩
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · obtain ⟨t, ret, kept⟩ := can
+  refine ⟨Answers.of (fun stays => ?_) ?_, ?_⟩
+  · obtain ⟨t, ret, kept⟩ := can stays
     refine ⟨t, .none, ?_⟩
     rw [none]
     refine ⟨ret, ?_, rfl⟩
-    intro j b y other sys' pc how' o due
-    by_cases e : j = k
-    · subst e
-      cases pick.same other
-      exact kept how' o
-    · exact absurd (owed.pc.symm.trans pc) (distinct k j a b pick.get other.get (Ne.symm e) sys sys' there)
+    intro j b y other sys' pc from' how' o due
+    have e : k = j := distinct.same sound pick.get other.get there (owed.pc.symm.trans pc) from_ from'
+    subst e
+    cases pick.same other
+    exact kept how' o
   · intro t r ret
     have came : (start.calm (H.back models base start E s)).comes h v t r := by
       rw [none] at ret
       exact ret.2.1
-    exact only t (came k a x pick sys owed.pc how owed owes)
+    exact only t (came k a x pick sys owed.pc from_ how owed owes)
   · intro t r _
     rw [none]
     refine ⟨⟨fun _ => .rfl, fun _ _ => .rfl⟩, ?_⟩
@@ -203,8 +253,8 @@ theorem example_can_hold (H : Header) (models : Models H.assumed) (base : BitVec
     ∃ own' : Own, own'.errno = own.errno ∧ (∀ q, own'.whole q ↔ own.whole q) ∧ (∀ q, own'.bytes [] q ↔ own.bytes [] q) ∧
       (∀ p m, own'.given [] p m ↔ own.given [] p m) ∧ own'.Steady ∧ (∀ h c, own'.GoesOn h c .quiet) ∧
       ∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own' E s (H.code base :: H.reaches base)
-        (H.assumed.map (Assumption.far base own' s)) touch k) 0 H.assumed models := by
-  refine described_can_hold H models base own E s sound fair safe plain ?_ fun j k a b ja kb ne _ _ there => distinct.apart ja kb ne there
+        (H.fars base own' s) touch k) 0 H.assumed models := by
+  refine described_can_hold H models base own E s sound fair safe plain ?_ distinct
   intro a mem _ there
   cases pointer : a.entry.pointer with
   | false => exact ⟨named a mem pointer, nofun⟩

@@ -1,5 +1,6 @@
-import OpenDoor.bump_first.Memory
-noncomputable section
+module
+public import OpenDoor.bump_first.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.bump_first
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Increment and return the first element of the vector, or return 0 leaving memory unchanged if `v` is NULL or empty. -/

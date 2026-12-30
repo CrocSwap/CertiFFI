@@ -1,6 +1,7 @@
-import OpenDoor.scratch.Memory
-import OpenDoor.restart.Proof
-noncomputable section
+module
+public import OpenDoor.scratch.Memory
+public import OpenDoor.restart.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.scratch
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The result is the limit: the local's `used` is 0 after the call, its `limit` is the caller's. The caller's struct stays as it is. -/

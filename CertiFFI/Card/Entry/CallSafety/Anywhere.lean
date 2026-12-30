@@ -24,6 +24,7 @@ def Place.byArguments (blocks : List Block) : Place → Bool
   | .belowSP _ => true
   | .before p _ | .after p _ => p.byArguments blocks
   | .stored p o => p.byArguments blocks && pointerIn blocks true p o
+  | .plus p q o z => p.byArguments blocks && q.byArguments blocks && numberIn blocks q o z
 def Amount.byArguments (blocks : List Block) : Amount → Bool
   | .reg r _ _ => r ≤ 7
   | .stored p o z _ => p.byArguments blocks && numberIn blocks p o z

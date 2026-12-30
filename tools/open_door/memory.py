@@ -72,6 +72,11 @@ TAKEN = {"State", "Mem", "After", "Call", "Env", "Area", "Obj", "Now", "Here", "
          "Run", "At", "Kept", "StateSnap", "AccessPlan", "Loaded", "Recorded", "Steps", "Updated", "Holds", "Amount", "Vec", "Bool", "Int", "String", "Unit"}
 
 
+def after_store(size):
+    """What stands in memory after `size` bytes of `d` were stored at `p`. V is what stood there before."""
+    return f"(patch V p {size} (fun j => d.extractLsb' (8 * j) 8))"
+
+
 def why_taken(n):
     """By what a name is taken that no argument of the description has."""
     return (f"the file that this command writes uses it itself, as it does {', '.join(x for x in INNER if x != n)}" if n in INNER else
@@ -1750,7 +1755,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
             to = self.update(t, f"{name(f)} := {new}")
             self.put(f"theorem store_{n}_{f} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
                      f"    {{d : BitVec ({b} * 8)}} {var} (data : d = {val}) : SpanAt (InAreas (touched s m0)) p {b} {b} ∧ WriteNormalOK E s p {b} ∧",
-                     f"      {self.here(mem=to, v=f'(patch V p {b} (fun j => d.extractLsb\' (8 * j) 8))')} := by", *pre,
+                     f"      {self.here(mem=to, v=after_store(b))} := by", *pre,
                      f"  exact now.storeField (y' := {self.cells(t)} {{ {gives} with {name(f)} := {new} }}) {given} rfl (i := {k}) {slot} at_ data (by decide) (by decide) (by decide) (by decide) (by decide)",
                      f"    (fun _ => by decide) {miss}")
         for i, (f, b, o), (g, _, o2) in pairs:
@@ -1765,7 +1770,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
             self.put(f"/-- `stp`: two fields at once. -/",
                      f"theorem store_{n}_{f}_{g} (call : Call E s m0){fimp} (now : {now_t}){hyp} {{p : BitVec 64}} (at_ : p = {n}Block.base s + BitVec.ofNat 64 {o})",
                      f"    {{d : BitVec ({2 * b} * 8)}} {v1} {v2} (data : d = {pair} ({x1}) ({x2})) : SpanAt (InAreas (touched s m0)) p {2 * b} {b} ∧ WriteNormalOK E s p {2 * b} ∧",
-                     f"      {self.here(mem=to2, v=f'(patch V p {2 * b} (fun j => d.extractLsb\' (8 * j) 8))')} := by",
+                     f"      {self.here(mem=to2, v=after_store(2 * b))} := by",
                      f"  have one := store_{n}_{f} call now {'h ' if t.null else ''}at_ (d := {x1}) rfl",
                      f"  have two := store_{n}_{g} call one.2.2 {'rfl ' if t.null else ''}(p := p + BitVec.ofNat 64 {b}) (by rw [at_, BitVec.add_assoc, ← BitVec.ofNat_add]) (d := {x2}) rfl",
                      f"  rw [{split} V p data]", *pre,
@@ -1795,7 +1800,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
                      f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}}",
                      f"    (at_ : p = itemAt s {A} i) (atEnd : i = ys_{n}.length) (hi : i < m0.{n}.length)",
                      f"    {{d : BitVec ({z} * 8)}} {{v : BitVec {8 * z}}} (data : d = v) : SpanAt (InAreas (touched s m0)) p {z} {z} ∧ WriteNormalOK E s p {z} ∧",
-                     f"      {self.here(v=f'(patch V p {z} (fun j => d.extractLsb\' (8 * j) 8))', overrides={n: f'(ys_{n} ++ [v])'})} :=",
+                     f"      {self.here(v=after_store(z), overrides={n: f'(ys_{n} ++ [v])'})} :=",
                      f"  now.storePrefix (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ atEnd hi data (by decide)")
             return
         if t.fill:
@@ -1804,7 +1809,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
                      f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}}",
                      f"    (at_ : p = itemAt s {A} i) (hi : i < {nf}) {{d : BitVec ({z} * 8)}} {{v : BitVec {8 * z}}} (data : d = v) (free : FillArrayFree ws_{n} i 1) :",
                      f"    SpanAt (InAreas (touched s m0)) p {z} {z} ∧ WriteNormalOK E s p {z} ∧",
-                     f"      {self.here(v=f'(patch V p {z} (fun j => d.extractLsb\' (8 * j) 8))', overrides={n: f'((i, v) :: ws_{n})'})} :=",
+                     f"      {self.here(v=after_store(z), overrides={n: f'((i, v) :: ws_{n})'})} :=",
                      f"  now.storeFillArray (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ (call.{n}_count.symm ▸ hi) data (by decide) free")
             if ("array", n) in self.fill_loads:
                 self.put(f"theorem load_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}}",
@@ -1818,7 +1823,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
                      f"theorem store_{n}_two (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}}",
                      f"    (at_ : p = itemAt s {A} i) (hi : i + 1 < {nf}) {{d : BitVec ({2 * z} * 8)}} {{v w : BitVec {8 * z}}} (data : d = {pair} v w)",
                      f"    (free : FillArrayFree ws_{n} i 2) : SpanAt (InAreas (touched s m0)) p {2 * z} {z} ∧ WriteNormalOK E s p {2 * z} ∧",
-                     f"      {self.here(v=f'(patch V p {2 * z} (fun j => d.extractLsb\' (8 * j) 8))', overrides={n: f'((i + 1, w) :: (i, v) :: ws_{n})'})} := by",
+                     f"      {self.here(v=after_store(2 * z), overrides={n: f'((i + 1, w) :: (i, v) :: ws_{n})'})} := by",
                      f"  have one := store_{n} call now at_ (Nat.lt_of_succ_lt hi) (d := v) rfl (free.sub (Nat.le_refl _) (by omega))",
                      f"  have two := store_{n} call one.2.2 (i := i + 1) (p := p + BitVec.ofNat 64 {z}) (by rw [at_]; exact itemAt_add s {A} i 1) hi (d := w) rfl",
                      f"    (FillArrayFree.cons (Or.inl (Nat.le_refl _)) (free.sub (by omega) (by omega)))",
@@ -1844,7 +1849,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
             to1 = f"{{ m with {n} := m.{n}.set i v }}"
             self.put(f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i < m.{n}.length)",
                      f"    {{d : BitVec ({z} * 8)}} {{v : BitVec {8 * z}}} (data : d = v) : SpanAt (InAreas (touched s m0)) p {z} {z} ∧ WriteNormalOK E s p {z} ∧",
-                     f"      {self.here(mem=to1, v=f'(patch V p {z} (fun j => d.extractLsb\' (8 * j) 8))')} :=",
+                     f"      {self.here(mem=to1, v=after_store(z))} :=",
                      f"  now.storeItem (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ hi data (by decide)")
         if z not in (4, 8):
             return
@@ -1864,7 +1869,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
             self.put(f"/-- `stp`: two elements at once. -/",
                      f"theorem store_{n}_two (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i + 1 < m.{n}.length)",
                      f"    {{d : BitVec ({2 * z} * 8)}} {{v w : BitVec {8 * z}}} (data : d = {pair} v w) : SpanAt (InAreas (touched s m0)) p {2 * z} {z} ∧ WriteNormalOK E s p {2 * z} ∧",
-                     f"      {self.here(mem=to2, v=f'(patch V p {2 * z} (fun j => d.extractLsb\' (8 * j) 8))')} := by",
+                     f"      {self.here(mem=to2, v=after_store(2 * z))} := by",
                      f"  have one := store_{n} call now at_ (Nat.lt_of_succ_lt hi) (d := v) rfl",
                      f"  have two := store_{n} call one.2.2 (i := i + 1) (p := p + BitVec.ofNat 64 {z}) (by rw [at_]; exact itemAt_add s {A} i 1) (by simpa using hi) (d := w) rfl",
                      f"  have len := {n}_length now",
@@ -2115,7 +2120,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
         for t in m.arrays:
             k = self.at[t.name]
             arrays.append(f"⟨(now.holds _ (List.mem_of_getElem? (i := {k}) rfl)).length, (now.holds _ (List.mem_of_getElem? (i := {k}) rfl)).words⟩" if t.writes else "trivial")
-        self.put(f"  · obtain {pat_x} := x", f"    refine {f"⟨{', '.join(blocks)}, trivial⟩" if blocks else 'trivial'}")
+        self.put(f"  · obtain {pat_x} := x", "    refine " + (f"⟨{', '.join(blocks)}, trivial⟩" if blocks else "trivial"))
         for i, t in enumerate(m.structs):
             k = self.at[t.name]
             if t.writes and self.bases(t):
@@ -2129,7 +2134,7 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
                 self.put(f"    · change Option (Contents {t.name}Block.parts) at x{i}",
                          f"      cases x{i} with\n      | none => exact maybe_after (x := none) (i := {k}) now rfl rfl (by decide)\n      | some z => exact maybe_after (x := some z) (i := {k}) now rfl rfl (by decide)" if t.writes else
                          f"      cases x{i} with | none => rfl | some _ => exact .inl rfl")
-        self.put(f"  · obtain {pat_y} := ys", f"    exact {f"⟨{', '.join(arrays)}, trivial⟩" if arrays else 'trivial'}", *later)
+        self.put(f"  · obtain {pat_y} := ys", "    exact " + (f"⟨{', '.join(arrays)}, trivial⟩" if arrays else "trivial"), *later)
         used = sorted({(r, b) for _, b, r in m.numbers} | {(self.thing(a).reg, 64) for a in self.starts if not self.thing(a).of})
         self.put("/-- The statement looks at the argument registers and at what the caller gives, not at other registers or at memory. -/",
                  f"theorem named (model : {self.model}) {{s t : State}} (h : ∀ r (_ : r < 8), s.regs.gpr[r] = t.regs.gpr[r]) :",
@@ -2317,6 +2322,9 @@ def main():
         description = read(source)
         opts.function, calls, *_ = naming.bind(data, opts.function, opts.callee, description.calls)
         description.calls[:] = calls
+        from tools.open_door import memory_ways, shifted
+        movable = shifted.movable(data)
+        memory_ways.never_alone(opts.never, description.assumes, movable)
         named_in_file(data, description, opts.function)
         try:
             report, _ = listing.describe(opts.elf, opts.function, selected=calls)
@@ -2326,7 +2334,7 @@ def main():
                 if isinstance(fn, naming.Named):
                     listing.read(opts.elf, fn, selected=calls)
         except ValueError as exc:
-            stop(str(exc))
+            stop(str(exc) + (f". But this command does not take --never for such a file yet. {memory_ways.BY_HAND}" if movable and "with --never" in str(exc) else ""))
         if opts.any_address:
             rows, _ = listing.rows_of(opts.function, listing.read(opts.elf, opts.function)[2])
             try:

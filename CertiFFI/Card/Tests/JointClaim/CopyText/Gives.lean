@@ -46,14 +46,14 @@ theorem safe : machine.Safe := by
     · have eq := tagEq_low hpx (by simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega) htag
       simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at eq; omega
 
-theorem stack : StackGiven 560 machine start := by
-  have b0 := Platform.Linked.byteBudget (d := args) (bytes := page) (sites := sites) (ret := home) 0x10000140#64 writable 7632 560 (by decide) (by decide) (by decide +kernel) rfl
+theorem stack : StackGiven 4656 machine start := by
+  have b0 := Platform.Linked.byteBudget (d := args) (bytes := page) (sites := sites) (ret := home) 0x10000140#64 writable 7632 4656 (by decide) (by decide) (by decide +kernel) rfl
   refine ⟨⟨⟨b0.alignBot, b0.alignBits, b0.normal, b0.w16, b0.low, ?_⟩, b0.byte⟩, by rw [sp]; decide, by rw [sp]; decide, by rw [sp]; decide⟩
   intro q hq
   obtain ⟨y, hy, htag⟩ := b0.inW q hq
   exact ⟨y, .inl hy, htag⟩
 
-theorem away : AwayFrom own (header.allAreas 0 start () 560 held) := by
+theorem away : AwayFrom own (header.allAreas 0 start () 4656 held) := by
   rw [areas_]
   intro a ma q ⟨j, hj, e⟩ h
   simp only [List.mem_cons, List.not_mem_nil, or_false] at ma
@@ -63,7 +63,7 @@ theorem away : AwayFrom own (header.allAreas 0 start () 560 held) := by
 
 theorem clear_code (pc : BitVec 64)
     (lo : 0x100001c0 ≤ pc.toNat) (hi : pc.toNat ≤ 0x10000210) :
-    pc ≠ home ∧ ∀ c ∈ header.allAreas 0 start () 560 held ++ [],
+    pc ≠ home ∧ ∀ c ∈ header.allAreas 0 start () 4656 held ++ [],
       ∀ i < 4, ¬ Claim.bytes c.start c.size (pc + BitVec.ofNat 64 i) := by
   rw [areas_]
   constructor
@@ -75,7 +75,7 @@ theorem clear_code (pc : BitVec 64)
     simp only [List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at mc
     rcases mc with rfl | rfl <;> simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at eq hj <;> omega
 
-theorem ready : header.Ready allowed (fun _ _ => 560) [] 0 accessPlan machine start own () held .fixed := by
+theorem ready : header.Ready allowed (fun _ _ => 4656) [] 0 accessPlan machine start own () held .fixed := by
   refine ⟨⟨rfl, by decide⟩, loaded Example.fn_code, safe, Platform.Linked.det checked,
     Example.entered, by decide, by decide +kernel, nofun, nofun, nofun, ?_, ?_, ?_, ?_,
     by rw [sp]; decide, fun _ => stack, ?_, fun _ => Iff.rfl, away,
@@ -100,7 +100,7 @@ theorem ready : header.Ready allowed (fun _ _ => 560) [] 0 accessPlan machine st
         fun h => absurd rfl h⟩, trivial⟩, trivial, trivial, trivial, trivial, trivial⟩
   · show arg 64 start 0 ≠ 0#64
     rw [address]; decide
-  · show ApartAll [] (header.allAreas 0 start () 560 held ++ [])
+  · show ApartAll [] (header.allAreas 0 start () 4656 held ++ [])
     rw [areas_]
     intro i j hi hj lt
     have hj2 : j < 2 := hj
@@ -113,7 +113,7 @@ theorem available : Usable start 0x1100#64 5 := by
     Platform.Linked.readElement (d := args) mapping 0x10000140#64 4352 5 0 rfl
       (by decide +kernel) (by decide +kernel)
   have b := Platform.Linked.byteBudget (d := args) (bytes := page) (sites := sites)
-    (ret := home) 0x10000140#64 writable 4352 3840 (by decide) (by decide)
+    (ret := home) 0x10000140#64 writable 4352 7936 (by decide) (by decide)
     (by decide +kernel) rfl
   refine ⟨⟨⟨rd.low, rd.normal⟩, ?_⟩, fun i hi => b.byte i (by omega)⟩
   intro i hi
@@ -204,7 +204,7 @@ abbrev saved := path0.out image (initial start)
 theorem prologue :
     ∃ u, Passed (calls start own) machine start [] u ∧ At machine (site image 5) u ∧
       atSnap start saved u := by
-  have st : StackGiven (48 + 512) machine start := stack
+  have st : StackGiven (48 + 4608) machine start := stack
   have grant := Library.StackGiven.frame st (by decide) (by decide)
   have a0 := FrameSlots.grantAt grant 0 16 16 (by decide) (by decide) (by decide) (loc0 start)
   have a2 := FrameSlots.grantAt grant 16 16 8 (by decide) (by decide) (by decide) (loc2 start)
@@ -218,10 +218,10 @@ theorem prologue :
   exact ⟨u, (noFar onlyThese).passed .start log, here, snap⟩
 
 theorem enter {u : State} {pc target : BitVec 64} {w : StateSnap} {d : Nat}
-    (row : Library.Site accessPlan machine targets start pc target 512 w)
+    (row : Library.Site accessPlan machine targets start pc target 4608 w)
     (here : At machine pc u) (snap : atSnap start w u) :
     ∃ v, Library.Calls machine target u v ∧ PathCall.Entry machine target pc start w v ∧
-      Owed machine start (.at_ d) .call target 512 v := by
+      Owed machine start (.at_ d) .call target 4608 v := by
   obtain ⟨v, ent⟩ := Return.enter (t := w) (scope := fun _ => False) safe ready.det row.row
     ⟨(Run.refl machine u).toSysRun, here, ⟨.refl _, snap.2⟩⟩
   have ev : PathCall.Entry machine target pc start w v := .ofEntered (u := u) (scope := fun _ => False) (plan := accessPlan)
@@ -242,12 +242,12 @@ abbrev First (v : State) :=
 
 theorem source {v : State} (ev : First v) :
     ∃ xs : List (BitVec 8), xs.length = 4 ∧ Library.C.NoZero xs ∧
-      Library.C.Lent (own.bytes []) 512 v v.regs.gpr[0] (xs ++ [0#8]) := by
-  have clear : ∀ i < text.length, ¬ Library.Stack 560 start (arg 64 start 0 + BitVec.ofNat 64 i) := by
+      Library.C.Lent (own.bytes []) 4608 v v.regs.gpr[0] (xs ++ [0#8]) := by
+  have clear : ∀ i < text.length, ¬ Library.Stack 4656 start (arg 64 start 0 + BitVec.ofNat 64 i) := by
     rw [address]
     intro i hi
     change i < 5 at hi
-    change ¬ InFootX 7632#64 560 _
+    change ¬ InFootX 7632#64 4656 _
     rintro ⟨j, hj, e⟩
     have eq := congrArg BitVec.toNat e
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at eq
@@ -259,8 +259,8 @@ theorem source {v : State} (ev : First v) :
   rw [List.length_append] at len
   change 5 = xs.length + 1 at len
   have src := source_after_heap (own := own) (h := []) (out := saved)
-    (F := 48) (room := 512) lent (.ofWalks (.refl _)) (stack_at start)
-    (fun q _ _ _ => Library.outside_frame (room := 512) (entry_memory start).2 q)
+    (F := 48) (room := 4608) lent (.ofWalks (.refl _)) (stack_at start)
+    (fun q _ _ _ => Library.outside_frame (room := 4608) (entry_memory start).2 q)
     (fun _ h => h)
   refine ⟨xs, by omega, nz, ?_⟩
   have ptr : v.regs.gpr[0] = srcPtr start :=
@@ -276,7 +276,7 @@ theorem through_strlen :
       atSnap start w t ∧ w.g[0] = 4#64 ∧ w.sp = frameBase start ∧ w.V = saved.V := by
   obtain ⟨u, passed, here, snap⟩ := prologue
   have row := Library.Site.of (library := targets) (target := 0x100001c0#64) (i := 5)
-    (room := 512) (F := 48) laid safe (by decide +kernel) ⟨_, mov⟩ (by decide)
+    (room := 4608) (F := 48) laid safe (by decide +kernel) ⟨_, mov⟩ (by decide)
     stack (stack_at start) (by decide) (by decide) (by decide)
   obtain ⟨v, go, ev, _⟩ := enter (d := 0x100001c0) row here snap
   have link : v.regs.gpr[30] = 0x10000158#64 := ev.regs.link
@@ -318,7 +318,7 @@ theorem reaches :
   have prev := (noFar onlyThese).passed passed log
   have sp8 : (path1.out image w).sp = frameBase start := height
   have row := Library.Site.of (library := targets) (target := 0x10000210#64) (i := 8)
-    (room := 512) (F := 48) laid safe (by decide +kernel) (called 0x10000210 (by decide +kernel))
+    (room := 4608) (F := 48) laid safe (by decide +kernel) (called 0x10000210 (by decide +kernel))
     (by decide) stack sp8 (by decide) (by decide) (by decide)
   obtain ⟨v, go, ev, owed⟩ := enter (d := 0x10000210) row at8 snap8
   have five : arg 64 v 0 = 5#64 :=
@@ -333,11 +333,11 @@ theorem reaches :
     have eq : memory v (0x1100#64 + BitVec.ofNat 64 i) = w.V (0x1100#64 + BitVec.ofNat 64 i) :=
       ev.snap.2.2.2.2 _ low
     rw [eq, mem]
-    apply Library.outside_frame (room := 512) (entry_memory start).2
+    apply Library.outside_frame (room := 4608) (entry_memory start).2
     have clear : Clear own start := fun q hit => away _ List.mem_cons_self q hit
     exact fun hit => clear _ hit (.inr ⟨i, by omega, rfl⟩)
 
-theorem gives : header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) (fun _ _ => []) .fixed := by
+theorem gives : header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 4656) (fun _ _ => []) .fixed := by
   obtain ⟨h, v, came, described, five, fit⟩ := reaches
   refine ⟨0, accessPlan, machine, start, own, (), held, ready,
     malloc, (), .call, h, v, .reg 0, .c, 0x1100#64, came, described, rfl, ?_⟩
@@ -349,10 +349,10 @@ theorem gives : header.ExampleGives 1 ((), (), (), ()) allowed (fun _ _ => 560) 
 theorem both :
     ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (lib : Own)
       (hid : Hidden header.guard) (m : header.Held),
-      header.Ready allowed (fun _ _ => 560) (header.handed []) base plan E s lib hid m .fixed ∧
+      header.Ready allowed (fun _ _ => 4656) (header.handed []) base plan E s lib hid m .fixed ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet →
         a.Holds value header.caller base lib E s (header.code base :: header.reaches base)
-          (header.assumed.map (Assumption.far base lib s)) touch k) 0 header.assumed models) ∧
+          (header.fars base lib s) touch k) 0 header.assumed models) ∧
       ∃ a x how h v z al p, header.ComesTo models base E s lib 1 a x how h v ∧
         header.AsDescribed models base E lib h ∧ a.outside = .system (.gives z al) ∧
         (∃ t r, Returns a.outside E v t r lib h ∧ arg 64 t 0 = 0#64) ∧
@@ -362,7 +362,7 @@ theorem both :
   simp only [Header.sound, Bool.and_eq_true, and_assoc] at sound
   obtain ⟨_, _, _, _, _, _, _, _, _, _, assumed, _⟩ := sound
   obtain ⟨⟨fs, _⟩, ⟨fm, _⟩, ⟨fc, _⟩, rest⟩ := result.fair ()
-  exact both_answers header 1 models allowed (fun _ _ => 560) (fun _ _ => [])
+  exact both_answers header 1 models allowed (fun _ _ => 4656) (fun _ _ => [])
     (List.all_eq_true.mp assumed) ⟨fs, fm, fc, rest⟩ gives
 
 end CertiFFI.Card.Tests.CopyText.Gives

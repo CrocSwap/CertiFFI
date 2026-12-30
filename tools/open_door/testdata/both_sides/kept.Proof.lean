@@ -1,7 +1,8 @@
-import OpenDoor.kept.Memory
-import OpenDoor.start.Proof
-import OpenDoor.head.Proof
-noncomputable section
+module
+public import OpenDoor.kept.Memory
+public import OpenDoor.start.Proof
+public import OpenDoor.head.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.kept
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Sets `c.used` to zero-extended `x`, `c.limit` to 3, and returns the first element of `d` (or 0 if `n ≤ 0`). -/

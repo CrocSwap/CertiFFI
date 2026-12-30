@@ -130,7 +130,7 @@ theorem dealing_views_can {H : Header} {a : Assumption} {d : Described} {may : L
     ok_sound.2.1.1.1.1.1.1.1.1.1.1.1.1.2
   have h_lib : H.library = true :=
     List.any_eq_true.mpr ⟨a, member, by rw [said]; exact d_lib⟩
-  let b : Assumption := { a with outside := .quiet, says := .described d }
+  let b : Assumption := { a with outside := .system .none, says := .described d }
   let K : Header := { H with assumed := b :: H.assumed }
   have lib : K.library = H.library := by
     change (d.library || H.library) = H.library
@@ -138,8 +138,8 @@ theorem dealing_views_can {H : Header} {a : Assumption} {d : Described} {may : L
     rfl
   have good : Assumption.sound K b = true := by
     simp only [Assumption.sound, K, b, Assumption.everywhere, Says.results,
-      Bool.and_eq_true, beq_self_eq_true, Bool.true_or, true_and]
-    exact ⟨⟨ok_sound.1.1, trivial⟩,
+      Bool.and_eq_true, true_and]
+    exact ⟨⟨ok_sound.1.1, by simp [Says.library?, d_lib]⟩,
       ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨ok_sound.2.1.1.1.1.1.1.1.1.1.1.2, ok_sound.2.1.1.1.1.1.1.1.1.1.2⟩,
         ok_sound.2.1.1.1.1.1.1.1.1.2⟩, ok_sound.2.1.1.1.1.1.1.1.2⟩, ok_sound.2.1.1.1.1.1.1.2⟩,
         ok_sound.2.1.1.1.1.1.2⟩, ok_sound.2.1.1.1.1.2⟩, ok_sound.2.1.1.1.2⟩,
@@ -383,7 +383,7 @@ theorem both_told : BothTold := by
       have hb_h : own₁.bytes h = own.bytes h := (own₁_suf h (List.suffix_refl h)).1
       have hg_h : own₁.given h = own.given h := (own₁_suf h (List.suffix_refl h)).2
       have hblk_h : own₁.Block h = own.Block h := Following.block_eq hg_h
-      refine ⟨nd, places, ⟨bs, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+      refine ⟨nd, places, ⟨bs, ?_, ?_, ?_, ?_, ?_⟩, .ofWalks walk₂, ?_⟩
       · simp [bs, r₂, List.map_map]
         rfl
       · intro blk mblk
@@ -403,7 +403,7 @@ theorem both_told : BothTold := by
         rw [ite_eq_left rfl, hg_h]
       · intro y my ng
         rw [hblk_h]
-        exact ⟨.ofWalks walk₂, fun q blk _ => kept_may₂ y my ng q blk⟩
+        exact fun q blk _ => kept_may₂ y my ng q blk
     have fh₁ : FollowsHistory H models base E s own₁ (c₂ :: h) := by
       have hb_h : own.bytes h = own₁.bytes h := (own₁_suf h (List.suffix_refl h)).1.symm
       have hg_h : own.given h = own₁.given h := (own₁_suf h (List.suffix_refl h)).2.symm
@@ -423,6 +423,11 @@ theorem both_told : BothTold := by
     obtain ⟨own', he', hw', hsuf', hcomes', _, _, holds', htold'⟩ :=
       own_follows_steps H models base own₁ E s (c₂ :: h) sound fair ready.safe
         (fun a' ma' _ => ready.there a' ma') bound₁ ready.distinct (fun _ => tidy₁) err₁ fh₁
+        (fun c m b' hb => by
+          rcases List.mem_cons.mp m with rfl | m
+          · cases Option.some.inj (pick.get.symm.trans hb)
+            exact .of_blocks (.inr rfl)
+          · exact passed.called c m b' hb)
     have he'_own : own'.errno = own.errno := he'
     have hw'_eq : own'.whole = own.whole := funext fun q => propext (hw' q)
     have h_suf_c₂ : h <:+ c₂ :: h := List.suffix_cons c₂ h
@@ -442,7 +447,7 @@ theorem both_told : BothTold := by
     have leaves_eq : own'.leaves = own.leaves := by
       unfold Own.leaves
       rw [hw'_eq, he'_own]
-    have passed' : Passed (H.assumed.map (Assumption.far base own' s)) E s h u_pre :=
+    have passed' : Passed (H.fars base own' s) E s h u_pre :=
       passed.follows (List.suffix_refl h) fun c k' hck' b hget sys =>
         hcomes' c k' (List.IsSuffix.trans hck' h_suf_c₂) b hget sys
     have comes' : H.ComesTo models base E s own' k a x how h v :=
@@ -450,8 +455,8 @@ theorem both_told : BothTold := by
     have ans' : H.Answered models base E s own' h :=
       Header.Answered.congr (own := own) (own' := own') he'_own.symm hw'_eq.symm
         (fun k' hk' => ⟨(same_on_h k' hk').1.symm, (same_on_h k' hk').2.symm⟩) ans
-    have ans_none : ∃ t r, Returns a.outside E v t r own' h ∧ r.new = [] :=
-      htold' k a x pick nz how h v owed owes' may align rfl
+    have ans_none (stays : a.says.mayEnd = false) : ∃ t r, Returns a.outside E v t r own' h ∧ r.new = [] :=
+      htold' k a x pick nz how h v owed owes' stays may align rfl
     have ret₂' : Returns a.outside E v t₂ r₂ own' h :=
       ⟨ret₂, hcomes' c₂ h (List.suffix_refl _) a pick.get sys_a, trivial⟩
     have nonempty' : r₂.new ≠ [] ∨ r₂.gone ≠ [] ∧ a.says.NeverGives x := by
@@ -460,7 +465,7 @@ theorem both_told : BothTold := by
         exact List.map_eq_nil_iff.mp emp
       · exact .inr ⟨hgne, ng⟩
     exact ⟨base, plan, E, s, own', hid, m_held, ready.move he' hw'_eq hb'_0 hg'_0, holds',
-      a, x, how, h, v, comes', ans', ans_none, ⟨t₂, r₂, ret₂', nonempty'⟩⟩
+      a, x, how, h, v, comes', ans', by split <;> first | trivial | exact ans_none ‹_›, ⟨t₂, r₂, ret₂', nonempty'⟩⟩
 
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

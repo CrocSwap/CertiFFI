@@ -1,5 +1,6 @@
-import OpenDoor.sum_down_end.Memory
-noncomputable section
+module
+public import OpenDoor.sum_down_end.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.sum_down_end
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 

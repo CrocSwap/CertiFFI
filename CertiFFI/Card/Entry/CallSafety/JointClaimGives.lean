@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.JointClaimOwnGives
+import CertiFFI.Card.Entry.CallSafety.JointClaimFars
 /-! # The example of a function that asks for new memory
 `Header.ExampleGives` stands BESIDE the certificate; the claim itself doesn't change. The judge writes the statement, for each assumed function number `k` that hands out memory: in ONE call in which everything stands that the claim asks but the assumptions, our function comes to its call of number `k`, with all that it owes, and there a new block of the size asked for fits.
 Before this call only functions without system calls may have come back, and each of them answered as described. So a second malloc can't be shown this way.
@@ -46,7 +47,7 @@ structure Header.Ready (H : Header) (allowed : H.Seen → H.Held → Prop) (stac
 /-- Our function comes to its call of the assumed function `k`, `a`, with all that it owes, and begins it in `v`. -/
 def Header.ComesTo (H : Header) (models : Models H.assumed) (base : BitVec 64) (E : Env) (s : State) (own : Own) (k : Nat) (a : Assumption) (x : a.says.Model) (how : How) (h : History) (v : State) : Prop :=
   Picks H.assumed models k a x ∧ a.entry.start base s ≠ 0#64 ∧
-    (∃ d ∈ a.places how, Comes H.outside (H.assumed.map (Assumption.far base own s)) own E s a.entry how (base + BitVec.ofNat 64 d) (a.entry.start base s) h v) ∧
+    (∃ d ∈ a.places how, Comes H.outside (H.fars base own s) own E s a.entry how (base + BitVec.ofNat 64 d) (a.entry.start base s) h v) ∧
     Owed E s a.entry how (a.entry.start base s) a.room v ∧ (a.contract x H.caller base own h).Owes a.room E v
 
 /-- Only functions without system calls have come back so far. -/
@@ -70,18 +71,8 @@ def Header.ExampleGives (H : Header) (k : Nat) (models : Models H.assumed) (allo
 
 /-! ## From one memory of the library to another with the same start -/
 theorem Passed.other {H : Header} {base : BitVec 64} {E : Env} {s u : State} {own : Own} (own' : Own) {h : History}
-    (p : Passed (H.assumed.map (Assumption.far base own s)) E s h u) (quiet : H.QuietSoFar h) : Passed (H.assumed.map (Assumption.far base own' s)) E s h u := by
-  have inside : Inside (H.assumed.map (Assumption.far base own s)) = Inside (H.assumed.map (Assumption.far base own' s)) := by
-    funext x
-    have same : (∃ f ∈ H.assumed.map (Assumption.far base own s), x.regs._PC = f.target) = (∃ f ∈ H.assumed.map (Assumption.far base own' s), x.regs._PC = f.target) := by
-      apply propext
-      constructor <;>
-      · rintro ⟨f, mf, e⟩
-        obtain ⟨a, ma, rfl⟩ := List.mem_map.mp mf
-        exact ⟨_, List.mem_map.mpr ⟨a, ma, rfl⟩, e⟩
-    unfold Inside
-    rw [same, List.any_map, List.any_map]
-    rfl
+    (p : Passed (H.fars base own s) E s h u) (quiet : H.QuietSoFar h) : Passed (H.fars base own' s) E s h u := by
+  have inside := H.fars_inside base own own' s
   induction p with
   | start => exact .start
   | on _ w ih =>
@@ -90,9 +81,9 @@ theorem Passed.other {H : Header} {base : BitVec 64} {E : Env} {s u : State} {ow
   | @back h k f how u v t r _ hit ne place go ret ih =>
     obtain ⟨b, hb, q⟩ := quiet _ (List.mem_cons_self ..)
     have hb : H.assumed[k]? = some b := hb
-    rw [List.getElem?_map, hb] at hit
+    rw [Header.fars_get hb] at hit
     cases hit
-    refine .back (f := Assumption.far base own' s b) (ih fun c m => quiet c (List.mem_cons_of_mem _ m)) (by rw [List.getElem?_map, hb]; rfl) ne place go ?_
+    refine .back (f := Assumption.far base own' s b) (ih fun c m => quiet c (List.mem_cons_of_mem _ m)) (Header.fars_get hb) ne place go ?_
     simp only [Assumption.far, q] at ret ⊢
     exact ret
 
@@ -144,13 +135,14 @@ theorem Header.Ready.move {H : Header} {load : Load} {allowed : H.Seen → H.Hel
   · have t := r.heap.tidy
     exact ⟨⟨by rw [g]; exact t.pos, by rw [g]; exact t.one, by rw [g, b]; exact t.out, by rw [g]; exact t.apart⟩, by rw [g]; exact r.heap.given, r.heap.once, by rw [w]; exact r.heap.reach⟩
 
-theorem both_answers (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
+/-- For every header. An allocator with the word "or it does not come back" never answers NULL, so there only the new block is said to be possible. -/
+theorem new_answer (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
     (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleGives k models allowed stack handed load) :
     ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
       H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
-      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
       ∃ a x how h v z al p, H.ComesTo models base E s own k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧
-        (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
+        (match a.says.mayEnd with | false => ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64 | true => True) ∧
         ∃ t r n, Returns a.outside E v t r own h ∧ arg 64 t 0 = p ∧ own.New (⟨k, v, t, r⟩ :: h) (own.bytes h) (own.given h) t p (z.of v) n al := by
   obtain ⟨base, plan, E, s, own, hid, m, ready, a, x, how, h, v, z, al, p, ⟨pick, nz, ⟨d, md, u, passed, here, go, stays⟩, owed, owes⟩, described, out, fit⟩ := ex
   have quiet := described.quiet
@@ -178,7 +170,7 @@ theorem both_answers (H : Header) {load : Load} (k : Nat) (models : Models H.ass
   have leaves : own'.leaves = (own.calm own.comes).leaves := by
     unfold Own.leaves Own.calm
     rw [w, e]
-  have comes : Comes H.outside (H.assumed.map (Assumption.far base own' s)) own' E s a.entry how (base + BitVec.ofNat 64 d) (a.entry.start base s) h v :=
+  have comes : Comes H.outside (H.fars base own' s) own' E s a.entry how (base + BitVec.ofNat 64 d) (a.entry.start base s) h v :=
     ⟨u, passed.other own' quiet, here, go, by rw [leaves]; exact stays⟩
   obtain ⟨null, block⟩ := (answers k a x pick nz how h v owed owes').1 z al out
   obtain ⟨t, r, ret, at_⟩ := block p (by rw [bh, b, e]; exact fit)
@@ -191,5 +183,20 @@ theorem both_answers (H : Header) {load : Load} (k : Nat) (models : Models H.ass
   · have at' : arg 64 (⟨k, v, t, r⟩ : Call).back 0 = p := at_
     rw [at'] at new
     exact ⟨n, ret, at_, new⟩
+
+/-- Without the word both answers are possible: NULL, and the new block. -/
+theorem both_answers (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
+    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleGives k models allowed stack handed load)
+    (stays : (H.assumed.all fun a => !a.says.mayEnd) = true := by rfl) :
+    ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
+      H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
+      ∃ a x how h v z al p, H.ComesTo models base E s own k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧
+        (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
+        ∃ t r n, Returns a.outside E v t r own h ∧ arg 64 t 0 = p ∧ own.New (⟨k, v, t, r⟩ :: h) (own.bytes h) (own.given h) t p (z.of v) n al := by
+  obtain ⟨base, plan, E, s, own, hid, m, ready, holds, a, x, how, h, v, z, al, p, comes, described, out, null, rest⟩ := new_answer H k models allowed stack handed sound fair ex
+  have no : a.says.mayEnd = false := by simpa using List.all_eq_true.mp stays a (List.mem_of_getElem? comes.1.get)
+  rw [no] at null
+  exact ⟨base, plan, E, s, own, hid, m, ready, holds, a, x, how, h, v, z, al, p, comes, described, out, null, rest⟩
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

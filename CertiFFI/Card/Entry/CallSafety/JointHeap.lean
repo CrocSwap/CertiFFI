@@ -738,6 +738,8 @@ theorem ExtendsPlan.sure (ext : ExtendsPlan plan plan')
   | land l _ ih => exact .land ⟨by obtain ⟨rn, d, r⟩ := l.row; exact ⟨rn, d, r.imp (fun x => ⟨ext _ _ x.1, x.2⟩) fun x => ⟨ext _ _ x.1, x.2⟩⟩, l.step, l.there⟩ ih
   | far f x p g l d some _ ih => exact .far f x p g (fun e => ext.recorded (l e)) d some ih
   | last f p g l d x some all => exact .last f p g (fun e => ext.recorded (l e)) d x some all
+  | farEnd f y x p g l d _ ih => exact .farEnd f y x p g (fun e => ext.recorded (l e)) d ih
+  | lastEnd f y p g l d x all => exact .lastEnd f y p g (fun e => ext.recorded (l e)) d x all
 
 /-- A heap before or after one call. -/
 structure Heap where
@@ -795,7 +797,7 @@ def Heap.Allowed (L : Heap) (errno : BitVec 64) (c : Call) (m : Nat) : Outside �
     let old := arg 64 c.first r
     if arg 64 c.back 0 = 0 then
       let block := fun q => ∃ j, L.given old j ∧ Claim.bytes old j q
-      StaysFor block c.first c.back ∧ ∀ q, block q → (memory c.first q).isSome = true → memory c.back q = memory c.first q
+      StaysFor (fun q => ¬ L.bytes q ∨ Claim.bytes errno 4 q) c.first c.back ∧ ∀ q, block q → (memory c.first q).isSome = true → memory c.back q = memory c.first q
     else
       (L.put old).Fits errno c.back (z.of c.first) m al ∧
       ∀ j, L.given old j → ∀ i < min j (z.of c.first), (memory c.first (old + BitVec.ofNat 64 i)).isSome = true →
@@ -803,9 +805,10 @@ def Heap.Allowed (L : Heap) (errno : BitVec 64) (c : Call) (m : Nat) : Outside �
   | .system (.told may _) =>
     c.dealt.new = [] ∧ c.dealt.gone.Nodup ∧
     (∀ p ∈ c.dealt.gone, p ≠ 0#64 ∧ ∃ x ∈ may, x.address c.first = p) ∧
+    StaysFor (fun q => (¬ L.bytes q ∧ ¬ ∃ p ∈ c.dealt.gone, ∃ j, L.given p j ∧ Claim.bytes p j q) ∨ Claim.bytes errno 4 q) c.first c.back ∧
     ∀ x ∈ may, x.address c.first ∉ c.dealt.gone →
       let block := fun q => ∃ j, L.given (x.address c.first) j ∧ Claim.bytes (x.address c.first) j q
-      StaysFor block c.first c.back ∧ ∀ q, block q → (memory c.first q).isSome = true → memory c.back q = memory c.first q
+      ∀ q, block q → (memory c.first q).isSome = true → memory c.back q = memory c.first q
   | _ => True
 
 variable {start : Heap} {measure : History → Nat} {kind : Nat → Outside}

@@ -144,16 +144,18 @@ theorem goesOn_congr {o : Outside}
       exact ⟨b1, g1⟩
     | moves r z al =>
       rcases go with ⟨zero, s, st, mem⟩ | ⟨⟨m, nw⟩, cp⟩
-      · rw [block_eq hg] at st mem
+      · rw [hb, he] at st
+        rw [block_eq hg] at mem
         exact .inl ⟨zero, same_congr s, st, mem⟩
       · rw [hb, block_eq hg, hg] at nw
         rw [hg] at cp
         exact .inr ⟨⟨m, new_congr he hb' hg' nw⟩, cp⟩
     | told may align =>
-      obtain ⟨nd, places, ⟨bs, map_eq, nw⟩, kept⟩ := go
+      obtain ⟨nd, places, ⟨bs, map_eq, nw⟩, st, kept⟩ := go
       rw [hb, block_eq hg, hg] at nw
+      rw [hb, block_eq hg, he] at st
       rw [block_eq hg] at kept
-      exact ⟨nd, places, ⟨bs, map_eq, newAll_congr he hb' hg' nw⟩, kept⟩
+      exact ⟨nd, places, ⟨bs, map_eq, newAll_congr he hb' hg' nw⟩, st, kept⟩
 
 /-! ## Suffixes of `h` and the combined ledger -/
 
@@ -565,8 +567,7 @@ theorem goes_off {j : Nat} {a : Assumption} {b : Blocks} {v t : State} {r : Deal
   cases b with
   | told may align =>
     obtain ⟨e, nd, places, walk, preserved⟩ := record
-    refine ⟨nd, places, ⟨[], e.symm, ?_, ?_, ?_, ?_⟩, fun x mx _ =>
-      ⟨.ofWalks walk, fun q b _ => preserved (safe rfl) x mx q b⟩⟩
+    refine ⟨nd, places, ⟨[], e.symm, ?_, ?_, ?_, ?_⟩, .ofWalks walk, fun x mx _ q b _ => preserved (safe rfl) x mx q b⟩
     · simp
     · simp
     · simp [owner, step, PossibleReturn.update, PossibleReturn.reclaimList, Own.Block]
@@ -592,7 +593,7 @@ def back (H : Header) (models : Models H.assumed) (base : BitVec 64)
     (start : Own) (h : History) (E : Env) (s : State) (k : History) (v t : State) (r : Dealt) : Prop :=
   let own := owner H start h empty
   ∀ j a x, Picks H.assumed models j a x → ∀ b, a.outside = .system b →
-    v.regs._PC = a.entry.start base s → ∀ how,
+    v.regs._PC = a.entry.start base s → a.CalledFrom base v → ∀ how,
     Owed E s a.entry how (a.entry.start base s) a.room v →
     (a.contract x H.caller base own k).Owes a.room E v →
     Kept a.outside H.signs how (a.contract x H.caller base own k) E a.room v t own k ∧
@@ -608,8 +609,8 @@ def comes (H : Header) (models : Models H.assumed) (base : BitVec 64)
 end Following
 
 /-- Continuing a library memory past any `FollowsHistory` `h`.
-On every suffix of `h`, `own'` has the same `bytes` and `given` as `start`; on every system call of `h`, `own'.comes` allows the call's answer; everywhere else `own'` answers as in `own_exists` (including a return with `r.new = []` at every `.told` call). -/
-theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State) (h : History)
+On every suffix of `h`, `own'` has the same `bytes` and `given` as `start`; on every system call of `h`, `own'.comes` allows the call's answer; everywhere else `own'` answers as in `own_exists` (at every owed call of a function that comes back there is a return with `ReplyOK` and `RecordOK`: NULL from a function that hands out or moves a block, no new block from `.told`). -/
+theorem own_follows_replies (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State) (h : History)
     (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true)
     (fair : Each (fun a m => a.says.Fair m) H.assumed models)
     (safe : E.Safe)
@@ -619,7 +620,7 @@ theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVe
     (distinct : H.Distinct base s)
     (tidy : H.allocates = true → start.Tidy [])
     (err : ∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i))
-    (fh : FollowsHistory H models base E s start h) :
+    (fh : FollowsHistory H models base E s start h) (called : ∀ c ∈ h, ∀ b, H.assumed[c.number]? = some b → b.CalledFrom base c.first) :
     ∃ own : Own,
       own.errno = start.errno ∧
       (∀ q, own.whole q ↔ start.whole q) ∧
@@ -628,21 +629,21 @@ theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVe
       (H.allocates = false → own.Steady) ∧
       (∀ j a, H.assumed[j]? = some a → a.outside = .quiet → ∀ k v t r, own.GoesOn k ⟨j, v, t, r⟩ .quiet) ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s
-        (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
+        (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
       (∀ k a x, Picks H.assumed models k a x → a.entry.start base s ≠ 0#64 →
         ∀ how h' v, Owed E s a.entry how (a.entry.start base s) a.room v →
-          (a.contract x H.caller base own h').Owes a.room E v →
-          ∀ may align, a.outside = .system (.told may align) →
-            ∃ t r, Returns a.outside E v t r own h' ∧ r.new = []) := by
+          a.CalledFrom base v → (a.contract x H.caller base own h').Owes a.room E v → a.says.mayEnd = false →
+          ∀ b, a.outside = .system b →
+            ∃ t r, Returns a.outside E v t r own h' ∧ PossibleReturn.ReplyOK v t b ∧ PossibleReturn.RecordOK own h' v t r b) := by
   let rel := Following.comes H models base start h E s
   let own := Following.owner H start h rel
   let raw := Following.owner H start h Following.empty
   have default_return : ∀ k a x, Picks H.assumed models k a x → ∀ b, a.outside = .system b →
-      a.entry.start base s ≠ 0#64 → ∀ how h' v,
+      a.entry.start base s ≠ 0#64 → ∀ how h' v, a.CalledFrom base v →
       Owed E s a.entry how (a.entry.start base s) a.room v →
-      (a.contract x H.caller base own h').Owes a.room E v →
-      ∃ t r, Returns a.outside E v t r own h' ∧ PossibleReturn.RecordOK raw h' v t r b := by
-    intro k a x pick b eq there how h' v owed owes
+      (a.contract x H.caller base own h').Owes a.room E v → a.says.mayEnd = false →
+      ∃ t r, Returns a.outside E v t r own h' ∧ PossibleReturn.ReplyOK v t b ∧ PossibleReturn.RecordOK raw h' v t r b := by
+    intro k a x pick b eq there how h' v from_ owed owes stays
     have mem : a ∈ H.assumed := List.mem_of_getElem? pick.get
     have sys : a.outside ≠ .quiet := by rw [eq]; nofun
     have ce : a.contract x H.caller base own h' = a.contract x H.caller base raw h' :=
@@ -655,7 +656,7 @@ theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVe
           Kept a.outside H.signs how' (a.contract x H.caller base raw h') E a.room v t raw h' := by
       have get := fun how' o => PossibleReturn.one_record (own := raw) (h := h') (s := s) (v := v)
         PossibleReturn.plans H a x base how' mem (sound a mem) (fair.pick pick) safe eq
-        (Following.errno_all fh err h') o owes
+        (Following.errno_all fh err h') o owes stays
       by_cases call : ∃ how', how' ≠ .last ∧ Owed E s a.entry how' (a.entry.start base s) a.room v
       · obtain ⟨how', ne, o⟩ := call
         obtain ⟨t, r, ret, kept, ok, fit, recd⟩ := get how' o
@@ -665,11 +666,11 @@ theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVe
         obtain ⟨t, r, ret, kept, ok, fit, recd⟩ := get how owed
         exact ⟨t, r, ret, ok, recd, fit, fun how' o => by rw [last how' o, ← last how owed]; exact kept⟩
     obtain ⟨t, r, ret, ok, recd, fit, kept⟩ := can
-    refine ⟨t, r, ?_, recd⟩
+    refine ⟨t, r, ?_, ok, recd⟩
     rw [eq]
     refine ⟨ret, .inr ?_, by cases b <;> first | trivial | exact recd⟩
-    intro j a' y other b' eq' pc how' o _
-    have e : k = j := PossibleReturn.different distinct pick.get other.get there (owed.pc.symm.trans pc)
+    intro j a' y other b' eq' pc from' how' o _
+    have e : k = j := distinct.same sound pick.get other.get there (owed.pc.symm.trans pc) from_ from'
     subst j
     cases pick.same other
     have eb := Outside.system.inj (eq.symm.trans eq')
@@ -688,7 +689,8 @@ theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVe
       | quiet => exact absurd e sys
       | system b => exact ⟨b, rfl⟩
     refine ⟨(code a mem sys there).1, (code a mem sys there).2, ?_⟩
-    intro how d _ h' v _ owed owes _
+    intro how d md h' v comes_ owed owes _
+    have from_ : a.CalledFrom base v := .of_comes md comes_
     have ce : a.contract x H.caller base own h' = a.contract x H.caller base raw h' :=
       Following.contract a x H.caller base H start h rel h'
     have each : ∀ t r, Returns a.outside E v t r own h' →
@@ -716,13 +718,13 @@ theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVe
         have hback : Following.back H models base start h E s h' v t r := by
           rcases ret.2.1 with ⟨c₀, hc₀, rfl, rfl, rfl, _⟩ | bk
           · obtain ⟨b₀, _, pick₀, ⟨how₀, owed₀⟩, _, _, _⟩ := Following.followsHistory_step fh hc₀
-            have e : k = c₀.number := PossibleReturn.different distinct pick.get pick₀.get there (owed.pc.symm.trans owed₀.pc)
+            have e : k = c₀.number := distinct.same sound pick.get pick₀.get there (owed.pc.symm.trans owed₀.pc) from_ (called c₀ (hc₀.subset List.mem_cons_self) b₀ pick₀.get)
             have ceq : c' = c₀ := by cases c₀; dsimp at e ⊢; subst e; rfl
             rw [ceq] at hs
             exact absurd hc₀ hs
           · exact bk
         have owes_raw : (a.contract x H.caller base raw h').Owes a.room E v := ce ▸ owes
-        obtain ⟨kept_r, ok, recd, fits_r⟩ := hback k a x pick b eq owed.pc how owed owes_raw
+        obtain ⟨kept_r, ok, recd, fits_r⟩ := hback k a x pick b eq owed.pc from_ how owed owes_raw
         refine ⟨?_, ?_, ?_⟩
         · rw [ce]
           exact Following.transfer eq kept_r
@@ -735,13 +737,46 @@ theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVe
           rw [eq] at told ⊢
           cases b <;> first | rfl | cases told
         · exact Following.fits_congr (own₁ := raw) (own₂ := own) rfl rfl fits_r
-    obtain ⟨t, r, ret, _⟩ := default_return k a x pick b eq there how h' v owed owes
-    refine ⟨⟨⟨t, r, ret⟩, fun t' r' ret' => (each t' r' ret').1⟩, fun t' r' ret' => ?_⟩
+    refine ⟨Answers.of (fun stays => (default_return k a x pick b eq there how h' v from_ owed owes stays).imp fun _ => .imp fun _ => And.left) fun t' r' ret' => (each t' r' ret').1, fun t' r' ret' => ?_⟩
     rw [Nat.zero_add]
     exact ⟨(each t' r' ret').2.1, (each t' r' ret').2.2⟩
-  · intro k a x pick there how h' v owed owes may align eq
-    obtain ⟨t, r, ret, recd⟩ := default_return k a x pick (.told may align) eq there how h' v owed owes
-    exact ⟨t, r, ret, recd.1⟩
+  · intro k a x pick there how h' v owed from_ owes stays b eq
+    obtain ⟨t, r, ret, ok, recd⟩ := default_return k a x pick b eq there how h' v from_ owed owes stays
+    exact ⟨t, r, ret, ok, by cases b <;> exact recd⟩
+
+/-- Continuing a library memory past any `FollowsHistory` `h`.
+On every suffix of `h`, `own'` has the same `bytes` and `given` as `start`; on every system call of `h`, `own'.comes` allows the call's answer; everywhere else `own'` answers as in `own_exists` (including a return with `r.new = []` at every `.told` call of a function that comes back). -/
+theorem own_follows_steps (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State) (h : History)
+    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true)
+    (fair : Each (fun a m => a.says.Fair m) H.assumed models)
+    (safe : E.Safe)
+    (code : ∀ a ∈ H.assumed, a.outside ≠ .quiet → a.entry.start base s ≠ 0#64 →
+      (∃ i, E.code (a.entry.start base s) i) ∧ (a.entry.pointer = true → Through.Apart (a.entry.start base s) (H.code base :: H.reaches base)))
+    (bound : Bounded H start)
+    (distinct : H.Distinct base s)
+    (tidy : H.allocates = true → start.Tidy [])
+    (err : ∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i))
+    (fh : FollowsHistory H models base E s start h) (called : ∀ c ∈ h, ∀ b, H.assumed[c.number]? = some b → b.CalledFrom base c.first) :
+    ∃ own : Own,
+      own.errno = start.errno ∧
+      (∀ q, own.whole q ↔ start.whole q) ∧
+      (∀ k, k <:+ h → (∀ q, own.bytes k q ↔ start.bytes k q) ∧ ∀ p m, own.given k p m ↔ start.given k p m) ∧
+      (∀ c k, (c :: k) <:+ h → ∀ b, H.assumed[c.number]? = some b → b.outside ≠ .quiet → own.comes k c.first c.back c.dealt) ∧
+      (H.allocates = false → own.Steady) ∧
+      (∀ j a, H.assumed[j]? = some a → a.outside = .quiet → ∀ k v t r, own.GoesOn k ⟨j, v, t, r⟩ .quiet) ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s
+        (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
+      (∀ k a x, Picks H.assumed models k a x → a.entry.start base s ≠ 0#64 →
+        ∀ how h' v, Owed E s a.entry how (a.entry.start base s) a.room v →
+          (a.contract x H.caller base own h').Owes a.room E v → a.says.mayEnd = false →
+          ∀ may align, a.outside = .system (.told may align) →
+            ∃ t r, Returns a.outside E v t r own h' ∧ r.new = []) := by
+  obtain ⟨own, h1, h2, h3, h4, h5, h6, h7, h8⟩ :=
+    own_follows_replies H models base start E s h sound fair safe code bound distinct tidy err fh called
+  refine ⟨own, h1, h2, h3, h4, h5, h6, h7, ?_⟩
+  intro k a x pick there how h' v owed owes stays may align eq
+  obtain ⟨t, r, ret, _, recd⟩ := h8 k a x pick there how h' v owed (.of_blocks (.inr (by rw [eq]; rfl))) owes stays _ eq
+  exact ⟨t, r, ret, recd.1⟩
 
 /-- A library memory can be continued past an answered history `h`. -/
 theorem own_follows (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State) (h : History)
@@ -754,7 +789,7 @@ theorem own_follows (H : Header) (models : Models H.assumed) (base : BitVec 64) 
     (distinct : H.Distinct base s)
     (tidy : H.allocates = true → start.Tidy [])
     (err : ∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i))
-    (ans : H.Answered models base E s start h) :
+    (ans : H.Answered models base E s start h) (called : ∀ c ∈ h, ∀ b, H.assumed[c.number]? = some b → b.CalledFrom base c.first) :
     ∃ own : Own,
       own.errno = start.errno ∧
       (∀ q, own.whole q ↔ start.whole q) ∧
@@ -763,30 +798,49 @@ theorem own_follows (H : Header) (models : Models H.assumed) (base : BitVec 64) 
       (H.allocates = false → own.Steady) ∧
       (∀ j a, H.assumed[j]? = some a → a.outside = .quiet → ∀ k v t r, own.GoesOn k ⟨j, v, t, r⟩ .quiet) ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s
-        (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) := by
+        (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) := by
   obtain ⟨own, h1, h2, h3, h4, h5, h6, h7, _⟩ :=
-    own_follows_steps H models base start E s h sound fair safe code bound distinct tidy err ans.followsHistory
+    own_follows_steps H models base start E s h sound fair safe code bound distinct tidy err ans.followsHistory called
   exact ⟨own, h1, h2, h3, h4, h5, h6, h7⟩
+
+/-- `Passed` says of every call of the history from which place it came. -/
+theorem Passed.called {H : Header} {base : BitVec 64} {E : Env} {s u : State} {own : Own} {h : History} (p : Passed (H.fars base own s) E s h u) :
+    ∀ c ∈ h, ∀ b, H.assumed[c.number]? = some b → b.CalledFrom base c.first := by
+  induction p with
+  | start => intro c m; cases m
+  | on _ _ ih => exact ih
+  | @back h k f how u v t r before hit _ place goes _ ih =>
+    intro c m b hb
+    rcases List.mem_cons.mp m with rfl | m
+    · have e : f = b.far base own s := by
+        rw [Header.fars_get hb] at hit
+        exact (Option.some.inj hit).symm
+      subst e
+      obtain ⟨d, md, e⟩ := List.mem_map.mp place
+      intro only
+      simp only [Assumption.onlyCalled, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_iff] at only
+      obtain ⟨⟨⟨⟨⟨named, _⟩, inner⟩, jumps⟩, _⟩, _⟩ := only
+      cases how with
+      | inner => rw [Assumption.places, inner] at md; cases md
+      | last => rw [Assumption.places, jumps] at md; cases md
+      | call =>
+        simp only [Assumption.far] at goes
+        cases z : b.entry with
+        | behind p => rw [z] at named; cases named
+        | behindVar p => rw [z] at named; cases named
+        | at_ p =>
+          rw [z] at goes
+          exact ⟨d, md, by rw [goes.link, ← e]⟩
+    · exact ih c m b hb
 
 /-! ## Transferring `Passed` and `Header.Answered` along `h` -/
 
 theorem Passed.follows {H : Header} {base : BitVec 64} {E : Env} {s u : State} {own own' : Own} {h h' : History}
-    (p : Passed (H.assumed.map (Assumption.far base own s)) E s h' u)
+    (p : Passed (H.fars base own s) E s h' u)
     (hs : h' <:+ h)
     (comes : ∀ c k, (c :: k) <:+ h → ∀ b, H.assumed[c.number]? = some b → b.outside ≠ .quiet → own'.comes k c.first c.back c.dealt) :
-    Passed (H.assumed.map (Assumption.far base own' s)) E s h' u := by
-  have inside : Inside (H.assumed.map (Assumption.far base own s)) = Inside (H.assumed.map (Assumption.far base own' s)) := by
-    funext x
-    have same : (∃ f ∈ H.assumed.map (Assumption.far base own s), x.regs._PC = f.target) =
-        (∃ f ∈ H.assumed.map (Assumption.far base own' s), x.regs._PC = f.target) := by
-      apply propext
-      constructor <;>
-      · rintro ⟨f, mf, e⟩
-        obtain ⟨a, ma, rfl⟩ := List.mem_map.mp mf
-        exact ⟨_, List.mem_map.mpr ⟨a, ma, rfl⟩, e⟩
-    unfold Inside
-    rw [same, List.any_map, List.any_map]
-    rfl
+    Passed (H.fars base own' s) E s h' u := by
+  have inside := H.fars_inside base own own' s
   induction p with
   | start => exact .start
   | on _ w ih =>
@@ -794,22 +848,17 @@ theorem Passed.follows {H : Header} {base : BitVec 64} {E : Env} {s u : State} {
     exact .on (ih hs) w
   | @back k j f how u v t r _ hit ne place go ret ih =>
     have hsk : k <:+ h := List.IsSuffix.trans (List.suffix_cons _ _) hs
-    rw [List.getElem?_map] at hit
-    cases hget : H.assumed[j]? with
-    | none => rw [hget] at hit; cases hit
-    | some b =>
-      rw [hget] at hit
-      cases hit
-      refine .back (f := Assumption.far base own' s b) (ih hsk) (by rw [List.getElem?_map, hget]; rfl) ne place go ?_
-      simp only [Assumption.far] at ret ⊢
-      cases eq : b.outside with
-      | quiet =>
-        rw [eq] at ret
-        exact ret
-      | system blk =>
-        rw [eq] at ret
-        refine ⟨ret.1, ?_, ret.2.2⟩
-        exact comes ⟨j, v, t, r⟩ k hs b hget (by rw [eq]; nofun)
+    obtain ⟨b, hget, rfl⟩ := Header.fars_called hit place
+    refine .back (f := Assumption.far base own' s b) (ih hsk) (Header.fars_get hget) ne place go ?_
+    simp only [Assumption.far] at ret ⊢
+    cases eq : b.outside with
+    | quiet =>
+      rw [eq] at ret
+      exact ret
+    | system blk =>
+      rw [eq] at ret
+      refine ⟨ret.1, ?_, ret.2.2⟩
+      exact comes ⟨j, v, t, r⟩ k hs b hget (by rw [eq]; nofun)
 
 theorem Header.Answered.congr {H : Header} {models : Models H.assumed} {base : BitVec 64} {E : Env} {s : State}
     {own own' : Own} {h : History}

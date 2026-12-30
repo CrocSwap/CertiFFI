@@ -1,6 +1,7 @@
-import OpenDoor.opened.Memory
-import OpenDoor.start.Proof
-noncomputable section
+module
+public import OpenDoor.opened.Memory
+public import OpenDoor.start.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.opened
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `used` is 0 afterwards, as in the local. The result is `v`, the local's limit, and the caller's limit. -/

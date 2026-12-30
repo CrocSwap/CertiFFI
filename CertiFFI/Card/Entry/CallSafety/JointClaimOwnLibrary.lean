@@ -88,7 +88,8 @@ theorem realize {e : Entry} {how : How} {target : BitVec 64}
     exact congrArg (paint v) eq
 
 
-def Plans : Prop := ∀ (f : Known) (own : Own) (h : History) (room : Nat) (E : Env) (v : State),
+/-- For each function of the list that comes back; an allocator with the word "or it does not come back" never answers NULL, so it has no such plan. -/
+def Plans : Prop := ∀ (f : Known), Says.mayEnd (.library f) = false → ∀ (own : Own) (h : History) (room : Nat) (E : Env) (v : State),
   (∀ i < 4, own.bytes h (own.errno + BitVec.ofNat 64 i)) →
   (f.contract own h).Owes room E v → Plan (f.contract own h) f.blocks E v
 
@@ -127,15 +128,16 @@ theorem place_of_pointer {d : Described} {m : d.Input} {x : Place} {p : BitVec 6
     split at eq
     · contradiction
     · exact (Prod.mk.inj (List.cons.inj eq).1).1.symm
-  | belowSP _ | before _ _ | after _ _ => cases valid
+  | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases valid
 
+/-- Only for a function that comes back: `stays`. -/
 theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)
     (base : BitVec 64) (how : How) (mem : a ∈ H.assumed)
     (sound : Assumption.sound H a = true) (fair : a.says.Fair x)
     (safe : E.Safe) (sys : a.outside = .system b)
     (err : ∀ i < 4, own.bytes h (own.errno + BitVec.ofNat 64 i))
     (o : Owed E s a.entry how (a.entry.start base s) a.room v)
-    (due : (a.contract x H.caller base own h).Owes a.room E v) :
+    (due : (a.contract x H.caller base own h).Owes a.room E v) (stays : a.says.mayEnd = false) :
     ∃ t r, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
       Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧ ReplyOK v t b ∧
       a.says.Fits base own h v t r x ∧ RecordOK own h v t r b := by
@@ -144,7 +146,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
   subst out
   cases says with
   | described d =>
-    obtain ⟨t, ret, kept⟩ := never_contradicts H _ x base own E s v how h mem sound rfl fair safe o due
+    obtain ⟨t, ret, kept⟩ := never_contradicts H _ x base own E s v how h mem sound rfl fair safe o due stays
     refine ⟨t, .none, ret, kept, ?_, trivial, ?_⟩
     · cases b with
       | none | takes => trivial
@@ -163,7 +165,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
       subst more
       let a : Assumption := ⟨e,room,cs,js,ins,ks,.system (.told may align),.dealing d may⟩
       obtain ⟨g,z,W,r,n,view,deal,unchanged⟩ :=
-        dealing_views (a := a) (x := x) (d := d) (may := may) mem sound rfl fair due.1
+        dealing_views (a := a) (x := x) (d := d) (may := may) mem sound rfl fair due.1 stays
       obtain ⟨t,u⟩ := state_can safe o view.writable (g := g) view.saved (some z)
       have low : t.regs._Z[0].extractLsb' 0 64 = z := by simpa [lane] using u.v0
       have fits := deal t u.regs low u.mem
@@ -191,7 +193,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
       subst r
       have bad := List.all_eq_true.mp all 0 hr
       cases bad
-    obtain ⟨x0, W, writes, allowed, gives⟩ := plans f own h room E v err due.1
+    obtain ⟨x0, W, writes, allowed, gives⟩ := plans f stays own h room E v err due.1
     let g := v.regs.gpr.set 0 x0
     have high : PreservesHigh v g := by
       intro j hj ge
@@ -209,7 +211,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
     · have good : f.sound = true := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp facts.2).1).1).1
       rw [← blocks]
       cases f with
-      | allocator does zeros => cases does <;> first | rfl | (simp [Known.sound] at good)
+      | allocator does zeros _ => cases does <;> first | rfl | (simp [Known.sound] at good)
       | _ => rfl
 
 
@@ -219,10 +221,10 @@ theorem one (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)
     (safe : E.Safe) (sys : a.outside = .system b)
     (err : ∀ i < 4, own.bytes h (own.errno + BitVec.ofNat 64 i))
     (o : Owed E s a.entry how (a.entry.start base s) a.room v)
-    (due : (a.contract x H.caller base own h).Owes a.room E v) :
+    (due : (a.contract x H.caller base own h).Owes a.room E v) (stays : a.says.mayEnd = false) :
     ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
       Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧ ReplyOK v t b := by
-  obtain ⟨t,_,ret,kept,ok,_⟩ := one_record plans H a x base how mem sound fair safe sys err o due
+  obtain ⟨t,_,ret,kept,ok,_⟩ := one_record plans H a x base how mem sound fair safe sys err o due stays
   exact ⟨t,ret,kept,ok⟩
 
 theorem calloc : Plan (Known.calloc.contract own h) Known.calloc.blocks E v :=
@@ -362,10 +364,11 @@ theorem memset (due : (Library.C.memset L).Owes room E v) :
     fun t eq mem _ _ => ⟨⟨eq, result t mem⟩, trivial⟩⟩
 
 theorem plans : Plans := by
-  intro f own h room E v err due
+  intro f stays own h room E v err due
   cases f with
   | malloc => exact malloc
-  | allocator b zeros =>
+  | allocator b zeros e =>
+    obtain rfl : e = false := stays
     apply unchanged 0
     intro t eq mem walk
     refine ⟨fun _ => .inl eq, ?_⟩

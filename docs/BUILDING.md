@@ -34,9 +34,10 @@ We have built everything from nothing on two rented servers with Ubuntu 24.04 an
 Xeon 8488C and 48 virtual cores `lake build` took about 43 minutes. With an Arm Neoverse-V2, on 72 cores and beside
 other work, it took about 65 minutes. With 16 cores of the same kind and nothing else running, it took 65 to 67 minutes
 in four runs. The Lean source files, also the generated ones, were the same as on our GB10, byte for byte. The compiled
-`.olean` files were the same on both servers. Some side files, such as `.olean.private`, can differ from build to build.
-On both servers the tool then passed the example `token_len` of the [guide](MATRIX.md) and refused a wrong model of it.
-We have not tried AMD, macOS or Windows.
+`.olean` files were the same on both servers. In a folder with another path a few of them can differ, because they
+contain the path of the folder in which they were built. Some side files, such as `.olean.private`, can differ from
+build to build, too; we have not looked into the reason. On both servers the tool then passed the example `token_len`
+of the [guide](MATRIX.md) and refused a wrong model of it. We have not tried AMD, macOS or Windows.
 
 ## What you need
 
@@ -45,7 +46,7 @@ We have not tried AMD, macOS or Windows.
   curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
   export PATH="$HOME/.elan/bin:$PATH"
   ```
-- **Git**, **`curl`** and **Python 3.11 or later**.
+- **Git**, **`curl`** and **Python 3.12 or later**.
 - **Compilers and binary tools:** `build-essential`, `clang`, GNU binutils and `dpkg-dev` on Ubuntu.
   On an x86-64 computer also `binutils-aarch64-linux-gnu`.
 - **16 GB of memory** and **about 40 GB of disk**, including Lean, the other two projects and downloaded inputs. Many

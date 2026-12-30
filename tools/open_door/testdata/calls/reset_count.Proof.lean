@@ -1,6 +1,7 @@
-import OpenDoor.reset_count.Memory
-import OpenDoor.zero_count.Proof
-noncomputable section
+module
+public import OpenDoor.reset_count.Memory
+public import OpenDoor.zero_count.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.reset_count
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `n` and `last` are 0 afterwards, `id` stays. -/

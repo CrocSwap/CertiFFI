@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """What the author of a proof sees of the ways through a function, and what is refused. Without Lean: whether Lean accepts the proofs in the
 text is not shown here."""
+import contextlib
+import io
+import sys
 import pathlib
 import re
 import tempfile
 import unittest
+from unittest import mock
 
 from tools.open_door import check, memory, memory_ways
 from tools.open_door.test_check import laid
@@ -3265,6 +3269,25 @@ class CallThatNeverHappens(unittest.TestCase):
         words = {"f": [0xb9400001, 0x34000061, 0xb9400400, 0x94000003, 0x94000001], "panic": [RET], "other": [RET]}
         with self.assertRaisesRegex(SystemExit, "f calls other, too: .* or give --never other"):
             self.text(["panic"], words)
+
+    def test_a_file_that_is_loaded_at_any_address(self):
+        # The command itself: it looks at the addresses in the code before it writes ways, and that refusal advises --never.
+        from tools.open_door import test_shifted
+        with tempfile.TemporaryDirectory() as folder:
+            elf, source = pathlib.Path(folder) / "f.so", pathlib.Path(folder) / "mem.txt"
+            elf.write_bytes(test_shifted.program([0x10000000, RET]))         # adr x0, .
+            source.write_text(self.SOURCE.replace("returns U32 @ x0", "returns U32 @ x0 anywhere"), encoding="utf-8")
+            def said(*more):
+                argv = ["memory", "--function", "f", "--memory", str(source), "--out", folder, "--elf", str(elf), *more]
+                with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stop:
+                    memory.main()
+                return str(stop.exception)
+            first = said("--never", "panic")
+            advice = "an option must name it. If only calls that your claim leaves out need it, name what they call with --never"
+            with mock.patch("tools.open_door.listing.describe", side_effect=ValueError(advice)):
+                second = said()
+        self.assertTrue(first.startswith("ERROR: --never together with a file that is loaded at any address is not supported yet. Leave out --elf"), first)
+        self.assertIn(advice + ". But this command does not take --never for such a file yet. Leave out --elf", second)
 
 
 class LongValueTests(unittest.TestCase):

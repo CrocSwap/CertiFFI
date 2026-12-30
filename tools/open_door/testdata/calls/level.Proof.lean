@@ -1,5 +1,6 @@
-import OpenDoor.level.Memory
-noncomputable section
+module
+public import OpenDoor.level.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.level
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- All eight elements become `x`. -/

@@ -9,7 +9,7 @@ noncomputable section
 namespace CertiFFI.Card.Tests.DropPairStub
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Joint
 set_option autoImplicit false
-def free : Assumption := { entry := .at_ 0x4f0, room := 512, calls := [0x604, 0x60c], outside := .system (.takes 0), says := .library .free }
+def free : Assumption := { entry := .at_ 0x4f0, room := 4608, calls := [0x604, 0x60c], outside := .system (.takes 0), says := .library .free }
 /-- x0: a pair; its first 8 bytes are the address of the text, or NULL. -/
 abbrev header : Header :=
   { code, blocks := [⟨.reg 0, 16, 8, [⟨0, 8, 1, []⟩], .read, false, false⟩], assumed := [free], free18 := true, kept := 18, answer := .void }
@@ -22,8 +22,8 @@ def ending (gone : List (BitVec 64)) : End header := .returns ⟨(), (), ⟨((),
 /-- Both blocks were given back. -/
 def value (x : header.Seen) (m : header.Held) : End header := ending (x.x 0 :: if text m = 0#64 then [] else [text m])
 def Statement (v : header.Seen → header.Held → End header) : Prop :=
-  CertifiedJoint header (Choice := Unit) .anywhere .back (fun _ => ((), ())) [] [] (fun _ _ => True) (fun _ _ => 544) 544 none (fun _ => exactly v) (handedAt header places)
-theorem header_sound : header.sound 544 = true := by decide +kernel
+  CertifiedJoint header (Choice := Unit) .anywhere .back (fun _ => ((), ())) [] [] (fun _ _ => True) (fun _ _ => 4640) 4640 none (fun _ => exactly v) (handedAt header places)
+theorem header_sound : header.sound 4640 = true := by decide +kernel
 theorem places_sound : handedSound header.blocks places = true := by decide +kernel
 theorem handed_same {x : header.Seen} {m : header.Held} (nz : x.x 0 ≠ 0#64) : handedAt header places x m = handed x m := by
   have field : pointerIn header.blocks x.x m.blocks (.stored (.reg 0) 0) = some (text m) := by
@@ -52,7 +52,7 @@ abbrev pair (s : State) := arg 64 s 0
 abbrev blocks (s : State) (m : header.Held) := handed (header.seen s) m
 abbrev calls (base : BitVec 64) (s : State) (own : Own) := [Assumption.far base own s free]
 abbrev touch (base : BitVec 64) (s : State) (m : header.Held) :=
-  header.scope (header.allAreas base s () 544 m ++ []) (blocks s m)
+  header.scope (header.allAreas base s () 4640 m ++ []) (blocks s m)
 
 variable {E : Env} {s : State} {m : header.Held} {own : Own} {plan : AccessPlan} {base : BitVec 64}
 /-- Where the stub of `free` stands, for this load address. -/
@@ -220,16 +220,16 @@ theorem entry_memory (s : State) (m : header.Held) :
   exact FrameSlots.effect (fun _ _ => rfl) (by decide) (by decide) (loc0 s) _
 
 theorem Slots.after {out w : StateSnap} {changes : BitVec 64 → Prop}
-    (h : Slots s out.V) (after : AfterHeap 512 out changes w) (sp : out.sp = frameBase s)
+    (h : Slots s out.V) (after : AfterHeap 4608 out changes w) (sp : out.sp = frameBase s)
     (grant : ByteBudget E s (frameBase s) 32)
     (clear : ∀ q, changes q → ¬ InFootX (frameBase s) 32 q) : Slots s w.V :=
   ⟨after.slot sp grant (by decide) clear (by decide) h.fp,
    after.slot sp grant (by decide) clear (by decide) h.lr,
    after.slot sp grant (by decide) clear (by decide) h.x19⟩
 
-def Clear (own : Own) (s : State) := ∀ q, Library.Stack (32 + 512) s q → ¬ own.whole q
+def Clear (own : Own) (s : State) := ∀ q, Library.Stack (32 + 4608) s q → ¬ own.whole q
 
-theorem stack_clear (away : AwayOr own 544 s (blocks s m) (header.allAreas base s () 544 m)) :
+theorem stack_clear (away : AwayOr own 4640 s (blocks s m) (header.allAreas base s () 4640 m)) :
     Clear own s := fun q hit => away.1 _ List.mem_cons_self q hit
 
 theorem stack_scope (clear : Clear own s) (l : own.Accounted [] (blocks s m))
@@ -238,8 +238,8 @@ theorem stack_scope (clear : Clear own s) (l : own.Accounted [] (blocks s m))
     CertiFFI.Card.Interrupt.SpanAt (touch base s m h) p n a := by
   refine ⟨span.low, span.aligned, ?_⟩
   intro i hi
-  have hit := Library.frame_stack (s := s) (F := 32) (room := 512) (span.covers i hi)
-  refine .inl ⟨⟨⟨true, below s 544, 544⟩, List.mem_append_left _ List.mem_cons_self, hit⟩, ?_⟩
+  have hit := Library.frame_stack (s := s) (F := 32) (room := 4608) (span.covers i hi)
+  refine .inl ⟨⟨⟨true, below s 4640, 4640⟩, List.mem_append_left _ List.mem_cons_self, hit⟩, ?_⟩
   rintro ⟨b, mb, x⟩
   obtain ⟨j, le, _, _, whole⟩ := l.given b mb
   exact clear _ hit (whole _ (heap_prefix le x))
@@ -265,12 +265,12 @@ theorem read_pair (clear : Clear own s) (l : own.Accounted [] (blocks s m))
   obtain ⟨j, le, _, _, whole⟩ := l.given _ pair_mem
   have whole' := whole _ (heap_prefix le (q := pair s + BitVec.ofNat 64 i)
     ⟨i, by show i < 16; omega, rfl⟩)
-  exact (Library.outside_frame (room := 512) (entry_memory s m).2 _
+  exact (Library.outside_frame (room := 4608) (entry_memory s m).2 _
     (fun h => clear _ h whole')).trans (view i hi)
 
 def OutsideFrame (own : Own) (s : State) (V : Bytes) : Prop :=
   ∀ q, KitMem.Untagged q → (memory s q).isSome = true → ¬ own.whole q →
-    ¬ Library.Stack (32 + 512) s q → V q = memory s q
+    ¬ Library.Stack (32 + 4608) s q → V q = memory s q
 
 structure SavedFrame (own : Own) (s : State) (w : StateSnap) : Prop where
   sp : w.sp = frameBase s
@@ -281,7 +281,7 @@ structure SavedFrame (own : Own) (s : State) (w : StateSnap) : Prop where
 theorem saved_entry (own : Own) (s : State) (m : header.Held) :
     SavedFrame own s (entryOut base s m) :=
   ⟨stack_at s m, (entry_regs s m).2.2, (entry_memory s m).1,
-    fun q _ _ _ => Library.outside_frame (room := 512) (entry_memory s m).2 q⟩
+    fun q _ _ _ => Library.outside_frame (room := 4608) (entry_memory s m).2 q⟩
 
 theorem SavedFrame.copy {w : StateSnap} (a : SavedFrame own s w) :
     SavedFrame own s (path1.out (image base) w) := by
@@ -297,7 +297,7 @@ abbrev FreeHolds (base : BitVec 64) (own : Own) (E : Env) (s : State) (m : heade
 theorem free_call {origin : State} {h : History} {w : StateSnap} {Done : History → State → Prop}
     {pc x : BitVec 64} {offset : Nat}
     (low_ : base.toNat < 2^54) (good : E.Safe) (det : CodeDet E.code) (assume : FreeHolds base own E s m)
-    (site : Library.Site plan E [stub base] s pc (stub base) 512 w)
+    (site : Library.Site plan E [stub base] s pc (stub base) 4608 w)
     (place : offset ∈ free.calls) (atPC : pc = base + BitVec.ofNat 64 offset)
     (clear : Clear own s) (grant : ByteBudget E s (frameBase s) 32)
     (frame : SavedFrame own s w) (tidy : own.Tidy h) (within : own.Within h)
@@ -334,7 +334,7 @@ theorem free_call {origin : State} {h : History} {w : StateSnap} {Done : History
     intro j hj lo hi
     exact (after.saved j hj (by omega) (by omega)).trans (frame.saved j hj lo hi)
 
-theorem works_written (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint header ((), ()) base (fun _ _ => True) (fun _ _ => 544) none
+theorem works_written (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint header ((), ()) base (fun _ _ => True) (fun _ _ => 4640) none
     (exactly value) handed := by
   refine ⟨nofun, ?_⟩
   intro plan E s l good det start own hid m hs prem
@@ -345,7 +345,7 @@ theorem works_written (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint
   have heap : HeapGiven own E (blocks s m) := heap
   have st : own.Starts (blocks s m) := (library rfl).2
   have clear := stack_clear (s := s) (m := m) (own := own) (away rfl)
-  have stack : StackGiven (32 + 512) E s := lent (show (544 : Nat) ≠ 0 by decide)
+  have stack : StackGiven (32 + 4608) E s := lent (show (4640 : Nat) ≠ 0 by decide)
   have grant := Library.StackGiven.frame stack (by decide) (by decide)
   have apart := noFar (own := own) (s := s) only
   have src := heap.accounted st
@@ -435,7 +435,7 @@ theorem works_written (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint
   · rw [show hs = blocks s m from rfl, gone]
     exact ⟨V, fun _ _ => rfl, ⟨.inl rfl, trivial⟩, trivial, trivial, trivial, trivial, trivial⟩
 
-theorem works (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint header ((), ()) base (fun _ _ => True) (fun _ _ => 544) none (exactly value) (handedAt header places) := by
+theorem works (base : BitVec 64) (low_ : base.toNat < 2^54) : WorksJoint header ((), ()) base (fun _ _ => True) (fun _ _ => 4640) none (exactly value) (handedAt header places) := by
   refine ⟨(works_written base low_).1, ?_⟩
   intro plan E s l good det start own hid m hs prem
   have nz : (header.seen s).x 0 ≠ 0#64 := prem.2.2.2.1.2.2.2.2.2.1.1.some

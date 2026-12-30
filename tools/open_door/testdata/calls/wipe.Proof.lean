@@ -1,7 +1,8 @@
-import OpenDoor.wipe.Memory
-import OpenDoor.first.Proof
-import OpenDoor.clear.Proof
-noncomputable section
+module
+public import OpenDoor.wipe.Memory
+public import OpenDoor.first.Proof
+public import OpenDoor.clear.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.wipe
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Gives the first number of `d`, and puts 0 into element 0 of `a`. -/

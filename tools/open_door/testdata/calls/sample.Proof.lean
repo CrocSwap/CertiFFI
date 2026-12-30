@@ -1,5 +1,6 @@
-import OpenDoor.sample.Memory
-noncomputable section
+module
+public import OpenDoor.sample.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.sample
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- All four fields are written: the low bits of the arguments, and channel 0. What was there before plays no part. -/

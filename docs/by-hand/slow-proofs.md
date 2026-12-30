@@ -39,6 +39,8 @@ Each was found by cutting a real proof until one line was left. The times are fr
 have view : (path0.out image t).V = t.V := by delta path0.out path0.after9 path0.after8; dsimp only
 rw [← view] at mem rest h104
 ```
+- NOT enough: `have view : (path0.out image t).V = t.V := rfl`. Lean first tries whether the two WHOLE states are equal, registers too. With six steps behind a call the whole file took 307 s with this line, and 43 s with the one below.
+- The same without `delta`: `theorem snapV (g : Vector (BitVec 64) 31) (sp : BitVec 64) (fl : Option (BitVec 4)) (V : Bytes) : (StateSnap.mk g sp fl V).V = V := rfl`, and then `(snapV _ _ _ _).trans <| (snapV _ _ _ _).trans <| ...`, once for each step. If the state has a name from `let`, `clear_value` it afterwards.
 - Which facts: all that name a memory: `mem`, `rest`, what the fields and the ARRAY ELEMENTS hold at the start, and what you stored yourself. The same for the stack pointer.
 - Slow, too: `show ReadOK s u.V _ _ _` when the goal names the memory of a later state (13 s and 49 s). Fast: `simp only [after18, after17, …]` with all states in between.
 - When: at each load, store, call, and at the return. After a store, carry the facts stated behind the store.

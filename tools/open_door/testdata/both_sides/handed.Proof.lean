@@ -1,7 +1,8 @@
-import OpenDoor.handed.Memory
-import OpenDoor.head.Proof
-import OpenDoor.split.Proof
-noncomputable section
+module
+public import OpenDoor.handed.Memory
+public import OpenDoor.head.Proof
+public import OpenDoor.split.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.handed
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Writes `a[0]` with `t` (first element of `d`, or 0 if `n ≤ 0`) and `a[1]` with the low 32 bits of `t`. -/

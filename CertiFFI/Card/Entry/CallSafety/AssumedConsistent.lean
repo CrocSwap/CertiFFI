@@ -221,6 +221,7 @@ theorem absent_zero (s : State) : (p : Place) → p.absent s → p.address s = 0
   | .reg _, h | .belowSP _, h | .stored _ _, h => h
   | .before p _, h => by simp only [Place.address, absent_zero s p h, ite_true]
   | .after p _, h => by simp only [Place.address, absent_zero s p h, ite_true]
+  | .plus p _ _ _, h => by simp only [Place.address, absent_zero s p h, ite_true]
 
 theorem ins_one {E E' : Env} : (bs : List Block) → (∀ b ∈ bs, b.use.reads = true) → {x y : Ins bs} → All E s bs x → All E' s bs y → x = y
   | [], _, _, _, _, _ => rfl

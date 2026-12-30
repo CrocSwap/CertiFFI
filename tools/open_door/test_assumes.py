@@ -276,6 +276,16 @@ class Assumes(unittest.TestCase):
             self.assertIn(part, text)
         self.assertIn("no code that this look can read", check.look(elf, "missing", 0)[0])
 
+    def test_data_that_a_function_keeps_for_itself(self):
+        elf = self.lay({"f": (0x90000000, RET)}, ())
+        plain, own = check.look(elf, "f", 0)[0], check.look(elf, "f", 0, own_memory=True)[0]
+        for said in (plain, own):
+            self.assertIn("if data there makes it answer something that the description does not allow", said)
+            self.assertTrue(said.endswith(": instruction 0 of f."), said)
+        self.assertIn("If it changes data there that the description does not name, or ", plain)
+        self.assertIn("The assumption is false if the function changes data there that its description doesn't name and that isn't its OWN MEMORY, see above, or ", own)
+        self.assertNotIn("OWN MEMORY", plain)
+
     def test_the_look_for_system_calls_does_not_enter_functions_that_never_come_back(self):
         from tools.open_door import joint
         svc = 0xD4000001

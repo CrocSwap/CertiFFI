@@ -31,8 +31,9 @@ open IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 
 /-- The lower `bits` bits of register `x<r>`. The other bits are free: after a function that returns 32 bits,
-nothing is known about the upper half of the register. Acceptance refuses a register above x30, so the 0 below
-never counts. -/
+nothing is known about the upper half of the register. The generator's acceptance and `tools/open_door/check` refuse a
+register above x30 in the claims of this library, so the 0 below never counts there. In a statement of your own nobody
+checks it. -/
 def reg (bits : Nat) (g : Vector (BitVec 64) 31) (r : Nat) : BitVec bits :=
   let word := if h : r < 31 then g[r] else 0
   if h : bits = 64 then h ▸ word else word.extractLsb' 0 bits
@@ -75,8 +76,9 @@ def Returns (plan : AccessPlan) (E : Env) (s : State) (scope : BitVec 64 → Pro
 theorem Run.vector {E : Env} {steps : Nat} {s t : State} (run : Run E steps s t) (r : Fin 32) :
     (t.regs._Z[r]).extractLsb' 0 128 = (s.regs._Z[r]).extractLsb' 0 128 := run.vec r
 
-/-- Registers from `x<kept>` on are as before. Acceptance takes no `kept` above 18, so this always
-includes x18 to x30. -/
+/-- Registers from `x<kept>` on are as before. The generator's acceptance and `tools/open_door/check` take no `kept` above
+18 in the claims of this library, so there this always includes x18 to x30. In a statement of your own the number may be
+larger: `Kept 19` leaves out x18 only. -/
 def Kept (kept : Nat) (s : State) (g : Vector (BitVec 64) 31) : Prop :=
   ∀ j (hj : j < 31), kept ≤ j → g[j] = s.regs.gpr[j]
 

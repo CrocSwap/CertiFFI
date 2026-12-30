@@ -1,7 +1,8 @@
-import OpenDoor.slice_session.Memory
-import OpenDoor.start.Proof
-import OpenDoor.feed.Proof
-noncomputable section
+module
+public import OpenDoor.slice_session.Memory
+public import OpenDoor.start.Proof
+public import OpenDoor.feed.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.slice_session
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- First element of `d`, or 0 if `sl.len ≤ 0` (in which case `d` is empty). -/

@@ -1,6 +1,7 @@
-import OpenDoor.probe.Memory
-import OpenDoor.sample.Proof
-noncomputable section
+module
+public import OpenDoor.probe.Memory
+public import OpenDoor.sample.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.probe
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- If the low 8 bits of `ok` are not 0, `used` is `v` afterwards. The result is the low 16 bits of `u`. -/

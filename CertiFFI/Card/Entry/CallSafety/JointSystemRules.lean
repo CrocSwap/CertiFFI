@@ -47,9 +47,8 @@ theorem heapRest_stays
     HeapRest plan E scope fars own Done s origin h pc out :=
   fun u prev => rest prev.stays u prev
 
-/-- Direct `BL` call to any assumed function with `outside := .system .none`,
-in a header without an allocator (`own.Steady` and `own.Starts []` replace `own.Tidy` and `own.Within`). -/
-theorem heapRest_call_system {k distance room : Nat} {f : Far} {c : Library.Contract}
+/-- `heapRest_call_system`, also for a function that may end the program (`mayEnd`): then only what holds at each return is asked of the assumption. After each return all goes on as there. -/
+theorem heapRest_call_systemMay {k distance room : Nat} {f : Far} {c : Library.Contract}
     {targets : List (BitVec 64)}
     (good : E.Safe) (det : CodeDet E.code)
     (site : Library.Site plan E targets s pc target room out)
@@ -59,7 +58,7 @@ theorem heapRest_call_system {k distance room : Nat} {f : Far} {c : Library.Cont
     (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
     (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .call pc target h v →
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
-      Behaves (.system .none) false .call c E room v own h)
+      Answers f.mayEnd (.system .none) false .call c E room v own h)
     (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v)
     (rest : ∀ v t w, PathCall.Entry E target pc origin out v → c.Gives v t →
       w.g = t.regs.gpr → w.V = memory t → AfterHeap room out (c.Changes v) w →
@@ -80,13 +79,13 @@ theorem heapRest_call_system {k distance room : Nat} {f : Far} {c : Library.Cont
      by rw [height]; exact stays.budget site.stack fun q b => .inl (clear q b),
      by rw [height]; exact site.level⟩ (owes v ev)
   have atPlace : u.regs._PC ∈ f.places .call := by rw [here.1]; exact place
-  refine .far (how := .call) hit (by decide) atPlace go (fun _ => ent.log)
-    (height ▸ site.below) (by rw [sys, same]; exact behaves.1) ?_
+  refine Sure.into (how := .call) hit (by decide) atPlace go (fun _ => ent.log)
+    (height ▸ site.below) (by rw [sys, same]; exact behaves.some) ?_
   intro t record ret
   have passed := prev.passed.back (how := .call) hit (by decide) atPlace go ret
   rw [sys, same] at ret
   obtain rfl : record = Dealt.none := ret.2.2
-  obtain ⟨ready, back⟩ := kept_system (behaves.2 t .none ret)
+  obtain ⟨ready, back⟩ := kept_system (behaves.each t .none ret)
   have continue_ : StaysFor own.leaves s t := stays.trans (back.stays.weaken (by
     rintro q (no | err)
     · exact .inl ⟨fun b => no ((own.steady lasts starts h q).mp b), nofun⟩
@@ -105,6 +104,26 @@ theorem heapRest_call_system {k distance room : Nat} {f : Far} {c : Library.Cont
     unfold Library.Stack
     rw [height]
     exact far
+
+/-- Direct `BL` call to any assumed function with `outside := .system .none`,
+in a header without an allocator (`own.Steady` and `own.Starts []` replace `own.Tidy` and `own.Within`). -/
+theorem heapRest_call_system {k distance room : Nat} {f : Far} {c : Library.Contract}
+    {targets : List (BitVec 64)}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Library.Site plan E targets s pc target room out)
+    (hit : fars[k]? = some f) (entry : f.entry = .at_ distance) (aim : f.target = target)
+    (sys : f.outside = .system .none) (same : f.own = own) (place : pc ∈ f.places .call)
+    (lasts : own.Steady) (starts : own.Starts [])
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .call pc target h v →
+      Owed E s (.at_ distance) .call target room v → c.Owes room E v →
+      Behaves (.system .none) false .call c E room v own h)
+    (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v)
+    (rest : ∀ v t w, PathCall.Entry E target pc origin out v → c.Gives v t →
+      w.g = t.regs.gpr → w.V = memory t → AfterHeap room out (c.Changes v) w →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out :=
+  heapRest_call_systemMay good det site hit entry aim sys same place lasts starts clear (fun v came owed due => (assume v came owed due).answers) owes rest
 
 /-- A quiet call in a function that also makes system calls. -/
 theorem heapRest_call_quiet {k distance room : Nat} {f : Far} {c : Library.Contract}
@@ -275,11 +294,11 @@ theorem heapRest_call_described {k distance room callDist : Nat}
   have assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .call pc (base + BitVec.ofNat 64 distance) h v →
       Owed E s (.at_ distance) .call (base + BitVec.ofNat 64 distance) room v →
       (a.contract model us base own h).Owes room E v →
-      Behaves (.system .none) false .call (a.contract model us base own h) E room v own h := by
+      Answers d.mayEnd (.system .none) false .call (a.contract model us base own h) E room v own h := by
     intro v comes owed due
     have hmain := (holds targetNe).2.2 .call callDist inCalls h v (pcEq ▸ comes) owed due nofun
     exact hmain.1
-  refine heapRest_call_system good det site hit rfl rfl rfl rfl hplace lasts starts clear assume
+  refine heapRest_call_systemMay good det site hit rfl rfl rfl rfl hplace lasts starts clear assume
     (fun v ev => ⟨owes v ev, trivial⟩) ?_
   intro v t w ev gives wg wV after
   have after' : AfterHeap room out ((d.contract model lib base own h).Changes v) w :=

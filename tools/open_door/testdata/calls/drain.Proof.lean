@@ -1,7 +1,8 @@
-import OpenDoor.drain.Memory
-import OpenDoor.take.Proof
-import OpenDoor.resets.Proof
-noncomputable section
+module
+public import OpenDoor.drain.Memory
+public import OpenDoor.take.Proof
+public import OpenDoor.resets.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.drain
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Adds the value to the sum, puts 0 in its place, counts one more reset, and gives the new sum plus the new number of resets. -/

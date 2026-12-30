@@ -109,6 +109,7 @@ theorem RestFp.call {fs : List Code} {k : Nat} {target : BitVec 64} {room : Nat}
     cases e : f.entry with
     | at_ d => exact calls
     | behind p => rw [e] at name; exact absurd name (by simp [Entry.pointer])
+    | behindVar d => rw [e] at name; exact absurd name (by simp [Entry.pointer])
   have behaves := assume v ⟨u, passed, here, calls, snap.1.trans ent.snap.1⟩
     ⟨ent.cursor, by show ∃ w, E.code v.regs.gpr[30] w; rw [link]; exact site.resume, by rw [height]; exact (site.stack.carry snap.1).carry ent.snap.1, by rw [height]; exact site.level⟩ (owes v entry bank fp)
   have below : v.regs.SP_EL0.toNat < s.regs.SP_EL0.toNat := by rw [height]; exact site.below

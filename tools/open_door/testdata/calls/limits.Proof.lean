@@ -1,6 +1,7 @@
-import OpenDoor.limits.Memory
-import OpenDoor.restart.Proof
-noncomputable section
+module
+public import OpenDoor.limits.Memory
+public import OpenDoor.restart.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.limits
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- With n = 0 nothing happens. Otherwise the meter starts again at 0, and the result is `start` and n times the limit. -/

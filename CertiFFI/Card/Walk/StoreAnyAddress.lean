@@ -4,8 +4,9 @@ public import IsaWitness.Release.Export.TwoRunAnyAddress
 public import CertiFFI.Card.Rules.Release.Export.WriteReadyNormalAF
 public import CertiFFI.Card.Walk.OpStepMem
 
-/-! Stores of 4 or 8 bytes with a fixed offset at an address that need not be a multiple of their size: `STR` and `STUR`.
-Every byte must lie in ordinary memory (`WriteNormalOK` says so); alignment checking is off (`Env.Safe`). -/
+/-! Stores of 2, 4 or 8 bytes with a fixed offset at an address that need not be a multiple of their size: `STR`, `STUR`, `STRH` and `STURH`.
+Every byte must lie in ordinary memory (`WriteNormalOK` says so); alignment checking is off (part of `At`, the state of the processor).
+Not said here: the machine may do such a store in pieces. Whoever reads the same bytes at the same time from elsewhere can see old and new ones side by side. -/
 
 section
 open IsaWitness.Release.Export.KitLdpPost (baseVal_congr baseVal_see)
@@ -235,6 +236,38 @@ private theorem sturNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
         · exact ⟨true, rfl⟩
         · cases h) g
 
+private theorem strhUNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : StrhImmU.Fields) (cf : classifyForm w = some StrhImmU.form)
+    (enc : StrhImmU.encode x = w)
+    (g : WriteNormalGuard s w x.Rn (storeVAB x.Rn (StrhImmU.offset x) s.regs) (dbytes (StrhImmU.dsz x))) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      WritePost s t (storeVAB x.Rn (StrhImmU.offset x) s.regs) (dbytes (StrhImmU.dsz x))
+        (Sail.BitVec.castWidth (storeData (StrhImmU.dsz x) x.Rt s.regs)) :=
+  storeNormal r StrhImmU.data rfl cf x enc 4463 4464 StrhImmU.form.seeIndex [4543,4544,4545]
+    (StrhImmU.dsz x) x.Rn x.Rt (StrhImmU.offset x)
+    (fun k hk => by
+      rcases List.mem_cons.mp hk with rfl | h
+      · exact ⟨false, rfl⟩
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact ⟨true, rfl⟩
+        · cases h) g
+
+private theorem sturhNormal {s : State} {pc : BitVec 64} {w : BitVec 32}
+    (r : Ready s pc w) (x : Sturh.Fields) (cf : classifyForm w = some Sturh.form)
+    (enc : Sturh.encode x = w)
+    (g : WriteNormalGuard s w x.Rn (storeVAB x.Rn (Sturh.offset x) s.regs) (dbytes (Sturh.dsz x))) :
+    ∃ t, SailCycleV42 Rat s t ∧ t.regs.PSTATE.EL = 0#2 ∧
+      WritePost s t (storeVAB x.Rn (Sturh.offset x) s.regs) (dbytes (Sturh.dsz x))
+        (Sail.BitVec.castWidth (storeData (Sturh.dsz x) x.Rt s.regs)) :=
+  storeNormal r Sturh.data rfl cf x enc 4614 4615 Sturh.form.seeIndex [4643,4644,4645]
+    (Sturh.dsz x) x.Rn x.Rt (Sturh.offset x)
+    (fun k hk => by
+      rcases List.mem_cons.mp hk with rfl | h
+      · exact ⟨false, rfl⟩
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact ⟨true, rfl⟩
+        · cases h) g
+
 
 end CertiFFI.Card.Walk
 
@@ -311,6 +344,76 @@ theorem stepSturNormalTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
       change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Stur.offset x = b
       rw [baseVal_of_atState hSt, addr]
     obtain ⟨t, hc, hel, wp⟩ := sturNormal cur.ready x cf enc
+      (by
+        have acc := wr.access.carry hSt.1
+        refine ⟨nr, IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_append_left hw.av, cur.bt,
+          cur.small, cur.sep, ?_, ?_, ?_, ?_, sz, ?_⟩
+        · rw [hva]; exact acc.alias
+        · rw [hSt.2.2.1]; exact hsp
+        · rw [hva]; exact acc.wr
+        · rw [hva]; exact fun j hj => hSt.1.normal (wr.normal j hj)
+        · rw [hva]; exact acc.low)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
+theorem stepStrhUNormalTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : StrhImmU.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some StrhImmU.form)
+    (enc : StrhImmU.encode x = w)
+    (addr : baseOf g sp x.Rn + StrhImmU.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (StrhImmU.dsz x)))
+    (wr : WriteNormalOK E s₀ b (dbytes (StrhImmU.dsz x))) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (StrhImmU.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (StrhImmU.dsz x) * 8)
+          (storeData (StrhImmU.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (StrhImmU.offset x) s.regs = b := by
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + StrhImmU.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := strhUNormal cur.ready x cf enc
+      (by
+        have acc := wr.access.carry hSt.1
+        refine ⟨nr, IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_append_left hw.av, cur.bt,
+          cur.small, cur.sep, ?_, ?_, ?_, ?_, sz, ?_⟩
+        · rw [hva]; exact acc.alias
+        · rw [hSt.2.2.1]; exact hsp
+        · rw [hva]; exact acc.wr
+        · rw [hva]; exact fun j hj => hSt.1.normal (wr.normal j hj)
+        · rw [hva]; exact acc.low)
+    rw [hva, storeData_of_atState hSt] at wp
+    exact ⟨t, hc, hel, wp⟩
+
+theorem stepSturhNormalTimed {E : Env} (good : E.Safe) (det : CodeDet E.code)
+    {pc nextPC : BitVec 64} {w nextW : BitVec 32}
+    {s₀ : State} {g : Vector (BitVec 64) 31} {sp : BitVec 64}
+    {fl : Option (BitVec 4)} {V : Bytes} {b : BitVec 64}
+    (x : Sturh.Fields)
+    (mem : E.code pc w) (nextMem : E.code nextPC nextW) (hw : Continues w)
+    (nr : IsaWitness.Release.Export.CardNoRetry.NonRaiserWord w = true)
+    (hnext : pc + 4#64 = nextPC)
+    (cf : classifyForm w = some Sturh.form)
+    (enc : Sturh.encode x = w)
+    (addr : baseOf g sp x.Rn + Sturh.offset x = b)
+    (hsp : stackOK sp x.Rn)
+    (sz : Table.Width (dbytes (Sturh.dsz x)))
+    (wr : WriteNormalOK E s₀ b (dbytes (Sturh.dsz x))) :
+    Timed 1 E pc nextPC (atState s₀ g sp fl V)
+      (atState s₀ g sp fl (patch V b (dbytes (Sturh.dsz x))
+        (fun j => (Sail.BitVec.castWidth (m := dbytes (Sturh.dsz x) * 8)
+          (storeData (Sturh.dsz x) x.Rt (IsaWitness.Release.Export.KitL1.onGpr g))).extractLsb' (8 * j) 8))) :=
+  contractOfStoreTimed good det mem nextMem hw hnext wr.access.low wr.inW fun s _ cur hSt => by
+    have hva : IsaWitness.Release.Export.KitStore.storeVAB x.Rn (Sturh.offset x) s.regs = b := by
+      change IsaWitness.Release.Export.KitLdpPost.baseVal x.Rn s.regs + Sturh.offset x = b
+      rw [baseVal_of_atState hSt, addr]
+    obtain ⟨t, hc, hel, wp⟩ := sturhNormal cur.ready x cf enc
       (by
         have acc := wr.access.carry hSt.1
         refine ⟨nr, IsaWitness.Release.Export.SvebM1b.formAvoidsOkPL_append_left hw.av, cur.bt,

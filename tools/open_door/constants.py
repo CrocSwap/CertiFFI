@@ -83,8 +83,8 @@ def opened(data):
     return shifted.File(data) if shifted.movable(data) else Fixed(data)
 
 
-def symbol(file, name):
-    """Place and size of the one variable or table with this name in the file's table of symbols."""
+def places(file, name):
+    """{(place, size)} of all variables and tables with this name in the file's tables of symbols."""
     found = set()
     for _, kind, _, _, start, size, link, _, _, stride in file.sections:
         if kind not in (2, 11):
@@ -98,6 +98,12 @@ def symbol(file, name):
                 need(end >= 0, "a name in the table of symbols has no end")
                 if texts[label:end] == name.encode():
                     found.add((at, size))
+    return found
+
+
+def symbol(file, name):
+    """Place and size of the one variable or table with this name in the file's table of symbols."""
+    found = places(file, name)
     need(found, f"the file has no table or variable named {name}")
     need(len(found) == 1, f"the file has {len(found)} tables or variables named {name}, at {', '.join(f'{at:#x}' for at, _ in sorted(found))}")
     return found.pop()

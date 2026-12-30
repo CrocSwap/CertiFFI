@@ -1,6 +1,7 @@
-import OpenDoor.checked_first_jump.Memory
-import OpenDoor.get_first_nn.Proof
-noncomputable section
+module
+public import OpenDoor.checked_first_jump.Memory
+public import OpenDoor.get_first_nn.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.checked_first_jump
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- `get_first_nn(v)`, or 0 if `v` is NULL. -/

@@ -31,6 +31,16 @@ theorem StaysFor.weaken {P Q : BitVec 64 → Prop} (a : StaysFor P s t)
     (sub : ∀ q, Q q → P q) : StaysFor Q s t :=
   ⟨fun q l => a.normal q (sub q l), fun _ _ l => a.write _ _ fun i hi => sub _ (l i hi)⟩
 
+/-- The old block after NULL from `realloc`, by itself: a block that is given out lies outside the library's bytes. -/
+theorem Own.Tidy.block_stays {own : Own} {h : History} (tidy : own.Tidy h) {p : BitVec 64}
+    (a : StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) s t) : StaysFor (own.Block h p) s t :=
+  a.weaken fun q ⟨m, given, inside⟩ => .inl (tidy.out p m given q inside)
+/-- A block that a helper might have taken and did not, by itself: it lies outside the library's bytes and outside every block that is gone. -/
+theorem Own.Tidy.left_stays {own : Own} {h : History} (tidy : own.Tidy h) {p : BitVec 64} {gone : List (BitVec 64)} (still : p ∉ gone)
+    (a : StaysFor (fun q => (¬ own.bytes h q ∧ ¬ ∃ p ∈ gone, own.Block h p q) ∨ Claim.bytes own.errno 4 q) s t) : StaysFor (own.Block h p) s t :=
+  a.weaken fun q ⟨m, given, inside⟩ => .inl ⟨tidy.out p m given q inside, fun ⟨p', mem, k, given', inside'⟩ =>
+    tidy.apart p m p' k given given' (fun e => still (e ▸ mem)) q inside inside'⟩
+
 theorem StaysFor.budget {P : BitVec 64 → Prop} {p : BitVec 64}
     (a : StaysFor P s t) (b : ByteBudget E s p n) (each : ∀ q, InFootX p n q → P q) :
     ByteBudget E t p n := by

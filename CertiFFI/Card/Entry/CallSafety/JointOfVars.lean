@@ -40,7 +40,7 @@ theorem ofVars {allowed : Args → Ins blocks → Rows arrays → Before vars �
   have same : (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results).allAreas base s hid (stack (argsOf s) m.blocks m.arrays m.vars) m =
       ⟨true, below s (stack (argsOf s) m.blocks m.arrays m.vars), stack (argsOf s) m.blocks m.arrays m.vars⟩ ::
         (areas s blocks m.blocks ++ arrayAreas s arrays m.arrays ++ constantAreas base data ++ variableAreas base vars) := by
-    simp [Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, codedAreas, guardData, Memory.structAreas, Memory.textAreas, listAreas, constantAreas]
+    simp [Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, constantAreas]
   have ran := works plan E s l good det start sign (by simpa [Header.tables] using file) ranges m.blocks all m.arrays supply m.vars variables_ may lent
     (by have a := apart; rw [show (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results).errnoArea own = [] from rfl, List.append_nil] at a; exact same ▸ a)
   rw [← same] at ran
@@ -59,7 +59,9 @@ theorem ofVars {allowed : Args → Ins blocks → Rows arrays → Before vars �
 /-- No library is there: nothing is assumed. -/
 def nobody : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ => False, whole := fun _ => False, comes := fun _ _ _ _ => False }
 
-set_option maxHeartbeats 400000 in
+/-- There is no assumption: said by the empty list itself. `nofun` finds it too, but first takes an assumption apart into all its fields, and that costs a thousand times as much, more with each new field. -/
+local macro "nobody_" : term => `(by first | exact fun _ m => absurd m List.not_mem_nil | exact fun _ _ m => absurd m (by simp) | exact fun _ _ _ m => absurd m (by simp) | nofun)
+
 /-- The whole certificate, for a program with fixed addresses, with the same example call. `sound`: the header check of the joint claim, by `decide`.
 `bounded`: as in `CertifiedVars`, but for every load address, for so the joint claim asks it. -/
 theorem certified_ofVars {anyOf : List (Slice × Ranges)} {shifts : List (Root × Nat × Nat)} {allowed : Args → Ins blocks → Rows arrays → Before vars → Prop}
@@ -72,9 +74,9 @@ theorem certified_ofVars {anyOf : List (Slice × Ranges)} {shifts : List (Root �
     CertifiedJoint (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results) (Choice := Unit) .fixed .back (fun _ => ()) anyOf shifts
       (fun x m => allowed x.x m.blocks m.arrays m.vars) (fun x m => stack x.x m.blocks m.arrays m.vars) maxStack (steps.map fun k x m => k x.x m.blocks m.arrays m.vars) (fun _ => exactly (varsEnd value)) where
   sound := sound
-  settled := nofun
+  settled := nobody_
   fair := fun _ => trivial
-  outside := ⟨⟨by simpa [Header.tables] using c.outsideCode, c.variablesOutside⟩, nofun, nofun⟩
+  outside := ⟨⟨by simpa [Header.tables] using c.outsideCode, c.variablesOutside⟩, nobody_, nobody_⟩
   aligned := c.aligned
   byArguments := rfl
   dataAligned := by simpa using c.dataAligned
@@ -86,12 +88,12 @@ theorem certified_ofVars {anyOf : List (Slice × Ranges)} {shifts : List (Root �
   shiftsTold := by simpa using c.shiftsTold
   returns := by
     obtain ⟨plan, E, s, xs, ys, zs, l, good, det, start, low, link, sign, file, ranges, all, supply, variables_, may, sp, lent, most, full, apart, clear, ordinary⟩ := c.satisfiable
-    refine ⟨(), 0, plan, E, s, nobody, (), ⟨xs, ys, zs, (), (), (), ()⟩, ⟨rfl, by decide⟩, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nofun, nofun, trivial, nofun, nofun,
-      ⟨by simpa [Header.tables] using file, nofun, trivial, trivial, ranges, all, supply, trivial, variables_, trivial, trivial, trivial⟩, may, sp, lent, most, ?_, nofun, nofun, ?_, nofun, nofun, nofun, fun _ => ⟨?_, ordinary, trivial, trivial, nofun⟩, nofun, List.Pairwise.nil⟩
-    · simpa [Header.seen, Joint.seen, Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, listAreas, constantAreas] using apart
-    · simpa [Header.seen, Joint.seen, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, listAreas, constantAreas] using clear
+    refine ⟨(), 0, plan, E, s, nobody, (), ⟨xs, ys, zs, (), (), (), ()⟩, ⟨rfl, by decide⟩, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nobody_, nobody_, trivial, nobody_, nobody_,
+      ⟨by simpa [Header.tables] using file, nobody_, trivial, trivial, ranges, all, supply, trivial, variables_, trivial, trivial, trivial⟩, may, sp, lent, most, ?_, nobody_, nobody_, ?_, nobody_, nobody_, nobody_, fun _ => ⟨?_, ordinary, trivial, trivial, nobody_⟩, nobody_, List.Pairwise.nil⟩
+    · simpa [Header.seen, Joint.seen, Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, constantAreas] using apart
+    · simpa [Header.seen, Joint.seen, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, constantAreas] using clear
     · simpa [Header.argumentAreas, codedAreas] using full
-  leaves := nofun
-  pointers := nofun
+  leaves := nobody_
+  pointers := nobody_
   works := fun _ => ofVars c.works
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint

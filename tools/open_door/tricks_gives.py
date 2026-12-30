@@ -25,12 +25,16 @@ set_option autoImplicit false
 """
 
 
+# An exit that the program doesn't have, so many bytes behind malloc: only the judge is asked about it.
+QUIT = 0x40
+
+
 def cases(functions):
-    """{names of the three functions for the judge: {trial: (its definitions, a pattern for the answer)}}. `functions`: what joint.far has read."""
+    """{names of the three functions for the judge, and "exit" where it is told of an exit: {trial: (its definitions, a pattern for the answer)}}. `functions`: what joint.far has read."""
     at = {x["name"]: x for x in functions}
     size, new, copy = at["strlen"], at["malloc"], at["memcpy"]
 
-    def stated(first={}, second={}, third={}, header={}, handed="", contracts=("strlen", "malloc", "memcpy"), models="((), (), (), ())"):
+    def stated(first={}, second={}, third={}, header={}, handed="", contracts=("strlen", "malloc", "memcpy"), models="((), (), (), ())", value="fun _ _ _ _ => True"):
         text = []
         for name, x, says, changed in zip("abc", (size, new, copy), contracts, (first, second, third)):
             entry = {"entry": f".at_ {x['start']:#x}", "room": "512", "calls": "[" + ", ".join(map(hex, x["calls"])) + "]", "says": f".library .{says}"}
@@ -38,7 +42,7 @@ def cases(functions):
             text += [f"def {name}_NAME : Assumption := {record(entry | changed)}"]
         head = {"code": "fun _ => OpenDoor.copy_text.code", "arrays": "[⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩]", "free18": "true", "kept": "18", "answer": ".bits 0 0 64", "assumed": "[a_NAME, b_NAME, c_NAME]"} | header
         return "\n".join(text) + (f"\ndef header_NAME : Header := {record(head)}\n"
-                                  f"def NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) .fixed .back (fun _ => {models}) [] [] (fun _ _ => True) (fun _ _ => 560) 560 none (fun _ _ _ _ => True){handed}\n")
+                                  f"def NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) .fixed .back (fun _ => {models}) [] [] (fun _ _ => True) (fun _ _ => 560) 560 none ({value}){handed}\n")
 
     outside = lambda how: {"outside": how}
     malloc, calloc = (rf"`outside` of {n} in .* must be `\.system \(\.gives {re.escape(how)}\)`" for n, how in (("malloc", "(.reg 0)"), ("calloc", "(.times 0 1)")))
@@ -47,6 +51,20 @@ def cases(functions):
     described = "{ inputs := [⟨0, 0, 64, []⟩], answer := .void, allowed := fun _ _ => True, library := true }"
     any_ = "((fun _ _ _ => True), (), (), ())"
     with_calloc = dict(contracts=("strlen", "calloc", "memcpy"))
+    told, leaves = {"listed": "[1]"}, {"exits": f"[⟨{new['start'] + QUIT:#x}, .void⟩]"}
+    def own(size=".reg 0", align=".every 16", zeros="false", outside=None, ends=""):
+        does = f"(.gives ({size}) ({align}))"
+        return {"says": f".library (.allocator {does} {zeros}{ends})", "outside": outside or f".system {does}"}
+    own_new = lambda size, bits, align, zeros, more="", ends="false": rf'^accepted: .*, new blocks from \[\(malloc, 1\)\], own allocator \[\{{"align":{align},"bits":\[{bits}\],"function":"malloc","may_end":{ends},"registers":\[{size}\],"theorem":"gives_malloc","zeros":{zeros}\}}\], beside it \[elements of 1 byte at x0, .*\]{more}'
+    ends = f".described {described[:-2]}, mayEnd := true }}"
+    def moves(old="0", size=".reg 1", align=".every 16", zeros="false", outside=None, ends=""):
+        does = f"(.moves {old} ({size}) ({align}))"
+        return {"says": f".library (.allocator {does} {zeros}{ends})", "outside": outside or f".system {does}"}
+    own_moves = lambda who, old=0, size="1", bits="64", align=16: rf'\{{"align":{align},"bits":\[{bits}\],"function":"{who}","may_end":false,"moves":{old},"registers":\[{size}\],"theorem":"moves_{who}","zeros":false\}}'
+    own_gives = lambda who: rf'\{{"align":16,"bits":\[64\],"function":"{who}","may_end":false,"registers":\[0\],"theorem":"gives_{who}","zeros":false\}}'
+    taker = {"says": f".described {described}", "outside": ".system (.takes 0)"}
+    all_own, handed = dict(contracts=("", "", "")), " (handed := handedAt header_NAME [(.reg 0, 0)])"
+    with_own = dict(contracts=("strlen", "", "memcpy"))
     with_free = dict(contracts=("free", "malloc", "memcpy"))
     return {
         ("strlen", "malloc", "memcpy"): {
@@ -55,21 +73,27 @@ def cases(functions):
             "moves": (stated(second=outside(".system (.moves 0 (.reg 1))")), closed),
             "strlen_gives": (stated(first=outside(".system (.gives (.reg 0))")), closed),
             "aligned": (stated(second=outside(".system (.gives (.reg 0) (.every 16))")), malloc),
-            "own_allocator": (stated(first={"says": ".library (.allocator (.gives (.reg 0) (.every 16)) false)", "outside": ".system (.gives (.reg 0) (.every 16))"}), r"`\.library \(\.allocator \.\.\.\)` for strlen is not opened yet"),
+            "own_allocator": (stated(first=own()), r"says that strlen is an allocator of the program's own, but it is given with --library"),
+            "may_end_of_the_library": (stated(second=own(ends=" true")), r"says that malloc is an allocator of the program's own, but it is given with --library"),
             "as_calloc": (stated(contracts=("strlen", "calloc", "memcpy")), r"another contract than that of malloc"),
             "as_free": (stated(contracts=("strlen", "free", "memcpy")), r"another contract than that of malloc"),
             "own_description": (stated(second={"says": f".described {described}"}, models="((), (fun _ _ _ => True), (), ())"), r"gives malloc a description of the author's own, but it is given with --library"),
             "keeps": (stated(second={"keeps": "[9]"}), r"says that malloc keeps more registers"),
             "another_call": (stated(second={"calls": f"[{new['calls'][0] + 4:#x}]"}), r"gives malloc the calls"),
-            "listed": (stated(header={"listed": "[1]"}), r"malloc hands out new blocks, and .*`listed`.* names calls"),
+            "listed": (stated(header=told, value="fun _ x _ _ => ∀ r ∈ x.replies, r.x0 = 0#64"), r"^accepted: .*, not listed \[strlen, memcpy\], .*new blocks from \[\(malloc, 1\)\]$"),
+            "all_listed": (stated(header={"listed": "[0, 1, 2]"}), r"^accepted: .*, not listed \[\], .*new blocks from \[\(malloc, 1\)\]$"),
+            "listed_dealt": (stated(header=told, value="fun _ x _ _ => ∀ r ∈ x.replies, r.dealt = .none"), r"reads which blocks a listed call has handed out or taken back \(`Reply\.dealt`\)"),
+            "listed_whole": (stated(header=told, value="fun _ x _ _ => ∀ r ∈ x.replies, match r with | { x0 := a, .. } => a = 0#64"), r"takes a whole reply of a listed call apart"),
             "handed_without_a_taker": (stated(handed=" (handed := handedAt header_NAME [(.reg 0, 0)])"), r"hands over blocks, but no assumed function takes a block back"),
         },
         ("strlen", "calloc", "memcpy"): {
             "calloc": (stated(**with_calloc), new_from("calloc")),
+            "calloc_listed": (stated(header=told, **with_calloc), r"^accepted: .*, not listed \[strlen, memcpy\], .*new blocks from \[\(calloc, 1\)\]$"),
             "calloc_quiet": (stated(second=outside(".quiet"), **with_calloc), calloc), "calloc_none": (stated(second=outside(".system .none"), **with_calloc), calloc),
         },
         ("free", "malloc", "memcpy"): {
             "with_free": (stated(**with_free), new_from("malloc")),
+            "with_free_both_listed": (stated(header={"listed": "[0, 1]"}, **with_free), r"^accepted: .*, not listed \[memcpy\], .*new blocks from \[\(malloc, 1\)\]$"),
             "with_free_handed": (stated(handed=" (handed := handedAt header_NAME [(.reg 0, 0)])", **with_free), r"^accepted: .*, handed \[\(x0, 0\)\], taken by \(some \(free, 0\)\), new blocks from \[\(malloc, 1\)\]$"),
             "with_free_a_number": (stated(handed=" (handed := fun _ _ => [(0x1000, 8)])", **with_free), r"This check can't say in words which blocks another function names"),
         },
@@ -77,9 +101,72 @@ def cases(functions):
             "with_a_description": (stated(first={"says": f".described {described}", "outside": ".system .none"}, models=any_), new_from("malloc")),
             "another_taker": (stated(first={"says": f".described {described}", "outside": ".system (.takes 0)"}, models=any_), r"malloc hands out blocks and strlen takes some back\. Nobody has said that both belong to the same allocator"),
             "described_gives": (stated(first={"says": f".described {described}", "outside": ".system (.gives (.reg 0))"}, models=any_), closed),
-            "told": (stated(first={"says": f".described {described}", "outside": ".system (.told [.reg 0] 16)"}, models=any_), r"`outside` of strlen in .*: `\.told` is not opened yet"),
-            "dealing": (stated(first={"says": f".dealing {described} [.reg 0]", "outside": ".system (.told [.reg 0] 16)"}, models="((fun _ _ _ _ => True), (), (), ())"), r"`\.dealing` for strlen is not opened yet"),
-            "one_heap": (stated(first={"says": f".described {described[:-2]}, oneHeap := true }}", "outside": ".system .none"}, models=any_), r"`oneHeap` in the description of strlen in .* is not opened yet"),
+            "told": (stated(first={"says": f".described {described}", "outside": ".system (.told [.reg 0] 16)"}, models=any_), r"what strlen does with blocks must stand in its description: write `\.dealing d may` in place of `\.described d`"),
+            "dealing": (stated(first={"says": f".dealing {described} [.reg 0]", "outside": ".system (.told [.reg 0] 16)"}, models="((fun _ _ _ _ => True), (), (), ())"), r"strlen, malloc deal with blocks of memory\. The claim knows only one heap.* The description of strlen must say that it belongs to the same allocator: `oneHeap := true`"),
+            "may_end": (stated(first={"says": ends, "outside": ".system .none"}, models=any_), r"^accepted: .*, may end the program \[strlen\]"),
+            "may_end_quiet": (stated(first={"says": ends, "outside": ".quiet"}, models=any_), r"the description of strlen in .* says `mayEnd`, and .* is `\.quiet`\. A function that may end the program makes a system call: give it with system calls"),
+            "may_end_dealing": (stated(first={"says": ends.replace(".described", ".dealing") + " [.reg 0]", "outside": ".system (.told [.reg 0] 16)"}, models="((fun _ _ _ _ => True), (), (), ())"), r"strlen, malloc deal with blocks of memory\. The claim knows only one heap.* The description of strlen must say that it belongs to the same allocator: `oneHeap := true`"),
+            "one_heap": (stated(first={"says": f".described {described[:-2]}, oneHeap := true }}", "outside": ".system .none"}, models=any_), r"the description of strlen in .* says `oneHeap := true`\. That has a meaning only for a function that hands out or takes back blocks"),
+        },
+        ("strlen", "", "memcpy"): {
+            "own": (stated(second=own(), **with_own), own_new("0", "64", 16, "false", ", taken by none$")),
+            "own_32_bits": (stated(second=own(".reg 1 32", ".every 1"), **with_own), own_new("1", "32", 1, "false")),
+            "own_product_zeros": (stated(second=own(".times 1 2 32 64", ".every 8", "true"), **with_own), own_new("1,2", "32,64", 8, "true")),
+            "own_listed": (stated(second=own(".reg 1"), header=told, value="fun _ x _ e => match x.replies with | [] => e = .asks ⟨1, by decide⟩ [some (x.x 0), some (x.x 1)] | r :: _ => r.x0 = 0#64 ∨ ∃ gives, e = .returns gives", **with_own),
+                           r"^accepted: .*, not listed \[strlen, memcpy\], .*own allocator"),
+            "own_may_end": (stated(second=own(ends=" true"), **with_own), own_new("0", "64", 16, "false", ends="true")),
+            "own_may_end_listed": (stated(second=own(".reg 1", ends=" true"), header=told, **with_own), r'^accepted: .*, not listed \[strlen, memcpy\], .*own allocator .*"may_end":true'),
+            "own_may_end_quiet": (stated(second=own(outside=".quiet", ends=" true"), **with_own), r"`outside` of malloc in .* must be `\.system \(\.gives \.\.\.\)`"),
+            "own_other_size": (stated(second=own(outside=".system (.gives (.reg 1) (.every 16))"), **with_own), r"`outside` of malloc in .* must be `\.system \(\.gives \.\.\.\)` with the same size"),
+            "own_other_align": (stated(second=own(outside=".system (.gives (.reg 0) (.every 8))"), **with_own), r"`outside` of malloc in .* must be `\.system \(\.gives \.\.\.\)` with the same size"),
+            "own_quiet": (stated(second=own(outside=".quiet"), **with_own), r"`outside` of malloc in .* must be `\.system \(\.gives \.\.\.\)`"),
+            "moves": (stated(second=moves(), **with_own), rf"^accepted: .*, new blocks from \[\(malloc, 1\)\], own allocator \[{own_moves('malloc')}\], beside it \[.*\], taken by none$"),
+            "moves_product": (stated(second=moves("2", ".times 0 1 32 64", ".every 1"), **with_own), rf"^accepted: .*, own allocator \[{own_moves('malloc', 2, '0,1', '32,64', 1)}\]"),
+            "moves_handed": (stated(second=moves(), handed=handed, **with_own), r"^accepted: .*, handed \[\(x0, 0\)\], taken by \(some \(malloc, 0\)\), new blocks from \[\(malloc, 1\)\]"),
+            "moves_block_is_size": (stated(second=moves("1"), **with_own), r"takes the old block from x1 and the new size from \[x1\]: the block must stand in one of x0 to x7, and in no register of the size"),
+            "moves_block_in_x8": (stated(second=moves("8"), **with_own), r"takes the old block from x8 and the new size from \[x1\]"),
+            "moves_zeros": (stated(second=moves(zeros="true"), **with_own), r"says `\.moves`, and that the new block holds zeros"),
+            "moves_may_end": (stated(second=moves(ends=" true"), **with_own), r"says `\.moves`, and that it may end the program \(`mayEnd`\)\. Both together are not opened yet"),
+            "moves_align_of_c": (stated(second=moves(align=".c"), **with_own), r"must say `\.every a`"),
+            "moves_other_size": (stated(second=moves(outside=".system (.moves 0 (.reg 2) (.every 16))"), **with_own), r"`outside` of malloc in .* must be `\.system \(\.moves \.\.\.\)` with the same block, the same size"),
+            "moves_other_block": (stated(second=moves(outside=".system (.moves 2 (.reg 1) (.every 16))"), **with_own), r"`outside` of malloc in .* must be `\.system \(\.moves \.\.\.\)` with the same block"),
+            "moves_outside_gives": (stated(second=moves(outside=".system (.gives (.reg 1) (.every 16))"), **with_own), r"`outside` of malloc in .* must be `\.system \(\.moves \.\.\.\)`"),
+            "own_takes": (stated(second={"says": ".library (.allocator (.takes 0) false)", "outside": ".system (.takes 0)"}, **with_own), r"must say `\.gives`"),
+            "own_align_of_c": (stated(second=own(align=".c"), **with_own), r"must say `\.every a`"),
+            "own_align_32": (stated(second=own(align=".every 32"), **with_own), r"says `\.every 32`: only 1, 2, 4, 8 and 16"),
+            "own_x8": (stated(second=own(".reg 8"), **with_own), r"these must be different registers of x0 to x7"),
+            "own_16_bits": (stated(second=own(".reg 0 16"), **with_own), r"with 32 or 64 bits each"),
+            "own_square": (stated(second=own(".times 1 1"), **with_own), r"these must be different registers"),
+        },
+        ("strlen", "", "memcpy", "exit"): {
+            "own_and_exit": (stated(second=own(), header=told | leaves, **with_own), r"^accepted: .*exits \[\(quit, \[\]\)\].*, own allocator "),
+            "moves_and_exit": (stated(second=moves(), header=leaves, **with_own), r"malloc moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),
+            "moves_and_exit_listed": (stated(second=moves(), header=told | leaves, **with_own), r"malloc moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),
+        },
+        ("", "", "memcpy"): {
+            "own_with_a_taker": (stated(first={"says": f".described {described}", "outside": ".system (.takes 0)"}, second=own(), models=any_), own_new("0", "64", 16, "false", r", taken by \(some \(strlen, 0\)\)$")),
+            "two_own": (stated(first=own(), second=own()), r"strlen and malloc are both allocators of the program's own that hand out a new block"),
+            "two_moves": (stated(first=moves(), second=moves()), r"strlen and malloc are both allocators of the program's own that move a block"),
+            "gives_and_moves": (stated(first=own(), second=moves()), rf"^accepted: .*, new blocks from \[\(strlen, 0\), \(malloc, 1\)\], own allocator \[{own_gives('strlen')},{own_moves('malloc')}\], .*taken by none$"),
+            "moves_and_takes": (stated(first=taker, second=moves(), models=any_), rf"^accepted: .*, own allocator \[{own_moves('malloc')}\], .*taken by \(some \(strlen, 0\)\)$"),
+        },
+        ("", "", ""): {
+            "all_three": (stated(first=own(), second=moves(), third=taker, models="((), (), (fun _ _ _ => True), ())", **all_own), rf"^accepted: .*, own allocator \[{own_gives('strlen')},{own_moves('malloc')}\], .*taken by \(some \(memcpy, 0\)\)$"),
+            "all_three_handed": (stated(first=own(), second=moves(), third=taker, models="((), (), (fun _ _ _ => True), ())", handed=handed, **all_own), r"^accepted: .*, handed \[\(x0, 0\)\], taken by \(some \(memcpy, 0\)\)"),
+            "moves_and_two_takers": (stated(first=taker, second=moves(), third=taker, models="((fun _ _ _ => True), (), (fun _ _ _ => True), ())", handed=handed, **all_own), r"strlen and memcpy both take blocks back"),
+            "two_moves_and_gives": (stated(first=moves(), second=moves(), third=own(), **all_own), r"strlen and malloc are both allocators of the program's own that move a block"),
+        },
+        ("free", "", "memcpy"): {
+            "own_with_free": (stated(second=own(), contracts=("free", "", "memcpy")), r"malloc is an allocator of the program's own, and free belongs to the C library"),
+            "moves_with_free": (stated(second=moves(), contracts=("free", "", "memcpy")), r"malloc is an allocator of the program's own, and free belongs to the C library"),
+        },
+        ("free", "", ""): {
+            "dealing_beside_two_takers": (stated(second={"says": f".described {described}", "outside": ".system (.takes 0)"}, third={"says": f".dealing {described} []", "outside": ".system (.told [] 16)"}, contracts=("free", "", ""),
+                                                 models="((), (fun _ _ _ => True), (fun _ _ _ _ => True), ())"), r"free and malloc both take back the block in a register\. Beside a function with `\.dealing` only one such function is supported"),
+        },
+        ("calloc", "", "memcpy"): {
+            "own_with_calloc": (stated(second=own(), contracts=("calloc", "", "memcpy")), r"malloc is an allocator of the program's own, and calloc belongs to the C library"),
+            "moves_with_calloc": (stated(second=moves(), contracts=("calloc", "", "memcpy")), r"malloc is an allocator of the program's own, and calloc belongs to the C library"),
         },
     }
 
@@ -95,6 +182,7 @@ def main():
     codes = {"copy_text": check.function(opts.elf.read_bytes(), "copy_text")}
     functions = joint.far(codes, outside)
     groups = cases(functions)
+    away = [{"name": "quit", "start": next(x["start"] for x in functions if x["name"] == "malloc") + QUIT}]
     tried = {name: x for group in groups.values() for name, x in group.items()}
     source = folder / "OpenDoor" / "trials.lean"
     source.write_text(HEAD + "\n".join(body.replace("NAME", "try_" + name) for name, (body, _) in tried.items()) + "\nend OpenDoor.trials\nend\n", encoding="utf-8")
@@ -107,7 +195,7 @@ def main():
     for contracts, group in groups.items():
         told = [x | {"contract": c, "name": c or x["name"]} for x, c in zip(sorted(functions, key=lambda x: ("strlen", "malloc", "memcpy").index(x["name"])), contracts)]
         status, said = tricks_common.ask(command, folder, "--joint-forms", ["OpenDoor.copy_text", "OpenDoor.trials"], "OpenDoor.copy_text.code", "",
-                                 joint.facts(None, False, {}, told, False, joint.registers(codes), codes=codes), *(f"OpenDoor.trials.try_{name}" for name in group))
+                                 joint.facts(None, False, {}, told, False, joint.registers(codes), codes=codes, exits=away if "exit" in contracts else ()), *(f"OpenDoor.trials.try_{name}" for name in group))
         try:
             answers |= {x["name"].rsplit(".", 1)[1].removeprefix("try_"): " ".join(x["said"].split()) for x in json.loads(said.strip().splitlines()[-1])}
         except (ValueError, TypeError, IndexError):

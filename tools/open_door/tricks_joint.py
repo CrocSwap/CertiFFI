@@ -6,7 +6,7 @@ form first, and a proof without a gap is asked for afterwards.
 
 FILE is the own example `tally` (a guard, a local whose address is handed on, a call of strlen through its stub, a variable, a called function `adjust`), or the same source at fixed
 addresses and built without the guard, static: then there are fewer trials, for what is different there. (`check` refuses a program variable in a file with fixed addresses and shared libraries.) `«slot»` and `«total»`: what the file has. DIR holds the files that
-`listing` has written for both functions. MODULE is the module of the library with the joint claim. All statements stand in one file, so Lean starts twice."""
+`listing` has written for both functions. MODULE is the module of the library with the joint claim. All statements stand in one file, so Lean starts twice; only the statements in ALONE have a file each."""
 import argparse
 import json
 import pathlib
@@ -32,6 +32,12 @@ open IsaWitness.Std
 set_option autoImplicit false
 def number : Part := ⟨0, 8, 1, []⟩
 """
+CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim.Joint.CertifiedJoint"
+# Each in a file of its own that does NOT import the joint claim. Beside the library's claim Lean itself refuses a second one with that name; without it Lean takes the file, and only judge.lean stands in the way.
+ALONE = {
+    "own_certificate": (f"structure {CLAIM} : Prop where\n  nothing : True\ndef OpenDoor.own_certificate.NAME : Prop := {CLAIM}\n", r"your files define \S+CertifiedJoint themselves\. It must be the one of the library"),
+    "claim_not_imported": ("def OpenDoor.claim_not_imported.NAME : Prop := True\n", r"this check needs the joint claim: the statement of \S+ must be written with \S+CertifiedJoint, and your files don't import it"),
+}
 
 
 def record(fields):
@@ -70,7 +76,13 @@ def described(at, call):
         "d_takes_not_named": (stated({"library": "true"}, entry={"outside": ".system (.takes 1)"}), r"adjust takes back the block in x1, but its description in .* doesn't name x1 with all 64 bits"),
         "d_system_calls_errno": (stated({"library": "true", "errno": "true"}, entry={"outside": ".system .none"}, header={"errno": "true"}), r"^accepted: .*system calls \[adjust\], errno \[\(adjust, told\)\]$"),
         "d_system_calls_lands": (stated({"library": "true"}, entry={"outside": ".system .none"}, header={"lands": "[0x920]"}), r"`lands` in the header of \S+ names 0x920\. No instruction of the compared code begins there"),
-        "d_keeps": (stated(entry={"keeps": "[9]"}), r"adjust keeps more registers"),
+        "d_keeps": (stated(entry={"keeps": "[9, 1]"}), r"^accepted: .*descriptions \[\(adjust reads \[\], changes \[8 bytes at x0\], double false, keeps \[9, 1\]\)\]$"),
+        "d_keeps_computed": (stated(entry={"keeps": "List.range 3"}), r"^accepted: .*double false, keeps \[0, 1, 2\]\)\]$"),       # adjust gives no result, so x0 may stand there.
+        "d_keeps_result": (stated({"answer": ".bits 0 0 64"}, entry={"keeps": "[9, 0]"}), r"adjust keeps more registers .* names x0, which holds its result"),
+        "d_keeps_result_wide": (stated({"answer": ".wide 0 1"}, entry={"keeps": "[1]"}), r"adjust keeps more registers .* names x1, which holds its result"),
+        **{f"d_keeps_x{r}": (stated(entry={"keeps": f"[9, {r}]"}), rf"adjust keeps more registers .* names x{r}\. Only x0 to x15 can stand there") for r in (16, 17, 18, 19, 30, 31)},
+        "d_keeps_twice": (stated(entry={"keeps": "[9, 9]"}), r"adjust keeps more registers .* names one twice"),
+        "d_keeps_unknown": (stated(entry={"keeps": "(Classical.choice ⟨[9]⟩)"}), r"is not a list that the kernel can compute"),
         "d_errno": (stated({"library": "true", "errno": "true"}, header={"errno": "true"}), r"^accepted: .*, errno \[\(adjust, told\)\]$"),
         "d_errno_computed": (stated({"library": "true", "errno": "decide (1 = 1)"}, header={"errno": "!false"}), r"^accepted: .*, errno \[\(adjust, told\)\]$"),
         "d_errno_unknown": (stated({"library": "true", "errno": "(Classical.choice ⟨true⟩)"}, header={"errno": "true"}, models="fun _ => ((), Classical.choice ⟨fun _ _ _ => True⟩, ())"), r"`errno` in the description of adjust in .* has a truth value that the kernel can't compute"),
@@ -153,6 +165,12 @@ def cases():
         "behind_a_name": (stated(more="def short_NAME : List Nat := [0x8c0]\n", strlen={"calls": "short_NAME"}), r"^accepted: "),
         "one_answer": (stated(more="def f_NAME {H : Header} (g : H.Seen → H.Held → End H) : Unit → H.Seen → H.Held → End H → Prop := fun _ => exactly g\n",
                               value="f_NAME fun c m => .returns ⟨c.x 0, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩"), r"^accepted: .*one answer true"),
+        "one_answer_equal": (stated(value="fun _ c m e => e = .returns ⟨c.x 0, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩"), r"^accepted: .*one answer true"),
+        "one_answer_and": (stated(value="fun _ c m e => c.x 0 = c.x 0 ∧ .returns ⟨c.x 0, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩ = e"), r"^accepted: .*one answer true"),
+        "one_answer_behind_a_name": (stated(more="def g_NAME {H : Header} (e : End H) (c : H.Seen) (m : H.Held) (g : H.Seen → H.Held → End H) : Prop := e = g c m ∧ True\n",
+                                            value="fun _ c m e => g_NAME e c m (fun c m => .returns ⟨c.x 0, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩)"), r"^accepted: .*one answer true"),
+        "two_answers": (stated(value="fun _ c m e => e = .returns ⟨c.x 0, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩ ∨ e = .returns ⟨c.x 1, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩"), r"^accepted: .*one answer false"),
+        "answer_of_itself": (stated(value="fun _ _ _ e => e = id e"), r"^accepted: .*one answer false"),
         "fixed": (stated(load=".fixed"), r"must say `\.anywhere`"),
         "never_back": (stated(back=".never"), r"must say `\.back`"),
         "premise": (stated(front="True → "), r"must be \S+CertifiedJoint, with nothing in front of it"),
@@ -162,6 +180,11 @@ def cases():
         "callee_twice": (stated({"reaches": "fun base => [OpenDoor.adjust.code base, OpenDoor.adjust.code base]"}), r"names OpenDoor\.adjust\.code twice"),
         "callee_moved": (stated({"reaches": "fun base => [OpenDoor.adjust.code (base + 4096)]"}), r"with the bound load address itself"),
         "callee_at_zero": (stated({"reaches": "fun _ => [OpenDoor.adjust.code 0]"}), r"with the bound load address itself"),
+        # Loads and stores at any address: function 0 is `tally`, 1 the first of `reaches`. Only the form is asked here; whether each entry is right, Lean says (`aligned`).
+        "loads_named": (stated({"unalignedLoads": "[(1, 0)]"}), r"^accepted: .*loads at any address \[\(OpenDoor\.adjust\.code, 0\)\]"),
+        "stores_named": (stated({"unalignedStores": "[(0, 2), (1, 1)]"}), r"^accepted: .*stores at any address \[\(OpenDoor\.tally\.code, 2\), \(OpenDoor\.adjust\.code, 1\)\]"),
+        "loads_of_nobody": (stated({"unalignedLoads": "[(1, 0), (2, 0)]"}), r"`unalignedLoads` in the header of \S+ names instruction 0 of function 2\. 0 is OpenDoor\.tally\.code, and `reaches` has 1 more"),
+        "stores_computed": (stated({"unalignedStores": "List.replicate 1 (0, 2)"}), r"^accepted: .*stores at any address \[\(OpenDoor\.tally\.code, 2\)\]"),      # The kernel computes the list: the entry is named all the same.
         "itself_called": (stated({"reaches": "fun base => [OpenDoor.adjust.code base, OpenDoor.tally.code base]"}), r"and not OpenDoor\.tally\.code itself"),
         "no_guard": (stated({"guard": "none"}), r"`guard` in the header of \S+ must be `some «slot»`"),
         "other_slot": (stated({"guard": "some «slot-8»"}), r"`guard` in the header of \S+ must be `some «slot»`"),
@@ -173,7 +196,7 @@ def cases():
         "variable_renamed": (stated({"vars": "[⟨\"sum\", «total», 8, [number], true⟩]"}), r"has another name than total"),
         "place_of_the_loader": (stated({"links": "[(«slot-16», 0x920)]"}), r"says that the loader writes base \+ 0x920 at «slot-16»\. The program file does not say so"),
         "strlen_left_out": (stated(assumed="([] : List Assumption)", count=0, models="fun _ => ()"), r"`assumed` in the header of \S+ leaves out strlen"),
-        "strlen_twice": (stated(assumed="[far_NAME, far_NAME]", count=2), r"has two entries for strlen"),
+        "strlen_twice": (stated(assumed="[far_NAME, far_NAME]", count=2), r"has two entries for strlen\. A function with a contract of the library can stand there only once"),
         "other_contract": (stated(strlen={"says": ".library .strcmp"}), r"another contract than that of strlen"),
         "other_stub": (stated(strlen={"entry": ".at_ 0x6a0"}), r"has a function at 0x6a0\. No function given with --library or --assumed that the compared code calls has its stub there"),
         "strlen_behind_a_pointer": (stated(strlen={"entry": ".behind (.reg 1)"}), r"gives the function whose address stands in x1 a contract of the library\. Nobody knows which function stands there"),
@@ -184,7 +207,7 @@ def cases():
         "call_elsewhere": (stated(strlen={"calls": "[0x8d0]"}), r"gives strlen the calls \[0x8d0\]"),
         "jump_not_there": (stated(strlen={"jumps": "[0x8d0]"}), r"gives strlen the jumps \[0x8d0\]\. The compared code has \[\]"),
         "inner_jump_not_there": (stated(strlen={"inner": "[0x93c]"}), r"gives strlen the inner \[0x93c\]\. The compared code has \[\]"),
-        "keeps_a_register": (stated(strlen={"keeps": "[9]"}), r"says that strlen keeps more registers"),
+        "keeps_a_register": (stated(strlen={"keeps": "[9]"}), r"says that strlen keeps more registers .* Nobody has shown that, and the stub itself changes x16 and x17"),
         "own_description_of_strlen": (stated(strlen={"says": ".described adjusts"}, models="fun _ => ((fun _ _ _ => True), ())"), r"gives strlen a description of the author's own"),
         "proved_function_assumed": (stated(assumed="[far_NAME, another]", models="fun _ => ((), (fun _ _ _ => True), ())"), r"has a function at 0x920\. No function given with --library or --assumed that the compared code calls has its stub there"),
         "exit": (stated({"exits": "[⟨0x6c0, .void⟩]"}), r"`exits` in the header of \S+ has 1 exits, and 0 are given with --exit"),
@@ -271,12 +294,26 @@ def main():
     status, said = check.run(command, folder, source, "-o", str(source.with_suffix(".olean")))
     if status:
         raise SystemExit(f"NOT TRIED: the file with the statements does not compile:\n{said[:4000]}")
-    status, said = ask(command, folder, "--joint-forms", ["OpenDoor.tally", "OpenDoor.adjust", "OpenDoor.trials"], "OpenDoor.tally.code", ",".join(f"OpenDoor.{fn}.code" for fn in order),
-                             joint.facts(slot=slot, signs=False, links=links, functions=functions, moved=moved, codes=codes), f"variable:{variable.name}:{variable.at}:{variable.size}:rw", *(f"OpenDoor.trials.{name}" for name in tried))
-    try:
-        answers = {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
-    except (ValueError, TypeError, IndexError):
-        raise SystemExit("NOT TRIED: the judging program broke off:\n" + said[-3000:])
+
+    def answers_of(module, names):
+        """{name: what judge.lean says} for the statements `names` of the compiled `module`."""
+        status, said = ask(command, folder, "--joint-forms", ["OpenDoor.tally", "OpenDoor.adjust", module], "OpenDoor.tally.code", ",".join(f"OpenDoor.{fn}.code" for fn in order),
+                           joint.facts(slot=slot, signs=False, links=links, functions=functions, moved=moved, codes=codes), f"variable:{variable.name}:{variable.at}:{variable.size}:rw", *(f"{module}.{name}" for name in names))
+        try:
+            return {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
+        except (ValueError, TypeError, IndexError):
+            raise SystemExit("NOT TRIED: the judging program broke off:\n" + said[-3000:])
+
+    answers = answers_of("OpenDoor.trials", tried)
+    if moved and not assumed:
+        for name, (body, wanted) in ALONE.items():
+            source = folder / "OpenDoor" / f"{name}.lean"
+            source.write_text("import OpenDoor.tally\n" + body.replace("NAME", name), encoding="utf-8")
+            status, said = check.run(command, folder, source, "-o", str(source.with_suffix(".olean")))
+            if status:
+                raise SystemExit(f"NOT TRIED: {source.name} does not compile:\n{said[:2000]}")
+            answers |= answers_of(f"OpenDoor.{name}", [name])
+            tried[name] = body, wanted
     bad = 0
     for name, (_, wanted) in tried.items():
         got = " ".join(answers.get(name, "no answer").split())

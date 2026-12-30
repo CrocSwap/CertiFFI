@@ -1,5 +1,6 @@
-import OpenDoor.split.Memory
-noncomputable section
+module
+public import OpenDoor.split.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.split
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The upper half of `x`, then the lower half. What was there before plays no part. -/

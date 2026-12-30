@@ -22,6 +22,7 @@ ALLOWED = "(fun _ _ _ => True)"
 WORDS, PLACE = (0x8B010000, 0xD65F03C0), 0x60401230      # add x0, x0, x1; ret. In a program with fixed addresses
 FIXED = ("Claim.Memory.WorksGuarded false 0x60410008 0 [] code [] [] [] [] [] false 18 .void [] (fun _ _ _ => True) (fun _ _ _ => 0) none "
          "(fun _ _ _ => ((), (), ()))")
+PLAIN = "Claim.Memory.Works (code base) [{codes}] [] [] [] [] false 18 .void [] (fun _ _ _ => True) (fun _ _ _ => 0) none (fun _ _ _ => ((), (), ()))"
 
 
 def tricks(signs, slot, data, codes, rest):
@@ -35,6 +36,7 @@ def tricks(signs, slot, data, codes, rest):
         "another slot": (stated(slot=f"({slot} + 8)"), r"the slot in .* is not the place that the program file names for the address of the stack guard"),
         f"signs is {other}": (stated(signs=other), rf"`signs` is `{other}`, but "),
         "the claim without the certificate": ("Works_", r"must be \S*CertifiedGuarded, with nothing in front of it"),
+        "a claim that is silent about the guard": (f"Claim.Anywhere fun base => {PLAIN.format(codes=', '.join(codes))}", r"must be \S*CertifiedGuarded, with nothing in front of it"),
         "a premise in front": ("True → Certificate_", r"must be \S*CertifiedGuarded, with nothing in front of it"),
         "a table that is not in the file": (stated(data=", ".join(x for x in (data, "⟨0x10, [1#8]⟩") if x)), r"names \d+ constants, and \d+ are given with --constant"),
         "the function itself in the list": (stated(codes=[*codes, "code base"]), r"and not \S+\.code itself"),

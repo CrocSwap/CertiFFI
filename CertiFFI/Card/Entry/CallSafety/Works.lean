@@ -145,18 +145,28 @@ def number (V : Bytes) (a : BitVec 64) (n : Nat) : BitVec (n * 8) :=
 points; `n` bytes before or after a place. `.belowSP 0` is the stack pointer itself:
 arguments on the stack start there. All of it is read at the call. A place reached from address 0 has address 0. -/
 inductive Place | reg (r : Nat) | belowSP (n : Nat) | stored (p : Place) (offset : Nat) | before (p : Place) (n : Nat)
-  | after (p : Place) (n : Nat)
+  | after (p : Place) (n : Nat) | plus (p q : Place) (offset size : Nat)
   deriving DecidableEq
+/-- `a` plus `d`, for `plus`. The sum never wraps: beyond the last address it stays there. No memory is described above 2^55 (`ArrayGiven.low`), so a claim says
+nothing about a call with such a sum, and at every other call this is `a + d` (`Place.moved_low`, `Place.moved_eq`). -/
+def Place.moved (a : BitVec 64) (d : Nat) : BitVec 64 := BitVec.ofNat 64 (min (a.toNat + d) 0xffffffffffffffff)
 def Place.address (s : State) : Place → BitVec 64
   | .reg r => arg 64 s r
   | .belowSP n => s.regs.SP_EL0 - BitVec.ofNat 64 n
   | .stored p o => if p.address s = 0 then 0 else number (memory s) (p.address s + BitVec.ofNat 64 o) 8
   | .before p n => if p.address s = 0 then 0 else p.address s - BitVec.ofNat 64 n
   | .after p n => if p.address s = 0 then 0 else p.address s + BitVec.ofNat 64 n
+  | .plus p q o z => if p.address s = 0 then 0 else
+      Place.moved (p.address s) (if q.address s = 0 then 0 else (number (memory s) (q.address s + BitVec.ofNat 64 o) z).toNat)
+/-- No `plus` in it, at any depth. -/
+def Place.single : Place → Bool
+  | .reg _ | .belowSP _ => true
+  | .stored p _ | .before p _ | .after p _ => p.single
+  | .plus .. => false
 /-- The pointer that the place is counted from is 0. `before p 8` for p = 8 also has address 0, but there the pointer is not 0: then
 for a block neither the claim's `some` nor its `none` case applies, and the claim says nothing. -/
 def Place.absent (s : State) : Place → Prop
-  | .before p _ | .after p _ => p.absent s
+  | .before p _ | .after p _ | .plus p _ _ _ => p.absent s
   | p => p.address s = 0
 
 /-- With `null` (the first of the two Bools), the address may be 0 and then there is no block. With `loose` (the second), bytes in no part may change. -/
@@ -433,11 +443,11 @@ def Use.reads (u : Use) : Bool := u == .read || u == .update
 /-- The register that the place itself starts from, if no pointer is loaded from memory. -/
 def Place.direct : Place → Option Nat
   | .reg r => some r
-  | .before p _ | .after p _ => p.direct
+  | .before p _ | .after p _ | .plus p _ _ _ => p.direct
   | .belowSP _ | .stored _ _ => none
 /-- What a place is counted from: a register, the stack pointer, or a pointer in memory. One pointer in memory can be written in
 two ways, `.stored (.reg 0) 8` and `.stored (.after (.reg 0) 8) 0`; `split` gives the same for both. So checks compare roots, not places. -/
-inductive Root | reg (r : Nat) | sp | stored (r : Root) (offset : Int)
+inductive Root | reg (r : Nat) | sp | stored (r : Root) (offset : Int) | moved (r : Root) (offset : Int) (q : Root) (at_ : Int) (size : Nat)
   deriving DecidableEq
 def Place.split : Place → Root × Int
   | .reg r => (Root.reg r, 0)
@@ -445,6 +455,7 @@ def Place.split : Place → Root × Int
   | .stored p o => (Root.stored p.split.1 (p.split.2 + o), 0)
   | .before p n => (p.split.1, p.split.2 - n)
   | .after p n => (p.split.1, p.split.2 + n)
+  | .plus p q o z => (Root.moved p.split.1 p.split.2 q.split.1 (q.split.2 + o) z, 0)
 /-- Nothing starts below the stack pointer: those bytes belong to nobody. Arguments on the stack start at it or above. -/
 def Place.notBelow (p : Place) : Bool := p.split.1 != Root.sp || decide (0 ≤ p.split.2)
 /-- The pointer `o` bytes behind `p` is an element of a declared 8-byte part of a block that is read, and no block that shares these
@@ -455,14 +466,21 @@ def pointerIn (blocks : List Block) (null : Bool) (p : Place) (o : Nat) : Bool :
     q.size == 8 && decide (q.offset ≤ o) && (o - q.offset) % 8 == 0 && decide (o < q.offset + 8 * q.count)) &&
   blocks.all fun c => c.place.split.1 != p.split.1 || c.parts.all fun q => q.valid.isEmpty ||
     decide (c.place.split.2 + (q.offset + q.size * q.count : Nat) ≤ p.split.2 + o) || decide (p.split.2 + o + 8 ≤ c.place.split.2 + q.offset)
+/-- The `size`-byte number at `offset` behind `p` is an element of a part of a declared block that is read. -/
+def numberIn (blocks : List Block) (p : Place) (offset size : Nat) : Bool :=
+  blocks.any fun c => c.place == p && c.use.reads && c.parts.any fun q =>
+    q.size == size && decide (q.offset ≤ offset) && (offset - q.offset) % size == 0 && decide ((offset - q.offset) / size < q.count)
 /-- Every pointer from memory is one that `pointerIn` accepts, at a multiple of 8. -/
 def Place.sound (blocks : List Block) (null : Bool) : Place → Bool
   | .reg _ | .belowSP _ => true
   | .before p n | .after p n => decide (0 < n) && decide (n ≤ 65536) && p.sound blocks null
   | .stored p o => o % 8 == 0 && p.sound blocks null && pointerIn blocks null p o
+  | .plus p q o z => p.single && q.single && p.sound blocks false && q.sound blocks false && numberIn blocks q o z && [1, 2, 4, 8].contains z &&
+      p.split.1 != Root.sp && q.split.1 != Root.sp &&
+      blocks.all fun c => !c.null || (c.place.split.1 != p.split.1 && c.place.split.1 != q.split.1)
 
 def Block.sound (blocks : List Block) (b : Block) : Bool :=
-  decide (0 < b.size) && decide (b.size ≤ 65536) && [1, 2, 4, 8, 16].contains b.align && b.size % b.align == 0 &&
+  b.place.single && decide (0 < b.size) && decide (b.size ≤ 65536) && [1, 2, 4, 8, 16].contains b.align && b.size % b.align == 0 &&
     partsSound b.size 0 b.parts && b.place.sound blocks b.null && b.place.notBelow &&
     (!b.loose || b.use == .scratch || gapsSound b.size (min b.align 8) 0 b.parts) &&
     (match b.place with | .belowSP _ => !b.null | _ => true) &&
@@ -470,13 +488,11 @@ def Block.sound (blocks : List Block) (b : Block) : Bool :=
     blocks.all (fun c => c.place.split.1 != b.place.split.1 || c.null == b.null) &&
     (match b.place.direct with | some r => decide (r < 8) || (r == 8 && b.use == .fill) | none => true)
 
-/-- The `size`-byte number at `offset` behind `p` is an element of a part of a declared block that is read. -/
-def numberIn (blocks : List Block) (p : Place) (offset size : Nat) : Bool :=
-  blocks.any fun c => c.place == p && c.use.reads && c.parts.any fun q =>
-    q.size == size && decide (q.offset ≤ offset) && (offset - q.offset) % size == 0 && decide ((offset - q.offset) / size < q.count)
-/-- `minus` counts bytes, so it is a number of elements only if an element has one byte. `given` is refused: whether `allowed` has the
-matching equation is not data. Acceptance has to look at it before this line may change. -/
-def lengthSound (blocks : List Block) (a : ArrayArg) : Bool :=
+/-- `minus` counts bytes, so it is a number of elements only if an element has one byte. `chosen`: may the caller choose the
+length of an array, with no word to the function? Only the header of the joint claim says `true` (`Joint.Header.sound`). Everywhere else `given` is refused: whether
+`allowed` has the matching equation is not data. With `chosen` no equation is wanted: the statement then holds for every length that `allowed` permits, and `check` says so.
+A `fill` array is refused all the same: a function that is not told the length can't fill the array. -/
+def lengthSound (blocks : List Block) (a : ArrayArg) (chosen : Bool := false) : Bool :=
   match a.length with
   | .fixed n => decide (a.size * n ≤ 65536)
   | .reg r | .endAt r => decide (r < 8)
@@ -492,12 +508,12 @@ def lengthSound (blocks : List Block) (a : ArrayArg) : Bool :=
       | none => true
       | some (.reg r) => decide (r < 8)
       | some (.minus x y) => decide (x < 8) && decide (y < 8) && a.size == 1)
-  | .given => false
+  | .given => chosen && (a.use == .read || a.use == .update)
   | .asMany _ _ _ => true      -- the array that it names is checked in `manySound`
   | .anywhere n => a.size == 1 && a.use == .read && decide (0 < n) && decide (8 * n ≤ 65536)
 /-- An array behind a block that may be missing needs a length from the same block: then it has 0 elements if the block is missing.
 Otherwise the claim would silently say nothing for the pointer 0. -/
-def ArrayArg.sound (blocks : List Block) (a : ArrayArg) : Bool :=
+def ArrayArg.sound (blocks : List Block) (a : ArrayArg) (chosen : Bool := false) : Bool :=
   let follows := match a.place, a.length with
     | .stored p _, .stored q _ _ | .before p _, .stored q _ _ | .after p _, .stored q _ _ => p == q
     | .stored p _, .computed (.stored q _ _ _) plus over _ | .before p _, .computed (.stored q _ _ _) plus over _
@@ -506,7 +522,7 @@ def ArrayArg.sound (blocks : List Block) (a : ArrayArg) : Bool :=
   let inner := match a.place with | .stored p _ | .before p _ | .after p _ => some p | _ => none
   -- `follows` helps only for the block that holds the length, not for another `or null` block at the array itself.
   let there := blocks.all fun c => c.place.split.1 != a.place.split.1 || !c.null || (follows && inner == some c.place)
-  [1, 2, 4, 8].contains a.size && a.use != .scratch && lengthSound blocks a && a.place.sound blocks follows && a.place.notBelow && there &&
+  [1, 2, 4, 8].contains a.size && a.use != .scratch && lengthSound blocks a chosen && a.place.sound blocks follows && a.place.notBelow && there &&
     (match a.place.direct with | some r => decide (r < 8) | none => true)
 /-- `asMany` names a declared array: it starts at x`p`, has this element size, and has its end in x`r`. So it is never `asMany` itself: no circle. -/
 def ArrayArg.manySound (arrays : List ArrayArg) (a : ArrayArg) : Bool :=
@@ -543,8 +559,8 @@ def ArrayArg.item (blocks : List Block) (a : ArrayArg) : Item :=
   | .fixed n => ⟨a.place, a.size * n, none, a.use, false, some (a.size * n)⟩
   | .anywhere n => ⟨a.place, 8 * n, none, a.use, false, some (8 * n)⟩
   | l => ⟨a.place, a.size, some l, a.use, false, a.most blocks⟩
-/-- Two arrays have one number of elements for every call: one `Length`, or one counts the other. -/
-def Item.sameCount (a b : Item) : Bool := a.count == b.count || match a.count, b.count with
+/-- Two arrays have one number of elements for every call: one `Length`, or one counts the other. Two arrays `given` don't: the caller chooses each length by itself. -/
+def Item.sameCount (a b : Item) : Bool := (a.count == b.count && a.count != some .given) || match a.count, b.count with
   | some (.endAt r), some (.asMany p q z) => a.place == .reg p && q == r && z == a.size
   | some (.asMany p q z), some (.endAt r) => b.place == .reg p && q == r && z == b.size
   | _, _ => false
@@ -583,12 +599,17 @@ def meetSound (meet : List (Nat × Nat × Meet)) (all : List Item) : Bool :=
 /-- The number of loads from memory on the way to a root. -/
 def Root.depth : Root → Nat
   | .stored q _ => q.depth + 1
+  | .moved p _ q _ _ => max p.depth q.depth + 1
   | _ => 0
 /-- A place counted from `r`, now counted from `t` and `d` bytes further. Inside first: with p->next = p, p->next->next becomes p->next and then p. -/
 def Root.put (r t : Root) (d : Int) : Root → Root × Int
   | .stored q o =>
       let b := Root.put r t d q
       if Root.stored b.1 (b.2 + o) = r then (t, d) else (.stored b.1 (b.2 + o), 0)
+  | .moved p a q o z =>
+      let b := Root.put r t d p
+      let c := Root.put r t d q
+      if Root.moved b.1 (b.2 + a) c.1 (c.2 + o) z = r then (t, d) else (.moved b.1 (b.2 + a) c.1 (c.2 + o) z, 0)
   | x => if x = r then (t, d) else (x, 0)
 /-- Two places have one start: every place, now counted from one root for both. The deeper root is replaced, so one pass is enough. SP is never replaced by
 another root: `oneRest` knows that SP is a multiple of 16, and would forget it. -/
@@ -624,10 +645,15 @@ address of the end of the text". The same happens with a register: if x1 is the 
 def Place.loads : Place → List (Root × Int)
   | .stored p o => (p.split.1, p.split.2 + o) :: Place.loads p
   | .before p _ | .after p _ => Place.loads p
+  | .plus p q _ _ => Place.loads p ++ Place.loads q
   | .reg _ | .belowSP _ => []
 /-- Where the number of a length lies in memory. -/
 def Length.number : Length → Option (Root × Int × Nat)
   | .stored p o z | .computed (.stored p o z _) _ _ _ => some (p.split.1, p.split.2 + o, z)
+  | _ => none
+/-- Where the number lies that a place is moved by. -/
+def Place.numberAt : Place → Option (Root × Int × Nat)
+  | .plus _ q o z => some (q.split.1, q.split.2 + o, z)
   | _ => none
 /-- What a register is. `endOf r size`: the address behind an array that is counted from `r` and has elements of `size` bytes. `limit`: an address that a
 text does not pass. `count`: a number from which a length is computed. `bits`: a number with a range. `written`: the function may change the array or text. -/
@@ -664,6 +690,7 @@ def memoryRows (blocks : List Block) (arrays : List ArrayArg) : List Row :=
     b.parts.map fun q => ⟨b.place.split.1, b.place.split.2 + q.offset, q.size, some q.count, .field q.valid⟩ else []) ++
   ((blocks.map (·.place) ++ arrays.map (·.place)).flatMap Place.loads).map (fun l => ⟨l.1, l.2, 8, some 1, .pointer⟩) ++
   (arrays.filterMap fun a => (Length.number a.length).map fun l => ⟨l.1, l.2.1, l.2.2, some 1, .number⟩) ++
+  (arrays.filterMap fun a => (Place.numberAt a.place).map fun l => ⟨l.1, l.2.1, l.2.2, some 1, .number⟩) ++
   arrays.filterMap fun a => if a.use.reads then
     let own := match a.length with | .computed (.stored p 0 z _) _ _ _ => if p == a.place then some z else none | _ => none
     some ⟨a.place.split.1, a.place.split.2, a.size, (a.most blocks).map (· / a.size), .bytes own⟩ else none
@@ -779,13 +806,21 @@ def Answer.untold : Answer → List (Slice × Ranges)
 def RegBits.sound (top : Nat) (w : RegBits) : Bool :=
   decide (w.reg ≤ top) && decide (0 < w.bits) && decide (w.low + w.bits ≤ 64) && w.valid.sound w.bits
 
+/-- No `plus`. Everywhere but in the joint claim's own arrays it is refused. -/
+def ArrayArg.usual (a : ArrayArg) : Bool := a.place.single
+/-- `plus` stands outermost or nowhere, and such an array holds single bytes: with larger elements the claim would be silent for each number that is no multiple. The number of its elements lies elsewhere. -/
+def ArrayArg.movedSound (a : ArrayArg) : Bool := match a.place with
+  | .plus .. => a.size == 1 && (match a.length with | .computed (.stored p ..) _ _ _ | .stored p .. => p.single | _ => true)
+  | p => p.single
+
 /-- The check. The arguments have the names of those of `Works`. `maxStack`: the most stack bytes that
-any call uses, see `bounded` in `Certified`; at most 8 MiB, the usual stack of a Linux program. -/
+any call uses, see `bounded` in `Certified`; at most 8 MiB, the usual stack of a Linux program. `chosen`: see `lengthSound`. -/
 def Works.headerSound (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) (meet : List (Nat × Nat × Meet))
-    (kept : Nat) (answer : Answer) (results : List RegBits) (maxStack : Nat) : Bool :=
+    (kept : Nat) (answer : Answer) (results : List RegBits) (maxStack : Nat) (chosen : Bool := false) : Bool :=
   let places := (blocks.map (·.place) ++ arrays.map (·.place)).filter (·.direct.isSome)
   let all := items maxStack blocks arrays
-  decide (blocks.length ≤ 8) && blocks.all (Block.sound blocks) && arrays.all (fun a => a.sound blocks && a.manySound arrays && a.anywhereSound blocks arrays maxStack) &&
+  arrays.all (fun a => a.usual || (chosen && a.movedSound)) &&
+    decide (blocks.length ≤ 8) && blocks.all (Block.sound blocks) && arrays.all (fun a => a.sound blocks chosen && a.manySound arrays && a.anywhereSound blocks arrays maxStack) &&
     pairwise (· != ·) places && inputs.all (·.sound 7) &&
     pairwise (fun v w => Slice.apart (v.reg, v.low, v.bits) (w.reg, w.low, w.bits)) inputs &&
     meetSound meet all && apartSound meet all && sameSound meet all && rolesSound blocks arrays inputs meet all &&
@@ -854,15 +889,16 @@ structure Certified (f : Code) (reaches : List Code) (blocks : List Block) (arra
   named : ∀ s t : State, (∀ r (h : r < 8), s.regs.gpr[r] = t.regs.gpr[r]) → value s = value t ∧ allowed s = allowed t ∧ stack s = stack t ∧
     steps.map (fun k => k s) = steps.map (fun k => k t)
   /-- The tags with several values that the answer may not compare with the model, in the order of `untold`. Acceptance takes `anyOf` from the words
-  `any of` in the header, NEVER from `untold`: then a header without these words has `[]`, and this field is false. The message prints each one. -/
+  `any of` in the header, NEVER from `untold`: then a header without these words has `[]`, and this field is false. The generator's message and
+  `tools/open_door/check` print each one. -/
   told : answer.untold = anyOf
   /-- The pointers that are never aligned. Acceptance takes `shifts` from the words "x0 is 4 more than a multiple of 8" in the header, NEVER from `shifted`.
-  The message prints each one. -/
+  The generator's message and `tools/open_door/check` print each one. -/
   shiftsTold : shifted blocks arrays = shifts
   satisfiable : Satisfiable f reaches blocks arrays inputs meet allowed stack maxStack
   works : Works f reaches blocks arrays inputs meet free18 kept answer results allowed stack steps value
 
-/- `Satisfiable` is not computed: it needs a proof with a concrete start state. A length `given` is always refused: the check cannot see its equation. -/
+/- `Satisfiable` is not computed: it needs a proof with a concrete start state. A length `given` is refused here: the check cannot see its equation. Only the joint claim takes it, for every length that `allowed` permits. -/
 /-! ## What the kernel computes for the header, in short
 * Registers. Of blocks and arrays: at most x7, or x8 for a `fill` block; all places different. What one register may be at the same
   time: `Role.agree`. Two entries of `inputs` share no bit. Of `results`: at most x17.
@@ -872,7 +908,7 @@ structure Certified (f : Code) (reaches : List Code) (blocks : List Block) (arra
 * `.stored p o`: 8 bytes at a multiple of 8 inside a declared block that is read (for a length: a part of that block). A block
   reached through an `or null` block is `or null`.
 * Arrays: size 1, 2, 4 or 8; `use` not `scratch`; `size * n ≤ 65536` for `fixed n`; `sum` starts at most at 65536 and has at most 4 terms with factors 1 to 4096.
-  `computed`, `upTo`: see `lengthSound`. `given`: refused. `asMany p r size`: an array of `size`-byte elements at x`p` with `.endAt r` is declared.
+  `computed`, `upTo`: see `lengthSound`. `given`: refused, but for the joint claim. `asMany p r size`: an array of `size`-byte elements at x`p` with `.endAt r` is declared.
   `anywhere n`: size 1, only read, `0 < n`, `8 * n ≤ 65536`; not counted from SP; no blocks, no stack, every other array only read and with elements of 1 byte; no element
   address in it as a result.
 * `meet`: `0 < i < j`, both exist, exactly one is written; never a scratch block. Both written and perhaps equal: two certificates, see `Meet`.

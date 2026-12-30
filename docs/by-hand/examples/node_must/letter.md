@@ -1,0 +1,30 @@
+**CONDITIONAL on xmalloc, and `xmalloc` may end the program.** `node_must` gets its memory from `xmalloc`, a helper of the program that either gives a new block or ends the program. Nobody has proved what the code of `xmalloc` does. The theorem assumes it. If the assumption is false for a call of `node_must`, the theorem says nothing about that call.
+
+You asked: "Prove that node_must returns a new node that holds the value and has no successor. xmalloc never returns NULL; without memory it ends the program."
+
+**What the theorem does not say: when the program ends.** If `xmalloc` ends it, nothing is said of that run after the call. A version of `xmalloc` that always ends the program would fit the assumption, too.
+
+I wrote the statement myself, with the joint claim of the library, `CertifiedJoint`. Nobody else has compared the Lean text with your request. Please do.
+
+**Proved in Lean.** From the first instruction there is a run to the call of `xmalloc`, and whenever `xmalloc` comes back there is one from there to the return address. At its end x0 is the address of a new block, not 0 and a multiple of 16. The block has 16 bytes: `next`, which is NULL, and `value`, which is the 64 bits of x0 at the start. It is the only new block that is left. It belongs to the caller now, who must free it. `node_must` never answers NULL.
+
+The theorem says that there is such a run without an interruption in the code of `node_must`. It does not say that every run goes this way. A call in which an interrupt, a page fault or a signal stops this code is not covered. The number of steps is not told, so nothing is said about how long it takes. The theorem does not tell how often or with which arguments `xmalloc` is called.
+
+**What is assumed about xmalloc.** It never answers NULL. If it comes back, it gives the address of a block that nobody else uses, of at least the size asked for, at a multiple of 16. That it comes back is not assumed. It may make system calls. What stands in the new block is unknown until `node_must` has filled it. Three more things are assumed, and the first one matters most:
+- **The new memory is there at once.** Linux brings in most pages of new memory only when they are first touched. A call in which that happens is not covered, and for new memory that is the usual case, not the exception.
+- The heap is in order when `node_must` is called. If the program has written past the end of a block before, or has freed one twice, the theorem says nothing.
+- What was in memory before the call of `xmalloc` can still be read and used after it, and only the C library's own memory and what `xmalloc` keeps for itself have changed.
+
+x19 to x29, the stack pointer and the lower halves of v8 to v15 come back from `xmalloc` as before. In memory it changes at most the 4672 bytes below the stack pointer of its call, the C library's own memory and its own. I chose the number 4672: 4608 for the `malloc` in it and 64 for itself. A smaller one assumes more. Nobody has shown that the real `xmalloc` keeps all this. If it ends the program, it may use more stack than that; nothing is said of such a run.
+
+**What the caller must supply.** The stack pointer is a multiple of 16, and the 4704 bytes below it are free to use: 32 for `node_must` and 4672 for `xmalloc`. They are ordinary memory, present, and the program can write and read them. The program can read them at one address only, apart from tagged forms of that address. They are not part of the code and hold no page-table entry. The memory of the C library lies outside them. The code of `node_must` is in memory at its address with exactly the bytes named below. During the call no other thread, process, signal handler or device changes this memory. The return address is in x30, is below 2^55 and lies outside the code. No value of x0 is excluded.
+
+**Afterwards.** x19 to x30 and the stack pointer are as before, and all memory below 2^55 that could be read at the start, outside the 4704 bytes below the stack pointer and outside the C library's own memory. New blocks come out of that memory of the C library. Nothing is said about `errno`, x1 to x18, the flags, FPCR and FPSR, and the vector registers, except the lower halves of v8 to v15.
+
+**Which code.** The 10 instructions of `node_must` at 0x100008f0 in node_must.elf, sha256 f8aadbf9d6f236f9b2a213b7ad5cc074158427b7c6d723cb586537cf5d52ffef. The program is linked for fixed addresses and built as [node_must.c](../node_must.c) says, with `xmalloc` at 0x100008b0. I read the file outside Lean. Lean compared the words with those in the theorem, and the address of `xmalloc` and its one call with the assumption. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
+
+**Example.** With value = 5 and the stack below 0x3000 all conditions on the caller hold together. This is a state of the library's model, not a measurement on a computer. A second theorem, `Example.gives_xmalloc`, shows for the same start that the run really comes to the call of `xmalloc`, and that a new block of 16 bytes fits at 0x1100 in the allocator's memory there. Without it the result could be about an `xmalloc` that always ends the program.
+
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.node_must.result`, with the axioms propext, Classical.choice and Quot.sound. The handbook's check command, with `--joint`, ended with `VERDICT: conditional`. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

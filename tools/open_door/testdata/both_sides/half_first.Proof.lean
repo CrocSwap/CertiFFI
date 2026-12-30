@@ -1,7 +1,8 @@
-import OpenDoor.half_first.Memory
-import OpenDoor.split.Proof
-import OpenDoor.get_first.Proof
-noncomputable section
+module
+public import OpenDoor.half_first.Memory
+public import OpenDoor.split.Proof
+public import OpenDoor.get_first.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.half_first
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Upper 32 bits of `x` plus the first element of `v` (or 0 if `v` is NULL or empty). -/

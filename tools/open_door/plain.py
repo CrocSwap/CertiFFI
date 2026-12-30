@@ -224,14 +224,29 @@ def effect(row, raw, data):
         return write(d, f"s.g[{m}]", f"by rw [Transfer.copyX s.g {m} {d} (by decide)] <;> rfl")
     if re.fullmatch(r"(?:ldr|str)[bh]?(?:U|Pre|Post|Reg)|(?:ldur|stur)[bh]?", tag):
         return memory(row, data)
-    if tag in ("csel", "csinc") and f[-1] != 31:
+    if tag in PRODUCTS:
+        return product(tag, f)
+    if tag in ("adc", "adcs", "sbc", "sbcs") and f[-1] != 31:
+        return carry(tag, f)
+    if tag in ("extr", "udiv", "sdiv") or tag in VARIABLE:
+        return two_registers(tag, f)
+    if tag in ("csel", "csinc", "csinv", "csneg") and f[-1] != 31:
         wide, m, cond, n, d = f
         a, b = reg(n, wide), reg(m, wide)
+        if tag in ("csinv", "csneg"):
+            b = f"{'~~~' if tag == 'csinv' else '-'}{b}"
         if tag == "csinc":
             b = f"{b} + 1#{64 if wide else 32}" if m != 31 else f"1#{64 if wide else 32}"
-        value = widen(f"if condHolds {cond} (s.fl.getD 0#4) then {a} else {b}", wide)
-        return {"g": f"s.g.setIfInBounds {d} ({value})", "fl": "some (s.fl.getD 0#4)"}, \
-            "by rw [FlagValue.select_eq] <;> rfl"
+        test = f"condHolds {cond} (s.fl.getD 0#4)"
+        value = widen(f"if {test} then {a} else {b}", wide)
+        proof = "by rw [FlagValue.select_eq] <;> rfl"
+        if tag == "csneg":
+            call = f"FlagValue.choose {str(bool(wide)).lower()} true true {cond}#4 (s.fl.getD 0#4) {reg(n, 1)} {reg(m, 1)}"
+            proof = f"""by
+  rw [FlagValue.select_eq]
+  change {updated(d, call, "some (s.fl.getD 0#4)")} = _
+  rw [CompareValue.csneg{'X' if wide else 'W'} (p := condHolds {cond}#4 (s.fl.getD 0#4) = true) (h := Bool.decide_eq_true.symm)] <;> rfl"""
+        return {"g": f"s.g.setIfInBounds {d} ({value})", "fl": "some (s.fl.getD 0#4)"}, proof
     if tag in ("ccmpReg", "ccmnReg", "ccmpImm", "ccmnImm"):
         wide, m, cond, n, default = f
         op = "true" if tag.startswith("ccmp") else "false"
@@ -258,17 +273,11 @@ def effect(row, raw, data):
   exact congrArg (fun z : BitVec {width} => {updated(d, widen('z', sf), 's.fl', True)}) val"""
         return destination(d, widen(val, sf), True), proof
     if tag == "andImm" and max(f[-2:]) < 31:
-        sf, high, rot, last, n, d = f
+        sf, _, _, _, n, d = f
         bits = 64 if sf else 32
-        # DecodeBitMasks: rotate a run of ones in one element and repeat it.
-        # The generated proof checks this candidate against LogicalImm.masks.
-        length = ((high << 6) | (63 - last)).bit_length() - 1
-        if length < 1:
+        mask = mask_of(f)
+        if mask is None:
             return None, "rfl"
-        width = 1 << length
-        unit = (1 << (1+last % width))-1
-        chunk = ((unit << width | unit) >> (rot % width)) % (1 << width)
-        mask = sum(chunk << i for i in range(0, bits, width))
         fields = ", ".join(map(str, f))
         value = f"(s.g[{n}] &&& {mask}#64)" if sf else f"(s.g[{n}].extractLsb' 0 32 &&& {mask}#32).setWidth 64"
         machine = value.replace(f"s.g[{n}]", f"(KitL1.rd64G {n} s.g)")
@@ -300,34 +309,10 @@ def effect(row, raw, data):
   change {updated(d, full)} = _
   rw [{', '.join(rules)}] <;> rfl"""
         return write(d, displaced(base, disp), proof)
-    if tag in ("orr", "eorShift"):
-        sf, way, m, k, n, d = f
-        op = "|||" if tag == "orr" else "^^^"
-        a = reg(n, sf)
-        if way == 3:
-            x = reg(m, sf)
-            b = f"({x}.rotateRight {k})"
-            val = b if n == 31 else f"{a} {op} {b}"
-            machine = f"{a} {op} VariableShift.shift .ShiftType_ROR {x} {k}"
-            rules = [f"Scalar.rorValue _ {k} (by decide)"]
-            if n == 31:
-                rules.append("BitVec.zero_or" if tag == "orr" else "BitVec.zero_xor")
-            return write(d, widen(val, sf), f"""by
-  change {updated(d, widen(machine, sf))} = _
-  rw [{', '.join(rules)}] <;> rfl""")
-        b = shifted(reg(m, sf), way, k)
-        val = f"{a} {op} {b}"
-        proof = "rfl"
-        if not k or n == 31:
-            full = f"{a} {op} {shifted(reg(m, sf), way, k, keep=True)}"
-            rules = [SHIFT_ZERO[way]] if not k else []
-            if n == 31:
-                val = b
-                rules.append("BitVec.zero_or" if tag == "orr" else "BitVec.zero_xor")
-            proof = f"""by
-  change {updated(d, widen(full, sf))} = _
-  rw [{', '.join(rules)}] <;> rfl"""
-        return write(d, widen(val, sf), proof)
+    if tag in LOGICAL:
+        return logical(tag, f)
+    if tag in ("andsImm", "orrImm", "eorImm"):
+        return logical_immediate(tag, f)
     if tag in ("addImm", "subImm", "addsImm", "subsImm"):
         sf, d, n, imm, scale = f
         if tag == "addImm" and sf and imm and not scale and max(d, n) < 31:
@@ -353,12 +338,192 @@ def effect(row, raw, data):
     return None, "rfl"
 
 
-SHIFT_ZERO = ("BitVec.shiftLeft_zero", "BitVec.ushiftRight_zero", "BitVec.sshiftRight_zero")
+# operator, whether the second operand is inverted, name in BitVec.zero_NAME, whether it sets the flags
+LOGICAL = {"orr": ("|||", False, "or", False), "orn": ("|||", True, "or", False),
+           "eorShift": ("^^^", False, "xor", False), "eonShift": ("^^^", True, "xor", False),
+           "andShift": ("&&&", False, "and", False), "andsShift": ("&&&", False, "and", True),
+           "bic": ("&&&", True, "and", False), "bicsShift": ("&&&", True, "and", True)}
+
+
+def logical(tag, f):
+    """A logical instruction whose second operand is a register, shifted or not."""
+    sf, way, m, k, n, d = f
+    op, inverted, name, sets = LOGICAL[tag]
+    a, x = reg(n, sf), reg(m, sf)
+    if way == 3:
+        b, full = f"({x}.rotateRight {k})", f"VariableShift.shift .ShiftType_ROR {x} {k}"
+        if inverted:
+            full = f"({full})"
+        rules = [f"Scalar.rorValue _ {k} (by decide)"]
+    else:
+        b, full = shifted(x, way, k), shifted(x, way, k, keep=True)
+        rules = [] if k else [SHIFT_ZERO[way]]
+    if inverted:
+        b, full = f"~~~{b}", f"~~~{full}"
+    val, full = f"{a} {op} {b}", f"{a} {op} {full}"
+    if n == 31:
+        val = f"0#{64 if sf else 32}" if name == "and" else b
+        rules.append(f"BitVec.zero_{name}")
+    return logical_step(d, sf, val, full, rules, sets)
+
+
+def value_step(d, sf, val, full, rules):
+    """One register gets `val`. `full` is what the model computes, up to unfolding, and `rules` turn it into `val`."""
+    changes = {"g": f"s.g.setIfInBounds {d} ({widen(val, sf)})"}
+    if not rules:
+        return changes, "rfl"
+    return changes, f"""by
+  change {updated(d, widen(full, sf))} = _
+  rw [{', '.join(rules)}] <;> rfl"""
+
+
+# width of the factors, width of the result, how a factor is read, how it is extended, theorem of the library
+PRODUCTS = {"madd": (None, None, "toNat", "", "madd"), "msub": (None, None, "toNat", "", "msub"),
+            "umaddl": (0, 1, "toNat", "setWidth 64", "umaddl"), "smaddl": (0, 1, "toInt", "signExtend 64", "smaddl"),
+            "umulh": (1, 1, "toNat", "setWidth 128", "umulh"), "smulh": (1, 1, "toInt", "signExtend 128", "smulh")}
+
+
+def product(tag, f):
+    """A product of two registers, perhaps added to a third one or taken from it."""
+    factor, wide, read, extend, name = PRODUCTS[tag]
+    high = tag.endswith("h")
+    if factor is None:
+        factor = wide = f[0]
+    m, n, d = (f[0] if high else f[-4]), f[-2], f[-1]
+    third = 31 if high else f[-3]
+    if tag == "madd" and wide:
+        if max(m, n, third) == 31:
+            return None, "rfl"
+        return {"g": f"s.g.setIfInBounds {d} (s.g[{third}] + s.g[{n}] * s.g[{m}])"}, \
+            (f"by rw [Scalar.maddX s.g {m} {third} {n} {d} (by decide) (by decide) (by decide)] <;> rfl")
+    x, y, a = reg(n, factor), reg(m, factor), reg(third, wide)
+
+    def number(v):
+        return f"({v}.toInt)" if read == "toInt" else f"({v}.toNat : Int)"
+    full = f"{number(x)} * {number(y)}"
+    val = f"{x}.{extend} * {y}.{extend}" if extend else f"{x} * {y}"
+    if high:
+        return value_step(d, 1, f"(({val}) >>> 64).setWidth 64", f"ArmFull.Functions.integer_subrange ({full}) 127 64",
+                          [f"DivideValue.{name}"])
+    minus = tag == "msub"
+    full = f"ArmFull.Functions.integer_subrange ({number(a)} {'-' if minus else '+'} {full}) {63 if wide else 31} 0"
+    rules = [f"DivideValue.{name}" + ("" if extend else "64" if wide else "32")]
+    if third == 31:
+        rules.append("BitVec.zero_sub" if minus else "BitVec.zero_add")
+        val = f"-({val})" if minus else val
+    else:
+        val = f"{a} {'-' if minus else '+'} {val}"
+    return value_step(d, wide, val, full, rules)
+
+
+def carry(tag, f):
+    """ADC and SBC go on with a wider sum. The carry is condition 2 (HS), the borrow is condition 3 (LO) of the flags before."""
+    sf, m, n, d = f
+    sub = tag.startswith("sbc")
+    a, b = reg(n, 1), reg(m, 1)
+    test = f"condHolds {3 if sub else 2}#4 (s.fl.getD 0#4)"
+    x, y, sign = reg(n, sf), reg(m, sf), "-" if sub else "+"
+    call = f"FlagValue.carry {str(bool(sf)).lower()} {str(sub).lower()} {a} {b} (s.fl.getD 0#4)"
+    sets = tag.endswith("s")
+    changes = {"g": f"s.g.setIfInBounds {d} ({widen(f'{x} {sign} {y} {sign} if {test} then 1 else 0', sf)})",
+               "fl": f"some (CompareValue.{'borrowed' if sub else 'carried'} {x} {y} ({test} = true))" if sets else "some (s.fl.getD 0#4)"}
+    flags = f"some ({call}).2" if sets else "some (s.fl.getD 0#4)"
+    return changes, f"""by
+  rw [FlagValue.carry_eq]
+  change {updated(d, f'({call}).1', flags)} = _
+  rw [CompareValue.{tag[:3]}{'X' if sf else 'W'} {a} {b} (p := {test} = true) Bool.decide_eq_true.symm] <;> rfl"""
+
+
+VARIABLE = {"lslv": ("LSL", "lslValue _ _", "{x} <<< {k}"), "lsrv": ("LSR", "lsrValue _ _", "{x} >>> {k}"),
+            "asrv": ("ASR", "asrValue _ _", "{x}.sshiftRight {k}"), "rorv": ("ROR", "rorValue _ _ (Nat.mod_lt _ (by decide))", "{x}.rotateRight {k}")}
+
+
+def two_registers(tag, f):
+    """A division, a shift by a register, or a word out of two registers."""
+    sf, n, d = f[0], f[-2], f[-1]
+    bits = 64 if sf else 32
+    m = f[2] if tag == "extr" else f[1]
+    a, b = reg(n, sf), reg(m, sf)
+    if tag == "udiv":
+        return value_step(d, sf, f"{a} / {b}", "", [])
+    if tag == "sdiv" and 31 in (m, n):
+        return None, "rfl"
+    if tag == "sdiv":
+        return value_step(d, sf, f"{a}.sdiv {b}", "", [])
+    if tag == "extr":
+        k = f[3]
+        full = f"BitVec.extractLsb' {k} {bits} ({a} ++ {b})"
+        if n == m:
+            return value_step(d, sf, f"{a}.rotateRight {k}", full, [f"Scalar.extractRotate _ {k} (by decide)"])
+        return value_step(d, sf, full, full, [])
+    kind, rule, form = VARIABLE[tag]
+    k = f"({b}.toNat % {bits})"
+    return value_step(d, sf, form.format(x=a, k=k), f"VariableShift.shift .ShiftType_{kind} {a} {k}", [f"Scalar.{rule}"])
+
+
+def logical_step(d, sf, val, full, rules, sets, first=""):
+    """`full` is what the model computes, up to unfolding. `rules` turn it into `val`. `first` are steps in front."""
+    changes = destination(d, widen(val, sf), False)
+    flags = "s.fl"
+    drop = ""
+    if sets:
+        changes["fl"] = f"some (FlagValue.logical ({val}))"
+        flags = f"some (FlagValue.logical ({full}))"
+        if d == 31:
+            changes["g"] = "s.g"
+            drop = DROP
+            rules = [*rules, "drop"]
+    if not rules:
+        return changes, "rfl"
+    return changes, f"""by
+{first}  change {updated(d, widen(full, sf), flags)} = _
+{drop}  rw [{', '.join(rules)}] <;> rfl"""
+
+
+def mask_of(f):
+    """DecodeBitMasks: rotate a run of ones in one element and repeat it. The proofs check it against LogicalImm.masks."""
+    sf, high, rot, last = f[:4]
+    length = ((high << 6) | (63 - last)).bit_length() - 1
+    if length < 1:
+        return None
+    width = 1 << length
+    unit = (1 << (1+last % width))-1
+    chunk = ((unit << width | unit) >> (rot % width)) % (1 << width)
+    return sum(chunk << i for i in range(0, 64 if sf else 32, width))
+
+
+def logical_immediate(tag, f):
+    """A logical instruction with a number. ORR and EOR can write the stack pointer; that stays as it is."""
+    sf, n, d, sets = f[0], f[-2], f[-1], tag == "andsImm"
+    bits, mask = 64 if sf else 32, mask_of(f)
+    if mask is None or (d == 31 and not sets):
+        return None, "rfl"
+    op = {"and": "&&&", "orr": "|||", "eor": "^^^"}[tag[:3]]
+    first = f"""  have mask : ((LogicalImm.masks (⟨{', '.join(map(str, f))}⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 = {mask}#{bits} := by
+    apply BitVec.eq_of_toNat_eq
+    decide +kernel
+  rw [mask]
+"""
+    if n == 31:
+        val = f"{0 if sets else mask}#{bits}"
+        return logical_step(d, sf, val, f"0#{bits} {op} {mask}#{bits}",
+                            [f"BitVec.zero_{'or' if tag == 'orrImm' else 'xor' if tag == 'eorImm' else 'and'}"], sets, first)
+    read = f"(KitL1.rd64G {n} s.g)"
+    if not sf:
+        read = f"({read}.setWidth 32)"
+    return logical_step(d, sf, f"{reg(n, sf)} {op} {mask}#{bits}", f"{read} {op} {mask}#{bits}",
+                        [f"WordResult.read64 _ {n} (by decide)"], sets, first)
+
+
+# The model computes a shift to the right by 0 as one to the left by 0.
+SHIFT_ZERO = ("BitVec.shiftLeft_zero", "BitVec.shiftLeft_zero", "BitVec.sshiftRight_zero")
 
 
 def shifted(x, way, k, keep=False):
-    if not k and not keep:
-        return x
+    if not k:
+        if not keep:
+            return x
+        way = 0 if way == 1 else way
     return (f"({x} <<< {k})", f"({x} >>> {k})", f"({x}.sshiftRight {k})")[way]
 
 
@@ -397,6 +562,14 @@ def extension(m, kind, k, wide=True):
     return shifted(arg, 0, k), lemma + ("" if k else ", BitVec.shiftLeft_zero")
 
 
+# Register 31 as a destination: nothing is written.
+DROP = """  have drop (x : BitVec 64) : s.g.setIfInBounds 31 x = s.g := by
+    apply Vector.ext
+    intro j hj
+    exact Vector.getElem_setIfInBounds_ne hj (Nat.ne_of_gt hj)
+"""
+
+
 def arithmetic(tag, sf, d, a, original, b, trim, zero=False):
     sub = tag.startswith("sub")
     op = str(sub).lower()
@@ -412,11 +585,7 @@ def arithmetic(tag, sf, d, a, original, b, trim, zero=False):
     rules = [trim] if trim else []
     if d == 31 and not stack:
         changes["g"] = "s.g"
-        proof += """  have drop (x : BitVec 64) : s.g.setIfInBounds 31 x = s.g := by
-    apply Vector.ext
-    intro j hj
-    exact Vector.getElem_setIfInBounds_ne hj (Nat.ne_of_gt hj)
-"""
+        proof += DROP
         rules.append("drop")
     else:
         rules.append(f"KitL1.awc_{tag[:3]}{64 if sf else 32}")
@@ -542,8 +711,34 @@ def generate(name, rows, source):
     header = HEADER.format(name=name)
     if any("Claim.Memory.saved_regs" in step for step in free):
         header = header.replace("public section", "public import CertiFFI.Card.Entry.CallSafety.MemoryCall\n\npublic section")
+    if any("DivideValue." in step for step in free):
+        header = header.replace("public section", "public import CertiFFI.Card.Entry.CallSafety.DivideValue\n\npublic section")
     text = "\n".join([header, *free, *local, f"\nend OpenDoor.{name}.Steps.{name}\n"])
     return text, len(known) - misses, misses
+
+
+def numbers(them):
+    return ("instruction " if len(them) == 1 else "instructions ") + " ".join(map(str, them))
+
+
+def not_here(rows, text, source):
+    """What the reader must not take for done: the instructions without a plain form, and those that get no line at all."""
+    out = [f"NOT PLAIN: instruction {i} ({rows[int(i)].tag}): its value stays as `paths` writes it."
+           for i in re.findall(r"^-- No plain form for (\d+)", text, re.M)]
+    written = {int(state[5:]) for _, block in states.PATH.findall(source) for state, _, _ in states.STATE.findall(block) if state != "out"}
+    kinds = {"vector": [], "single": [], "call": [], "return": [], "other": []}
+    for i, row in enumerate(rows):
+        if paths.vectors.is_apart(row):
+            kinds[paths.kind(row)].append(i)
+        elif i not in written:
+            kinds["return" if row.tag == "ret" else "call" if row.flow == "call" or row.tag in ("jump", "br", "blr") else "other"].append(i)
+    where = {"vector": "vector registers: their steps `vectorN` stand in Paths.lean, see docs/by-hand/vector-registers.md",
+             "single": "steps `singleN` in Paths.lean, see docs/by-hand/single-steps.md",
+             "call": "a call, or a jump out of the function: a rule of the library for each, see the list that `paths` prints",
+             "return": "the return: it changes no register and no memory",
+             "other": "in no way of Paths.lean: `paths` says why, for example LEFT OUT or --never"}
+    out += [f"NOT HERE: {numbers(them)}: {where[k]}" for k, them in kinds.items() if them]
+    return out
 
 
 def main(argv=None):
@@ -584,7 +779,8 @@ def main(argv=None):
     target = file.with_name("Plain.lean")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    print(f"wrote {target}\n{count} plain, {misses} not plain")
+    print(f"wrote {target}\n{count} plain, {misses} not plain (different instructions, each counted once)")
+    print(*not_here(rows, text, source), sep="\n")
 
 
 if __name__ == "__main__":

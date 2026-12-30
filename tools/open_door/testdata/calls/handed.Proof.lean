@@ -1,6 +1,7 @@
-import OpenDoor.handed.Memory
-import OpenDoor.split.Proof
-noncomputable section
+module
+public import OpenDoor.handed.Memory
+public import OpenDoor.split.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.handed
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The called function fills `a`; the result is `x` + 1. -/

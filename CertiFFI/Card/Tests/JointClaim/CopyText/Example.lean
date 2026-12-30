@@ -3,7 +3,7 @@ import CertiFFI.Card.Tests.JointClaim.CopyText.Proof
 import CertiFFI.Card.Entry.CallSafety.PlatformStack
 import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 import CertiFFI.Card.Entry.CallSafety.PlatformPages
-/-! One call of `copy_text` in which all premises hold together: the text "abcd" at 2^32, the stack below 0x2000, four bytes of the library's own memory at 0x1000. And the whole certificate. -/
+/-! One call of `copy_text` in which all premises hold together: the text "abcd" at 2^32, the stack below 0x3000, four bytes of the library's own memory at 0x1000. And the whole certificate. -/
 noncomputable section
 namespace CertiFFI.Card.Tests.CopyText.Example
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
@@ -28,7 +28,7 @@ def page (i : Nat) : BitVec 8 :=
   if i = 0x100000002 then 0x63#8 else if i = 0x100000003 then 0x64#8 else 0#8
 /-- The function, and behind it code at the three functions that are called: `mov x0, #4; ret` for `strlen`, right for this one text; `ret` for the other two. -/
 def sites : List Nat := (List.range 19).map (0x10000140 + 4 * ·) ++ [0x100001c0, 0x100001c4, 0x100001f0, 0x10000210]
-def mapping : Platform.Linked.Mapping := Platform.Linked.mappingFor sites 0x100000000 [1]
+def mapping : Platform.Linked.Mapping := Platform.Linked.mappingFor sites 0x100000000 [1, 2]
 
 /-- The library's own memory: four bytes at 0x1000 (`errno`), no blocks handed in. -/
 def own : Own :=
@@ -38,15 +38,15 @@ def own : Own :=
     comes := fun _ _ _ _ => False
     whole := Claim.bytes 0x1000#64 4 }
 
-abbrev baseEnv : Env := Platform.Linked.outputEnv page sites home 7632 560
+abbrev baseEnv : Env := Platform.Linked.outputEnv page sites home 7632 4656
 abbrev machine : Env := { baseEnv with writes := fun q => baseEnv.writes q ∨ own.whole q }
 
 theorem checked : Platform.Linked.valid mapping page sites home = true := by decide +kernel
-theorem writable : mapping.outputOK 4096 4096 = true := Platform.Linked.Mapping.output_of_pages (by decide +kernel)
+theorem writable : mapping.outputOK 4096 8192 = true := Platform.Linked.Mapping.output_of_pages (by decide +kernel)
 
 theorem baseSafe : baseEnv.Safe := by
   apply Platform.Linked.outputSafe checked (by decide)
-  have ok : (sites.all fun i => decide (i + 4 ≤ 7632 ∨ 7632 + 560 ≤ i)) = true := by decide +kernel
+  have ok : (sites.all fun i => decide (i + 4 ≤ 7632 ∨ 7632 + 4656 ≤ i)) = true := by decide +kernel
   simpa only [List.all_eq_true, decide_eq_true_eq] using ok
 
 theorem tagEq_low {x y : BitVec 64} (hx : x.toNat < 2^56) (hy : y.toNat < 2^56) (h : TagEq x y) : x.toNat = y.toNat := by
@@ -76,10 +76,10 @@ theorem safe : machine.Safe := by
     have eq := tagEq_low hpx hyx htag
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at eq; omega
 
-abbrev args : SynCore.Input := ⟨page, ((Vector.replicate 31 0).setIfInBounds 0 0x100000000).setIfInBounds 30 home, 0x2000, false, 0#2⟩
+abbrev args : SynCore.Input := ⟨page, ((Vector.replicate 31 0).setIfInBounds 0 0x100000000).setIfInBounds 30 home, 0x3000, false, 0#2⟩
 abbrev start : State := @Platform.Linked.state args mapping 0x10000140#64
 theorem x0 : start.regs.gpr[0] = 0x100000000#64 := by decide +kernel
-theorem sp : start.regs.SP_EL0 = 0x2000#64 := rfl
+theorem sp : start.regs.SP_EL0 = 0x3000#64 := rfl
 theorem fn_code : ∀ i < listing.count, machine.code (Layout.pc code.pc code.text i) (listing.words i) :=
   Platform.Linked.links (bytes := page) (sites := sites) (pc := Layout.pc code.pc code.text) (words := listing.words) (count := listing.count) (ret := home) (by decide +kernel)
 /-- There is an instruction at each of these places. -/
@@ -89,8 +89,8 @@ theorem entered : At machine (Layout.pc code.pc code.text 0) start := by
   have h := Platform.Linked.initialAt (d := args) (i := 0x10000140) rfl checked (by decide +kernel)
   exact (show Layout.pc code.pc code.text 0 = BitVec.ofNat 64 0x10000140 by decide +kernel) ▸ h
 
-theorem stack : StackGiven 560 machine start := by
-  have b0 := Platform.Linked.byteBudget (d := args) (bytes := page) (sites := sites) (ret := home) 0x10000140#64 writable 7632 560 (by decide) (by decide) (by decide +kernel) rfl
+theorem stack : StackGiven 4656 machine start := by
+  have b0 := Platform.Linked.byteBudget (d := args) (bytes := page) (sites := sites) (ret := home) 0x10000140#64 writable 7632 4656 (by decide) (by decide) (by decide +kernel) rfl
   refine ⟨⟨⟨b0.alignBot, b0.alignBits, b0.normal, b0.w16, b0.low, ?_⟩, b0.byte⟩, by rw [sp]; decide, by rw [sp]; decide, by rw [sp]; decide⟩
   intro q hq
   obtain ⟨y, hy, htag⟩ := b0.inW q hq
@@ -142,11 +142,11 @@ theorem given : ArrayGiven ⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩ machine s
 
 def held : header.Held := ⟨(), (text, ()), (), (), (), (), ()⟩
 
-theorem areas_ : header.allAreas 0 start () 560 held = [⟨true, 7632#64, 560⟩, ⟨false, 0x100000000#64, 5⟩] := by
-  show [(⟨true, below start 560, 560⟩ : Area), ⟨false, arg 64 start 0, 5⟩] = _
+theorem areas_ : header.allAreas 0 start () 4656 held = [⟨true, 7632#64, 4656⟩, ⟨false, 0x100000000#64, 5⟩] := by
+  show [(⟨true, below start 4656, 4656⟩ : Area), ⟨false, arg 64 start 0, 5⟩] = _
   rw [address]; rfl
 
-theorem apart : Versions.Apart 7632#64 560 0x100000000#64 5 := by
+theorem apart : Versions.Apart 7632#64 4656 0x100000000#64 5 := by
   intro i hi
   simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
@@ -159,28 +159,28 @@ theorem onlyThese : OnlyThese accessPlan [code] := by
     exact ⟨code, List.mem_cons_self .., _, hc.1, hc.2⟩
   · cases h
 
-theorem example_ : Example header .fixed true none none ((), (), (), ()) allowed (fun _ _ => 560) 560 value := by
+theorem example_ : Example header .fixed true none none ((), (), (), ()) allowed (fun _ _ => 4656) 4656 value := by
   refine ⟨0, accessPlan, machine, start, own, (), held, ⟨rfl, by decide⟩, loaded fn_code, safe, Platform.Linked.det checked, entered, by decide, by decide +kernel,
     ⟨[], .returns ⟨0#64, (), left held, []⟩, fun _ => rfl, .inl rfl, trivial⟩, nofun, nofun, nofun, ⟨nofun, nofun, nofun, trivial⟩, nofun, ?_, ?_, ?_, by rw [sp]; decide, fun _ => stack, rfl, ?_, nofun, nofun, ?_, ?_, ?_, ?_, ?_, nofun, by unfold Header.Distinct; decide⟩
   · intro a ma _
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ma
     rcases ma with rfl | rfl | rfl
     · refine ⟨called 0x100001c0 (by decide +kernel), show (0 + BitVec.ofNat 64 0x100001c0 : BitVec 64) ≠ home by decide, ?_⟩
-      show ∀ c ∈ header.allAreas 0 start () 560 held ++ [], ∀ i < 4, ¬ Claim.bytes c.start c.size (0x100001c0#64 + BitVec.ofNat 64 i)
+      show ∀ c ∈ header.allAreas 0 start () 4656 held ++ [], ∀ i < 4, ¬ Claim.bytes c.start c.size (0x100001c0#64 + BitVec.ofNat 64 i)
       rw [areas_]
       intro c mc i hi ⟨j, hj, e⟩
       have e := congrArg BitVec.toNat e
       simp only [List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at mc
       rcases mc with rfl | rfl <;> simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at e hj <;> omega
     · refine ⟨called 0x10000210 (by decide +kernel), show (0 + BitVec.ofNat 64 0x10000210 : BitVec 64) ≠ home by decide, ?_⟩
-      show ∀ c ∈ header.allAreas 0 start () 560 held ++ [], ∀ i < 4, ¬ Claim.bytes c.start c.size (0x10000210#64 + BitVec.ofNat 64 i)
+      show ∀ c ∈ header.allAreas 0 start () 4656 held ++ [], ∀ i < 4, ¬ Claim.bytes c.start c.size (0x10000210#64 + BitVec.ofNat 64 i)
       rw [areas_]
       intro c mc i hi ⟨j, hj, e⟩
       have e := congrArg BitVec.toNat e
       simp only [List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at mc
       rcases mc with rfl | rfl <;> simp only [BitVec.toNat_add, BitVec.toNat_ofNat] at e hj <;> omega
     · refine ⟨called 0x100001f0 (by decide +kernel), show (0 + BitVec.ofNat 64 0x100001f0 : BitVec 64) ≠ home by decide, ?_⟩
-      show ∀ c ∈ header.allAreas 0 start () 560 held ++ [], ∀ i < 4, ¬ Claim.bytes c.start c.size (0x100001f0#64 + BitVec.ofNat 64 i)
+      show ∀ c ∈ header.allAreas 0 start () 4656 held ++ [], ∀ i < 4, ¬ Claim.bytes c.start c.size (0x100001f0#64 + BitVec.ofNat 64 i)
       rw [areas_]
       intro c mc i hi ⟨j, hj, e⟩
       have e := congrArg BitVec.toNat e
@@ -189,13 +189,13 @@ theorem example_ : Example header .fixed true none none ((), (), (), ()) allowed
   · exact ⟨nofun, nofun, trivial, trivial, nofun, trivial, ⟨given, trivial⟩, trivial, trivial, trivial, trivial, trivial⟩
   · show arg 64 start 0 ≠ 0#64
     rw [address]; decide
-  · show ApartAll [] (header.allAreas 0 start () 560 held ++ [])
+  · show ApartAll [] (header.allAreas 0 start () 4656 held ++ [])
     rw [areas_]
     intro i j hi hj lt
     have hj2 : j < 2 := hj
     obtain ⟨rfl, rfl⟩ : i = 0 ∧ j = 1 := by omega
     exact .inr (.inl apart)
-  · show ApartAll (oneRoot [] header.arrays) [(⟨true, below start 560, 560⟩ : Area), ⟨true, arg 64 start 0, 5⟩]
+  · show ApartAll (oneRoot [] header.arrays) [(⟨true, below start 4656, 4656⟩ : Area), ⟨true, arg 64 start 0, 5⟩]
     rw [address]
     intro i j hi hj lt
     have hj2 : j < 2 := hj
@@ -205,7 +205,7 @@ theorem example_ : Example header .fixed true none none ((), (), (), ()) allowed
     refine ⟨nofun, fun _ => Iff.rfl⟩
   · intro _
     refine ⟨?_, fun i hi => ⟨i, hi, rfl⟩⟩
-    show AwayFrom own (header.allAreas 0 start () 560 held)
+    show AwayFrom own (header.allAreas 0 start () 4656 held)
     rw [areas_]
     intro a ma q ⟨j, hj, e⟩ ⟨i, hi, e2⟩
     have e := congrArg BitVec.toNat (e.symm.trans e2)
@@ -270,7 +270,7 @@ theorem result : Statement value where
   works _ := works
 
 /-- One ordinary call meets every condition. That the assumptions on `strlen`, `malloc`, and `memcpy` are true in it is not shown. -/
-theorem Example.can_hold : ∃ _ : Unit, Joint.Example header .fixed true none none ((), (), (), ()) allowed (fun _ _ => 560) 560 value := result.returns
+theorem Example.can_hold : ∃ _ : Unit, Joint.Example header .fixed true none none ((), (), (), ()) allowed (fun _ _ => 4656) 4656 value := result.returns
 theorem Example.runs : Statement value := result
 end CertiFFI.Card.Tests.CopyText
 end

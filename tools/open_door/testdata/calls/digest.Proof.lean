@@ -1,5 +1,6 @@
-import OpenDoor.digest.Memory
-noncomputable section
+module
+public import OpenDoor.digest.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.digest
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The low 32 bits of `used`, of `limit`, of their sum and of their xor. -/

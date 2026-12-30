@@ -1,5 +1,6 @@
-import OpenDoor.tell.Memory
-noncomputable section
+module
+public import OpenDoor.tell.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.tell
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Element 0 becomes `used` + 1, element 1 becomes `limit`. -/

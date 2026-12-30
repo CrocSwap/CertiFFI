@@ -6,7 +6,7 @@ Many Linux distributions compile C with `-fstack-protector-strong`. A function w
 
 You see it in the listing: a call of `__stack_chk_fail`, and loads from an address that no argument gives. This page is for such a function if it takes numbers in registers, returns a number, calls nothing else, and touches no data but its own stack. The claim text is `Claim.Guarded`, in `CertiFFI/Card/Entry/CallSafety/Guarded.lean`.
 
-**Only for programs linked with `-static -no-pie`.** Programs that Ubuntu's gcc builds by default are loaded at another address on each start. This claim doesn't cover them. The joint claim has a place for the guard there, see [joint-claim.md](joint-claim.md).
+**This claim is only for programs linked with `-static -no-pie`.** Programs that Ubuntu's gcc builds by default are loaded at another address on each start. This claim doesn't cover them. The joint claim has a place for the guard in both kinds of program, see [below](#with-the-joint-claim).
 
 The example is [bytesum](examples/bytesum): one loop writes the 8 bytes of x into an array on the stack, a second loop adds them. The program is [guard.c](examples/guard.c).
 
@@ -77,6 +77,21 @@ The row in bold is the heart of the proof. In a loop it needs the bound of the i
 
 **The example state** needs numbers in the slot and in the guard too. Write their pages into `page` and `mappingFor`, as in [bytesum/Example.lean](examples/bytesum/Example.lean).
 
+## With the joint claim
+
+If the function also reads memory of its caller, calls other functions or needs anything else that `Claim.Guarded` has no place for, use the [joint claim](joint-claim.md). Its header names the slot: `guard := some 0x1008fc58`. Give `--never __stack_chk_fail` to `paths` and `check`, and `--joint` to `check`.
+
+In a program linked with `-static -no-pie`, `check` finds the slot in the program file by itself and compares it with your header. It must be clear which place it is, so the file needs all of this:
+- its table of symbols (no `strip`), with exactly one variable `__stack_chk_guard` of 8 bytes;
+- exactly one place with the address of this variable, and the code loads the address from there. With `-fno-pie` gcc takes the address without such a place. That is refused;
+- the place lies in the part of the file that is closed for writing after the start (RELRO), and no relocation changes it.
+
+Refused, too: a program with fixed addresses that uses shared libraries, and a statement whose `--variable`, `--constant` or compared code shares a byte with the slot or with the guard.
+
+`check` then says what nobody has proved: that the file holds the address of the guard there and the start code leaves it as it is.
+
+A finished proof of `Claim.Guarded` can be used again. Two theorems of the library, `WorksGuarded.ofGuarded` and `Joint.ofGuarded`, make the joint claim of it. For `bytesum` the certificate is [here](../../tools/open_door/testdata/stack_guard/bytesum_fixed/Example.lean); it needs the `Proof.lean` of the example with its last theorem renamed from `result` to `guarded`.
+
 ## A wrong program that the guard misses
 
 `bytefar` is a program of our own, made wrong on purpose. It is the machine code of `bytesum` with one number changed: the first loop makes one round more and writes one byte past the array. There is a theorem about it in [bytefar/False.lean](examples/bytefar/False.lean).
@@ -107,4 +122,4 @@ Then run `listing`, and `paths` with `--never __stack_chk_fail --cut 10 --cut 18
 
 ## Not supported
 
-A function that also reads or writes memory of its caller, calls other functions, or returns nothing: for a program with fixed addresses there is no claim text with the guard for it yet. If you need one, see chapter 4. For a file that Linux loads at any address see [joint-claim.md](joint-claim.md); there is no finished example with the guard yet. The tool itself still refuses functions with the guard.
+A function that also reads or writes memory of its caller, calls other functions, or returns nothing: `Claim.Guarded` has no place for it. Use the [joint claim](#with-the-joint-claim). The tool itself still refuses functions with the guard.

@@ -1,12 +1,13 @@
-import OpenDoor.clear_count
-import OpenDoor.clear_count.Paths
-import OpenDoor.clear_count.Memory
-import OpenDoor.zero_count.Proof
-import CertiFFI.Card.Entry.CallSafety.FrameSlots
-import CertiFFI.Card.Entry.CallSafety.JointJump
-import CertiFFI.Card.Entry.CallSafety.JointPathAfter
+module
+public import OpenDoor.clear_count
+public import OpenDoor.clear_count.Paths
+public import OpenDoor.clear_count.Memory
+public import OpenDoor.zero_count.Proof
+public import CertiFFI.Card.Entry.CallSafety.FrameSlots
+public import CertiFFI.Card.Entry.CallSafety.JointJump
+public import CertiFFI.Card.Entry.CallSafety.JointPathAfter
 
-noncomputable section
+@[expose] public noncomputable section
 namespace OpenDoor.clear_count
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
 open CertiFFI.Card.Walk.CalleeFrame CertiFFI.Card.Rules.Release.Export CertiFFI.Card.Interrupt

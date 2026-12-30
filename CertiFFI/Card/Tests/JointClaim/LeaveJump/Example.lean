@@ -56,7 +56,7 @@ theorem witness (n : BitVec 64) (full : Bool) (e : Option (Fin header.exits.leng
     loaded fn_code, Platform.Linked.safe checked, Platform.Linked.det checked, entered n,
     by decide, link n, ⟨[], _, fun _ => rfl, rfl, outcome⟩, nofun, nofun, ?_, trivial,
     nofun, nofun, ?_, trivial, ?_, fun h => absurd rfl h, rfl, ?_, nofun, nofun,
-    ?_, nofun, nofun, nofun, ?_, nofun, List.nodup_nil⟩
+    ?_, nofun, nofun, nofun, ?_, nofun, .nil⟩
   · intro a ha
     cases List.mem_singleton.mp ha
     exact ⟨_, halt_code⟩

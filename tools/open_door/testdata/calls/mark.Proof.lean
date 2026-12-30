@@ -1,5 +1,6 @@
-import OpenDoor.mark.Memory
-noncomputable section
+module
+public import OpenDoor.mark.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.mark
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The low 8 bits of both numbers. -/

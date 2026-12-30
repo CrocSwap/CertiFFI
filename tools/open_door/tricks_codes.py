@@ -25,7 +25,7 @@ namespace OpenDoor.{f}
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Walk
 noncomputable def text : Listing.Text := ⟨0, 1, fun _ => 0xD65F03C0, fun _ => .ret ⟨30⟩, fun i => (Listing.Op.ret ⟨30⟩).indices i⟩
 noncomputable def other : Claim.Code := ⟨{at:#x}, text, fun _ => 1⟩
-def Says (f : Claim.Code) (fs : List Claim.Code) : Prop := Claim.Scalar 64 f fs 19 0 (fun _ => 5) (fun s => Claim.arg 64 s 0)
+def Says (f : Claim.Code) (fs : List Claim.Code) : Prop := Claim.Scalar 64 f fs 18 0 (fun _ => 5) (fun s => Claim.arg 64 s 0)
 {more}
 theorem result : Says code {list} → Says code {list} := id
 theorem Example.runs : True := trivial

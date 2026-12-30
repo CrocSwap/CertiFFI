@@ -1,5 +1,6 @@
-import OpenDoor.restart.Memory
-noncomputable section
+module
+public import OpenDoor.restart.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.restart
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `used` and `rounds` are 0 afterwards, `limit` stays. -/

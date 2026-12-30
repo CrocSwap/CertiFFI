@@ -1607,7 +1607,8 @@ class Way:
         if before:
             proof = f"({before}).trans ({proof})"
         if i == "0":
-            proof = f"({proof}).trans (congrArg {f'{a[:-1]}At' if a[-1] == "'" else f'(itemAt s {self.array_expr(a)})'} (Nat.zero_add _))"
+            row = f"{a[:-1]}At" if a[-1] == "'" else f"(itemAt s {self.array_expr(a)})"
+            proof = f"({proof}).trans (congrArg {row} (Nat.zero_add _))"
         return self.pos(a, text if i == "0" else f"{i} + {text}"), proof
 
     def narrow(self, text):
@@ -2701,7 +2702,8 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
         pass_hlr = isinstance(path, Segment) and self.frame[path.stop].lr_signed
         if pass_hlr:
             proof.append(f"have hlr' : {out}.g[30] = {SIGN_EXPR} := (show {done.g}[30] = {SIGN_EXPR} from {done.read(30, entry.rules, n)})")
-        hide = f"generalize {out} = last at {'here' if self.reached else 'snap'}' sp' now' kept' {'slots\' ' if self.framed else ''}{'hlr\' ' if pass_hlr else ''}"
+        slots, hlr = "slots' " if self.framed else "", "hlr' " if pass_hlr else ""
+        hide = f"generalize {out} = last at {'here' if self.reached else 'snap'}' sp' now' kept' {slots}{hlr}"
 
         def answer(reg):
             return f"(show {done.g}[{reg}] = {done.values[reg]} from {done.read(reg, entry.rules, n)})"
@@ -2857,7 +2859,8 @@ theorem read0 (c : Ctx plan E s m0) {{r : BitVec 64}}
             else:
                 end = (f"_, u', last, run1, .inl ⟨{path.words[-1]}, here', by decide +kernel⟩" if self.jumps else
                        f"{path.words[-1]}, _, u', last, run1, here', by decide +kernel")
-                proof.append(f"exact ⟨{end}, snap', log, {"sp'.trans (FrameSlots.top _ _).symm, fun j hj lo => kept' j hj lo (fun h => nomatch h)" if self.framed else "sp', kept'"}, {'value, ' if shown else ''}{fix}⟩")
+                kept = "sp'.trans (FrameSlots.top _ _).symm, fun j hj lo => kept' j hj lo (fun h => nomatch h)" if self.framed else "sp', kept'"
+                proof.append(f"exact ⟨{end}, snap', log, {kept}, {'value, ' if shown else ''}{fix}⟩")
             tells = "to the return"
         names = "".join(f" {{{self.var(r)} : {kind}}}" for r, kind in self.variables(cut))
         names += "".join(f" {{{v} : {ty}}}" for _, _, ty, v in self.fill_vars(cut))
@@ -3779,7 +3782,7 @@ open CertiFFI.Card.Entry.CallSafety.Claim.Memory.WriteGen IsaWitness.Forms.Impl 
 set_option linter.unusedSimpArgs false
 set_option maxRecDepth 16000
 set_option maxHeartbeats {max(1000000, 250000 * max((len(p.words) for p in self.program.paths), default=0))}
-{'' if self.anywhere else 'abbrev img := image\n'}variable {bi}{{plan : AccessPlan}}
+{'' if self.anywhere else 'abbrev img := image' + chr(10)}variable {bi}{{plan : AccessPlan}}
 {chr(10).join([*(self.vector_rules() if self.vectors else []), *(self.definition(c) for c in self.cuts)])}
 {chr(10).join([named_loads(bounded(grouped(self.way(i)))) for i in range(len(self.program.paths))] + [self.call(i) for i in sorted(self.sites)] + [self.vector(i) for i in sorted(self.vectors)])}
 /-- The claim follows from `From0` for the model. -/
@@ -3890,6 +3893,16 @@ def _load_fns(elf, names, other=None, never=frozenset()):
     return {f: linked._function(f, found[f][0], words[f], graph[f], True, other) for f in names}
 
 
+BY_HAND = "Leave out --elf: then `memory` writes the statement without the ways, and you prove the ways by hand with the files of `paths --never`"
+
+
+def never_alone(never, assumes, movable):
+    """`memory` asks this before anything else: another refusal could advise --never."""
+    if never and (assumes or movable):
+        raise SystemExit(f"ERROR: --never together with {'`assumes`' if assumes else 'a file that is loaded at any address'} is not supported yet"
+                         + ("" if assumes else f". {BY_HAND}"))
+
+
 def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, anywhere=False, never=()):
     """For memory.py: section 6 of the file, from its writer. `calls`: the functions that the description names. Their own descriptions stand in
     the heads of their Memory.lean in the folder `out`. `never`: as for paths, the ways to a call of such a function are left out."""
@@ -3901,8 +3914,7 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
         raise SystemExit(f"ERROR: {elf} has fixed load addresses: remove `anywhere` from the description")
     if calls and assumes:
         raise SystemExit("ERROR: `calls` and `assumes` in one function are not supported together yet")
-    if never and (assumes or movable):
-        raise SystemExit(f"ERROR: --never together with {'`assumes`' if assumes else 'a file that is loaded at any address'} is not supported yet")
+    never_alone(never, assumes, movable)
     gone = paths.reached(elf, function, list(calls), never)[2] if never else {}
     shut, away = frozenset(i for f, i in gone if f == function), frozenset(a for _, a in gone.values())
     if other := sorted({n for n, _ in gone.values()} - set(never)):

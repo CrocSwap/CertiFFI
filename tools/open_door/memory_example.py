@@ -536,6 +536,10 @@ theorem writable {{a n : Nat}} {{x : BitVec (n * 8)}} (h : ReadOK start (memory 
     known = sorted({r for _, _, r in m.numbers} | {w.thing(a).reg for a in w.starts if not w.thing(a).of})
     all_ = "⟨" + ", ".join([f"{t.name}_given" for t in m.structs] + ["trivial"]) + "⟩" if m.structs else "trivial"
     supply = "⟨" + ", ".join([f"{t.name}_given" for t in m.arrays] + ["trivial"]) + "⟩" if m.arrays else "trivial"
+    narrow = ''.join(f'\n  have n{r}_{b} : arg {b} s {r} = {regs[r] & ((1 << b) - 1):#x}#{b} := (arg_low s {r} (by decide) (by decide)).trans (by rw [← arg_64 s {r} (by decide), n{r}]; decide)' for _, b, r in req_narrow) if m.position or m.requires else ''
+    allowed_proof = f"""by{narrow}
+  simp only [allowed, view{''.join(f', {a}Start' for a in w.starts)}{''.join(f', n{r}' for r in known)}{''.join(f', n{r}_{b}' for _, b, r in req_narrow)}]
+  decide +kernel""" if m.position or m.requires else 'trivial'
     out.append(f"""def structs_ : Ins blocks := {xs}
 def arrays_ : Rows arrays := {ys}
 /-- The state is a variable here: Lean must not unfold the whole start state. -/
@@ -544,9 +548,7 @@ theorem areas_ {{s : State}} {' '.join(f'({n}_at_ : {b} = BitVec.ofNat 64 {a})' 
       [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}] := by
   show [{', '.join(f'(⟨{str(wr).lower()}, {b}, {z}⟩ : Area)' for wr, b, _, z, _ in area)}] = _
   rw [{', '.join(f'{n}_at_' for *_, n in area)}]
-theorem allowed_ {{s : State}} {' '.join(f'(n{r} : arg 64 s {r} = {regs[r]:#x}#64)' for r in known)} : allowed s structs_ arrays_ := {f"""by{''.join(f'\n  have n{r}_{b} : arg {b} s {r} = {regs[r] & ((1 << b) - 1):#x}#{b} := (arg_low s {r} (by decide) (by decide)).trans (by rw [← arg_64 s {r} (by decide), n{r}]; decide)' for _, b, r in req_narrow)}
-  simp only [allowed, view{''.join(f', {a}Start' for a in w.starts)}{''.join(f', n{r}' for r in known)}{''.join(f', n{r}_{b}' for _, b, r in req_narrow)}]
-  decide +kernel""" if m.position or m.requires else 'trivial'}
+theorem allowed_ {{s : State}} {' '.join(f'(n{r} : arg 64 s {r} = {regs[r]:#x}#64)' for r in known)} : allowed s structs_ arrays_ := {allowed_proof}
 end Example
 open Example""")
     # Outside of `Example`: Memory.lean has a theorem of the same name for a struct that may be NULL.
@@ -617,26 +619,9 @@ theorem Example.enabled : Simd.Enabled start := by
   · intro h
     change false = true at h
     cases h""")
-    out.append(f"""
-theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} {f"({enabled[1]}) " if w.vector else ""}(loaded : Claim.Loaded plan E [{', '.join(names)}]) (safe : E.Safe) (det : CodeDet E.code)
-    (at0 : At E (Layout.pc code.pc code.text 0) s) (low : E.ret.toNat < 2^55) (link : s.regs.gpr[30] = E.ret) (given : All E s blocks structs_)
-    (supply : Supply E s arrays arrays_) (ok : allowed s structs_ arrays_) (sp : s.regs.SP_EL0 = {sp}#64){f' (room : StackGiven {N} E s)' if call else ''}{f' (far : E.ret = {STOP:#x}#64)' if assumes else ''}{f' (file : FileData s 0#64 {named})' if consts else ''}
-    (there : areas s blocks structs_ ++ arrayAreas s arrays arrays_ =
-      [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}]) :
-    {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} := by
-  refine ⟨plan, E, s, structs_, arrays_, {"enabled, " if w.vector else ""}loaded, safe, det, at0, low, link, {'(fun _ h => nomatch h), ' if assumes else 'file, ' if consts else ''}(fun _ h => nomatch h), given, supply, ok, by rw [sp]; decide,
-    {'fun _ => room' if call else 'fun h => absurd rfl h'}, rfl, ?_, ?_, ?_, {'⟨?_, ?_, ?_⟩, ?_' if assumes else '⟨?_, ?_, ?_⟩, nofun' if consts else '?_, ?_, ?_'}⟩{chr(10) + '  all_goals try simp only [show constantAreas 0 [] = [] from rfl, List.append_nil]' if assumes else ''}
-  · rw [there]; decide
-  · {apart}
-  · {apart}
-  · rw [there]; decide
-  · rw [there]; decide
-  · exact {'⟨' + ', '.join(['fun h => by first | decide | (revert h; decide)'] * len(m.arrays) + ['trivial']) + '⟩' if m.arrays else 'trivial'}{f"""
-  · rw [there]; show LeavesRoom _ _ _ (⟨true, below s {N}, {N}⟩ :: _); rw [below, sp]; exact .of far (by decide +kernel)""" if assumes else ''}
-theorem Example.satisfiable : {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} :=
-  satisfiable_of {"Example.enabled " if w.vector else ""}placed safe (Platform.Linked.det checked) entered stopLow link {all_} {supply}
-    (allowed_ {' '.join(f'number{r}' for r in known)}) stackPointer {'room_ ' if call else ''}{'rfl ' if assumes else 'file_ ' if consts else ''}(areas_ {there_})
-{assumed_end(w) if assumes else constants_end(w, model, reach) if consts else f"""/-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
+    far_proof = f"""
+  · rw [there]; show LeavesRoom _ _ _ (⟨true, below s {N}, {N}⟩ :: _); rw [below, sp]; exact .of far (by decide +kernel)""" if assumes else ''
+    ending = assumed_end(w) if assumes else constants_end(w, model, reach) if consts else f"""/-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
 it says about the end, and then `¬`. -/
 theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called code [{reach}] plan E s <|
     (∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) → ∀ xs, All E s blocks xs → ∀ ys, Supply E s arrays ys → allowed s xs ys →
@@ -654,7 +639,26 @@ theorem Example.runs : Certified{"Vector" if w.vector else ""} code [{reach}] bl
   told := rfl
   shiftsTold := by decide +kernel
   satisfiable := Example.satisfiable
-  works := result"""}
+  works := result"""
+    out.append(f"""
+theorem satisfiable_of {{plan : AccessPlan}} {{E : Env}} {{s : State}} {f"({enabled[1]}) " if w.vector else ""}(loaded : Claim.Loaded plan E [{', '.join(names)}]) (safe : E.Safe) (det : CodeDet E.code)
+    (at0 : At E (Layout.pc code.pc code.text 0) s) (low : E.ret.toNat < 2^55) (link : s.regs.gpr[30] = E.ret) (given : All E s blocks structs_)
+    (supply : Supply E s arrays arrays_) (ok : allowed s structs_ arrays_) (sp : s.regs.SP_EL0 = {sp}#64){f' (room : StackGiven {N} E s)' if call else ''}{f' (far : E.ret = {STOP:#x}#64)' if assumes else ''}{f' (file : FileData s 0#64 {named})' if consts else ''}
+    (there : areas s blocks structs_ ++ arrayAreas s arrays arrays_ =
+      [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}]) :
+    {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} := by
+  refine ⟨plan, E, s, structs_, arrays_, {"enabled, " if w.vector else ""}loaded, safe, det, at0, low, link, {'(fun _ h => nomatch h), ' if assumes else 'file, ' if consts else ''}(fun _ h => nomatch h), given, supply, ok, by rw [sp]; decide,
+    {'fun _ => room' if call else 'fun h => absurd rfl h'}, rfl, ?_, ?_, ?_, {'⟨?_, ?_, ?_⟩, ?_' if assumes else '⟨?_, ?_, ?_⟩, nofun' if consts else '?_, ?_, ?_'}⟩{chr(10) + '  all_goals try simp only [show constantAreas 0 [] = [] from rfl, List.append_nil]' if assumes else ''}
+  · rw [there]; decide
+  · {apart}
+  · {apart}
+  · rw [there]; decide
+  · rw [there]; decide
+  · exact {'⟨' + ', '.join(['fun h => by first | decide | (revert h; decide)'] * len(m.arrays) + ['trivial']) + '⟩' if m.arrays else 'trivial'}{far_proof}
+theorem Example.satisfiable : {kind} [{reach}] blocks arrays [] [] allowed (fun _ _ _ => {N}) {N} :=
+  satisfiable_of {"Example.enabled " if w.vector else ""}placed safe (Platform.Linked.det checked) entered stopLow link {all_} {supply}
+    (allowed_ {' '.join(f'number{r}' for r in known)}) stackPointer {'room_ ' if call else ''}{'rfl ' if assumes else 'file_ ' if consts else ''}(areas_ {there_})
+{ending}
 end OpenDoor.{w.name}
 end
 #print axioms OpenDoor.{w.name}.result

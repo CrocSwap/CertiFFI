@@ -1,5 +1,6 @@
-import OpenDoor.spread.Memory
-noncomputable section
+module
+public import OpenDoor.spread.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.spread
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Every element becomes `x`. -/

@@ -1,6 +1,7 @@
-import OpenDoor.rwbox_bump_plus.Memory
-import OpenDoor.bump_first.Proof
-noncomputable section
+module
+public import OpenDoor.rwbox_bump_plus.Memory
+public import OpenDoor.bump_first.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.rwbox_bump_plus
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Call `bump_first(b->v)` and return its result + 1, or 0 leaving memory unchanged if `b` is NULL. -/

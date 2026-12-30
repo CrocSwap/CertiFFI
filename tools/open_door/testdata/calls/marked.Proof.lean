@@ -1,6 +1,7 @@
-import OpenDoor.marked.Memory
-import OpenDoor.mark.Proof
-noncomputable section
+module
+public import OpenDoor.marked.Memory
+public import OpenDoor.mark.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.marked
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `used` becomes the low 8 bits of `b`, the result is the low 8 bits of `a`. -/

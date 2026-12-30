@@ -47,7 +47,7 @@ theorem ofGuarded {base : BitVec 64} {allowed : Args → Ins blocks → Rows arr
       ⟨true, below s (stack (argsOf s) m.blocks m.arrays), stack (argsOf s) m.blocks m.arrays⟩ ::
         (areas s blocks m.blocks ++ arrayAreas s arrays m.arrays ++ constantAreas 0 (guardedData base slot hid.1 hid.2 data)) := by
     rw [guarded_split]
-    simp [Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, codedAreas, guardData, Memory.structAreas, Memory.textAreas, listAreas, variableAreas]
+    simp [Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, variableAreas]
   have ran := works hid.1 hid.2 eight plan E s l good det start nofun (guarded_file two (by simpa [Header.tables] using file)) ranges m.blocks all m.arrays supply ⟨sign, may⟩ lent (same ▸ apart)
   dsimp only at ran
   rw [← same] at ran
@@ -119,7 +119,9 @@ def SatisfiableSmall (signs : Bool) (slot : Nat) (data : List Constant) (code : 
       (fun s xs ys => signsToo signs allowed s xs ys ∧ (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).Small base s (stack (argsOf s) xs ys) ⟨xs, ys, (), (), (), (), ()⟩)
       (fun s => stack (argsOf s)) maxStack
 
-set_option maxHeartbeats 400000 in
+/-- There is no assumption: said by the empty list itself, as in JointOfVars.lean. `nofun` is right too, and a thousand times slower. -/
+local macro "nobody_" : term => `(by first | exact fun _ m => absurd m List.not_mem_nil | exact fun _ _ m => absurd m (by simp) | exact fun _ _ _ m => absurd m (by simp) | nofun)
+
 /-- The whole certificate, for a program that is loaded at any address. `one`: the example call. `sound`: the header check of the joint claim, by `decide`. -/
 theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Root × Nat × Nat)} {maxStack : Nat} {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat}
     {steps : Option (Args → Ins blocks → Rows arrays → Nat)} {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays}
@@ -129,18 +131,20 @@ theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Roo
     CertifiedJoint (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results) (Choice := Unit) .anywhere .back (fun _ => ()) anyOf shifts
       (fun x m => allowed x.x m.blocks m.arrays) (fun x m => stack x.x m.blocks m.arrays) maxStack (steps.map fun k x m => k x.x m.blocks m.arrays) (fun _ => exactly (guardEnd value)) where
   sound := sound
-  settled := nofun
+  settled := nobody_
   fair := fun _ => trivial
   outside := fun base page low => by
     have placed : Placed base := ⟨page, low⟩
-    refine ⟨⟨?_, nofun⟩, nofun, nofun⟩
+    refine ⟨⟨?_, nobody_⟩, nobody_, nobody_⟩
     intro t mem f known
     refine c.outsideCode base placed t ?_ f known
     simpa [Header.tables, or_comm] using mem
   aligned := fun base _ _ => by
     have a := c.aligned base
-    simpa [alignedIn, alignedFor, c.dataAligned] using a
-  byArguments := by simpa [Load.anywhere?] using c.byArguments
+    simpa [alignedBoth, alignedIn, alignedFor, c.dataAligned] using a
+  byArguments := by
+    have free : (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).pointsFree = true := rfl
+    simpa [Load.anywhere?, free] using c.byArguments
   dataAligned := by simp [c.dataAligned]
   bounded := by
     intro base E s own h m given may
@@ -154,10 +158,10 @@ theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Roo
       simp only [guardedData, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at mem ⊢
       exact mem.elim .inl fun h => .inr (.inl h))
     have tables : FileData s base data := fileData_placed.mp fun t mem => file t (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ mem))
-    refine ⟨(), base, plan, E, s, Own.none, (guard, v), ⟨xs, ys, (), (), (), (), ()⟩, placed, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nofun, nofun, trivial, nofun, nofun,
-      ⟨by simpa [Header.tables] using tables, nofun, ⟨eight, two⟩, trivial, ranges, all, supply, trivial, trivial, trivial, trivial, trivial⟩, may, sp, lent, most, ?_, fun _ => small, ?_, ?_, nofun, nofun, nofun, fun _ => ⟨?_, ordinary, trivial, trivial, nofun⟩, nofun, List.nodup_nil⟩
+    refine ⟨(), base, plan, E, s, Own.none, (guard, v), ⟨xs, ys, (), (), (), (), ()⟩, placed, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nobody_, nobody_, trivial, nobody_, nobody_,
+      ⟨by simpa [Header.tables] using tables, nobody_, ⟨eight, two⟩, trivial, ranges, all, supply, trivial, trivial, trivial, trivial, trivial⟩, may, sp, lent, most, ?_, fun _ => small, ?_, ?_, nobody_, nobody_, nobody_, fun _ => ⟨?_, ordinary, trivial, trivial, nobody_⟩, nobody_, .nil⟩
     · rw [guarded_split] at apart
-      simpa [Header.seen, Joint.seen, Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, listAreas, variableAreas] using apart
+      simpa [Header.seen, Joint.seen, Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, variableAreas] using apart
     · exact fun t mem f known => clearCode t (by
         simp only [guardData, guardedData, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at mem ⊢
         exact mem.elim .inl fun h => .inr (.inl h)) f known
@@ -189,11 +193,11 @@ theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Roo
         (by intro a mem; obtain ⟨b, _, rfl⟩ := List.mem_map.mp mem; rfl) (apart_turn (fromGuard _ (List.mem_cons_self ..))) slotTables (fun t mem => fromGuard t (List.mem_cons_of_mem _ mem)) (by simpa using clear)
       have two_ : constantAreas 0 (guardedData base slot guard v []) = [⟨false, base + BitVec.ofNat 64 slot, 8⟩, ⟨false, guard, 8⟩] := guardedAreas ..
       have tables_ : guardData base (some slot) (guard, v) = guardedData base slot guard v [] := rfl
-      simp only [Header.seen, Joint.seen, Header.argumentAreas, Header.tables, Header.errnoArea, codedAreas, tables_, Memory.structAreas, Memory.textAreas, listAreas, variableAreas]
+      simp only [Header.seen, Joint.seen, Header.argumentAreas, Header.tables, Header.errnoArea, codedAreas, tables_, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, variableAreas]
       rw [two_]
       simpa using up
     · simpa [Header.argumentAreas, codedAreas] using full
-  leaves := nofun
-  pointers := nofun
+  leaves := nobody_
+  pointers := nobody_
   works := fun _ base page low => ofGuarded (c.works base page low)
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint

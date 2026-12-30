@@ -9,11 +9,11 @@ open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.Call
 set_option autoImplicit false
 
 /-! ## The header, and what the function gives back -/
-/-- The three functions of the C library, each by the address in its BL. 512 bytes of stack are the author's number: a small number assumes more. -/
-def strlen : Assumption := { entry := .at_ 0x100001c0, room := 512, calls := [0x10000154], says := .library .strlen }
+/-- The three functions of the C library, each by the address in its BL. 4608 bytes of stack are the author's number: a small number assumes more. -/
+def strlen : Assumption := { entry := .at_ 0x100001c0, room := 4608, calls := [0x10000154], says := .library .strlen }
 /-- `outside` says that it hands out a new block of as many bytes as x0 holds. -/
-def malloc : Assumption := { entry := .at_ 0x10000210, room := 512, calls := [0x10000160], outside := .system (.gives (.reg 0)), says := .library .malloc }
-def memcpy : Assumption := { entry := .at_ 0x100001f0, room := 512, calls := [0x10000174], says := .library .memcpy }
+def malloc : Assumption := { entry := .at_ 0x10000210, room := 4608, calls := [0x10000160], outside := .system (.gives (.reg 0)), says := .library .malloc }
+def memcpy : Assumption := { entry := .at_ 0x100001f0, room := 4608, calls := [0x10000174], says := .library .memcpy }
 /-- x0: a text that ends with a zero byte. -/
 abbrev header : Header :=
   { code := fun _ => code, arrays := [⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩], assumed := [strlen, malloc, memcpy], free18 := true, kept := 18, answer := .bits 0 0 64 }
@@ -23,7 +23,7 @@ def value (_ : header.Seen) (m : header.Held) (e : End header) : Prop :=
   e = .returns ⟨0#64, (), left m, []⟩ ∨ ∃ p : BitVec 64, p ≠ 0#64 ∧ e = .returns ⟨p, (), left m, [⟨p, m.arrays.1.map some⟩]⟩
 /-- C asks for it, and the contract of `strlen` does. -/
 def allowed (x : header.Seen) (_ : header.Held) : Prop := x.x 0 ≠ 0#64
-theorem header_sound : header.sound 560 = true := by decide +kernel
+theorem header_sound : header.sound 4656 = true := by decide +kernel
 
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety IsaWitness.Release.Export.Entry.CallSafety
 open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep
@@ -40,7 +40,7 @@ abbrev srcPtr (s : State) := arg 64 s 0
 abbrev calls (s : State) (own : Own) :=
   [strlen.far 0 own s, malloc.far 0 own s, memcpy.far 0 own s]
 abbrev touch (s : State) (m : header.Held) :=
-  header.scope (header.allAreas 0 s () 560 m ++ []) []
+  header.scope (header.allAreas 0 s () 4656 m ++ []) []
 abbrev frameBase (s : State) := s.regs.SP_EL0 - BitVec.ofNat 64 48
 abbrev targets : List (BitVec 64) := [0x100001c0, 0x10000210, 0x100001f0]
 
@@ -245,7 +245,7 @@ theorem entry_memory (s : State) :
   exact FrameSlots.effect e2 (by decide) (by decide) (loc3 s) _
 
 theorem Slots.after {out w : StateSnap} {changes : BitVec 64 → Prop}
-    (h : Slots s out.V) (after : AfterHeap 512 out changes w) (sp : out.sp = frameBase s)
+    (h : Slots s out.V) (after : AfterHeap 4608 out changes w) (sp : out.sp = frameBase s)
     (grant : ByteBudget E s (frameBase s) 48)
     (clear : ∀ q, changes q → ¬ InFootX (frameBase s) 48 q) : Slots s w.V :=
   ⟨after.slot sp grant (by decide) clear (by decide) h.fp,
@@ -254,11 +254,11 @@ theorem Slots.after {out w : StateSnap} {changes : BitVec 64 → Prop}
    after.slot sp grant (by decide) clear (by decide) h.x20,
    after.slot sp grant (by decide) clear (by decide) h.x21⟩
 
-def Clear (own : Own) (s : State) := ∀ q, Library.Stack (48 + 512) s q → ¬ own.whole q
+def Clear (own : Own) (s : State) := ∀ q, Library.Stack (48 + 4608) s q → ¬ own.whole q
 
 def OutsideFrame (own : Own) (s : State) (V : Bytes) : Prop :=
   ∀ q, KitMem.Untagged q → (memory s q).isSome = true → ¬ own.whole q →
-    ¬ Library.Stack (48 + 512) s q → V q = memory s q
+    ¬ Library.Stack (48 + 4608) s q → V q = memory s q
 
 structure SavedFrame (own : Own) (s : State) (w : StateSnap) : Prop where
   sp : w.sp = frameBase s
@@ -267,7 +267,7 @@ structure SavedFrame (own : Own) (s : State) (w : StateSnap) : Prop where
   far : OutsideFrame own s w.V
 
 theorem SavedFrame.afterCall {out w : StateSnap} {changes : BitVec 64 → Prop}
-    (frame : SavedFrame own s out) (after : AfterHeap 512 out changes w)
+    (frame : SavedFrame own s out) (after : AfterHeap 4608 out changes w)
     (clear : Clear own s) (grant : ByteBudget E s (frameBase s) 48)
     (lib : ∀ q, changes q → own.whole q) : SavedFrame own s w :=
   ⟨after.sp.trans frame.sp,
@@ -280,8 +280,8 @@ theorem stack_scope (h : History) {p : BitVec 64} {n a : Nat}
     CertiFFI.Card.Interrupt.SpanAt (touch s m h) p n a := by
   refine ⟨span.low, span.aligned, ?_⟩
   intro i hi
-  have hit := Library.frame_stack (s := s) (F := 48) (room := 512) (span.covers i hi)
-  exact .inl ⟨⟨⟨true, below s 560, 560⟩, List.mem_append_left _ List.mem_cons_self, hit⟩, nofun⟩
+  have hit := Library.frame_stack (s := s) (F := 48) (room := 4608) (span.covers i hi)
+  exact .inl ⟨⟨⟨true, below s 4656, 4656⟩, List.mem_append_left _ List.mem_cons_self, hit⟩, nofun⟩
 
 def finalMem (s : State) (z : StateSnap) : Bytes :=
   fun q => @ite _ (KitMem.Untagged q) (Classical.propDecidable _) (z.V q) (memory s q)
@@ -311,7 +311,7 @@ theorem epilogue {origin : State} {h : History} {z : StateSnap}
         (true = true → header.Follows 0 own E value s m h) ∧
         ∃ e, value (header.seen s (header.replies own h)) m e ∧
           (true = true → header.Arrives 0 E s t e) ∧
-          header.Holds 0 s own m 560 (header.allAreas 0 s () 560 m ++ header.errnoArea own) [] h t e)
+          header.Holds 0 s own m 4656 (header.allAreas 0 s () 4656 m ++ header.errnoArea own) [] h t e)
       s origin h (site image 14) z := by
   refine HeapRest.grant grant (fun q b => clear q (Library.frame_stack b)) ?_
   intro grant'
@@ -360,7 +360,7 @@ theorem epilogue {origin : State} {h : History} {z : StateSnap}
     · exact finalMem_tagged lo
   · exact ⟨trivial, ⟨trivial, trivial⟩, trivial, trivial, trivial, trivial⟩
 
-theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) none value := by
+theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 4656) none value := by
   refine ⟨nofun, ?_⟩
   intro plan E s l good det start own hid m hs prem
   obtain ⟨_, ⟨askStrlen, askMalloc, askMemcpy, _⟩, _, ⟨_, _, _, _, _, _, text, _⟩, okAllowed, lent, apart, library, away, init⟩ := prem
@@ -369,26 +369,26 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
   obtain ⟨heap, only⟩ := init.1 rfl
   have heap : HeapGiven own E [] := heap
   have st : own.Starts [] := (library rfl).2
-  have awayFrom : AwayFrom own (header.allAreas 0 s () 560 m) := away rfl
+  have awayFrom : AwayFrom own (header.allAreas 0 s () 4656 m) := away rfl
   have clear : Clear own s := fun q hit => awayFrom _ List.mem_cons_self q hit
-  have stack : StackGiven (48 + 512) E s := lent (show (560 : Nat) ≠ 0 by decide)
+  have stack : StackGiven (48 + 4608) E s := lent (show (4656 : Nat) ≠ 0 by decide)
   have grant := Library.StackGiven.frame stack (by decide) (by decide)
   have apartFar := noFar (own := own) (s := s) only
   have textAway : ∀ i < m.arrays.1.length, ¬ own.whole (srcPtr s + BitVec.ofNat 64 i) :=
     fun i hi => awayFrom _ (List.mem_cons_of_mem _ List.mem_cons_self) _ ⟨i, by show i < 1 * _; omega, rfl⟩
-  have textClear : ∀ i < m.arrays.1.length, ¬ Library.Stack 560 s (srcPtr s + BitVec.ofNat 64 i) := by
+  have textClear : ∀ i < m.arrays.1.length, ¬ Library.Stack 4656 s (srcPtr s + BitVec.ofNat 64 i) := by
     intro i hi bad
     obtain ⟨j, hj, e⟩ := bad
     rcases apart 0 1 (Nat.succ_pos _) (Nat.succ_lt_succ (Nat.succ_pos _)) (by decide) with h | h | h | h
     · exact absurd (show true = false from h.1) (by decide)
-    · have far : 560 ≤ (srcPtr s + BitVec.ofNat 64 i - below s 560).toNat := h i (by show i < 1 * _; omega)
+    · have far : 4656 ≤ (srcPtr s + BitVec.ofNat 64 i - below s 4656).toNat := h i (by show i < 1 * _; omega)
       rw [e] at far
       unfold below at far
       rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat] at far
       omega
     · exact absurd h.1 (by simp)
     · exact absurd h (by simp)
-  obtain ⟨ys, cut, nz, lentText⟩ := text_lent (L := own.whole) (room := 48 + 512) given null textClear textAway
+  obtain ⟨ys, cut, nz, lentText⟩ := text_lent (L := own.whole) (room := 48 + 4608) given null textClear textAway
   have count : m.arrays.1.length = ys.length + 1 := by rw [cut]; simp
   have lenSmall : m.arrays.1.length ≤ 2^55 := by
     have hlow : (srcPtr s).toNat + 1 * m.arrays.1.length ≤ 2^55 := given.low
@@ -410,7 +410,7 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
     (stack_scope [] a3.1) a3.2 (FrameSlots.aligned grant 0 (by decide) (loc0 s))) ?_
   have frame0 : SavedFrame own s (path0.out image (initial s)) :=
     ⟨stack_at s, (entry_regs s).2.2, (entry_memory s).1,
-     fun q _ _ _ => Library.outside_frame (room := 512) (entry_memory s).2 q⟩
+     fun q _ _ _ => Library.outside_frame (room := 4608) (entry_memory s).2 q⟩
   -- Call 0: bl strlen (instruction 5, 0x10000154)
   have site5 := Library.Site.of (library := targets) (target := 0x100001c0) (i := 5)
     l good (by decide +kernel) thereStrlen (by decide) stack (stack_at s)
@@ -507,9 +507,9 @@ theorem works : WorksJoint header ((), (), (), ()) 0 allowed (fun _ _ => 560) no
     refine HeapRest.stays ?_
     intro staysS
     have src₃_ys := source_after_heap lentText staysS frame₃.sp frame₃.far within₂
-    have src₃ : Library.C.Source (own.bytes h₂) d₂ 512 (path3.out image w₂) (srcPtr s) m.arrays.1 := by
+    have src₃ : Library.C.Source (own.bytes h₂) d₂ 4608 (path3.out image w₂) (srcPtr s) m.arrays.1 := by
       rw [cut]; exact src₃_ys
-    have dst₃ : Library.C.Dest (own.bytes h₂) E d₂ 512 (path3.out image w₂) p m.arrays.1.length :=
+    have dst₃ : Library.C.Dest (own.bytes h₂) E d₂ 4608 (path3.out image w₂) p m.arrays.1.length :=
       fresh.usable.dest fresh.some (fun q b => heap.reach q (pWhole q b))
         (fun i hi bad => clear _ (Library.lent_in frame₃.sp bad) (pWhole _ ⟨i, hi, rfl⟩))
         (fun i hi => pNotLib _ ⟨i, hi, rfl⟩)

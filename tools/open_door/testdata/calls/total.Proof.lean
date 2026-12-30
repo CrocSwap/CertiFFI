@@ -1,6 +1,7 @@
-import OpenDoor.total.Memory
-import OpenDoor.pair_sum.Proof
-noncomputable section
+module
+public import OpenDoor.total.Memory
+public import OpenDoor.pair_sum.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.total
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `used` becomes the sum of the two numbers. -/

@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import check, index, listing, paths
+from . import check, index, listing, paths, tricks_registers
 from .test_open_door import ADD, PC, RET, program
 from walk_gen.encodings import PROTECTION, decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
@@ -422,6 +422,81 @@ class CheckTests(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertIn(said, self.ends(check.sources, self.dir, "f"))
 
+    def test_the_tactic_that_states_writes(self):
+        def paths(name="f", path="path0"):
+            return (f"import OpenDoor.{name}\nnamespace OpenDoor.{name}.Steps.{name}\nnamespace {path}\n\n"
+                    "def after0 (img : Image) (t : StateSnap) : StateSnap :=\n  ⟨t.g, (t.sp + 32), t.fl, patch t.V 8⟩\n\n"
+                    "def after1 (img : Image) (t : StateSnap) : StateSnap :=\n  { (after0 img t) with fl := none }\n\n"
+                    f"end {path}\nend OpenDoor.{name}.Steps.{name}\n")
+
+        def with_states(head):
+            return head + check.states.MARK + check.states.written(head)[0]
+        file, good = self.parts / "Paths.lean", with_states(paths())
+        file.write_text(good, encoding="utf-8")
+        check.sources(self.dir, "f")
+        line, = (x for x in good.split("\n") if x.startswith('macro "flat_f"'))
+        self.assertEqual(good.split("\n")[-3:], [line, "end", ""])
+        lemma = "OpenDoor.f.Steps.f.path0.after0_sp"
+        self.assertIn(lemma, line)
+        second = "\n".join([line, "end", ""])
+        wrong = {
+            "another tactic in the brackets": good.replace("(try simp only [", "(try simp ["),
+            "one more tactic": good.replace("(tactic| (", "(tactic| (skip; "),
+            "a lemma that isn't there": good.replace(f"[{lemma}", f"[{lemma}, OpenDoor.f.Steps.f.path0.after9_sp"),
+            "a lemma of the author": good.replace(f"[{lemma}", f"[{lemma}, OpenDoor.f.mine"),
+            "a lemma left out": good.replace(f"[{lemma}, ", "["),
+            "twice": good.replace(second, line + "\n" + second),
+            "in front of the heading, too": line + "\n" + good,
+            "the whole part twice": good + check.states.MARK + good.split(check.states.MARK)[1],
+            "another name in the line": good.replace('"flat_f"', '"flat_g"'),
+            "a word of Lean as its name": good.replace('"flat_f"', '"flat_f" "theorem"'),
+            "something behind it in the line": good.replace(line, line + " -- x"),
+            "a space in front of it": good.replace(line, " " + line),
+            "a carriage return, then an alternative": good.replace(line, line + "\r| `(tactic| x) => `(tactic| y)"),
+            "an alternative behind it": good.replace(second, line + "\n| `(tactic| x) => `(tactic| y)\nend\n"),
+            "a comment between": good.replace(second, line + "\n-- x\nend\n"),
+            "text behind the end": good + "theorem x : True := trivial\n",
+            "another heading": good.replace("Write nothing below this line", "Write below this line"),
+            "no heading": good.replace(check.states.MARK, "\n"),
+            "a state changed in front": good.replace("(t.sp + 32), t.fl", "(t.sp + 16), t.fl", 1),
+            "a function of another name": with_states(paths("g")),
+            "a namespace in a comment": with_states(paths().replace("namespace path0", "/-\nnamespace OpenDoor.a\"-.f\n-/\nnamespace path0", 1)),
+        }
+        for what, text in wrong.items():
+            with self.subTest(what):
+                self.assertNotEqual(text, good)
+                file.write_bytes(text.encode())
+                said = self.ends(check.sources, self.dir, "f")
+                self.assertIn("NOT CHECKED: OpenDoor/f/Paths.lean contains `macro`", said)
+                self.assertNotIn("rename it", said)
+        file.write_text(good + "\n", encoding="utf-8")
+        said = self.ends(check.sources, self.dir, "f")
+        self.assertIn("states --function f --out DIR` again, with the folder that you gave with --dir", said)
+        self.assertNotIn(str(self.dir), said)               # `check` works on a copy. Its folder is gone when somebody reads this.
+        file.write_text(good.replace(line, line + "\nmacro_rules | `(tactic| flat_f) => `(tactic| skip)"), encoding="utf-8")
+        self.assertIn("Paths.lean contains `macro", self.ends(check.sources, self.dir, "f"))
+        file.write_text(good.replace("  { (after0", "  run_cmd { (after0"), encoding="utf-8")
+        self.assertIn("NOT CHECKED: OpenDoor/f/Paths.lean contains", self.ends(check.sources, self.dir, "f"))
+        file.write_text(good, encoding="utf-8")             # The same text in another file, and another macro.
+        proof = self.parts / "Proof.lean"
+        proof.write_text(good, encoding="utf-8")
+        said = self.ends(check.sources, self.dir, "f")
+        self.assertIn("Proof.lean contains `macro`", said)
+        self.assertIn("allowed only in Paths.lean", said)
+        proof.write_text('macro "mine" : tactic => `(tactic| skip)\n')
+        self.assertIn("rename it", self.ends(check.sources, self.dir, "f"))
+        self.files_with(Proof="import OpenDoor.f.A\n", A=good)
+        self.assertIn("A.lean contains `macro`", self.ends(check.sources, self.dir, "f"))
+
+    def test_the_line_without_the_tactic_is_taken_too(self):
+        # As `check` asked for it before: the lemmas without the two lines at the end.
+        head = ("import OpenDoor.f\nnamespace OpenDoor.f.Steps.f\nnamespace path0\n\ndef after0 (img : Image) (t : StateSnap) : StateSnap :=\n"
+                "  ⟨t.g, (t.sp + 32), t.fl, t.V⟩\n\nend path0\nend OpenDoor.f.Steps.f\n")
+        text = head + check.states.MARK + check.states.written(head)[0]
+        lines = text.split("\n")
+        (self.parts / "Paths.lean").write_text("\n".join(lines[:-4] + lines[-2:]), encoding="utf-8")
+        check.sources(self.dir, "f")
+
     def test_the_macro_line_of_the_steps_in_a_further_file(self):
         macro = check.BOUNDS
         self.files_with(Proof="import OpenDoor.f.A\n", A=f"import OpenDoor.f\n{macro}\nopen X\ntheorem x : True := trivial\n{macro}\n\n  \nopen Y\n")
@@ -644,13 +719,27 @@ class CheckTests(unittest.TestCase):
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
                  or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")
                  or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 37)
+        self.assertEqual(len(found), 50)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
         texts = "".join(p.read_text(encoding="utf-8") for p in (check.ROOT / "CertiFFI/Card/Entry/CallSafety").glob("*.lean"))
         for name in check.ONE_RUN:
             self.assertRegex(texts, rf"(?m)^(?:noncomputable )?(?:def|structure) {name.rsplit('.', 1)[1]} ", name)
+
+    def test_the_highest_address_is_named(self):
+        """The claims ask this of all memory, of the stack and of the return address. A program may use a tag in the top byte, so every answer must say it."""
+        line = ("- All memory that the statement names ends at or below address 2^55, and so does the stack if the function may use it. The return address lies below it, too. "
+                "So a call is not covered if the return address, or a pointer to such memory, has a tag in its top byte.")
+        for name in ("", *check.ONE_RUN, check.CLAIMS + "Joint.CertifiedJoint"):
+            self.assertEqual(check.limits(name).count(line), 1, name)
+
+    def test_memory_that_another_thread_changes(self):
+        """The word "as before" is about this function. Behind the condition on other threads every answer says how to read it."""
+        line = ("- No other thread, other process, signal handler or device changes the code, or memory that the function reads or writes. "
+                "If another thread changes other memory during the call, 'as before' means only that this function did not change it. That is how to read the result; it is not proved.")
+        for name in ("", *check.ONE_RUN, check.CLAIMS + "Joint.CertifiedJoint"):
+            self.assertEqual(check.limits(name).count(line), 1, name)
 
     def test_the_conditions_of_signing_are_named(self):
         for name in check.ONE_RUN:
@@ -738,6 +827,17 @@ class DataLineTests(unittest.TestCase):
             self.assertEqual(check.data_line(elf, "one"),
                              "The code takes addresses in the program file (instruction 1). No data bytes were compared.")
             self.assertIn("(instructions 0 and 2)", check.data_line(elf, "two"))
+        self.assertEqual(check.addresses((ADD, adrp, adr, 0xB0FFFFFF, 0x70FFFFFF, RET, 0x91000000, 0x58000000)), [1, 2, 3, 4])          # Not add with a number, not a load beside the code.
+
+    def test_what_the_line_says_was_compared(self):
+        begin = "The code takes addresses in the program file (instruction 3). "
+        for more, end in (({}, "No data bytes were compared."), ({"compared": True}, "Of the data there, only the constants named above were compared."),
+                          ({"slot": 0x1F0}, "No data bytes were compared. Of the place at 0x1f0 the kernel has compared where it stands, not what the loader writes there."),
+                          ({"slot": 0x1F0, "moved": False}, "No data bytes were compared. Of the place at 0x1f0 the kernel has compared where it stands, not what the file holds there."),
+                          ({"links": True}, "No data bytes were compared. Of each place of the loader named above the kernel has compared where it stands and which address the file asks for, not what the loader writes there."),
+                          ({"places": True}, "Of the variables named above, only place and size were compared, not what they contain. No data bytes were compared.")):
+            self.assertEqual(check.address_line([3], **more), begin + end)
+        self.assertIsNone(check.address_line([], compared=True, slot=1, places=True, links=True))
 
 
 class StackTests(unittest.TestCase):
@@ -795,13 +895,15 @@ class AnyAddressTests(unittest.TestCase):
         self.dir = Path(folder.name).resolve()
         self.elf = self.dir / "p.elf"
         self.elf.write_bytes(program({"w": (LDRW, RET), "pair": (LDP, RET), "post": (LDRPOST, RET), "off": (LDUR, RET),
-                                       "index": (0x78626801, RET), "step": (0x78402401, RET)}))       # ldrh w1, [x0, x2]; ldrh w1, [x0], #2
+                                       "index": (0x78626801, RET), "step": (0x78402401, RET), "half": (0x79000401, RET),
+                                       "odd": (0x78001001, RET), "far": (0xB8626801, RET), "place": (0x78226801, RET)}))
+        # ldrh w1, [x0, x2]; ldrh w1, [x0], #2; strh w1, [x0, #2]; sturh w1, [x0, #1]; ldr w1, [x0, x2]; strh w1, [x0, x2]
 
     def steps(self, name, loose):
         return paths.write(self.elf, name, [], self.dir, loose)[1].read_text(encoding="utf-8")
 
     def test_the_condition_on_the_address_goes_only_when_asked(self):
-        for name, size, align in ("w", 4, 4), ("pair", 16, 8), ("post", 8, 8), ("off", 4, 4), ("index", 2, 2):
+        for name, size, align in ("w", 4, 4), ("pair", 16, 8), ("post", 8, 8), ("off", 4, 4), ("index", 2, 2), ("step", 2, 2), ("half", 2, 2), ("odd", 2, 2), ("far", 4, 4):
             with self.subTest(name):
                 self.assertRegex(self.steps(name, []), rf"\(span0 : .* {size} {align}\)")
                 loose = self.steps(name, [0])
@@ -818,7 +920,7 @@ class AnyAddressTests(unittest.TestCase):
         self.assertIn("theorem aligned : code.aligned", check.written(self.elf, "w")[0])
 
     def test_other_instructions_are_refused(self):
-        for name, number, why in ("step", 0, "(ldrhPost) is not a load"), ("w", 1, "(ret) is not a load"), ("w", 2, "instructions 0 to 1"), ("w", -1, "instructions 0 to 1"):
+        for name, number, why in ("place", 0, "(strhReg) is not a load"), ("w", 1, "(ret) is not a load"), ("w", 2, "instructions 0 to 1"), ("w", -1, "instructions 0 to 1"):
             with self.subTest(name=name, number=number):
                 with self.assertRaises(ValueError) as stop:
                     self.steps(name, [number])
@@ -1091,6 +1193,35 @@ class CallTests(unittest.TestCase):
         self.assertIn("does not meet all of these conditions, not", both[1])
         self.assertEqual(both[2:], ["  a", "  b", "  limits for bits of the argument registers: [I]", "  limits for fields that the caller gives: F",
                                     "Say in your answer, in plain words, which inputs that leaves out."])
+
+    def test_a_result_register_in_which_c_returns_nothing(self):
+        plain = {"claim": check.CLAIMS + "Scalar", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
+        callee = {**plain, "callees": [{"theorem": "OpenDoor.g.result", "claim": check.CLAIMS + "Scalar", "statement": "G", "shown_by": "can_hold", "left_out": []}]}
+        alone, two = ({"f": (ADD, RET)}, []), ({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)}, ["--callee", "g"])
+        for (functions, args), answer in ((alone, plain), (two, callee)):
+            without = self.judged(functions, "f", args, answer)[0]
+            self.assertEqual(without, self.judged(functions, "f", args, {**answer, "registers": {"results": [], "kept": []}})[0])
+            said = self.judged(functions, "f", args, {**answer, "registers": {"results": [9], "kept": []}})[0].splitlines()
+            at, = [i for i, line in enumerate(said) if line.startswith("CHECKED, NOT A PASS")]
+            self.assertEqual(said.pop(at + 1), "The statement speaks of x9 as a result. A C function returns its result in x0, or x0 and x1. "
+                             "So what it says of x9 says nothing about what a caller in C gets.")
+            self.assertEqual(without.splitlines(), said)
+        self.assertEqual("", check.strange_registers({}))
+        self.assertIn("speaks of x2, x8 and x30 as a result", check.strange_registers({"results": [2, 8, 30]}))
+
+    def test_kept_in_words_of_the_author(self):
+        for k, lost in ((20, "x19"), (21, "x19 and x20"), (30, "x19 to x29"), (31, "x19 to x29"), (64, "x19 to x29")):
+            self.assertEqual(f"\nThe statement uses `Kept` with {k} in words of its own. That says nothing about {lost}. x19 to x29 belong to the caller.", check.strange_registers({"kept": [k]}))
+        self.assertIn("with a number that `check` can't read: k. With 20 or more it says nothing about x19", check.strange_registers({"results": [], "kept": [], "unread": ["k"]}))
+
+    def test_every_claim_stands_in_the_table_of_registers(self):
+        """judge.lean sorts each claim about a code into one of two lists. Each of them must stand in the table that says where it takes `kept` and its results."""
+        source = check.JUDGE.read_text(encoding="utf-8")
+        for name in ("withCallees", "notWithCallees"):
+            body = source.split(f"def {name} : List Name :=", 1)[1].split("]", 1)[0]
+            claims = re.findall(r"`([\w.]+)", body)
+            self.assertGreater(len(claims), 8)
+            self.assertEqual([], [c for c in claims if c not in tricks_registers.CLAIMS], "look where the claim takes `kept` and its results, and write it into tricks_registers.CLAIMS")
 
     def test_a_table_read_by_an_index(self):
         honest = "(Claim.arg 64 s 1).toNat < 3 ∧ (Claim.arg 64 s 1).toNat = ↑OpenDoor.pick.Selection.ix"

@@ -23,17 +23,17 @@ structure Fitting (E : Env) (from_ : BitVec 64 → Prop) (errno : BitVec 64) (v 
   usable : Usable v p n
   reach : ∀ q, Claim.bytes p n q → CertiFFI.Card.Rules.Release.Export.KitMem.TagClosed E.writes q
 
-/-- As `OwnExists`, with an allocator that DOES give blocks: wherever a block fits in the library's memory of that moment, a call of malloc, calloc or realloc can come back with it, and it can always come back with NULL. That the block is then given out, and out of the library's memory, follows from `GoesOn` in `Holds`. -/
+/-- As `OwnExists`, with an allocator that DOES give blocks: wherever a block fits in the library's memory of that moment, a call of malloc, calloc or realloc can come back with it, and it can always come back with NULL, unless its description says "or it does not come back": such an allocator never answers NULL, and gives blocks all the same. That the block is then given out, and out of the library's memory, follows from `GoesOn` in `Holds`. -/
 def OwnGives : Prop := ∀ (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State), (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → Placed base → E.Safe →
   (∀ a ∈ H.assumed, a.outside ≠ .quiet → a.entry.start base s ≠ 0#64 → (∃ i, E.code (a.entry.start base s) i) ∧ (a.entry.pointer = true → Through.Apart (a.entry.start base s) (H.code base :: H.reaches base))) →
   Bounded H start → H.Distinct base s → (H.allocates = true → start.Tidy []) → (∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i)) →
     ∃ own : Own, own.errno = start.errno ∧ (∀ q, own.whole q ↔ start.whole q) ∧ (∀ q, own.bytes [] q ↔ start.bytes [] q) ∧ (∀ p m, own.given [] p m ↔ start.given [] p m) ∧ (H.allocates = false → own.Steady) ∧
       (∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t r, own.GoesOn h ⟨k, v, t, r⟩ .quiet) ∧
-      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
       ∀ k a x, Picks H.assumed models k a x → a.entry.start base s ≠ 0#64 → ∀ how h v, Owed E s a.entry how (a.entry.start base s) a.room v → (a.contract x H.caller base own h).Owes a.room E v →
-        (∀ z al, a.outside = .system (.gives z al) → (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
+        (∀ z al, a.outside = .system (.gives z al) → (match a.says.mayEnd with | false => ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64 | true => True) ∧
           ∀ p, Fitting E (own.bytes h) own.errno v p (z.of v) al → ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p) ∧
-        (∀ r z al, a.outside = .system (.moves r z al) → (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
+        (∀ r z al, a.outside = .system (.moves r z al) → (match a.says.mayEnd with | false => ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64 | true => True) ∧
           ∀ p, Fitting E (fun q => own.bytes h q ∨ own.Block h (arg 64 v r) q) own.errno v p (z.of v) al → ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p)
 
 namespace Giving
@@ -251,7 +251,7 @@ def back (H : Header) (models : Models H.assumed) (base : BitVec 64)
     (start : Own) (E : Env) (s : State) (h : History) (v t : State) (r : Dealt) : Prop :=
   let own := owner H start empty
   ∀ k a x, Picks H.assumed models k a x → ∀ b, a.outside = .system b →
-    v.regs._PC = a.entry.start base s → ∀ how,
+    v.regs._PC = a.entry.start base s → a.CalledFrom base v → ∀ how,
     Owed E s a.entry how (a.entry.start base s) a.room v →
     (a.contract x H.caller base own h).Owes a.room E v →
     Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧
@@ -267,7 +267,7 @@ theorem defaultOK {r : Dealt} (ok : PossibleReturn.ReplyOK v t b)
   | none | takes => trivial
   | told may align =>
     obtain ⟨em,nd,places,walk,saved⟩ := recd
-    exact ⟨em,nd,places,fun x mx _ => ⟨.ofWalks walk,fun q hq _ => saved (safe rfl) x mx q hq⟩⟩
+    exact ⟨em,nd,places,.ofWalks walk,fun x mx _ q hq _ => saved (safe rfl) x mx q hq⟩
   | gives z => exact fun ne => False.elim (ne ok)
   | moves r z =>
     obtain ⟨zero, mem, walk⟩ := ok
@@ -368,7 +368,7 @@ theorem success (offers : ∀ f : Known, f.sound = true → Offers f) (H : Heade
 def ValidRecord (b : Blocks) (r : Dealt) : Prop := match b with | .told .. => True | _ => r = .none
 
 theorem accepts {models : Models H.assumed} {x : a.says.Model} {P : State → Prop}
-    (distinct : H.Distinct base s) (pick : Picks H.assumed models k a x)
+    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (distinct : H.Distinct base s) (pick : Picks H.assumed models k a x) (from_ : a.CalledFrom base v)
     (eq : a.outside = .system b) (there : a.entry.start base s ≠ 0#64)
     (owed : Owed E s a.entry how (a.entry.start base s) a.room v)
     (get : ∀ how', Owed E s a.entry how' (a.entry.start base s) a.room v →
@@ -399,8 +399,8 @@ theorem accepts {models : Models H.assumed} {x : a.says.Model} {P : State → Pr
   refine ⟨t, r, ?_, goal⟩
   rw [eq]
   refine ⟨ret, ?_, by cases b <;> exact valid⟩
-  intro j a' y other b' eq' pc how' o _
-  have e : k = j := PossibleReturn.different distinct pick.get other.get there (owed.pc.symm.trans pc)
+  intro j a' y other b' eq' pc from' how' o _
+  have e : k = j := distinct.same sound pick.get other.get there (owed.pc.symm.trans pc) from_ from'
   subst j
   cases pick.same other
   have eb := Outside.system.inj (eq.symm.trans eq')
@@ -493,20 +493,23 @@ theorem realloc : Offers .realloc := by
     rw [eq, bytes i (Nat.lt_min.mp hi).2]
     exact ite_eq_left yes
 
-theorem customGive (z : Size) (al : Align) (zeros : Bool) : Offers (.allocator (.gives z al) zeros) := by
+theorem customGive (z : Size) (al : Align) (zeros e : Bool) : Offers (.allocator (.gives z al) zeros e) := by
   intro own h E v k p _ f
   change Fitting E (own.bytes h) own.errno v p (z.of v) al at f
   obtain ⟨W, writes, same, get⟩ := fill f (fun _ => some 0) (fun _ _ => rfl)
-  refine ⟨W, writes, fun q _ no => same q fun l => no (.inl l), ?_⟩
+  refine ⟨W, writes, fun q _ no => same q fun l => no (.inl (by cases e <;> exact l)), ?_⟩
   intro t eq mem walk
   obtain ⟨use, zeros⟩ := get t mem walk
-  refine ⟨fun _ => Or.inr ?_, fun _ => fits (L := pool own h) f eq use⟩
-  change ∀ i < z.of v, memory t (arg 64 t 0 + BitVec.ofNat 64 i) = some 0#8
-  rw [eq]
-  exact zeros
+  have all : ∀ i < z.of v, memory t (arg 64 t 0 + BitVec.ofNat 64 i) = some 0#8 := by
+    rw [eq]
+    exact zeros
+  refine ⟨?_, fun _ => fits (L := pool own h) f eq use⟩
+  cases e with
+  | false => exact fun _ => .inr all
+  | true => exact ⟨eq ▸ f.some, fun _ => all⟩
 
 /-- All reads use the incoming memory, even when the two blocks overlap. -/
-theorem customMove (r : Nat) (z : Size) (al : Align) : Offers (.allocator (.moves r z al) false) := by
+theorem customMove (r : Nat) (z : Size) (al : Align) (e : Bool) : Offers (.allocator (.moves r z al) false e) := by
   classical
   intro own h E v k p noNull f
   let old := arg 64 v r
@@ -526,7 +529,7 @@ theorem customMove (r : Nat) (z : Size) (al : Align) : Offers (.allocator (.move
   · intro q _ no
     apply same q
     rintro (lib | block)
-    · exact no (.inl lib)
+    · exact no (.inl (by cases e <;> exact lib))
     · have nz : old ≠ 0 := by
         obtain ⟨m, given, _⟩ := block
         change own.given h old m at given
@@ -537,7 +540,7 @@ theorem customMove (r : Nat) (z : Size) (al : Align) : Offers (.allocator (.move
   · intro t eq mem walk
     obtain ⟨use, bytes⟩ := get t mem walk
     have ne : arg 64 t 0 ≠ 0 := eq ▸ f.some
-    refine ⟨fun e => Bool.noConfusion e, ?_⟩
+    refine ⟨by cases e with | false => exact fun no => Bool.noConfusion no | true => exact ⟨ne, fun no => Bool.noConfusion no⟩, ?_⟩
     simp only [Known.blocks, Heap.Allowed, ite_eq_right ne]
     refine ⟨fits (L := L) f eq use, ?_⟩
     intro j given i hi read
@@ -551,14 +554,14 @@ theorem plans (calloc : Offers .calloc) (realloc : Offers .realloc) (f : Known) 
   | malloc => exact malloc req
   | calloc => exact calloc own h E v k p no req
   | realloc => exact realloc own h E v k p no req
-  | allocator b zeros =>
+  | allocator b zeros e =>
     cases b with
     | none | takes | told => exact False.elim req
-    | gives z align => exact customGive z align zeros own h E v k p no req
+    | gives z align => exact customGive z align zeros e own h E v k p no req
     | moves r z align =>
       cases zeros with
       | true => simp [Known.sound] at valid
-      | false => exact customMove r z align own h E v k p no req
+      | false => exact customMove r z align e own h E v k p no req
   | _ => exact False.elim req
 
 def GivesPointer : Blocks → Prop
@@ -568,12 +571,12 @@ def GivesPointer : Blocks → Prop
 def Provides (H : Header) (models : Models H.assumed) (base : BitVec 64) (own : Own)
     (E : Env) (s : State) : Prop :=
   ∀ k a x, Picks H.assumed models k a x → a.entry.start base s ≠ 0#64 →
-    ∀ how h v, Owed E s a.entry how (a.entry.start base s) a.room v →
+    ∀ how h v, a.CalledFrom base v → Owed E s a.entry how (a.entry.start base s) a.room v →
     (a.contract x H.caller base own h).Owes a.room E v →
     ∀ b, a.outside = .system b →
       (∀ t r, Returns a.outside E v t r own h → own.GoesOn h ⟨k,v,t,r⟩ a.outside) ∧
-      (∃ t r, Returns a.outside E v t r own h ∧ PossibleReturn.ReplyOK v t b) ∧
-      ∀ p, (p = 0#64 ∧ GivesPointer b ∨ Request own h E v p b) →
+      (a.says.mayEnd = false → ∃ t r, Returns a.outside E v t r own h ∧ PossibleReturn.ReplyOK v t b) ∧
+      ∀ p, (a.says.mayEnd = false ∧ p = 0#64 ∧ GivesPointer b ∨ Request own h E v p b) →
         ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p
 
 end Giving
@@ -585,7 +588,7 @@ def OwnGives' : Prop := ∀ (H : Header) (models : Models H.assumed) (base : Bit
   Bounded H start → H.Distinct base s → (H.allocates = true → start.Tidy []) → (∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i)) →
     ∃ own : Own, own.errno = start.errno ∧ (∀ q, own.whole q ↔ start.whole q) ∧ (∀ q, own.bytes [] q ↔ start.bytes [] q) ∧ (∀ p m, own.given [] p m ↔ start.given [] p m) ∧ (H.allocates = false → own.Steady) ∧
       (∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t r, own.GoesOn h ⟨k, v, t, r⟩ .quiet) ∧
-      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
       Giving.Provides H models base own E s
 
 namespace Giving
@@ -596,16 +599,16 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
   let own := owner H start rel
   let raw := owner H start empty
   have returns : Provides H models base own E s := by
-    intro k a x pick there how h v owed owes b eq
+    intro k a x pick there how h v from_ owed owes b eq
     have mem := List.mem_of_getElem? pick.get
     rw [show a.contract x H.caller base own h = a.contract x H.caller base raw h from
       contract a x H.caller base H start rel h] at owes
-    have fallback : ∃ t r, Returns a.outside E v t r own h ∧ PossibleReturn.ReplyOK v t b := by
-      apply accepts (start := start) (h := h) distinct pick eq there owed
+    have fallback (stays : a.says.mayEnd = false) : ∃ t r, Returns a.outside E v t r own h ∧ PossibleReturn.ReplyOK v t b := by
+      apply accepts (start := start) (h := h) sound distinct pick from_ eq there owed
       intro how' o
       obtain ⟨t, r, ret, kept, ok, fit, recd⟩ := PossibleReturn.one_record (own := raw) (h := h)
         PossibleReturn.plans H a x base how' mem (sound a mem) (fair.pick pick) safe eq
-        (fun i hi => errno (err i hi) ⟨i, hi, rfl⟩) o owes
+        (fun i hi => errno (err i hi) ⟨i, hi, rfl⟩) o owes stays
       have valid : (Outside.system b).isTold = true → PossibleReturn.Protected raw h := by
         intro told
         apply protect _ err bound mem (eq.symm ▸ told)
@@ -618,11 +621,11 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
     · intro t r ret
       rw [eq] at ret
       have came : rel h v t r := ret.2.1
-      exact step pick.get eq (came k a x pick b eq owed.pc how owed owes).2.1
+      exact step pick.get eq (came k a x pick b eq owed.pc from_ how owed owes).2.1
     · intro p request
-      rcases request with ⟨zero, pointer⟩ | req
+      rcases request with ⟨stays, zero, pointer⟩ | req
       · subst p
-        obtain ⟨t, r, ret, ok⟩ := fallback
+        obtain ⟨t, r, ret, ok⟩ := fallback stays
         refine ⟨t, r, ret, ?_⟩
         cases b with
         | gives => exact ok
@@ -634,7 +637,7 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
         cases b with
         | gives | moves => rfl
         | none | takes | told => exact False.elim req
-      apply accepts (start := start) (h := h) distinct pick eq there owed
+      apply accepts (start := start) (h := h) sound distinct pick from_ eq there owed
       intro how' o
       have req' : Request raw h E v p b := by cases b <;> exact req
       obtain ⟨t,ret,kept,ok,fit,first⟩ := success (k := k) (own := raw) (h := h) offers H a x base how' (sound a mem) safe eq
@@ -649,22 +652,23 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
     | quiet => exact absurd e sys
     | system b => exact ⟨b, rfl⟩
   refine ⟨(code a mem sys there).1, (code a mem sys there).2, ?_⟩
-  intro how d _ h v _ owed owes _
-  obtain ⟨go, ⟨t, r, ret, _⟩, _⟩ := returns k a x pick there how h v owed owes b eq
+  intro how d md h v comes_ owed owes _
+  have from_ : a.CalledFrom base v := .of_comes md comes_
+  obtain ⟨go, some, _⟩ := returns k a x pick there how h v from_ owed owes b eq
   rw [Nat.zero_add]
   have ce : a.contract x H.caller base own h = a.contract x H.caller base raw h :=
     contract a x H.caller base H start rel h
   rw [ce] at owes ⊢
-  refine ⟨⟨⟨t, r, ret⟩, ?_⟩, ?_⟩
+  refine ⟨Answers.of (fun stays => (some stays).imp fun _ => .imp fun _ => And.left) ?_, ?_⟩
   · intro u z ru
     rw [eq] at ru
     have came : rel h v u z := ru.2.1
-    exact transfer eq (came k a x pick b eq owed.pc how owed owes).1
+    exact transfer eq (came k a x pick b eq owed.pc from_ how owed owes).1
   · intro u z ru
     refine ⟨go u z ru,?_⟩
     rw [eq] at ru
     have came : rel h v u z := ru.2.1
-    have fit := (came k a x pick b eq owed.pc how owed owes).2.2
+    have fit := (came k a x pick b eq owed.pc from_ how owed owes).2.2
     obtain ⟨_,_,_,_,_,_,_,w⟩ := a
     cases w <;> exact fit
 
@@ -674,13 +678,13 @@ theorem result (all : OwnGives') : OwnGives := by
     all H models base start E s sound fair placed safe code bound distinct tidy err
   refine ⟨own, e, w, l, g, fixed, quiet, holds, ?_⟩
   intro k a x pick there how h v owed owes
-  have give := returns k a x pick there how h v owed owes
+  have give := fun b (eq : a.outside = .system b) (deals : a.outside.allocates = true) => returns k a x pick there how h v (.of_blocks (.inl deals)) owed owes b eq
   constructor
   · intro z al eq
-    exact ⟨(give _ eq).2.1, fun p f => (give _ eq).2.2 p (.inr f)⟩
+    exact ⟨by have some := (give _ eq (by rw [eq]; rfl)).2.1; split <;> first | trivial | exact some ‹_›, fun p f => (give _ eq (by rw [eq]; rfl)).2.2 p (.inr f)⟩
   · intro r z al eq
-    obtain ⟨_, ⟨t, r, ret, ok⟩, fit⟩ := give _ eq
-    exact ⟨⟨t, r, ret, ok.1⟩, fun p f => fit p (.inr f)⟩
+    obtain ⟨_, some, fit⟩ := give _ eq (by rw [eq]; rfl)
+    exact ⟨by split <;> first | trivial | exact (some ‹_›).imp fun _ => .imp fun _ y => ⟨y.1, y.2.1⟩, fun p f => fit p (.inr f)⟩
 
 end Giving
 
@@ -696,23 +700,23 @@ theorem own_gives_new : ∀ (H : Header) (models : Models H.assumed) (base : Bit
   Bounded H start → H.Distinct base s → (H.allocates = true → start.Tidy []) → (∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i)) →
     ∃ own : Own, own.errno = start.errno ∧ (∀ q, own.whole q ↔ start.whole q) ∧ (∀ q, own.bytes [] q ↔ start.bytes [] q) ∧ (∀ p m, own.given [] p m ↔ start.given [] p m) ∧ (H.allocates = false → own.Steady) ∧
       (∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t r, own.GoesOn h ⟨k, v, t, r⟩ .quiet) ∧
-      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.assumed.map (Assumption.far base own s)) touch k) 0 H.assumed models) ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
       ∀ k a x, Picks H.assumed models k a x → a.entry.start base s ≠ 0#64 → ∀ how h v, Owed E s a.entry how (a.entry.start base s) a.room v → (a.contract x H.caller base own h).Owes a.room E v →
-        (∀ z al, a.outside = .system (.gives z al) → (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
+        (∀ z al, a.outside = .system (.gives z al) → (match a.says.mayEnd with | false => ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64 | true => True) ∧
           ∀ p, Fitting E (own.bytes h) own.errno v p (z.of v) al → ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p ∧
             ∃ m, own.New (⟨k, v, t, r⟩ :: h) (own.bytes h) (own.given h) t p (z.of v) m al) ∧
-        (∀ r z al, a.outside = .system (.moves r z al) → (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
+        (∀ r z al, a.outside = .system (.moves r z al) → (match a.says.mayEnd with | false => ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64 | true => True) ∧
           ∀ p, Fitting E (fun q => own.bytes h q ∨ own.Block h (arg 64 v r) q) own.errno v p (z.of v) al → ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p) := by
   intro H models base start E s sound fair placed safe code bound distinct tidy err
   obtain ⟨own, e, w, l, g, fixed, quiet, holds, returns⟩ :=
     own_gives' H models base start E s sound fair placed safe code bound distinct tidy err
   refine ⟨own, e, w, l, g, fixed, quiet, holds, ?_⟩
   intro k a x pick there how h v owed owes
-  have give := returns k a x pick there how h v owed owes
+  have give := fun b (eq : a.outside = .system b) (deals : a.outside.allocates = true) => returns k a x pick there how h v (.of_blocks (.inl deals)) owed owes b eq
   constructor
   · intro z al eq
-    obtain ⟨go, null, fit⟩ := give _ eq
-    refine ⟨null, ?_⟩
+    obtain ⟨go, null, fit⟩ := give _ eq (by rw [eq]; rfl)
+    refine ⟨by split <;> first | trivial | exact null ‹_›, ?_⟩
     intro p f
     obtain ⟨t, r, ret, first⟩ := fit p (.inr f)
     refine ⟨t, r, ret, first, ?_⟩
@@ -720,8 +724,8 @@ theorem own_gives_new : ∀ (H : Header) (models : Models H.assumed) (base : Bit
     simp only [eq, Own.GoesOn, first] at step
     exact step.resolve_left fun zero => f.some zero.1
   · intro r z al eq
-    obtain ⟨_, ⟨t, r, ret, ok⟩, fit⟩ := give _ eq
-    exact ⟨⟨t, r, ret, ok.1⟩, fun p f => fit p (.inr f)⟩
+    obtain ⟨_, some, fit⟩ := give _ eq (by rw [eq]; rfl)
+    exact ⟨by split <;> first | trivial | exact (some ‹_›).imp fun _ => .imp fun _ y => ⟨y.1, y.2.1⟩, fun p f => fit p (.inr f)⟩
 
 
 namespace FourBlocks

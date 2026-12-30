@@ -27,6 +27,7 @@ set_option autoImplicit false
 def box : Block := ⟨.reg 0, 16, 8, [⟨0, 4, 1, []⟩, ⟨8, 8, 1, []⟩], .read, false, false⟩
 def number : Handed.Field := ⟨.reg 0, 0, 4⟩
 def rows : StructArray := { first := ⟨.reg 2, 24, 8, [⟨0, 4, 1, []⟩, ⟨8, 8, 1, []⟩], .read, false, false⟩, count := .endsAt (.reg 3) }
+def apart : StructArray := { first := ⟨.reg 2, 16, 8, [⟨0, 8, 1, []⟩, ⟨8, 4, 1, []⟩], .read, false, false⟩, count := .is (.fixed 2) }
 """
 OPEN = "def jointOpen : List Name :=\n  [`fixed,"
 
@@ -72,6 +73,9 @@ def cases(jump):
                                         r"^accepted: .*, descriptions \[\(the function whose address stands in x1 reads \[\], changes \[8 bytes at x0\], double false\)\].*, handed from \[\{.*\}\], examples for \[0\]" + taken),
         "from_two_to_a_byte": (stated(entries(data(", before := { each := some (8, .twoTo ⟨.reg 0, 4, 1⟩) }")), box="{ box with parts := [⟨0, 4, 1, []⟩, ⟨4, 1, 1, []⟩, ⟨8, 8, 1, []⟩] }"), from_(r'.*"power":true.*', "0")),
         "from_an_array": (stated(entries(".at_ (.reg 0) 16", ".array ⟨0⟩", ".each ⟨0, 8⟩"), header=ranked), from_(r'.*"kind":"array".*"offset":8.*', "1, 2")),
+        # Buffers behind the structs of an array, in a statement with a block of the heap: the words for both together are not written yet. The same statement without the buffer is right.
+        "beside_structs": (stated(header={"structs": "[apart]"}), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\)\]" + taken),
+        "beside_buffers": (stated(header={"structs": "[{ apart with buffers := [⟨0, (8, 4), none⟩] }]"}), r"has buffers behind the fields \(`buffers`\), and the statement speaks of blocks of the heap, too\. Both together are not opened yet"),
         "from_nothing": (stated(entries()), r"hands over no block.*Name the block in `handed`"),
         "from_another_header": (stated(entries(data(), header="changed_NAME"), more="def changed_NAME : Header := { header_NAME with kept := 0 }"), r"`handedFrom` in .* must get the header of this statement"),
         "from_nobody_takes": (stated(entries(data()), said={"outside": ".quiet"}), r"hands over blocks, but no assumed function takes a block back"),
@@ -87,7 +91,7 @@ def cases(jump):
         "from_each_of_no_array": (stated(entries(".each ⟨1, 8⟩"), header=ranked), fits),
         "from_each_of_4_bytes": (stated(entries(".each ⟨0, 0⟩"), header=ranked), fits),
         "from_an_ended_array": (stated(entries(".array ⟨0⟩"), header={"structs": "[{ rows with count := .until 0 4 [(0, 0)] }]"}), fits),
-        "from_a_node": (stated(entries(".node ⟨0, 8, .reg 0⟩")), r"`\.node` in entry 0 of `handed` in \S+ is not opened yet"),
+        "from_a_node": (stated(entries(".node ⟨0, 8, .reg 0⟩")), r"names a node of list 0 \(counted from 0\) by its field at offset 8\. That does not fit the header: the list must be one of its `lists`"),
         "but_a_buffer": (stated(but("(.stored (.reg 0) 8, .reg 0, 4)")), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\)\], unless \[\(\[x0 \+ 8\], \(x0, 4\)\)\]" + taken),
         "but_nothing": (stated(but("")), r"^accepted: .*, handed \[\(\[x0 \+ 8\], 0\)\]" + taken),
         "but_behind_the_struct": (stated(but("(.stored (.reg 0) 8, .reg 0, 16)")), bad_but),
@@ -142,7 +146,7 @@ def free_cases(stub, call, ways):
         "own_description": (stated(free={"says": ".described says_NAME"}, models="((fun _ _ _ => True), (fun _ _ _ => True), ())"), r"gives free a description of the author's own"),
         "another_contract": (stated(free={"says": ".library .strlen", "outside": ".quiet"}), r"another contract than that of free"),
         "behind_a_pointer": (stated(release={"says": ".library .free", "outside": ".system (.takes 0)"}, models="((), (), ())"), r"gives the function whose address stands in x1 a contract of the library"),
-        "own_allocator": (stated(release={"says": ".library (.allocator (.gives (.reg 0) (.every 16)) false)", "outside": ".system (.gives (.reg 0) (.every 16))"}, models="((), (), ())"), r"`\.library \(\.allocator \.\.\.\)` for the function whose address stands in x1 is not opened yet"),
+        "own_allocator": (stated(release={"says": ".library (.allocator (.gives (.reg 0) (.every 16)) false)", "outside": ".system (.gives (.reg 0) (.every 16))"}, models="((), (), ())"), r"the function whose address stands in x1 is an allocator of the program's own, and free belongs to the C library"),
         "call_left_out": (stated(free={"calls": "[]"}), r"gives free the calls \[\]"),
     }
 

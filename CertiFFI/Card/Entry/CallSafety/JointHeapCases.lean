@@ -260,39 +260,37 @@ theorem failed_realloc_keeps_block {c : Call} {a : Assumption} {r n i : Nat} {z 
   · obtain ⟨m, le, _, g, _⟩ := (ok.mine heap st).given (p, n) listed
     have inOld : own.Block h (arg 64 c.first r) (p + BitVec.ofNat 64 i) := by
       rw [argOld]; exact ⟨m, g, i, Nat.lt_of_lt_of_le hi le, rfl⟩
-    refine ⟨inScope, ?_, sameMem _ inOld, fun norm => stays.normal _ inOld norm⟩
+    have free_ : ¬ own.bytes h (p + BitVec.ofNat 64 i) := (ok.tidy heap.tidy).out p m g _ ⟨i, Nat.lt_of_lt_of_le hi le, rfl⟩
+    refine ⟨inScope, ?_, sameMem _ inOld, fun norm => stays.normal _ (.inl free_) norm⟩
     apply stays.write (p + BitVec.ofNat 64 i) 1 _ acc
     intro j hj
     obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
-    rwa [BitVec.add_zero]
+    rw [BitVec.add_zero]; exact .inl free_
   · exact absurd failed f.some
 
 /-- Case 12a (allowed): with `Tidy h`, `realloc(NULL, n)` (for `n ≠ 0`) satisfies `OwesBlock`, takes no
-bytes, has an empty old block at 0, and its `GoesOn` is equivalent to `malloc(n)`. -/
+bytes, has an empty old block at 0, and its `GoesOn` is that of `malloc(n)`. After NULL `.moves` also says here what can still be used; for `malloc` the same sentence stands in `BackSystem.stays`. -/
 theorem realloc_null_as_malloc {c : Call} {r : Nat} {z : Size} {al : Align}
     (d : own.Tidy h) (isNull : arg 64 c.first r = 0#64) (nz : z.of c.first ≠ 0) :
     own.OwesBlock h c.first (.system (.moves r z al)) ∧
     (∀ q, ¬ own.Taken h c.first (.system (.moves r z al)) q) ∧
     (∀ q, ¬ own.Block h 0#64 q) ∧
-    (own.GoesOn h c (.system (.moves r z al)) ↔ own.GoesOn h c (.system (.gives z al))) := by
+    (own.GoesOn h c (.system (.moves r z al)) ↔ own.GoesOn h c (.system (.gives z al)) ∧
+      (arg 64 c.back 0 = 0 → StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) c.first c.back)) := by
   have noZero : ∀ m, ¬ own.given h 0#64 m := fun m g => (d.pos 0#64 m g).1 rfl
   have noBlock : ∀ q, ¬ own.Block h 0#64 q := fun q ⟨m, g, _⟩ => noZero m g
   refine ⟨⟨nz, .inl isNull⟩, fun q hT => hT.1 isNull, noBlock, ?_⟩
   simp only [Own.GoesOn, isNull]
   constructor
-  · rintro (⟨zero, same, _, _⟩ | ⟨⟨m, f⟩, _⟩)
-    · exact .inl ⟨zero, same⟩
-    · refine .inr ⟨m, ⟨f.some, f.size, f.aligned, ?_, f.notErrno, ?_, ?_, f.usable⟩⟩
+  · rintro (⟨zero, same, stays, _⟩ | ⟨⟨m, f⟩, _⟩)
+    · exact ⟨.inl ⟨zero, same⟩, fun _ => stays⟩
+    · refine ⟨.inr ⟨m, ⟨f.some, f.size, f.aligned, ?_, f.notErrno, ?_, ?_, f.usable⟩⟩, fun zero => absurd zero f.some⟩
       · intro q b; exact (f.outOf q b).resolve_right (noBlock q)
       · intro q; rw [f.bytes q]; exact ⟨fun ⟨hL, hB⟩ => ⟨hL.resolve_right (noBlock q), hB⟩, fun ⟨hL, hB⟩ => ⟨.inl hL, hB⟩⟩
       · intro p' k; rw [f.given p' k]
         exact ⟨fun hG => hG.elim (fun x => .inl x.1) .inr, fun hG => hG.elim (fun g => .inl ⟨g, (d.pos p' k g).1⟩) .inr⟩
-  · rintro (⟨zero, same⟩ | ⟨m, f⟩)
-    · refine .inl ⟨zero, same, ⟨fun q b => absurd b (noBlock q), fun b n hP acc => ?_⟩, fun q b => absurd b (noBlock q)⟩
-      cases n with
-      | zero =>
-        refine ⟨by simp [IsaWitness.Release.Export.KitMem.WriteNoAlias], fun _ hj => absurd hj (Nat.not_lt_zero _), acc.low⟩
-      | succ k => exact absurd (hP 0 (Nat.zero_lt_succ k)) (noBlock _)
+  · rintro ⟨⟨zero, same⟩ | ⟨m, f⟩, stays⟩
+    · exact .inl ⟨zero, same, stays zero, fun q b => absurd b (noBlock q)⟩
     · refine .inr ⟨⟨m, ⟨f.some, f.size, f.aligned, ?_, f.notErrno, ?_, ?_, f.usable⟩⟩, fun k g => absurd g (noZero k)⟩
       · intro q b; exact .inl (f.outOf q b)
       · intro q; rw [f.bytes q]; exact ⟨fun ⟨hL, hB⟩ => ⟨.inl hL, hB⟩, fun ⟨hL, hB⟩ => ⟨hL.resolve_right (noBlock q), hB⟩⟩
@@ -424,7 +422,7 @@ theorem realloc_null_can_give :
   have harg1 : arg 64 ReallocNull.call.first 1 = 1#64 := by decide +kernel
   have hret : arg 64 ReallocNull.call.back 0 = 4096#64 := by decide +kernel
   have hsz : Size.of ReallocNull.call.first (.reg 1) = 1 := by decide +kernel
-  have asMalloc := (realloc_null_as_malloc init (c := ReallocNull.call) (r := 0) (z := .reg 1) harg0 (by rw [hsz]; decide)).2.2.2.mp go
+  have asMalloc := ((realloc_null_as_malloc init (c := ReallocNull.call) (r := 0) (z := .reg 1) harg0 (by rw [hsz]; decide)).2.2.2.mp go).1
   rcases asMalloc with ⟨zero, _⟩ | ⟨m, f⟩
   · exact absurd (hret ▸ zero) (by decide)
   · have sizeEq : ReallocNull.lib.given [ReallocNull.call] 4096#64 64 := by

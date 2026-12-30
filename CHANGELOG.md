@@ -2,6 +2,301 @@
 
 ## Unreleased
 
+- **Repaired: with Python 3.11 `check --joint` and `memory` stopped with a SyntaxError before they did anything.** The
+  documentation promised Python 3.11 or later at first, but some lines used a form of f-string that Python knows only
+  since 3.12. What the tools write is the same, and a new unit test looks for such lines. We had no Python 3.11 here:
+  the files were read by the rules of an older Python, not run with 3.11.
+- **`check --joint` takes a function of the program's own that makes a block larger or smaller**, as `realloc` does for
+  the C library (`.allocator` with `.moves`). The header says which argument holds the old block, which the new size,
+  and at a multiple of what a block begins. If it answers NULL, the old block is still there; else the new one begins
+  with the old bytes, as many as the old block has, but no more than were asked for, and the old one is gone. One
+  function that hands out blocks and one that takes them back may stand beside it. All of this is the author's word, and
+  the answer says so in its first lines. It also says what the function gets in its other arguments, for example the old
+  size, or that nobody has shown it. A second theorem is asked for, `Example.moves_...`: a call in which the function gets
+  a real block and a new one fits (`Header.ExampleMoves`). `both_moves` shows that both answers are possible there. Still
+  refused: `realloc` of the C library, such a function beside an exit (`exits`) or beside a helper with `.dealing`, and one
+  that may end the program instead of coming back (`mayEnd`).
+- **`check --joint` claims less in five sentences.** They said more than the certificate shows. (1) Beside a function
+  that is named by its place, a function behind a pointer was called "really reached"; shown is only that it is reached
+  if the other one may answer anything. (2) and (3) "For some calls the function does not come back": with several
+  answers, listed calls, a type `Choice` of the author's, or a called function that may end the program, `value` only
+  allows such an end. (4) and (5) With several answers `fresh` and `gone` name the blocks of each answer. No verdict
+  changes, and no theorem was false. If you have such a result, look whether your letter repeats one of these sentences.
+- **`check --joint` also says when the code takes addresses in the program file,** and what of the data there was compared.
+  `check` without `--joint` already prints this line; in the joint answer it was missing. No verdict changes, and nothing
+  that was printed was false. If your letter rests on a joint answer, look whether the function reads a table or a variable
+  of the program that the letter doesn't name.
+- **`check --joint` prints for which answers of the assumed functions a statement holds.** Until now it said for every
+  `Choice` but `Unit` that the statement holds "whatever such a function computes". That was too much if the type or
+  `models` leaves something out, for example by a condition on the function. Now `check` prints the type and says that the
+  statement holds only for its members. No verdict changes, and no theorem was false. If you have such a result, look at
+  both and at what your letter says.
+- **`check --joint` names more of what a statement asks or leaves open.** What it asks: the number of which the address of
+  each block and array must be a multiple, a pointer that is never aligned (`shifts`), a length that counts with all 64
+  bits of its register, and bytes that are complete by the author's own rule (`coded`). What it leaves open: bytes of the
+  caller that may hold anything afterwards (`loose`, `.scratch`), a value in one of the cases of the result (`anyOf`), the
+  other bits of a result of fewer than 64, x0 without a result, x18 with `free18`, and in the list of calls the address of
+  a pointer. None of these conditions is new, and no verdict changes.
+- **`check`, the plain look at the code of an assumed function:** it called the assumption false if the answer of the
+  function depends on data in the program file, also where the statement allows that, for example for a counter that the
+  function keeps for itself. The sentence now says what would really make the assumption false. No verdict changes.
+- **Joint claim, a pointer into a file that Linux may load anywhere (`points` with `.anywhere`):** a statement could
+  name the address of the example's own load as a number, in `allowed` or in the header. Then it held at that one load
+  address and said nothing about any other, but `check` still printed FOR EVERY LOAD ADDRESS. No theorem was false. If
+  you have a result with `points` for such a file, check it again with this version. Now the header may not name such a
+  number, and the example must show that the call is allowed at every load address. A proof with `points` in a file with
+  `.anywhere` needs one more line in its example, see "A pointer into a file that Linux may load anywhere" in
+  `docs/by-hand/joint-claim.md`. For claims without `points` the example must show the same as before but for the size
+  limit: in a file that Linux may load anywhere the blocks that the caller hands over (`handed`) count, too. The
+  condition has a new name in the library. If Lean stops there in an old proof, also in one at fixed addresses, with
+  "don't know how to synthesize placeholder", write out the call, for example `(allowed_ (H.seen first))` in place of
+  `(allowed_ _)`, with the names of your proof. Claims at fixed addresses stay as they were.
+- **`check --joint` takes helpers that replace a block of memory or give one back**, such as `grow(&buffer, n)`, which
+  gets a new block, copies the old bytes and frees the old block, or `drop(&buffer)`. You describe the helper yourself
+  (`.dealing` with `.told`): which places may hold the address of a block that it gives back, and for each way that it
+  can end, which blocks are new and which are gone. Nobody proves its code. The answer names everything that is assumed
+  about it, and what is proved at each of its calls: the block that it may give back is still given out then. If two
+  functions deal with blocks, each description must say that both belong to the same allocator (`oneHeap`); the claim
+  knows only one heap. The example file needs one more theorem, `Example.told_` with the helper's name. It shows a call
+  in which the function really comes to the helper, and that an answer with a new block fits there or, if the helper
+  never gives one, an answer in which a block is gone. Still refused beside such a helper: exits, a list of the calls,
+  buffers behind the fields of structs, a list linked by pointers, an allocator with `.allocator`, a second function
+  that takes back the block in a register, and a call of the helper through a pointer. No whole proof has gone through
+  `check` yet with such a helper that may also end the program (`mayEnd`). A whole example is `enlarge` in the handbook.
+- **An example that has to reach a call can take the way from the proof:** `JointReached.lean`. `Header.ExampleGives` and
+  its like, and the clause of `Example` about a function behind a pointer, ask for one call in which our function really
+  comes to its call of an assumed function, with all that it owes. `Header.reached` gets that from the lemmas that prove
+  `works`; `Header.reached_behind` does the same for a call that lies behind other calls, for example a `free` after a
+  `realloc` that has answered NULL. `Header.reached_with` also keeps a fact about the call, such as the number of bytes it
+  asks for, without which nobody can say that a new block fits. No claim changes.
+- **`check` now also prints that the memory of the statement and the return address must lie below address 2^55.** The
+  condition is not new: until now it stood in the claims and in the documentation, and `check` printed it only for one
+  kind of block. It also says how to read 'as before' if another thread changes other memory during the call.
+- **`write` has a reviewed description in the library:** `writeSays` and `writeModel` in
+  `CertiFFI/Card/Entry/CallSafety/LibraryDescribed.lean`, for a function that is given with `--assumed write`. The answer
+  is -1 or a number from 0 to the number of bytes given. It is an assumption, not a proof: it holds only under three
+  conditions, which `check` prints: the call comes back, the descriptor does not lead into the program's own memory, and
+  nothing in between gives an answer above the number of bytes given.
+- **`check` refuses two misleading numbers in the library's plain claims:** `kept` above 18, which from 20 on lets a
+  function destroy registers that C protects, and a result register above x30, which doesn't exist. This holds for every
+  claim of the library that the statement uses, also in a definition of your own, in a premise and in the statement of a
+  callee. For a result in x2 to x30 `check` prints a line, for C returns nothing there, and also for `Kept` with 20 or
+  more in words of your own. Earlier versions accepted all of these without a word. No theorem was false, but the
+  statement could be misread. If you have an old certificate, look at these two numbers.
+- **Rules for a function with vector registers that also gets memory from an allocator:** `JointHeapVector.lean`. Until now
+  the rules for vector registers (`HeapVec`) left out headers with an allocator, and those for an allocator (`HeapRest`)
+  left out vector registers. `VecHeap` has both: own steps, calls of the program's own functions, calls of assumed ones,
+  also through a pointer, and `allocator`, `allocatorMove` and `takes` in the words of `LibraryHeap.lean`. No claim changes.
+- **A command begins the example call of a joint claim:** `python3 -m tools.open_door.example` writes `Example.lean`
+  from a short text that says how the machine stands at the call: registers, stack, bytes in memory. What follows from
+  this text is proved in the file; 31 marked places stay for the author. See "Begin the example with the tool" in
+  `docs/by-hand/joint-claim.md`. With it comes `Header.aligned_everywhere` in
+  `CertiFFI/Card/Entry/CallSafety/JointExampleFacts.lean`: alignments that are right at load address 0 are right at
+  every one.
+- **NEW CLAIM: an array may begin at a pointer plus a number from memory.** In the joint claim the new place
+  `.plus p q offset size` stands for the address `p` plus the unsigned number that lies `offset` bytes behind `q`, as in
+  `v->base[v->begin + i]`. Memory at `p` itself may belong to somebody else. Only for the statement's own arrays, with
+  elements of 1 byte. `check` prints the pointer and the number, and that calls are left out in which their sum with the
+  length is more than 2^55. One example: [view_at](docs/by-hand/examples/view_at). Finished statements mean what they
+  meant. A proof that goes through all kinds of `Place` has one more case.
+- **`check --joint` takes a function that asks for memory and ends the program if it gets none.** A header can now name
+  exits (`exits`) beside `malloc`, `calloc` or an allocator of the program's own. Condition: `listed` names every
+  function that hands out blocks. So the statement sees each answer and can say that the function leaves only if there
+  was no block. New blocks that are still given out at the exit must be named there. Not supported yet: exits together
+  with blocks that the caller hands over (`handed`), so also exits in a function that only calls `free`. In the claim, a
+  way of the function now ends at the first instruction of an exit, too, if there is an allocator (`Header.fars`): what
+  the code behind the exit does with memory is no part of what is assumed. For every header that was accepted before,
+  the claim says the same.
+  - Proofs by hand: `HeapRest.ends_exit`, `leave` and `leaveCall` (`JointHeapExit.lean`) begin and end such a proof;
+    `HeapRest.mallocView` and `mallocStays` (`JointHeapView.lean`) are for a new block that is handed on unfilled, and for
+    a block that is there already when `malloc` is called again. A whole example with two calls of `malloc` is in
+    `CertiFFI/Card/Tests/JointClaim/TwoBlocks`.
+- **`check --joint` takes one list linked by pointers.** A header can describe a list (`lists`): where its first
+  pointer stands, the size and the fields of a node, and at which byte the pointer to the next node stands. The answer
+  says all this, that a list which runs in a circle is not covered, and, for a statement without `steps`, that the
+  result gives no bound on the number of steps. If `allowed` demands that each node points back to the one before it
+  and that a pointer to the last node is right (`ListOrder.holds`, as a part of its own joined by "and"), the answer
+  names this condition; if `check` doesn't find it, the answer says so and asks you to read `allowed`. A function may
+  also give one node back to `free`, or to one function behind a pointer that you describe: the first node in which a
+  field holds a given number (`.node` in `handedFrom`). Beside it blocks may be handed over that are named by one
+  pointer each (`.at_`).
+  Refused by name: two lists, a link into the middle of a node, a node as the result, and a list together with new
+  blocks, with an allocator of the program's own, or with `structs`, `coded`, `points` or `vars`.
+- **The examples assume that `malloc` and `free` may use 4608 bytes of stack; until now most said 512.** The `malloc` and
+  `free` of glibc 2.39 (Ubuntu 2.39-0ubuntu8.9) can need up to 1,568 bytes, in a rare case about 4,400, so a result with
+  512 says nothing about such calls. No proof was wrong: the number is an assumption, and `check` prints it. If you
+  copied it, raise it in your proof. [joint-claim.md](docs/by-hand/joint-claim.md) says how to choose it.
+- **Saved registers in proofs by hand:** `CertiFFI/Card/Entry/CallSafety/SavedRegisters.lean` has one rule for each
+  instruction that saves x19 to x30 on the stack or loads them back. Each rule gives what the step proof of `paths` asks
+  for at this instruction, and at the return that x18 to x30 and SP are as at entry, or all of them but x18 for a claim
+  with `free18 := true`. There the frame begins with `stp x, y, [sp, #-F]!` and ends with `ldp x, y, [sp], #F`.
+  `SavedFrames.lean` beside it has the rules for a frame that begins with `sub sp`, for a stack pointer that is lowered in
+  two steps, and for values of the function's own in the frame, of 4 or 8 bytes, also across a call. So far these rules
+  are tried only in the small examples beside them, not in a whole proof through `check`. There is no rule yet for d8 to
+  d15. The proofs that `memory` writes do not use these files. Small examples with wrong versions are
+  `Tests/JointClaim/SavedRegisters.lean` and `Tests/JointClaim/SavedFrames`.
+- **NEW CLAIM: loads and stores at any address, named in the header of the joint claim.** Code that takes numbers out of
+  a file or a packet reads them wherever they stand, and compilers clear two fields with one store that begins at no
+  multiple of its size. Two new fields at the end of `Header`, `unalignedLoads` and `unalignedStores`, name these
+  instructions, also in called functions. If a list is not empty, every load or store that states less than its full
+  alignment must be named. `check` prints each with its place in the file and refuses if `--any-address` names others.
+  Beside them it prints for each block, array and list node of the header where it may begin: naming a load does not
+  lift the condition that an array of 4-byte numbers begins at a multiple of 4.
+  Both lists are empty unless you write them, and then the claim is the old one (`empty_as_before`). `paths` takes
+  `ldrh` with post-increment at any address, too. Two examples: [read6](docs/by-hand/examples/read6) and
+  [clear2](docs/by-hand/examples/clear2).
+- **Rules for buffers behind the structs of an array: `BufferRules.lean`.** From the premise of the claim to what a
+  loop needs: is buffer `k` of struct `i` there and how long is it (`StructsGiven.buffer`), may bytes `j` to `j + n -
+  1` be read and with which value (`BufferHere.word`), do they lie in the areas of the claim
+  (`StructsGiven.buffer_span`), and what is left of them after a store elsewhere (`BufferHere.after_store`).
+- `check` accepts registers that an assumed function leaves alone although the calling convention lets it change them
+  (`keeps` in an entry of `assumed`). A compiler that has seen the code of a called function can keep a value in such a
+  register across the call, and if the called function is assumed and not proved, the proof about its caller needs this.
+  It is an assumption: `check` prints it in a line of its own. It also looks at every instruction of that function in
+  the file and refuses if one of them writes the register, if it can't tell what an instruction writes, or if the
+  function calls another one, makes a system call or jumps out of itself. This look proves nothing; a jump through a
+  register it can't follow, and then the line says so. Only x0 to x15 without the registers of the result, only for a
+  function given with `--assumed`, called by its name, whose code stands in the same file. The claim is unchanged.
+  Example: [priced](docs/by-hand/examples/priced).
+- **`ldr` with an index register, `strh` and `sturh` at any address.** A header can name these three as well, in the same
+  two lists, and a forgotten one is refused in the same way. `listing` and `paths` take `strh` and `sturh` with
+  `--any-address`, which they refused before. Not among them: `strh` with an index register or one that moves its
+  register, and `ldrh` with an index register. One example has all three: [take4](docs/by-hand/examples/take4).
+- **Two library files compile much faster, without a raised limit:** `JointOfVars.lean` in 4 seconds instead of about
+  100, `JointOfGuarded.lean` in 5 instead of 76. They say "there is no such assumed function"
+  with `fun _ m => absurd m List.not_mem_nil`.
+- **`check --joint` takes an assumed function that may end the program instead of coming back**, as `xmalloc` or
+  `die_if(...)`. Write `mayEnd := true` in its description, or, for an allocator of the program's own, `true` as the
+  last word of `.allocator`: then it also never answers NULL, and your function needs no test for it. It is not assumed
+  that a return comes, only that each one that comes is as described; for what your function does before the call and
+  after each return all is asked as before. The answer says so for each such function, and that the statement doesn't
+  tell when the program ends. Its other sentences about the return, the exits and x30 name such a call, too. Only
+  together with system calls (`outside`); for a function that never comes back write an exit, as before. An own example
+  is [node_must](docs/by-hand/examples/node_must).
+  - Proofs by hand: a `Far` has one more part, `mayEnd`; `Sure` has two more cases, `farEnd` and `lastEnd`; the
+    assumption of a function gives `Answers` in place of `Behaves`, and `Answers false` is `Behaves`.
+- **`check --joint` ends with NOT CHECKED if the judging program leaves out any field that it was asked for.** Before,
+  some fields could be missing without a word.
+- **`nofun` is fast for an empty list of assumed functions.** Lean's own `nofun` first takes an assumption apart into
+  all its fields, and each new field makes that dearer: one of our finished proofs used 198,025 of the 200,000 steps
+  that Lean allows. Where `CertiFFI.Card.Entry.CallSafety.Claim.Joint` is open, `nofun` now looks first whether the list
+  is empty. If no list is empty, it is Lean's own `nofun`, with the same messages. No statement changes. Where the
+  namespace is not open, `nofun` is Lean's own, and in this version it needs more steps than before, because an
+  assumption has more fields: in one example 185,000 in place of 67,000. If a finished proof of yours reaches the limit
+  there, write `open scoped CertiFFI.Card.Entry.CallSafety.Claim.Joint` in front of it. The file is
+  `CertiFFI/Card/Entry/CallSafety/NoMember.lean`; `JointClaim.lean` imports it.
+- **`check --joint` takes buffers behind the fields of an array of structs.** For an array that the function only
+  reads, a header can say which field of each struct is the address of a buffer and which its length in bytes, if
+  wanted only for structs in which a third field has certain values (`buffers`). The answer names all these fields,
+  says that the length is read without a sign, and when a NULL pointer is covered. Own examples are
+  `Tests/JointClaim/Zeros` and, for a function that also writes memory, `Tests/JointClaim/SecondPiece`. Still refused:
+  buffers in a statement that also speaks of blocks of the heap.
+- **Rules for STRH and STURH with a fixed offset at any address:** `stepStrhUNormalTimed` and `stepSturhNormalTimed` in
+  `CertiFFI/Card/Walk/StoreAnyAddress.lean`, with a use of each across the end of a page.
+- **Two messages named the wrong thing.** When the part that `states` adds to `Paths.lean` was changed, `check` told you
+  to run `states` again on a folder of its own that is gone afterwards. Now it names the folder of `--dir`. And `memory`
+  advised `--never` for a file that is loaded at any address, although it does not take this option there. Now it says
+  so first, and what to do in its place.
+- **The claim assumes more of a function that may take a block back and leaves it alone.** After the call everything can
+  still be used that did not belong to the library before it, but for the blocks that it took. The claim said this in
+  two pieces, the block and everything else, and at the end of your function that wasn't enough for a store that crosses
+  the border of the block. This is about `realloc` when it answers NULL (`.moves`) and about helpers that say which blocks
+  they take (`.told`). `check` took neither before, so no earlier result changes. For `malloc`, `calloc` and `free`
+  nothing changes. How the end follows is in `CertiFFI/Card/Entry/CallSafety/JointHeapEnds.lean`.
+- **`check --joint` takes a function that is assumed several times, and knows two more library functions.** Each entry
+  has lines of its own in the answer, with the places of its calls: what was assumed there, and whether that
+  description is the library's reviewed one. If the author has written one of them, `check` adds that nobody has
+  compared the descriptions with each other. All entries of a function must name the same stack and the same system
+  calls and say the same about the C library's memory and `errno`, and `listed` names all of them or none. New in the
+  reviewed list, for glibc 2.39 of Ubuntu: `fputc`, and `__fprintf_chk` with one fixed format for each entry. In the
+  format may stand ordinary characters, `%%`, `%s`, and `%d`, `%u`, `%x`, these three also with `0` and one digit,
+  with at most five arguments. That description with any other format is refused. Both hold only if the stream does not
+  lead back into the program's own memory, as one from `fmemopen` does; `check` prints this condition with the others.
+- **The joint claim: one function may be assumed several times, at different calls.** A header may name the same
+  function in several entries if each names it by its place in the program, describes it and only calls it, if it
+  neither takes nor gives back memory of the heap, and if no place of a call stands twice. An own example, `two_ways`,
+  assumes `tenfold` once for 1 and once for 2. Lean can't tell you whether two descriptions of one function fit
+  together: if they don't, the result says nothing. If you have a proof of your own: `Header.Distinct`, which your
+  example call must meet, has a new form. An old proof stops there, for example at `List.nodup_nil`. Try
+  `by unfold Header.Distinct; decide`. For no or one assumed function it is now `.nil` or `List.pairwise_singleton _ _`;
+  for two see `Tests/JointClaim/SetText/Machine.lean`.
+- **`check` accepts the tactic that `states` writes (proofs by hand).** The handbook recommends `by flat_NAME` for a
+  proof that stops at a time limit, but `check` refused every `Paths.lean` with the line that defines this tactic, and
+  its advice did not help. Now it lets this one line through, if everything behind the heading of `states` stands there
+  exactly as the command writes it. In every other place the word `macro` is refused as before. If you have taken the
+  line out of a `Paths.lean`, you don't have to put it back.
+- **Handbook: two examples with a function that calls another one of the program.**
+  [choose](docs/by-hand/examples/choose) calls a function that has a joint claim of its own, whose claim allows two
+  answers; it is checked. [node_new](docs/by-hand/examples/node_new) gets new memory from a helper that calls `malloc`,
+  and the helper is proved along; the result is CONDITIONAL on `malloc`.
+- **Rules for proofs about lists linked by pointers.** New in `CertiFFI/Card/Entry/CallSafety`: `ListWords.lean` has
+  words for "the list is in order at the call" and "this list stands there afterwards", `ListClaimRules.lean` and
+  `ListTakeOut.lean` rules for searching a list and taking a node out, `JointGoneRules.lean` the memory at the end when
+  a block was given back on the way, and `ListLink.lean` a write onto the link of a node. Lean has checked our own
+  example with the first four: `forget` finds an item, takes it out of the list and frees it
+  (`CertiFFI/Card/Tests/JointClaim/Forget`). What `free` does is assumed there. No function has been proved with
+  `ListLink.lean` yet. `ListOrder.lean` says "the list is in order at the call" by numbers and places alone, the form
+  that `check` looks for in `allowed`.
+- **Handbook: an example with a list linked by pointers, [has](docs/by-hand/examples/has).** Is an item with this number
+  in the list? It only reads, for a list of any length, and assumes nothing about another function. The proof shows how
+  to walk along the list with `given_load` and `given_next`.
+- **The example `forget` stands in the form that `check` takes.** In `CertiFFI/Card/Tests/JointClaim/Forget`, `Named.lean`
+  ends with the certificate in which the node that may be given back is written out (`handedFrom`), and with the
+  example call that `check` asks for beside it (`Example.hands_0`). The example assumes 4,608 bytes of stack for
+  `free`: by a count from the machine code of glibc 2.39 a rare case can need 4,368.
+- **`plain` puts more instructions into ordinary values (proofs by hand).** New are AND, BIC, ORR, ORN, EOR and EON with
+  every shift and those that set flags (`tst`, `ands`, `bics`), sums with a carry (`adc`, `adcs`, `sbc`, `sbcs`), long
+  products and multiply-add (`umulh`, `smulh`, `umull`, `smull`, `madd`, `msub`), `extr` and `ror`, shifts by a
+  register, division, `csinv` and `csneg`. Lean checks each of these equations, as before.
+- **`plain` says what it did not write.** Its last lines name the instructions without a plain form, and those that have
+  no line in `Plain.lean` at all: with vector registers, calls, the return, and ways that `paths` left out. Before, it
+  could say `2 plain, 0 not plain` for a function of eight instructions. The number counts different instructions, not
+  places.
+- **Proofs by hand: call a function that has a proved joint claim.** `callJointSome` in
+  `CertiFFI/Card/Entry/CallSafety/CallJoint.lean` takes the claim of the called function (`WorksJoint`) and leads the run
+  of the caller from the BL to the instruction behind it. If the claim allows several ends, the proof has to go on from
+  each. `callJointKeepKey` in `KeepKey.lean` beside it is the same for a caller that signs its return address. Only for
+  called functions that assume no other function themselves, leave at no exit and work without vector registers.
+- **`check --joint` takes a stack guard in a program with fixed addresses** (`-static -no-pie`). So far it refused every
+  such function. `check` finds the place that holds the guard's address in the program file and compares it with your
+  header. It refuses if that isn't certain: no table of symbols, more than one such place, a place outside the part that
+  is closed for writing after the start, or shared libraries. What the start code of the program does with the place is
+  trusted, not proved, and `check` says so. See [stack-guard.md](docs/by-hand/stack-guard.md#with-the-joint-claim).
+- **`check` takes a function name with `from` in a file that is loaded at any address.** Some functions have a name that
+  Lean can't use, such as `f.constprop.0`, and some share their name with another function of the file. For such a one
+  you write `my_name from "f.constprop.0"`, or `my_name from "f" in "file.c"`. `listing`, `paths` and `memory` did so
+  already, and now `check` does, for `--function` and `--callee`, with and without `--joint`. Two readers choose the
+  function separately, and `check` stops if they differ. The answer names the function as the program does, with address,
+  size and source file. Still refused in such a file: a name with `from` behind `--assumed`, and a range of addresses.
+- **`check --joint` prints one more condition for an assumed function behind a pointer or a variable.** The address must
+  not lie in the code that was compared: neither in the function itself nor in a called function that is proved with it.
+  For a call with such an address the result says nothing. The claim always demanded this, and nothing else is accepted
+  or refused because of the new line. If you have such a result, look whether your answer says it.
+- **Handbook: does your statement cover your real calls?** [real-calls.md](docs/by-hand/real-calls.md) has three questions
+  for each statement and a script for gdb. The script stops your program at each call of the function, looks up your
+  conditions, and counts how many calls meet them. `check` can't tell you that.
+- **Handbook: new memory from a function whose address stands in a variable.** The example
+  [cell](docs/by-hand/examples/cell) proves a function with `do_malloc(4)`, where `do_malloc` is a variable of the
+  program. What the function there does is assumed, so the result is CONDITIONAL. The rule for such a call is in
+  `CertiFFI/Card/Entry/CallSafety/JointHeapVariable.lean`.
+- **Handbook: an array whose length the function isn't told.** The example [swap_at](docs/by-hand/examples/swap_at) proves
+  `p[i] = v` for every length above `i`.
+- **Proofs by hand: the short form of `StructArray` needs a fifth part.** If your statement writes an array of structs
+  as `⟨first, count, texts, gone⟩`, add `[]` at the end: `⟨first, count, texts, gone, []⟩`. Without it Lean refuses the
+  file. The same holds for one struct of the array, `StructRow`: write `⟨fields, texts, []⟩` in place of
+  `⟨fields, texts⟩`. If you write the names of the fields, nothing changes. The new field, `buffers` in both, is for
+  structs that hold the address and the length of a buffer, see the entry on buffers behind the fields of an array of
+  structs. Proofs of `StructsGiven` need a sixth part, for the buffers, and a proof about the example call says of each
+  array of structs that it shows its buffers, too; `nofun` does that if there are none.
+- **`check --joint` sees one answer in more statements.** It printed `SEVERAL ANSWERS` for every `value` that was not
+  written with `exactly`. Now it also sees one answer in `fun choice arguments contents answer => answer = ...`, with or
+  without more conditions joined to it by `∧`. Nothing else is accepted or refused because of this.
+- **The joint claim takes functions with more callees and tables.** For a file that is loaded at any address, at most 17
+  things could move with it: the function, those it calls, tables, variables, assumed functions. Now the number of pairs
+  counts: the things that move times the areas that stay (stack, structs, arrays, each node of a list, each block that
+  the caller hands over, return address), at most 1,139. The limit for the sizes is as before. An example call with more
+  than 67 areas that stay, for example with a long list, can now be refused where it was accepted. Then take a shorter
+  list in the example.
 - **Repaired: `check --joint` could accept a statement that no call can meet.** This concerns proofs by hand for
   programs with fixed addresses (`Load.fixed` in the statement). The proof contains an example call, sometimes
   several, to show that the conditions of the statement can be met. An example could stand at another load address
@@ -38,19 +333,31 @@
   model needs at the start. Seven now come from the main Sail repository, most of them changed, and two are part of our
   project. All stand in IsaWitness itself; the build fetches none of them. Up to v0.31 the runtime was built from files
   of `rems-project/lean-sail`. If you have a proof of your own by hand, run `check` again with this version.
+  Some names of the old runtime are gone: the case `InfiniteNondeterminisim` of `Sail.Error`,
+  `Sail.bitvec_to_vecbytes`, `Sail.vecbytes_to_bitvec`, `Sail.bitvec_to_vecbool`, `Sail.vecbool_to_bitvec`,
+  `Sail.Result.map`, `String.takeStr`, `String.dropStr`, and the modules `Sail.ArchSem` and `Sail.ArchSemSequential`.
+  From IsaWitness itself two modules with tools for proofs are gone, `IsaWitness.ModelIface.Summary.Frame.Lib` and
+  `.Sig`. Two instances of the runtime have lost `PreSail.` in front of their names. A proof that uses one of these
+  names needs a change. 109 constants of the runtime take their implicit arguments in another order; that matters only
+  where a proof writes them all, with `@`, or where a tactic picks an argument by its position.
 - **Proofs by hand on the joint claim: most old proofs need small changes.** A result that you have stays good for the
   version that it names; the changes are needed only if you want to check it with this one. The statement stays as it
   is, unless it writes a `Reply` out in full.
   - In a file that writes an `Own` of its own, often the `Example.lean`, `comes` takes four arguments in place of
     three: `comes := fun _ _ _ _ => False`. Of our nine examples `combine` needed no change, and in `down`, `given` and
     `text_size` this was the only one.
-  - A `Call`, `⟨number, first, back⟩`, has one more part, `dealt`: `⟨number, first, back, .none⟩`. In the rules for
-    calls your proof gets it as a new name behind the state after the call: `intro v t dealt first ..` in place of
-    `intro v t first ..`. If you leave it out, Lean's errors come some lines later and speak of other things.
+  - A `Call`, `⟨number, first, back⟩`, has one more part, `dealt`: `⟨number, first, back, .none⟩`. In the part on what
+    follows after the call (`rest`, `post`, `onNull`, `onNew`), twelve rules give you a new name for it behind the state
+    after the call: `HeapRest.call`, `.callStays`, `.inner`, `.tail`, `.jump`, `.blrStays`, `.strlen`, `.memcpy`,
+    `.malloc`, `.calloc`, `.realloc` and `.free`. There `intro v t dealt first ..` takes the place of
+    `intro v t first ..`. If you leave it out, Lean's errors come some lines later and speak of other things. In all
+    other rules that existed before, that part stays as it was. In the part `assume` the new name comes wherever
+    `Returns` stands behind `∀ t`. (Corrected: this item used to say it of all rules for calls.)
   - A `Reply`, `⟨number, x0, x1, v0, errno⟩`, has two more parts, `dealt` and `left`:
     `⟨number, x0, x1, v0, errno, .none, []⟩`, with `[]` if the description of the called function names no block and no
     array; otherwise `left` has one list for each of them, see `leftBy`.
-  - `dealt` is `.none` for every function that `check` accepts today.
+  - `dealt` is `.none` for every function but one that you describe with `.told`, and `check` takes no statement that
+    reads it.
   - `Returns` takes the `dealt` of the call as a new argument in front of the `Own`: `Returns o E v t dealt own h` in
     place of `Returns o E v t own h`. Its type is `Dealt`, so a lemma of your own gets `{dealt : Dealt}`. The proof of a
     `Returns` says at the end that `dealt` is `.none`. For a function that makes no system call: `⟨⟨back, way⟩, rfl⟩` in
@@ -1019,6 +1326,9 @@
 - **Repaired: in some searches over signed bytes the tool refused a right function and said wrongly that no example
   input leaves the loop early.** No wrong pass came from it. The tool now tries more values, and if it still finds no
   example, it says what it tried.
+- **Old proofs about memory may need one more step.** In a `Memory.lean` that `memory` writes again, a long value can
+  have a name now (`let v3 := ...`), for example in a premise of a loop's theorem. If an old proof of yours stops there
+  at `rw`, put `dsimp only` before it.
 
 ## v0.1 (2026-12-22)
 

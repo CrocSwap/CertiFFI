@@ -12,14 +12,19 @@ import pathlib
 import re
 import struct
 
-from tools.open_door import constants, fpcr, listing, shifted, stack_guard, stubs, variables
+from tools.open_door import constants, fpcr, kept, listing, naming, shifted, stack_guard, stubs, variables
 
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim.Joint.CertifiedJoint"
+# Every field of judge.lean's answer that is read below. If one is missing, an assumption could be missing in the answer without a word: so nothing is read with `get`, and `check` ends with NOT CHECKED.
+ASKED = {"allocators", "any_choice", "anything", "begins", "cases", "choice", "codes", "contracts", "counts", "free18", "shifts", "tells", "void", "counted", "described", "errno", "errnoOf", "exits", "gives", "handed", "lands", "lists", "loads",
+         "named", "one_answer", "pointers", "points", "rooms", "stores", "structs", "system", "takes", "unlisted", "untold", "moved", "vectors"}
 CONTRACTS = {"strlen": "strlen", "strcmp": "strcmp", "strchr": "strchr", "memcmp": "memcmp", "memmove": "memmove", "memcpy": "memcpy", "memset": "memset",
              "__errno_location": "errnoLocation", "free": "free", "malloc": "malloc", "calloc": "calloc"}             # The function as the loader looks for it, and its name in `Known`.
 
 BLOCKS = ("free", "malloc", "calloc")                             # Contracts of the library for functions that may make system calls.
 PLAIN_LOADS = ("ldrU", "ldrhU", "ldrshU", "ldrswU", "ldur", "ldurh", "ldursh", "ldursw")          # `plainLoad` in JointClaim.lean.
+MOVING_LOADS = ("ldrPost", "ldrhPost", "ldrReg")  # With `plainLoad` these are `unalignedLoad` there. `ldrReg`: with an index register.
+LOOSE_STORES = ("strU", "stur", "strhU", "sturh")  # `unalignedStore` there.
 READ = ("strlen", "strcmp", "strchr", "memcmp")               # Somebody has read their machine code in one version of the library.
 
 
@@ -256,27 +261,49 @@ def exit_registers(rows):
     return ", ".join([*([" and ".join(filter(None, [", ".join(whole[:-1]), whole[-1]])) + " (all 64 bits)"] if whole else []), *lower])
 
 
-def exit_verdict(exits):
+def in_each(one_answer):
+    """With several answers `value` says of each of them what is left and what is gone, not of the call."""
+    return "" if one_answer else "in each answer that `value` allows, "
+
+
+def sure_ends(found):
+    """Does the certificate show, by `works` alone, that the ends which `value` tells really come? With several answers, listed calls, a type `Choice` of the author's or a called function that may end the program it doesn't: `leaves` and `returns` show only that
+    `value` allows such an end, for SOME member of `Choice` and after ANY answers of the listed calls."""
+    called = {x["function"] for x in (*found["rooms"], *found["pointers"])}
+    return found["one_answer"] and not found["any_choice"] and called <= {*found["unlisted"]} and not any(x["may_end"] for x in (*found["described"], *found["allocators"]))
+
+
+def exit_verdict(exits, sure=True):
     """The lines directly below the verdict if the function may leave for good."""
     if not exits:
         return ""
+    if not sure:
+        return (f"\nTHIS FUNCTION MAY NOT ALWAYS COME BACK, by this statement: `value` allows that a call ends where the function goes to {' or '.join(x['function'] for x in exits)}. This check doesn't show that a call really ends there, "
+                "nor that one really comes back. The statement gives no result for a call that ends there and says nothing about what runs after that. Say in your answer, in plain words, for which calls that may happen.")
     return (f"\nTHIS FUNCTION DOES NOT ALWAYS COME BACK, by this statement: for some calls the statement ends where the function goes to {' or '.join(x['function'] for x in exits)}. It gives no result for them and says nothing about what "
             "runs after that. Say in your answer, in plain words, for which calls.")
 
 
-def exit_lines(told, functions, leaving, codes, stub_at, one_answer, assumed=(), system=(), errno=False, handed=()):
-    """What stands in the answer about each exit. `told`: what the judge has read in the statement. `functions`: what exits_of gave it. `codes`: {function: (address, words)}. `stub_at`: a function from an
-    address to what stands there, a stubs.Stub, or None if it is no stub. `assumed`: the assumed functions; `system`: those that may make system calls; `errno`: the statement speaks of `errno`. `handed`: the blocks that the caller hands over."""
+def exit_lines(told, functions, leaving, codes, stub_at, one_answer, assumed=(), system=(), errno=False, handed=(), ends=(), gives=(), sure=True, listed=False, choice=False):
+    """What stands in the answer about each exit. `sure`: see `sure_ends`. `told`: what the judge has read in the statement. `functions`: what exits_of gave it. `codes`: {function: (address, words)}. `stub_at`: a function from an
+    address to what stands there, a stubs.Stub, or None if it is no stub. `assumed`: the assumed functions; `system`: those that may make system calls; `errno`: the statement speaks of `errno`. `handed`: the blocks that the caller hands over. `ends`: called functions that may end the program. `gives`: the functions that hand out new blocks."""
     if not told:
         return []
     holds = "the described memory, the variables and `errno` hold" if errno else "the described memory and the variables hold"
-    out = ["THIS STATEMENT HAS TWO KINDS OF END. For some calls the function does not come back to its caller: it goes to one of these exits, and the statement ends there. "
-           + ("Which calls these are, `value` above says (`.leaves`)." if one_answer else "`value` above says (`.leaves`) for which calls that may happen. For some calls it may leave open whether the function returns or ends here.")]
+    which = ", for which members of `Choice` and after which answers of the listed calls" if listed and choice else ", and for which members of `Choice`," if choice else ", and after which answers of the listed calls," if listed else ""
+    out = [f"THIS STATEMENT HAS TWO KINDS OF END{', besides a call of ' + ' or '.join(ends) + ' that does not come back' if ends else ''}. "
+           + ("For some calls the function does not come back to its caller: it goes to one of these exits, and the statement ends there. " if sure else
+              "By `value` a call may come back to its caller, or go to one of these exits, and there the statement ends. This check doesn't show that each of the two really happens. ")
+           + ("Which calls these are, `value` above says (`.leaves`)." if sure else
+              f"For which calls{which} it is an exit, `value` above says (`.leaves`)." if one_answer else "`value` above says (`.leaves`) for which calls that may happen. For some calls it may leave open whether the function returns or ends here.")]
     from tools.open_door import check
     but = "the function's stack" + (f" and the C library's own memory, which {check.listed(assumed)} may have changed" if assumed else "")
+    but += f", and new blocks from {check.listed(gives)}, also those given back, which the function itself may have changed, too" if gives else ""
     after = f" What is assumed above about memory after a call of {check.listed(system)} (points 1, 5 and 6) counts here, too." if system else ""
-    after += (" A block that the caller handed over may already be given back here: `gone` in `.leaves` names exactly those blocks. NOTHING IS SAID ABOUT THE BYTES OF SUCH A BLOCK, "
+    after += (" A block that the caller handed over may already be given back here: " + in_each(one_answer) + "`gone` in `.leaves` names exactly those blocks. NOTHING IS SAID ABOUT THE BYTES OF SUCH A BLOCK, "
               "also where the statement describes memory in it. Every other block that the caller handed over is still the caller's.") if handed else ""
+    after += (f" New blocks from {check.listed(gives)} can still be given out here: {in_each(one_answer)}`fresh` in `.leaves` names exactly those, each with its size. The caller doesn't get them, for the function doesn't come back to it. "
+              "If `fresh` names one, say so in your answer: nothing here shows that anybody gives it back.") if gives else ""
     for number, (x, given) in enumerate(zip(told, functions)):
         name, at, stub = x["function"], given["start"], stub_at(given["start"])
         ways = [(fn, i, codes[fn][1][i] >> 26 == 0b100101) for (fn, i), (other, _) in sorted(leaving.items()) if other == name]
@@ -302,22 +329,72 @@ READ_TWICE = ("musl 6e18672e", "glibc 2.39 (Ubuntu, 0f1905dc)")          # Only 
 ERRNO = ("That `errno` stays as it was after success is no promise of the C standard. It was read in the machine code of " + " and of ".join(READ_TWICE) + ". For another library or version somebody has to look again. "
          "The description is false if a filter for system calls (seccomp) or a tracer invents an answer that Linux itself never gives.")
 READ_ONCE = "One reader, not the one who wrote it, has compared it with the machine code of glibc 2.39 (Ubuntu, 0f1905dc). For another library or version somebody has to look again."
+# The stream of a print function is a struct inside the C library, so no field of a description can speak of it. Word for word as in LibraryDescribedPrint.lean.
+STREAM = ("A CONDITION IN WORDS, assumed and not checked: The stream is open and belongs to this library. It calls no code of the program (`fopencookie`), no other thread uses it, "
+          "and no part of the program has registered printf conversions of its own. A buffer that the program gave to the stream (`setvbuf`) counts as memory of the C library: the call may change it, "
+          "and it may share no byte with anything that the statement names. The stream does not lead back into the program's own memory: what is written changes no memory of the program, neither data nor code. It would, for example, with a stream from `fmemopen` or `open_memstream`, "
+          "with /proc/self/mem, or with a file, a memfd or a shared memory object that is mapped there. Nobody is reading the other end of a pipe or socket into that memory.")
+COMES_BACK = "The call must come back: it does not if nobody reads the other end of a pipe any more and SIGPIPE ends the program, nor while a full pipe is not read. "
+READ_PRINT = ("One reader, not the one who wrote it, has read this in glibc 2.39 (Ubuntu, 0f1905dc): `fputc`; `__fprintf_chk`; the function behind it; and in the function that works through the format the ways for every format that this description allows (%%, %s, and %d, %u, %x, these three also with 0 and one digit). NOT READ: the layer below, which moves the finished "
+              "bytes into the stream and calls `write`. That it touches only the stream, its buffer and the library's own memory is the word of the manual. For another library or version somebody has to look again.")
 LISTED = {"strtod": ("strtod", "WHICH number comes back is not said: the statement holds for every function from the text to 64 bits."),
           "getpriority": ("getpriorityKeepsErrno", "It is not said that the number is the nice value, nor that two calls answer the same. After success `errno` is as before; after a failure the answer is -1 and `errno` is an error number. If `errno` held such a number before the call, nobody can tell the two apart. " + ERRNO),
           "setpriority": ("setpriorityKeepsErrno", "It is not said that anything has changed after 0, or that nothing has changed after -1. " + ERRNO),
           "epoll_ctl": ("epollCtl", "It is not said what the answer means, nor what Linux has registered."),
+          "write": ("write", "The answer is -1 or a number from 0 to the number of bytes given. It is not said that everything is written if there is room, that a second call writes the rest, what stands in the file afterwards, or that nothing was written after -1. "
+                    "CONDITIONS IN WORDS, assumed and not checked: The call must come back. It doesn't if a signal ends or stops the program (SIGPIPE when nobody reads the pipe or socket any more, also after a part was written; SIGXFSZ at the limit for file sizes), if the thread is cancelled in it, or if it waits for ever, as on a full pipe that nobody empties. "
+                    "The descriptor in x0 does not lead back into the program's own memory: what is written changes no memory of the program, neither data nor code. It would, for example, with /proc/self/mem, or with a file, a memfd or a shared memory object that is mapped there. Nobody is reading the other end of a pipe or socket into that memory. "
+                    "No filter for system calls, no tracer, no BPF program and no driver gives an answer above the number of bytes given, other than -1. Linux itself doesn't check this in one place for all files; one case is known, a BPF program that lengthens what is written to a file in /proc/sys. "
+                    "Two readers, not the one who wrote it, have compared it, one with the source of Linux 7.0.0-1019, there with the part that all files share and with pipes, not with every file system and driver, the other with the manual page write(2). Nobody has compared it with the machine code of a C library."),
           "clock_gettime": ("clockGettime", "Only for CLOCK_MONOTONIC. It is not said that the two numbers are the time, that they never go back, or that the nanoseconds are below 10^9. ONE TIME FOR THE WHOLE CALL of the checked function: the statement holds for every time, "
                             "see AT MOST ONCE below. " + READ_ONCE + " Most of the work is done by code that Linux itself puts into the process (the vDSO). The same reader has read that of Linux 7.0.0-1019-nvidia only; for another Linux somebody has to look again."),
           "pthread_mutex_lock": ("mutexLock", "Only for an ordinary lock of glibc: 48 bytes, kind 0. It is not said that the lock keeps other threads out. THE RESULT SAYS NOTHING about a call of the checked function in which the calling thread holds this lock already; or another thread holds it and doesn't give it back, "
                                  "or changes other memory that the statement describes while this call waits; or another thread changes the lock at any other time between the start and the end of the checked function, for example by beginning to wait for it. " + READ_ONCE),
-          "pthread_mutex_unlock": ("mutexUnlock", "Only for an ordinary lock of glibc that is held at the call. Nobody looks who holds it. THE DESCRIPTION IS FALSE for a call in which another thread takes the lock before pthread_mutex_unlock has come back. This can happen whenever another thread is waiting for the lock. " + READ_ONCE)}
+          "pthread_mutex_unlock": ("mutexUnlock", "Only for an ordinary lock of glibc that is held at the call. Nobody looks who holds it. THE DESCRIPTION IS FALSE for a call in which another thread takes the lock before pthread_mutex_unlock has come back. This can happen whenever another thread is waiting for the lock. " + READ_ONCE),
+          "__fprintf_chk": ("fprintfChk", STREAM + " It is not said what is printed, or that anything is: the statement tells only the call. What printf makes of a format, numbers and texts is the word of the C standard. " + COMES_BACK + READ_PRINT),
+          "fputc": ("fputc", STREAM + " It is not said that the character is written. " + COMES_BACK + READ_PRINT)}
 AT_MOST_ONCE = ("clock_gettime",)          # As `reviewedOnce` in judge.lean.
 IN_LOCK = ("clockGettime", "mutexLock", "mutexUnlock")          # These stand in LibraryDescribedLock.lean.
+IN_PRINT = ("fprintfChk", "fputc")          # And these in LibraryDescribedPrint.lean.
+
+
+def entry_name(x):
+    """What the answer calls one entry of `described`: the function, and its calls if the statement describes other calls of it in another entry. In the same words as `DescribedFound.label` in judge.lean."""
+    return x["function"] + (f" (where it is called at {', '.join(map(hex, x['calls']))})" if x.get("calls") else "")
+
+
+BY_AUTHOR = "The author of the proof wrote this description. Nobody has compared it with the code or the C source of that function."
+
+
+def known_of(who, reviewed, entries=()):
+    """Where the description of an assumed function comes from. `entries`: its entries in `described` if the statement has several for it. Then one can come from the reviewed list and another from the author."""
+    if not entries:
+        return from_list(who) if reviewed else BY_AUTHOR
+    several = f"THE STATEMENT DESCRIBES IT {len(entries)} TIMES, each time for other calls. "
+    if len({bool(x.get("reviewed")) for x in entries}) == 1:
+        return several + (from_list(who) if entries[0].get("reviewed") else "The author of the proof wrote all of them. Nobody has compared them with the code or the C source of that function.")
+    calls = lambda which: ", ".join(hex(at) for x in entries if bool(x.get("reviewed")) is which for at in x["calls"])
+    return several + f"FOR THE CALLS AT {calls(True)}: {from_list(who)} FOR THE CALLS AT {calls(False)}: {BY_AUTHOR}"
+
+
+def several_lines(entries, where):
+    """For a function with several descriptions: which one counts for which call, and what nobody has compared. `where`: a place in words."""
+    if not entries:
+        return []
+    out = [f"  FOR THE CALL{'S' if len(x['calls']) > 1 else ''} AT {', '.join(f'{at:#x} ({where(at)})' for at in x['calls'])}: "
+           + (f"a description of the library's reviewed list{'' if x.get('format') is None else ', for the format ' + shown_format(x)}." if x.get("reviewed") else "a description that THE AUTHOR OF THE PROOF wrote.") for x in entries]
+    if not all(x.get("reviewed") for x in entries):
+        out += ["  ONE FUNCTION, SEVERAL DESCRIPTIONS: nobody has compared them with each other. If for the same arguments and the same memory they can't both be true, at least one is false for an ordinary function, and then this result says NOTHING."]
+    return out
+
+
+def shown_format(x):
+    return ascii(bytes(x["format"]).decode("latin-1"))
 
 
 def from_list(name):
     front, always = LISTED[name]
-    return f"This description is from the library's reviewed list (Claim.Library.C.{front}Says in CertiFFI/Card/Entry/CallSafety/LibraryDescribed{'Lock' * (front in IN_LOCK)}.lean). Nobody has proved that the code of {name} keeps it. {always}"
+    return f"This description is from the library's reviewed list (Claim.Library.C.{front}Says in CertiFFI/Card/Entry/CallSafety/LibraryDescribed{'Lock' * (front in IN_LOCK)}{'Print' * (front in IN_PRINT)}.lean). Nobody has proved that the code of {name} keeps it. {always}"
 LOCALE = ("setlocale", "uselocale", "newlocale")
 
 
@@ -351,11 +428,16 @@ def locale_names(data, wanted=LOCALE):
     return [name for name in wanted if name in out]
 
 
+def own_memory(described):
+    """The assumed functions that may change memory of their own (`library := true`), and that are not the C library's by the reviewed list."""
+    return [*dict.fromkeys(x["function"] for x in described if x["library"] and not x.get("reviewed"))]
+
+
 def own_lines(described, blocks=False):
     """One paragraph for all assumed functions that may change memory of their own (`library := true`), and that are not the C library's by the reviewed list. The statement holds for EVERY set of bytes `own` that lies apart from its areas
     (`Own` in JointClaim.lean), so also for one that holds what such a function keeps for itself. `blocks`: the statement deals with blocks of the allocator."""
     from tools.open_door import check
-    who = [x["function"] for x in described if x["library"] and not x.get("reviewed")]
+    who = own_memory(described)
     return [f"OWN MEMORY of {check.listed(who)}: what {'this function keeps for itself' if len(who) == 1 else 'these functions keep for themselves'} counts like the C library's own memory. It may change, and nothing is said about its contents afterwards. "
             "It must not share a byte with memory that the statement describes, nor with the stack" + (", nor with a block that is given out" if blocks else "") + "."] if who else []
 
@@ -368,11 +450,44 @@ def library_lines(contracts, described, errno):
     return ["An assumed function may change the memory of the C library. A call in which memory of an argument, a variable or the stack that the function uses shares a byte with ANY of that memory is not covered."]
 
 
+def untold_lines(arrays):
+    """For each array whose length the header doesn't give (`.given`; the caller chooses it, or the function works it out from something else): what the statement says, and what it asks. Two areas that are only read may share bytes (`ApartAll`)."""
+    return [f"LENGTH NOT IN THE HEADER: {what}. The header doesn't say how long this array is. The statement holds for every length n that `allowed` permits: look there. "
+            + ("All n elements must belong to the caller and may be read. None of their bytes may lie in the stack that the function uses, nor in other memory that the statement names as changed." if use == "read" else
+               "All n elements must belong to the caller and may be read and written. None of their bytes may lie in the stack that the function uses, nor in other memory that the statement names.")
+            + " An exception stands in `meet`, if there is one. A larger n asks more of the caller." + (" Each of these arrays has a length of its own." if len(arrays) > 1 else "") for use, what in arrays]
+
+
+def pointer_plus_number_lines(arrays):
+    """For each array that begins at a pointer plus a number from memory (`.plus`): what is counted, and which calls the statement leaves out (`Place.moved_low` in WorksRules.lean)."""
+    return [f"BEGINS AT A POINTER PLUS A NUMBER FROM MEMORY: {what}. The pointer is {pointer}. The number is {number}, as it stands at the call; it counts BYTES. "
+            "NOT covered: a call in which pointer + number + the length of the array in bytes, added without wrapping, is more than 2^55. If the pointer is NULL (0), the call is covered at most if the array has no elements. "
+            "Because of this array nothing is asked of the bytes between the pointer and the first element. Other memory that the statement names may lie there, and keeps its own conditions."
+            for what, pointer, number in arrays]
+
+
+def shape_lines(counts, codes, anything, cases, tells, shifts=(), void=False, free18=False):
+    """What the statement asks or leaves open beside `allowed`, where a reader may take it for more. `counts`: (array, the registers that count it with all 64 bits). `codes`: (place, the author's rule). `anything`: bytes of the caller that may hold anything afterwards.
+    `cases`: (bits of the result, the values that they may have) where the statement leaves the value open. `tells`: (register, the (lowest bit, how many) that are told) where not all 64 bits are. `shifts`: (a pointer, by how much it is more, than a multiple of what). `void`: it names no result. `free18`: it doesn't say that x18 is kept."""
+    from tools.open_door import check
+    out = [f"{what[0].upper() + what[1:]}: its length is counted with all 64 bits of {check.listed([f'x{r}' for r in dict.fromkeys(registers_)])}. If the C type is shorter, such as int, a caller may leave anything in the upper half, and then the statement says nothing about that call."
+           for what, registers_ in counts if registers_]
+    out += [f"THE BYTES AT {place} say themselves where they end, by a rule of the author's (`coded`): {' '.join(rule.split())}. Covered are only bytes that are complete by this rule. For all others the statement says nothing, not even that the function returns." for place, rule in codes]
+    out += [f"MAY HOLD ANYTHING AFTERWARDS: {what}. They belong to the caller, and the statement says nothing of what the function leaves there." for what in anything]
+    out += [f"NOT TOLD WHICH: in one of the cases of `answer`, {bits} hold{'' if bits.startswith(('the low', 'bits')) else 's'} " + ("one of the values " + ", ".join(str(a) if a == b else f"{a} to {b}" for a, b in values) if values else "any value")
+            + ", and the statement doesn't say which. Say so in your answer." for bits, values in cases]
+    out += [f"OF THE RESULT in x{r} `answer` in the statement tells only {check.listed([f'the low {width} bits' if low == 0 else f'bits {low} to {low + width - 1}' for low, width in its])}. The others may hold anything, unless `results` in the header says something of them." for r, its in tells]
+    out += [f"NEVER ALIGNED, as the header says (`shifts`): {what} is {more} more than a multiple of {n}. A call in which it is not is not covered." for what, more, n in shifts]
+    if free := [*(["x0 (`answer` in the header is `.void`; only `results` there could say something of it)"] if void else []), *(["x18 (`free18`)"] if free18 else [])]:
+        out += [f"AFTERWARDS the statement says nothing of {', and nothing of '.join(free)}."]
+    return out
+
+
 def by_author(described):
     """For the first line of the verdict: which of the assumed functions the author of the proof has described."""
     from tools.open_door import check
     described = [x for x in described if not x.get("reviewed")]
-    return f". What {check.listed([x['function'] for x in described])} {'does' if len(described) == 1 else 'do'} was written by the author of this proof, not taken from the library's reviewed list" if described else ""
+    return f". What {check.listed([*map(entry_name, described)])} {'does' if len(described) == 1 else 'do'} was written by the author of this proof, not taken from the library's reviewed list" if described else ""
 
 
 # What a described function does with a block or an array, by the name of its `Use` in the claim: how it is said, what stands behind the places, and what else the proof has shown at each call. `.scratch` is refused by judge.lean.
@@ -380,28 +495,34 @@ USES = {"read": ("reads", "", ""), "update": ("reads and may change", "", " and 
         "fill": ("may write", ", and the statement says nothing of what stood there before", " and may be written")}
 
 
-def described_lines(described, told=(), name="the function", locale=()):
-    """What stands in the answer about what the author's descriptions ask and give. It comes from the statement, as the kernel computes it. `told`: the functions of which other lines say already whether they may change the library's memory. `name`: the checked function. `locale`: see locale_names."""
+def described_lines(described, told=(), name="the function", locale=(), any_choice=False):
+    """What stands in the answer about what the author's descriptions ask and give. It comes from the statement, as the kernel computes it. `told`: the functions of which other lines say already whether they may change the library's memory. `name`: the checked function. `locale`: see locale_names. `any_choice`: the models come from a type of the author's."""
+    from tools.open_door import check
     out = []
     for x in described:
+        who = entry_name(x)
         if x["function"] not in told:
-            out += [f"THE DESCRIPTION of {x['function']}: it may {'' if x['library'] else 'not '}change memory of the C library, for example `errno`. Memory that the description does not name must stay as it is." + (" But see OWN MEMORY." if x["library"] and not x.get("reviewed") else "")]
+            out += [f"THE DESCRIPTION of {who}: it may {'' if x['library'] else 'not '}change memory of the C library, for example `errno`. Memory that the description does not name must stay as it is." + (" But see OWN MEMORY." if x["library"] and not x.get("reviewed") else "")]
         for use, (does, behind, there) in USES.items():
             if places := [text for one, text in x["memory"] if one == use]:
-                out += [f"THE DESCRIPTION of {x['function']}: it {does} " + "; ".join(places) + behind + f". xN is the register at the call of {x['function']}, not at the start of the checked function. The proof has shown at each call that this memory is there{there}."]
+                out += [f"THE DESCRIPTION of {who}: it {does} " + "; ".join(places) + behind + f". xN is the register at the call of {x['function']}, not at the start of the checked function. The proof has shown at each call that this memory is there{there}."]
         if any(use != "read" for use, _ in x["memory"]):
-            out += [f"What {x['function']} leaves in the memory that it changes is said by its model in `models` and, where a range is named above, by that range. Assumed is, too, that it writes there only during the call: a function that keeps the pointer and writes there later is not described by this."]
+            out += [f"What {who} leaves in the memory that it changes is said by its model in `models` and, where a range is named above, by that range. Assumed is, too, that it writes there only during the call: a function that keeps the pointer and writes there later is not described by this."]
         if x["variables"]:
             reads, changes = ([n for n, may in x["variables"] if may is which] for which in (False, True))
             says = " and ".join([f"reads {', '.join(reads)}"] * bool(reads) + [f"may read and change {', '.join(changes)}"] * bool(changes))
-            out += [f"THE DESCRIPTION of {x['function']}: of the program's variables it {says}. Every other variable of the program must stay as it is."]
+            out += [f"THE DESCRIPTION of {who}: of the program's variables it {says}. Every other variable of the program must stay as it is."]
         if x["double"]:
-            out += [f"THE DESCRIPTION of {x['function']}: its result is a double in v0, and FPCR is 0 before and after. The statement says of these 64 bits what `models` says, and nothing about the bits of v0 above them."]
+            out += [f"THE DESCRIPTION of {who}: its result is a double in v0, and FPCR is 0 before and after. The statement says of these 64 bits what `models` says, and nothing about the bits of v0 above them."]
+        if x.get("format") is not None:
+            out += [f"THE DESCRIPTION of {who} is for ONE format, {shown_format(x)}. The proof has shown that x2 points to exactly this text at each {'of these calls' if x.get('calls') else 'call'}."]
         if x.get("follows"):
-            out += [f"THE DESCRIPTION of {x['function']} uses the answers of {' and '.join(x['follows'])}: what the author assumes about {x['function']} depends on them."]
+            out += [f"THE DESCRIPTION of {who} uses the answers of {' and '.join(x['follows'])}: what the author assumes about {who} depends on them."]
     during = f"during one call of {name}, from its start to its end"
-    if one := [x["function"] for x in described if x.get("chosen")]:
-        out += [f"The answers of {' and '.join(one)} depend on `Choice`, and the statement holds for every choice. If `models` gives one answer for the same arguments and contents (`exactly`), then it is assumed to be the same one in every call {during}. Another call of {name} may have another choice."]
+    if one := [entry_name(x) for x in described if x.get("chosen")]:
+        out += [f"The answers of {' and '.join(one)} depend on `Choice`, and the statement holds for every member of that type, see below. If `models` gives one answer for the same arguments and contents (`exactly`), then it is assumed to be the same one in every call {during}. Another call of {name} may have another choice."]
+    if any_choice and (fixed := [entry_name(x) for x in described if not x.get("chosen")]):
+        out += [f"The answers of {check.listed(fixed)} do NOT depend on `Choice`: what `models` says of {'it' if len(fixed) == 1 else 'them'} is the same for every member."]
     for x in described:
         if x["function"] == "strtod":
             out += [f"A LIMIT of strtod: the same text gives the same number {during if x.get('chosen') else 'in EVERY call'}. That is false if the locale for numbers (LC_NUMERIC) changes in between: by another thread, or by a function that is called between two calls of strtod."
@@ -410,22 +531,27 @@ def described_lines(described, told=(), name="the function", locale=()):
             out += [f"ASSUMED, NOT PROVED: AT MOST ONCE. {name} calls {x['function']} at most once {during}. The description gives ONE time for all of them; with a second call it would say that no time has passed, and the result says nothing about such a call of {name}. "
                     "The code has one place that calls it. THIS CHECK CAN'T SEE WHETHER THAT PLACE LIES IN A LOOP, or in a function that is called more than once: look yourself."]
     if any(not x.get("chosen") and not x.get("reviewed") for x in described):         # A reviewed model that leaves nothing open is a relation: it never says "the same answer".
-        out += ["If `models` gives such a function one answer for the same arguments and contents (`exactly`), then it is assumed to give the same one in EVERY call. A function that also looks at a setting, such as the locale or a file, "
+        out += ["If `models` gives such a function one answer for the same arguments and contents (`exactly`), then it is assumed to give the same one in EVERY call" + (" that the same description is for" if any(x.get("calls") for x in described) else "") + ". A function that also looks at a setting, such as the locale or a file, "
                 "breaks this if the setting changes: a program that calls setlocale can get another decimal point in strtod."]
-    return out
+    return [*dict.fromkeys(out)]          # A function with several entries: what is said about the function itself, once.
 
 
-def system_lines(who, room, signs, tells=False, reviewed=False):
-    """What stands in the answer about an assumed function that may make system calls: always all of it, for no program can see which line would not matter."""
-    known = from_list(who) if reviewed else "The author of the proof wrote this description. Nobody has compared it with the code or the C source of that function."
+# What `GoesOn` says for `.told` and, after NULL, for `.moves`. It is said for each such function.
+STILL_USABLE = "After the call everything can still be used that did not belong to the library before it, but for the blocks that it took."
+
+
+def system_lines(who, room, signs, tells=False, reviewed=False, entries=(), ends=False, deals=False):
+    """What stands in the answer about an assumed function that may make system calls: always all of it, for no program can see which line would not matter. `ends`: the description says that it may end the program (`mayEnd`). `deals`: its description says which blocks of memory it hands out and takes back."""
+    known = known_of(who, reviewed, entries)
     who = who[0].upper() + who[1:] if who.startswith("the ") else who
-    return [f"ASSUMED, NOT PROVED: {who} does what its description in the statement says (`assumed` in the header, `models`), comes back to its caller and keeps the registers that the calling convention names. IT MAY MAKE SYSTEM CALLS. " + known,
+    return [f"ASSUMED, NOT PROVED: {who} does what its description in the statement says (`assumed` in the header, `models`){', IF IT COMES BACK to its caller; then it also' if ends else ', comes back to its caller and'} keeps the registers that the calling convention names. IT MAY MAKE SYSTEM CALLS. " + known,
             "  1. All memory that it or Linux may write must stand in the description, for example the buffer of a read. THIS CHECK CAN'T SEE WHETHER SOMETHING IS MISSING THERE. Assumed is that all other memory that could be read before the call "
-            "is unchanged, but for the C library's own memory" + ("" if reviewed else ", what belongs to this function itself (see OWN MEMORY),") + " and the stack of the function. Memory that Linux writes only after the function came back (a receive that runs on, io_uring, aio) is not covered.",
+            "is unchanged, but for the C library's own memory" + ("" if reviewed else ", what belongs to this function itself (see OWN MEMORY),") + (" the blocks that it takes back or hands out (see BLOCKS)," if deals else "") + " and the stack of the function. Memory that Linux writes only after the function came back (a receive that runs on, io_uring, aio) is not covered.",
+            "  2. That it comes back is NOT assumed. If a call ends the program or the thread, or waits for ever, the statement says nothing of what follows." if ends else
             "  2. That it comes back at all is part of the assumption. For a call that waits for ever, or that ends the program or the thread, the statement says nothing.",
             "  3. System calls can fail, and the same call can answer something else the next time. Look whether the description allows for both. If not, the statement holds only for calls in which the function answers so.",
             "  4. What Linux does is not checked: neither that the system call is made, nor what it does outside of this program's memory (files, sockets, clocks, other processes). The statement speaks only of registers and memory.",
-            "  5. Assumed is that memory which could be used before can still be used. A function that takes memory away or protects it (munmap, mprotect) breaks that. New memory from this function can't be used by this proof.",
+            "  5. " + ("ASSUMED: " + STILL_USABLE if deals else "Assumed is that memory which could be used before can still be used.") + " A function that takes memory away or protects it (munmap, mprotect) breaks that." + ("" if deals else " New memory from this function can't be used by this proof."),
             "  6. It may change the memory of the C library, `errno` too. " + ("What it leaves in `errno` stands in its description" + ("." if reviewed else ", which the author wrote.") if tells else "The statement says nothing about the value of `errno` after the call."),
             f"  7. Bytes below the stack pointer that it may change: {room}. The author chose this number. A small number assumes more.",
             *(["  8. Assumed is that the key with which the program signs return addresses is the same after the call."] if signs else [])]
@@ -434,40 +560,199 @@ def system_lines(who, room, signs, tells=False, reviewed=False):
 def free_lines(who, room, signs, tells=False):
     """`system_lines` for `free` with the contract of the library. The numbers stay the same."""
     rest = system_lines(who, room, signs, tells)
-    return [f"ASSUMED, NOT PROVED: {who} does what the claim says of `free` (`Known` and `Own.GoesOn` in CertiFFI/Card/Entry/CallSafety/JointClaim.lean): with NULL nothing, else it takes back exactly the block whose address is in x0. It comes back to its caller "
+    return [f"ASSUMED, NOT PROVED: {who[0].upper() + who[1:] if who.startswith('the ') else who} does what the claim says of `free` (`Known` and `Own.GoesOn` in CertiFFI/Card/Entry/CallSafety/JointClaim.lean): with NULL nothing, else it takes back exactly the block whose address is in x0. It comes back to its caller "
             "and keeps the registers that the calling convention names. IT MAY MAKE SYSTEM CALLS. Nobody has compared this with the code of the function.",
             "  1. Assumed is that all memory that could be read before the call is unchanged, but for the C library's own memory, the block that it takes back and the stack of the function.", rest[2],
             "  3. An allocator that finds its memory damaged ends the program. For such a call the statement says nothing.", *rest[4:]]
 
 
-def new_lines(who, room, signs, tells=False):
-    """`system_lines` for malloc and calloc with the contract of the library. The numbers stay the same."""
-    rest, size = system_lines(who, room, signs, tells), {"malloc": "x0 says", "calloc": "x0 times x1 says"}[who]
-    return [f"ASSUMED, NOT PROVED: {who} does what the claim says of `{who}` (`Known` and `Own.GoesOn` in CertiFFI/Card/Entry/CallSafety/JointClaim.lean): it answers NULL, and nothing has changed, or it gives the address of a new block that nobody else uses, of at least as many bytes as {size}. "
+def new_lines(who, room, signs, tells=False, contract=None):
+    """`system_lines` for malloc and calloc with the contract of the library. The numbers stay the same. `contract`: which of the two, if `who` is no name but says where the address stands."""
+    rest, size = system_lines(who, room, signs, tells), {"malloc": "x0 says", "calloc": "x0 times x1 says"}[contract or who]
+    return [f"ASSUMED, NOT PROVED: {who[0].upper() + who[1:] if contract else who} does what the claim says of `{contract or who}` (`Known` and `Own.GoesOn` in CertiFFI/Card/Entry/CallSafety/JointClaim.lean): it answers NULL, and no block is given out, or it gives the address of a new block that nobody else uses, of at least as many bytes as {size}. "
             "It comes back to its caller and keeps the registers that the calling convention names. IT MAY MAKE SYSTEM CALLS. Nobody has compared this with the code of the function.",
             "  1. Assumed is that all memory that could be read before the call is unchanged, but for the C library's own memory and the stack of the function.", rest[2],
             "  3. It can answer NULL, for lack of memory. Read in `value` what the function does then, and say it in your answer. An allocator that finds its memory damaged ends the program. For such a call the statement says nothing.", rest[4],
             "  5. Assumed is that memory which could be used before can still be used.", *rest[6:]]
 
 
+def contract_lines(contracts):
+    """Right under the verdict, for each function whose address stands in a variable of the program. `contracts`: what judge.lean says of them. The statement holds for whatever address the variable has; which function that is, nobody has looked."""
+    contracts = [*contracts]
+    out = [f"{x['function'][0].upper() + x['function'][1:]} IS TAKEN FOR {x['contract']} OF THE C LIBRARY: that is a premise of this result. If the program puts another function there, the result holds only if that one does what C says of {x['contract']}. "
+           "It may also change memory of its own, but none that this statement describes, and it must do everything else that stands below under ASSUMED, NOT PROVED for it. "
+           "This check has not looked which function the variable holds. Say it in the first lines of your answer." for x in contracts]
+    if contracts:
+        names = list(dict.fromkeys(x["variable"] for x in contracts))
+        out += [f"  Meant is each time the address that stands there at the start of the call. Shown is that each of these calls goes to it, and that {' and '.join(names)} {'is' if len(names) == 1 else 'are'} unchanged at the end. Assumed for this is that no assumed function changes {'it' if len(names) == 1 else 'them'}."]
+    if len(kinds := list(dict.fromkeys(x["contract"] for x in contracts))) > 1:
+        each = ", and ".join(f"what C says of {x} at {'those' if i else 'the calls'} named for {x}" for i, x in enumerate(kinds))
+        out += [f"  If two of these places hold the same address, that one function must do {each}. An ordinary {' or '.join(kinds)} does not, and then this result says nothing about the call."]
+    if contracts:
+        out += ["  If the address is that of another function of which something is assumed here, that one function must do both. If it does not, this result says nothing about the call."]
+    return out
+
+
 HEAP_IN_ORDER = "  THE HEAP IS IN ORDER when the function is called: assumed. If somebody has written past the end of a block before, or has given one back twice, this result says nothing."
 
 
-def fresh_lines(gives, takes=None, calls=None):
-    """Once in the answer, if the function gets new memory. `gives`: malloc and calloc, as the statement assumes them. `takes`: the function that takes blocks back. `calls`: {function: how many places in the compared code call it}."""
+def size_text(one):
+    """From where an allocator of the program's own takes the size, in words. `one`: what judge.lean says of it (`ownAllocator`)."""
+    return " times ".join(f"x{r} (all 64 bits)" if bits == 64 else f"x{r} (only the low 32 bits)" for r, bits in zip(one["registers"], one["bits"], strict=True))
+
+
+def own_new_lines(one, room, signs, named):
+    """`system_lines` for an allocator of the program's own (`.allocator`). The numbers stay the same. `named`: all memory that the header names, in words: of all of it the author ASSUMES that the allocator leaves it alone."""
+    who, size = one["function"], size_text(one)
+    rest = system_lines(who, room, signs)
+    return [f"ASSUMED, NOT PROVED: {who[0].upper() + who[1:] if who.startswith('the ') else who} IS AN ALLOCATOR OF THE PROGRAM'S OWN. The author of the proof says so (`.allocator` in the statement). Nobody has compared this with its code, and no standard stands behind it. "
+            + ("IT NEVER ANSWERS NULL: assumed. If it comes back, it gives" if one["may_end"] else "It answers NULL, and no block is given out, or it gives") + f" the address of a new block that nobody else uses, of at least as many bytes as {size} says. It keeps the registers that the calling convention names. IT MAY MAKE SYSTEM CALLS.",
+            "  1. Assumed is that all memory that could be read before the call is unchanged, but for what belongs to this function itself (see OWN MEMORY), the C library's own memory and the stack of the function. SO IT CHANGES NOTHING THAT THE STATEMENT NAMES. Many allocators break this: they keep their place in a struct that the caller passes, or in a variable of the program. If it changes one of the following, this result says nothing. "
+            + ("The statement names this memory (xN at the start of the checked function):" if named else "The statement names no memory."), *(f"     - {x}" for x in named),
+            *(["     Only these bytes: what stands behind them in the same struct isn't named, and the statement says nothing of it."] if named else []),
+            "  2. That it comes back is NOT assumed. If a call ends the program, for example because there is no memory, the statement says nothing of what follows." if one["may_end"] else
+            "  2. EVERY CALL COMES BACK: assumed. An allocator that ends the program when there is no memory breaks this.",
+            f"  3. IT DOES THIS WHATEVER STANDS IN ITS OTHER ARGUMENTS: assumed. The proof owes nothing about them, for example about the pool from which the block shall come. Look at the code: does the function pass the right one? Shown at each call is only that {size} is not 0"
+            + ("" if len(one["registers"]) == 1 else f" and that the product fits into {min(one['bits'])} bits") + "."
+            + (" The list of calls names it, so `value` says what the function passes there: read it." if one.get("listed") else " The list `listed` in the header could say what the function passes there."),
+            rest[4], "  5. Assumed is that memory which could be used before can still be used.", *rest[6:]]
+
+
+def own_moves_lines(one, room, signs, named):
+    """`own_new_lines` for a function of the program's own that makes a block larger or smaller (`.allocator (.moves ..)`). `one["moves"]`: the argument in which the old block stands. The numbers stay the same."""
+    who, size, old = one["function"], size_text(one), f"x{one['moves']}"
+    rest, own = system_lines(who, room, signs), own_new_lines(one, room, signs, named)
+    return [f"ASSUMED, NOT PROVED: {who[0].upper() + who[1:] if who.startswith('the ') else who} MAKES A BLOCK LARGER OR SMALLER, for an allocator of the program's own. The author of the proof says so (`.allocator (.moves ..)` in the statement). Nobody has compared this with its code, and no standard stands behind it. "
+            f"It gets the old block in {old} and the new number of bytes in {size}. Either it answers with the address of a block of at least so many bytes, whose first bytes are the old ones, as many as the old block has, but no more than were asked for, as far as they could be read at the call, and then the old block is gone. Or it answers NULL, and then the old block is still there, unchanged. "
+            "The new block may stand at the old address. If the old block is NULL, it hands out a new one. It keeps the registers that the calling convention names. IT MAY MAKE SYSTEM CALLS.",
+            own[1].replace("but for what belongs to this function itself", "but for the old block, what belongs to this function itself"), *own[2:next(i for i, line in enumerate(own) if line.startswith("  3."))],
+            f"  3. IT DOES THIS WHATEVER STANDS IN ITS OTHER ARGUMENTS (all but {old} and {', '.join(f'x{r}' for r in one['registers'])}): assumed. If the real function relies on one of them, for example on the OLD SIZE or on the pool, the assumption is only true of it when that argument is right, and the proof owes nothing about it. "
+            f"PROVED at each call: {size} is not 0" + ("" if len(one["registers"]) == 1 else f", the product fits into {min(one['bits'])} bits") + f", and the block in {old} is NULL or one that is given out at that moment."
+            + (" The list of calls names this function, so `value` says what it gets in its other arguments: read it." if one.get("listed") else " The list `listed` in the header could say what it gets in its other arguments."),
+            rest[4], f"  5. ASSUMED: {STILL_USABLE} The library is here the allocator, with its own memory. It takes the old block if its answer is not NULL, and no block if the answer is NULL.", *rest[6:]]
+
+
+def own_lines_of(one):
+    """The words for this allocator of the program's own."""
+    return own_moves_lines if "moves" in one else own_new_lines
+
+
+def allocator_lines(allocators, takes=None):
+    """Right under the verdict, for each allocator of the program's own. `allocators`: {function: what judge.lean says of it}. `takes`: the function that takes blocks back."""
+    from tools.open_door import check
+    out = []
+    for who, one in allocators.items():
+        name = who[0].upper() + who[1:] if who.startswith("the ") else who
+        if "moves" not in one:
+            out += [f"{name} HANDS OUT NEW MEMORY AS AN ALLOCATOR OF THE PROGRAM'S OWN: that is the author's word and a premise of this result. Say it in the first lines of your answer."]
+            continue
+        out += [f"{name} MAKES BLOCKS LARGER OR SMALLER, for an allocator of the program's own: that is the author's word and a premise of this result. Say it in the first lines of your answer.",
+                f"  What {who} gets in its other arguments, for example the old size, " + ("stands in the list of calls: read in `value` whether it is right, and say it in the first lines of your answer." if one.get("listed") else "is NOT SHOWN: the list of calls leaves this function out. Say it in the first lines of your answer.")]
+    together = list(dict.fromkeys([*allocators, *([takes["function"]] if takes else [])]))
+    if any("moves" in x for x in allocators.values()) and len(together) > 1:
+        out += [f"ONE ALLOCATOR: that {check.listed(together)} belong together is assumed. Nobody has checked it. Say it in the first lines of your answer."]
+    return out
+
+
+def fresh_lines(gives, takes=None, calls=None, own=None, contracts={}, leaves=False, one_answer=True):
+    """Once in the answer, if the function gets new memory. `gives`: malloc and calloc, as the statement assumes them. `takes`: the function that takes blocks back. `calls`: {function: how many places in the compared code call it}. `own`: what judge.lean says of an allocator of the program's own, or {function: that} for several; then there is none of the C library.
+    `contracts`: {function whose address stands in a variable: what judge.lean says of it}. `leaves`: the statement has exits."""
     from tools.open_door import check
     if not gives:
         return []
-    who = check.listed(gives)
+    who, kinds = check.listed(gives), {contracts.get(x, {}).get("contract", x) for x in gives}
+    owns = {own["function"]: own} if own and "function" in own else own or {}
+    moving, own = [x for x in owns if "moves" in owns[x]], next((x for x in owns.values() if "moves" not in x), None) or next(iter(owns.values()), None)
+    together = list(dict.fromkeys([*gives, *([takes["function"]] if takes else [])]))
     return [f"NEW MEMORY, from {who}. Say this in your answer, too:",
-            "  The block begins at a multiple of 16. For fewer than 16 bytes C promises less: a multiple of 1, 2, 4 or 8, as far as that is not more than the size.",
-            *(["  What stands in a new block from malloc is unknown. It may be old data of this program."] if "malloc" in gives else []), *(["  A new block from calloc holds zeros."] if "calloc" in gives else []),
+            "  The block begins at a multiple of 16. For fewer than 16 bytes C promises less: a multiple of 1, 2, 4 or 8, as far as that is not more than the size." if not own else
+            f"  The block begins at a multiple of {own['align']}: assumed, the author chose this number." if own["align"] > 1 else "  Nothing is assumed about the alignment of the block, not even that its address is even.",
+            *(f"  A block from {x} begins at a multiple of {owns[x]['align']}: assumed, the author chose this number." for x in moving if owns[x] is not own and owns[x]["align"] != own["align"]),
+            "  Assumed is, too, that a new block doesn't reach beyond address 2^55. So an allocator that puts a tag into the top byte of its addresses is not covered.",
+            *([] if not own else ["  A new block holds zeros: assumed, the author says so."] if own["zeros"] else ["  What stands in a new block is unknown. It may be old data of this program."]),
+            *(f"  A block from {x} begins with the old bytes, as many as the old block has, but no more than were asked for, as far as they could be read at the call. What stands behind them is unknown." for x in moving),
+            *(["  What stands in a new block from malloc is unknown. It may be old data of this program."] if "malloc" in kinds else []), *(["  A new block from calloc holds zeros."] if "calloc" in kinds else []),
             "  THE NEW MEMORY IS THERE AT ONCE: assumed. Linux brings in most pages of new memory only when they are first touched. A call in which that happens is not covered, and for new memory that is the usual case, not the exception.",
             HEAP_IN_ORDER,
-            "WHAT IS LEFT: `fresh` in the statement (in `value`) names exactly the new blocks that are still given out at the end, each with its size and contents. They belong to the caller then. `none` for a byte: nothing is said about it. All other new blocks were given back. This check can't list them for you: look there, and say it in your answer.",
-            *([f"ONE ALLOCATOR: assumed is that {check.listed([*gives, takes['function']])} belong together, so that a block of the one may go back to the other."] if takes or len(gives) > 1 else []),
-            *(f"Shown beside the certificate, by Example.gives_{x}: there is a call that meets all conditions, in which the function comes to a call of {x}, and there a new block of the size asked for fits. The library's theorem `own_gives` says that both answers are possible there, NULL and the new block. "
+            f"WHAT IS LEFT: {in_each(one_answer)}`fresh` {'names' if not one_answer else 'in the statement (in `value`) names'} exactly the new blocks that are still given out at the end, each with its size and contents. " + ("After a return they belong to the caller. At an exit the caller doesn't get them, see there." if leaves else "They belong to the caller then.") + " `none` for a byte: nothing is said about it. All other new blocks were given back" + (" or moved" if moving else "") + ". This check can't list them for you: look there, and say it in your answer.",
+            *([f"ONE ALLOCATOR: assumed is that {check.listed(together)} belong together, so that a block of the one may go back to the other."] if len(together) > 1 else []),
+            *(f"Shown beside the certificate, by Example.{owns[x]['theorem']}: there is a call that meets all conditions, in which the function comes to a call of {x} with a block that is not NULL, and there a block of the new size fits. The library's theorem `both_moves` says that both answers are possible there: NULL, with the old block still there, and the new block, with the old one gone. "
+              f"The example shows this at 1 of {(calls or {}).get(x, 1)} place{'s' if (calls or {}).get(x, 1) != 1 else ''} where {x} is called." if x in moving else
+              f"Shown beside the certificate, by Example.{owns[x]['theorem'] if x in owns else contracts[x]['theorem'] if x in contracts else 'gives_' + x}: there is a call that meets all conditions, in which the function comes to a call of {x}, and there a new block of the size asked for fits. The library's theorem `own_gives` says that {'the new block is a possible answer there' if owns.get(x, {}).get('may_end') else 'both answers are possible there, NULL and the new block'}. "
               f"The example shows this at 1 of {(calls or {}).get(x, 1)} place{'s' if (calls or {}).get(x, 1) != 1 else ''} where {x} is called." for x in gives)]
+
+
+def replies_lines(gives, unlisted, every=(), ends=()):
+    """Once in the answer, if the list of calls names a function that hands out new memory. `gives`: malloc and calloc, as the statement assumes them. `unlisted`: the assumed functions that the list leaves out. `every`: all assumed functions. `ends`: those that may end the program; an allocator among them never answers NULL; beside it may stand one that does, a function that makes blocks larger or smaller."""
+    from tools.open_door import check
+    who = [x for x in gives or () if x not in unlisted]
+    never = [x for x in who if x in ends]
+    more = [x for x in dict.fromkeys(every) if x not in unlisted and x not in who]
+    return [f"THE LIST OF CALLS names {check.listed([*who, *more])}. It holds every call of the functions that `listed` names, in this order, and compares the arguments that `value` gives, {'those of ' + check.listed(who) if more else 'each'} with all 64 bits. `r.x0` of {'a call of ' + ' or '.join(who) if more else 'such a call'} is {'the address of the new block, never NULL' if {*who} <= {*ends} else 'its answer: 0 is NULL, everything else the address of the new block'}. "
+            "What the function does after each answer stands in `value`: read it there." + ("" if {*who} <= {*ends} else " The statement doesn't say why an answer was NULL: an allocator may answer so at any time." + (f" Only {check.listed(never)} never answers NULL: assumed." if never else "")),
+            f"  What x1 holds after {' or '.join(who)}, nobody promises. If `value` reads `r.x1` of such a call, the result depends on something that nobody knows: say so in your answer.",
+            *([f"  For {check.listed(more)} the list says, too, how often and when the function calls it, and with which arguments: each as wide as the description in the statement says, and for a contract of the library all 64 bits. "
+               "What `r.x0` holds after such a call stands in that description or contract. If that says nothing of an answer, nobody promises what is there."] if more else [])] if who else []
+
+
+def pointers_in_list(described, unlisted):
+    """What the list of calls does not tell of a pointer that a described function gets (`Says.Asks`, `SameBlocks`, `SameArrays` in the claim)."""
+    uses = {}
+    for x in described:
+        if x["memory"] and x["function"] not in unlisted:
+            uses.setdefault(x["function"], set()).update(use for use, _ in x["memory"])
+    return [f"IN THE LIST OF CALLS, for {who}: of a pointer the list does NOT tell the address." + (" It tells what stands in the memory behind it at that moment, but only where the description says that the called function reads that memory." if its & {"read", "update"} else "")
+            + (" Of memory that it only fills the list tells no contents: only whether an optional block is there, and how many elements an array has." if "fill" in its else "") for who, its in uses.items()]
+
+
+def end_lines(described, allocators, unlisted, leaves=False):
+    """Right under the verdict: the assumed functions whose description says that they may end the program instead of coming back (`mayEnd`). `allocators`: {function: what judge.lean says of an allocator of the program's own}. `unlisted`: the assumed functions that the list of calls leaves out. `leaves`: the statement has exits."""
+    out = []
+    for who, own in [*dict.fromkeys((x["function"], False) for x in described if x["may_end"]), *((who, True) for who, x in allocators.items() if x["may_end"])]:
+        name = who[0].upper() + who[1:] if who.startswith("the ") else who
+        out += [f"{name} MAY END THE PROGRAM instead of coming back. The statement doesn't say when. If it does, nothing is said of that run after the call. Of the time before the call the statement says only that the function comes to it and that its own code touches no memory but what the statement gives it: not what stands in memory there."
+                + ("" if who in unlisted else f" The list of calls says nothing of such a run either: it is compared only when the checked function comes back{' or goes to an exit' if leaves else ''}."),
+                f"  For a call with a size that no block can have (its end would lie above 2^55), this assumes that {who} never comes back." if own else
+                f"  For a call for which `models` allows only answers that can't exist, this assumes that {who} never comes back. Read `models`."]
+    return out
+
+
+def dealing_lines(dealers, name, handed=(), calls=None, gives=(), takes=None, one_answer=True):
+    """Once in the answer for the functions whose descriptions say which blocks of memory they hand out and take back (`.dealing`). `dealers`: these entries of `described`. `name`: the checked function. `handed`: the blocks that the caller hands over. `calls`, `gives`, `takes`: see fresh_lines."""
+    from tools.open_door import check
+    if not dealers:
+        return []
+    out, givers = [], [*(x["function"] for x in dealers), *(gives or ())]
+    every = [*givers, *([takes["function"]] if takes else [])]
+    for x in dealers:
+        who, places, align, sites = x["function"], x["deals"]["takes"], x["deals"]["align"], (calls or {}).get(x["function"], 1)
+        ends = x.get("may_end")
+        out += [f"BLOCKS OF MEMORY that {who} deals with. The author of the proof wrote this, and ALL of it is assumed unless it says otherwise. No standard stands behind it. Say this in your answer, too:",
+                f"  {who} MAY END THE PROGRAM instead of coming back, see above. What follows is assumed only of the calls that come back." if ends else
+                f"  {who} COMES BACK FROM EVERY SUCH CALL: assumed. If the real {who} ends the program when no memory is left, this result says nothing about such a run."]
+        if places:
+            out += [f"  {who} MAY TAKE BACK a block whose address stands in {' or in '.join(places)} when it is called, and no other block. Which of them are gone afterwards says its model in `models`.",
+                    f"  PROVED for each call of {who}: each of these addresses is 0 or the start of a block that is still given out, and that is one of those that the caller of {name} hands over{' (named below)' if handed else ' (here it hands over none)'} or was handed out during this call of {name} by {check.listed(givers).replace(' and ', ' or ')}. No two that are not 0 are the same.",
+                    f"  A block that {who} could have taken back and has not has the same contents afterwards, as far as it could be read at the call. That it can still be used, also in one piece with the memory beside it, is assumed: see point 5 of what is assumed about {who}.",
+                    f"  PROVED for each call of {who}: no block, array or variable that the description lets {who} change lies in a block that it may take back. So a function that appends to a buffer at its place must be described like this: the old block is gone, and a new one stands at the same address."]
+        else:
+            out += [f"  {who} takes back no block."]
+        out += [f"  {who} MAY HAND OUT NEW BLOCKS. How many, how large and what stands in them says its model (`fresh`). A byte for which the model names no value may hold anything. A block may be larger than the model says; nothing is known of the rest.",
+                f"  Of each new block: its address is not 0{f' and a multiple of {align}' if align > 1 else ''}. All of it ends at or below 2^55, comes out of the allocator's own memory or out of a block that is gone in the same call, and shares no byte with another block that is given out, nor with `errno`. As many bytes as the model gives it can be read and written, also those for which it names no value.",
+                "  THE ADDRESS of a new block is what the model says. A model that names a fixed address is wrong for a real allocator. This check can't see that: look there.",
+                f"  PROVED of the model: for every permitted call it allows an answer. Whether one without a new block is among them, you have to read in `models`. If none is, {who} is assumed never to say that no memory is left: then it doesn't come back." if ends else
+                f"  PROVED of the model: for every permitted call it allows an answer without a new block. Whether {who} really answers so when no memory is left, nobody has checked. So a description can't promise success, not even for an append that has room left.",
+                f"  Shown beside the certificate, by Example.told_{who}, for one choice of the models: there is a call that meets all conditions, in which the function comes to a call of {who}, and there an answer of the model fits in which {who} hands out a new block or, if the model never gives one, takes one back. "
+                + (f"The library's theorem `both_told` says that in such a call this answer is possible, in one memory of the library in which all assumptions about functions with system calls hold together. An answer without a new block is not shown, for {who} may end the program there. " if ends else
+                f"The library's theorem `both_told` says that in such a call both answers are possible, this one and one without a new block, in one memory of the library in which all assumptions about functions with system calls hold together. ")
+                + f"The example shows this at 1 of {sites} place{'s' if sites != 1 else ''} where {who} is called."]
+    if len(every) > 1:
+        out += [f"ONE HEAP: the statement knows only one. ASSUMED, and nobody has checked it: {check.listed(every)} belong to the same allocator, so that a block of one may go back to another."]
+    if not gives:       # Else fresh_lines has said it.
+        out += ["THE NEW MEMORY IS THERE AT ONCE: assumed. Linux brings in most pages of new memory only when they are first touched. A call in which that happens is not covered, and for new memory that is the usual case, not the exception.",
+                *([] if handed else [HEAP_IN_ORDER]),
+                f"WHAT IS LEFT: {in_each(one_answer)}`fresh` {'names' if not one_answer else 'in the statement (in `value`) names'} exactly the new blocks that are still given out at the end, each with its size and contents. They belong to the caller then. `none` for a byte: nothing is said about it. All other new blocks were given back. This check can't list them for you: look there, and say it in your answer."]
+    return out
 
 
 def several_line(gives):
@@ -539,38 +824,60 @@ def own_code(points, lands, codes, others, moved):
     return f" It holds only {', and '.join(only)}: see the conditions below.", out
 
 
-def pointer_lines(pointers, codes, any_choice, system=(), signs=False, tells=(), lands=()):
-    """What stands in the answer about each function behind a pointer, and about jumps through a register for which the statement assumes nothing."""
+def pointer_lines(pointers, codes, any_choice, system=(), signs=False, tells=(), lands=(), allocators={}, named=(), contracts={}, ends=(), choice="", by_name=()):
+    """What stands in the answer about each function behind a pointer (`by_name`: the assumed functions that the statement names by their place), and about jumps through a register for which the statement assumes nothing. `ends`: those that may end the program."""
+    from tools.open_door import check
     where = lambda at: next(f"instruction {(at - start) // 4} of {fn}" for fn, (start, words) in codes.items() if start <= at < start + 4 * len(words))
     out, told = [], {at for x in pointers for at in x["calls"] + x["inner"] + x["jumps"]}
     for x in pointers:
         places = [*map(where, x["calls"]), *(where(at) + " (by a jump at its end)" for at in sorted({*x["inner"], *x["jumps"]}))]
         may = x["function"] in system
-        out += [*(system_lines(x["function"], x["room"], signs, x["function"] in tells) if may else
+        kind = contracts.get(x["function"], {}).get("contract")
+        out += [*(own_lines_of(allocators[x["function"]])(allocators[x["function"]], x["room"], signs, named) if x["function"] in allocators else free_lines(x["function"], x["room"], signs, x["function"] in tells) if kind == "free" else
+                  new_lines(x["function"], x["room"], signs, x["function"] in tells, kind) if kind else system_lines(x["function"], x["room"], signs, x["function"] in tells, ends=x["function"] in ends) if may else
                   [f"ASSUMED, NOT PROVED: {x['function']} does what its description in the statement says (`assumed` in the header, `models`), returns to its caller and keeps the registers that the calling convention names. "
                    "It makes no system call, and no interrupt comes on the way."]),
                 f"  Reached at {', '.join(places)}. The kernel has compared these places with the program file: each is a call or jump to an address in a register.",
+                f"  This is a CONDITION ON THE CALLER: at the start of the call the variable must hold the address of a function that does what C says of {kind}, and what stands right under the verdict besides. This check knows no code for it." if kind else
                 "  This is a CONDITION ON THE CALLER: whoever calls the function must put the address of such a function there. This check knows no code for it.",
+                "  The address must not lie in the compared code: neither in the function itself nor in a called function that is proved here. For a call with such an address this result says NOTHING.",
                 *([] if may else [f"  It may {'' if x['library'] else 'not '}change memory of the C library. Memory that the description does not name must stay as it is." + (" But see OWN MEMORY." if x["library"] else ""),
                                   f"  Bytes below the stack pointer that it may change: {x['room']}. The author chose this number. A small number assumes more."])]
     if pointers:
         out += ["  In these lines xN is the register at the call of the function, and [a] are the 8 bytes in memory at the address a.",
                 *(["  A function that calls free or malloc of glibc can break the condition \"no system call\": they sometimes get memory from Linux or give it back."] if any(x["function"] not in system for x in pointers) else []),
-                "Shown by the certificate, for each of these functions: there is a call that meets all conditions, in which the assumptions hold and the function is really reached."]
+                "Shown by the certificate, for each of these functions: there is a call that meets all conditions, in which the assumptions hold and the function is really reached." if not by_name else
+                f"Shown by the certificate, for each of these functions: there is a call that meets all conditions on the caller, in which the assumptions about these functions hold and the function is reached, if {check.listed(by_name)} may answer anything on the way. "
+                f"NOT SHOWN: that it is also reached when every answer of {check.listed(by_name)} is as described above."]
     if any_choice:
-        out += ["The statement holds for every choice of the models of the assumed functions (`Choice`): whatever such a function computes, if it does so as described."]
+        out += [f"The statement holds for every member of the type `Choice`, and for nothing else: {' '.join(choice.split())}. If this type, or what `models` makes of its members, leaves out something that an assumed function can do, the statement says nothing about a program in which it does that. Read both."]
     for at in sorted({at for sites in registers(codes).values() for at in sites if at not in told}):
         out += [f"{where(at).capitalize()} calls or jumps to an address in a register, and the statement names no assumed function for it. So the proof itself has to show that it leads into the compared code, or that no covered run comes there."
                 + (f" It may land at {', '.join(spot(x, codes) for x in sorted(lands))}." if lands else "")]
     return out
 
 
-def last_jump_lines(functions, pointers):
-    """What stands in the answer if the function ends with a jump into an assumed one (`Header.endsByJump`): the claim then leaves x30 out. The judge has compared these places with the statement."""
+def last_jump_lines(functions, pointers, ends=()):
+    """What stands in the answer if the function ends with a jump into an assumed one (`Header.endsByJump`): the claim then leaves x30 out. The judge has compared these places with the statement. `ends`: called functions that may end the program."""
     from tools.open_door import check
     who = [x["name"] for x in functions if x["jumps"]] + [x["function"] for x in pointers if x["jumps"]]
-    return [f"X30. The function can end with a jump into {check.listed(who)}, also through a called function that it jumps to. What it jumps to returns straight to the caller. THE STATEMENT DOES NOT SAY WHAT x30 HOLDS THEN, on any way through the function, "
+    return [f"X30. The function can end with a jump into {check.listed(who)}, also through a called function that it jumps to. {'If what it jumps to comes back, it returns' if {*who} & {*ends} else 'What it jumps to returns'} straight to the caller. THE STATEMENT DOES NOT SAY WHAT x30 HOLDS THEN, on any way through the function, "
             "for the calling convention does not promise that it is as before. WHEN THE FUNCTION RETURNS, x19 to x29 are as before. Say this in your answer, too."] if who else []
+
+
+def buffer_lines(one, ends):
+    """What stands in the answer about a buffer behind a field of each struct (`Buffered` in WorksStructs.lean). `ends`: the array has an end entry, which is no struct."""
+    amount = lambda n: f"{n} byte{'s' if n > 1 else ''} at offset "
+    who = "each struct"
+    if one["only"]:
+        at, (size, values) = one["only"]
+        who += f" whose {amount(size)}{at} hold{'s' if size == 1 else ''} " + " or ".join(str(a) if a == b else f"{a} to {b}" for a, b in values)
+    return [f"  A BUFFER behind {who}: the {amount(8)}{one['pointer']} are its address, the {amount(one['size'])}{one['count']} {'is' if one['size'] == 1 else 'are'} its length." + (" The end entry has none." if ends else ""),
+            f"    THE LENGTH COUNTS BYTES, not elements, and is read WITHOUT A SIGN. If the C field is a signed number and holds -1, this result asks for {2 ** (8 * one['size']) - 1:,} readable bytes there. So it says nothing useful for a call with a negative length.",
+            "    ASSUMED at each call: that many bytes at the address can be read. If the length is 0, nothing is asked of the address: it may be NULL or anything else. If it isn't 0, NULL is NOT covered.",
+            "    The function only reads these bytes. They lie apart from everything that the function writes, from its stack and from the memory of the C library: a call in which a buffer touches such memory is not covered. Two buffers may overlap each other, and a buffer may overlap the structs.",
+            *(["    A STRUCT WITH ANOTHER VALUE there: this result knows no buffer and asks nothing of its address. It is shown that, in the run that the theorem gives, the function's own code touches only memory that this result names; this address adds nothing to that. "
+               "If the same bytes are named for another reason, for example as the buffer of another struct, they may be read."] if one["only"] else [])]
 
 
 def struct_lines(structs):
@@ -588,8 +895,46 @@ def struct_lines(structs):
             out += ["  The caller owes this end entry. It is not counted, and only that field of it is read."]
         if x["texts"]:
             out += [f"  The fields at offset {' and '.join(map(str, x['texts']))} point to texts that end with a 0 byte. A struct with a NULL pointer there is NOT covered" + (" (the end entry is no such struct)." if x["ends"] else ".")]
+        for one in x.get("buffers", ()):
+            out += buffer_lines(one, x["ends"])
         if x["gone"]:
             out += ["  The statement does not say what stands in this array afterwards, nor that the function gives the memory back, or only once. Say this in your answer, too."]
+    return out
+
+
+def pointer_text(at):
+    """Where a pointer stands: `at` = (register or pointer, offset behind it or None)."""
+    place, offset = at
+    return f"the 8 bytes at offset {offset} behind {place if place.startswith('x') else f'the pointer at {place}'}" if offset is not None else place
+
+
+def list_lines(lists, limited=False, given=False, counted=False):
+    """What stands in the answer about a list linked by pointers. `limited`: `allowed` says something. `given`: a node may be given back. `counted`: the statement bounds the number of steps. The words have been agreed on: a list with a wrong pointer back, a circle and a node in memory that can only be read must not look covered."""
+    out = []
+    for x in lists:
+        if [len(x[key]) for key in ("nodes", "links", "first")] != [1, 1, 1] or x["links"][0]["into"] or not x["ends"]:
+            raise SystemExit("NOT CHECKED: joint.py has words only for one list with one kind of node and one link to the start of the next node, up to a 0 pointer")
+        (node,), (link,), ((start, _),) = x["nodes"], x["links"], x["first"]
+        start, written = pointer_text(start), node["written"]
+        out += [f"A LIST LINKED BY POINTERS. The first pointer is {start}. From each node the next one is found by its 8 bytes at offset {link['offset']}, up to a 0 pointer.",
+                f"  The layout of a node (size, places of the fields) is written by the author of the proof. Nobody has compared it with the C type. Compare it yourself: {node['size']} bytes; the function {'reads and changes' if written else 'only reads'} them. Fields:"]
+        for offset, (size, (count, valid)) in node["fields"]:
+            limit = " or ".join(str(a) if a == b else f"{a} to {b}" for a, b in valid)
+            out += [f"    offset {offset}: {f'{count} times ' if count != 1 else ''}{size} byte{'s' if size > 1 else ''}" + (f", covered only with the values {limit}, in EVERY node" if limit else "")]
+        out += ["  ASSUMED at each call: the list ends with a 0 pointer. A list that runs in a circle is NOT covered."]
+        out += [f"  ASSUMED: every node begins at a multiple of {node['align']}, and all its {node['size']} bytes are readable AND WRITABLE, also in nodes that this call only reads. A list with a node in memory that can only be read is NOT covered.",
+                "  ASSUMED: no node shares a byte with another node, with the other memory named here, or with the lent stack."] if written else [
+                f"  ASSUMED: every node begins at a multiple of {node['align']}, and all its {node['size']} bytes are readable.", "  ASSUMED: no node shares a byte with memory named here that is written, or with the lent stack."]
+        out += ["  An empty list (first pointer 0) IS covered" + (" unless `allowed` says otherwise." if limited else "."),
+                "  Every length is covered" + (", unless `allowed` says otherwise." if limited else ".") + ("" if counted else " The result gives no bound on the number of steps.")]
+        for back, last in x["orders"]:
+            out += [f"  CONDITION: each node points back to the one before it (offset {back}; the first one holds 0), and the pointer to the last node ({pointer_text(last)}) is right; for an empty list it is 0. "
+                    "A list in which one of these pointers is wrong is NOT covered: for it this result says nothing, not even that the function leaves other memory alone."]
+        if not x["orders"]:
+            out += ["  `check` found no condition on pointers BACK: that each node points back to the one before it, and that a pointer to the last node is right. If the nodes have such pointers, READ `allowed`: only you can see what it says of them. If it says nothing, the result covers lists in which they are wrong, too."]
+        if written:
+            out += ["  AFTERWARDS the claim speaks of the nodes that were there at the call, at their old addresses. New nodes don't occur in it. `check` hasn't compared the links afterwards with a list; whether they form one is said only if `value` says it. "
+                    "READ IT: " + ("which node is gone, " if given else "") + "which is the first and the last now, and whether the others keep their order."]
     return out
 
 
@@ -632,8 +977,18 @@ def computed_lines(x, who):
 NO_SIZE = "    The statement does not say how large such a block is. So the function may not read or write it, and no other memory that the statement describes lies in it."
 
 
-def entry_lines(x, who, structs):
-    """One entry of `handedFrom` that is no plain pointer. `structs`: the arrays of structs of the header, as `struct_lines` gets them."""
+def entry_lines(x, who, structs, lists=(), contract=True, beside={}):
+    """One entry of `handedFrom` that is no plain pointer. `structs`, `lists`: the arrays of structs and the lists of the header, as `struct_lines` and `list_lines` get them. `contract`: `who` is `free` of the C library. `beside`: {a plain pointer that is handed over, too: whether its line stands above or below}."""
+    if x["kind"] == "node":
+        if x["list"] >= len(lists):
+            raise SystemExit("NOT CHECKED: the judging program names a node of a list, and it names no such list")
+        node, equals = lists[x["list"]]["nodes"][0], pointer_text(x["equals"])
+        same = f"[{x['equals'][0]} + {x['equals'][1]}]" if x["equals"][1] else f"[{x['equals'][0]}]" if x["equals"][1] == 0 else x["equals"][0]
+        named = f" (the pointer {'' if same == x['equals'][0] else 'at '}{same}, named {beside[same]})" if same in beside else ""
+        return [f"  MAY BE GIVEN BACK to `{who}`, by this rule at most one block: the FIRST node of the list whose 8 bytes at offset {x['field']} at the call equal {equals}{named}, with all its {node['size']} bytes. If no node fits, this rule names no block. If several fit, only the first. "
+                f"If {equals} {'are' if equals.startswith('the 8') else 'is'} 0, this rule names no block, even if a node holds 0 there.",
+                "    ASSUMED: this node is a block of its own " + ("from this library's `malloc`, `calloc` or `realloc`" if contract else f"that came from the allocator to which {who} belongs") + ", not yet given back.",
+                "    If it is given back, what the statement names as its contents afterwards means NOTHING: its memory is gone. Whoever still holds its address must not use it."]
     if x["kind"] == "computed":
         return computed_lines(x, who)
     if x["kind"] not in ("array", "each"):
@@ -647,21 +1002,24 @@ def entry_lines(x, who, structs):
             NO_SIZE]
 
 
-def handed_lines(handed, takes, named=False, contract=False, structs=()):
+def handed_lines(handed, takes, named=False, contract=False, structs=(), lists=(), ends=False, dealers=(), quits=(), moves=False, one_answer=True):
     """What stands in the answer about blocks that the caller hands over and that are given back. `handed`: where the pointers stand, and the sizes. `takes`: the function that takes blocks back, and its argument.
-    `named`: it stands at a fixed place, so the claim asks for no example that really calls it. `contract`: the library says what it does, not the author. `structs`: the arrays of structs of the header."""
+    `named`: it stands at a fixed place, so the claim asks for no example that really calls it. `contract`: the library says what it does, not the author. `structs`: the arrays of structs of the header. `ends`: it may end the program. `dealers`: the functions of `dealing_lines` that take blocks back; `quits`: those among them that may end the program. `moves`: no function takes blocks back, and `takes` is the one that makes them larger or smaller."""
+    from tools.open_door import check
     if not handed:
         return []
-    who, reg = takes["function"], f"x{takes['argument']}"
+    whos = [*([takes["function"]] if takes else []), *dealers]
+    who, belong = check.listed(whos), "belongs" if len(whos) == 1 else "belong"
     out = ["BLOCKS THAT THE CALLER HANDS OVER, and that may be given back. CONDITIONS ON THE CALLER; this check can't see where a pointer comes from:"]
     own = [x for x in handed if x.get("kind", "at") != "at"]        # Entries of `handedFrom` that are no plain pointer
-    for x in handed:
+    for i, x in enumerate(handed):
         if x.get("kind", "at") != "at":
-            out += entry_lines(x, who, structs)
+            beside = {y["place"]: "above" if k < i else "below" for k, y in enumerate(handed) if y.get("kind", "at") == "at"}
+            out += [line.replace(f"to which {who} belongs", f"to which {who} {belong}") for line in entry_lines(x, who, structs, lists, contract, beside)]
             continue
         but = "".join(f" and doesn't point to byte {n} of the struct at {at}" for at, n in x.get("but") or ())
-        out += [f"  If the pointer in {x['place']} is not NULL{but}, it points to the start of a block that came from the allocator to which {who} belongs, and that nobody has given back yet." if x["place"].startswith("x") else
-                f"  If the pointer at {x['place']} is not NULL{but}, it points to the start of a block that came from the allocator to which {who} belongs, and that nobody has given back yet. If a pointer on the way there is NULL, there is no such block."]
+        out += [f"  If the pointer in {x['place']} is not NULL{but}, it points to the start of a block that came from the allocator to which {who} {belong}, and that nobody has given back yet." if x["place"].startswith("x") else
+                f"  If the pointer at {x['place']} is not NULL{but}, it points to the start of a block that came from the allocator to which {who} {belong}, and that nobody has given back yet. If a pointer on the way there is NULL, there is no such block."]
         if but:
             out += ["    If it points there, it hands over no block. The bytes of a struct are counted from 0."]
         if x["size"]:
@@ -672,37 +1030,40 @@ def handed_lines(handed, takes, named=False, contract=False, structs=()):
         out += ["  No two of ALL these blocks begin at the same address, also not two that different structs of one array name (NULL may stand there more than once). A call in which two do is not covered."]
     elif len(handed) > 1:
         out += ["  No two of these pointers hand over the same block (NULL may stand there more than once)."]
-    out += [HEAP_IN_ORDER, "  The stack of the function lies outside of these blocks. So does all memory that the statement describes" + (", or it lies wholly inside the bytes named above" if any(x.get("size") or x.get("kind") == "array" for x in handed) else "") + ". None of it lies in the allocator's own memory.",
-            "WHAT IS GONE: at the end exactly the blocks are gone that `gone` in the statement names (in `value`). Every other block that the caller handed over is still the caller's.",
+    out += [HEAP_IN_ORDER, "  The stack of the function lies outside of these blocks. So does all memory that the statement describes" + (", or it lies wholly inside the bytes named above" if any(x.get("size") or x.get("kind") in ("array", "node") for x in handed) else "") + ". None of it lies in the allocator's own memory.",
+            f"WHAT IS GONE: {in_each(one_answer)}at the end exactly the blocks are gone that `gone` {'names there' if not one_answer else 'in the statement names (in `value`)'}. Every other block that the caller handed over is still the caller's.",
             "  NOT SAID: anything about the bytes of a block that is gone. Whoever still has a pointer into it must not use it.",
-            f"ASSUMED, NOT PROVED: {who} comes back, and it takes back exactly the block to which its argument {reg} points. With NULL it takes nothing.",
-            "  What the allocator notes for itself, also beside its blocks, counts as its own memory: it may change, and the statement says nothing about it. All other memory of the program stays as its " + ("contract" if contract else "description") + " says. "
+            *(["ASSUMED, NOT PROVED: " + (f"if {takes['function']} comes back, it has taken back" if ends else f"{takes['function']} comes back, and it takes back") + f" exactly the block to which its argument x{takes['argument']} points. With NULL it takes nothing."] if takes and not moves else []),
+            *([f"{takes['function'][0].upper() + takes['function'][1:] if takes['function'].startswith('the ') else takes['function']} gets such a block in its argument x{takes['argument']}. What is assumed of it stands above."] if moves else []),
+            *("ASSUMED, NOT PROVED: " + (f"if {x} comes back, it has taken back" if x in quits else f"{x} comes back, and it takes back") + " what its model says, see BLOCKS OF MEMORY above." for x in dealers),
+            "  What the allocator notes for itself, also beside its blocks, counts as its own memory: it may change, and the statement says nothing about it. All other memory of the program stays as its " + ("contract" if contract and not dealers else "contract or description" if contract else "description") + " says. "
             "Points 1 and 5 above are not said of the block that it takes back. "
             "If the function writes a log or a counter elsewhere, this result does not cover it.",
-            *([f"  The certificate shows no call in which {who} really gets a block, only that the conditions can hold together."] if named else []),
+            *([f"  The certificate shows no call in which {takes['function']} really gets a block, only that the conditions can hold together."] if named and not moves else []),
             *(["  For each of the entries above that is not just one pointer, the certificate shows one call in which there is such a block. It does not show that the function gives it back in that call, nor what other calls look like."] if own else [])]
     return out
 
 
-def far_lines(functions, rooms, outside, codes, system=(), signs=False, unseen=(), tells=(), reviewed=(), own=(), here=()):
-    """What stands in the answer about each function of another library. `system`: those that may make system calls. `unseen`: those for which nobody can tell from the file whether they make one. `reviewed`: those whose description is the one of the library's reviewed list."""
+def far_lines(functions, rooms, outside, codes, system=(), signs=False, unseen=(), tells=(), reviewed=(), own=(), here=(), allocators={}, named=(), several={}, ends=(), deals=()):
+    """What stands in the answer about each function of another library. `several`: {function: its entries in `described`} for those that the statement describes several times; such a function is among `reviewed` only if all of them are. `system`: those that may make system calls. `unseen`: those for which nobody can tell from the file whether they make one. `reviewed`: those whose description is the one of the library's reviewed list."""
     room, stub = {x["function"]: x["room"] for x in rooms}, {s.name: s for s in outside.values()}
     where = lambda at: next(f"instruction {(at - start) // 4} of {fn}" for fn, (start, words) in codes.items() if start <= at < start + 4 * len(words))
     out = []
     for x in functions:
         places = [*map(where, x["calls"]), *(where(at) + " (by a jump at its end)" for at in sorted({*x["inner"], *x["jumps"]}))]
         one = stub[x["name"]]
-        out += [*{"": system_lines, "free": free_lines}.get(x["contract"], new_lines)(x["name"], room[x["name"]], signs, x["name"] in tells, *([True] if x["name"] in reviewed else []))] if x["name"] in system else [
+        out += [*own_lines_of(allocators[x["name"]])(allocators[x["name"]], room[x["name"]], signs, named)] if x["name"] in allocators else [*{"": system_lines, "free": free_lines}.get(x["contract"], new_lines)(x["name"], room[x["name"]], signs, x["name"] in tells, *([True] if x["name"] in reviewed else []), **({"entries": several[x["name"]]} if x["name"] in several else {}), **({"ends": True} if x["name"] in ends else {}), **({"deals": True} if x["name"] in deals else {}))] if x["name"] in system else [
                 f"ASSUMED, NOT PROVED: {x['name']} does what the contract Claim.Library.C.{x['contract']} in CertiFFI/Card/Entry/CallSafety/LibraryC.lean says, and makes no system call." if x["contract"] else
                 f"ASSUMED, NOT PROVED: {x['name']} does what its description in the statement says (`assumed` in the header, `models`), returns to its caller, keeps the registers that the calling convention names, and makes no system call. "
-                f"{from_list(x['name'])} Memory that it does not name must stay as it is." if x["name"] in reviewed else
+                f"{known_of(x['name'], True, several.get(x['name'], ()))} Memory that it does not name must stay as it is." if x["name"] in reviewed else
                 f"ASSUMED, NOT PROVED: {x['name']} does what its description in the statement says (`assumed` in the header, `models`), returns to its caller, keeps the registers that the calling convention names, and makes no system call. "
-                "The author of the proof wrote this description. Nobody has compared it with the code or the C source of that function. Memory that it does not name must stay as it is." + (" But see OWN MEMORY." if x["name"] in own else ""),
+                f"{known_of(x['name'], False, several.get(x['name'], ()))} Memory that it does not name must stay as it is." + (" But see OWN MEMORY." if x["name"] in own else ""),
                 *(["  That it makes no system call was read in the machine code of glibc 2.39 (Ubuntu 2.39-0ubuntu8.9). For another library or version somebody has to look again."] if x["contract"] in READ else []),
                 *([f"  Nobody has looked whether {x['name']} makes system calls. If it does, this result is not about your program" + (": describe it with `outside := .system .none`." if not x["contract"] else ".")] if x["name"] in unseen else []),
                 f"  Bytes below the stack pointer that it may change: {room[x['name']]}. The author chose this number. A small number assumes more."]
         out += [*(["  Which system call it makes depends on its first argument. If that is one that ends the program, starts a thread or a process, or changes which memory the program has, this assumption is false."] if not x["contract"] and bare(x["name"]) == "syscall" else []),
                 f"  Called at {', '.join(places)}. The kernel has compared these places and the address {x['start']:#x} with the statement. These are all calls of it in the compared code.",
+                *several_lines(several.get(x["name"]), where),
                 (f"  At this address stands a stub: a few instructions of the linker that jump to the address in the slot {one.slot:#x}. The file names there: {one}. The assumption covers stub and function together." if one.slot is not None else
                  "  At this address stands the linker's stub of an IFUNC with this name: the program picks the code when it starts. The name comes from the symbol table of this file. Nobody has compared it with the code. The assumption covers the stub and whatever code is picked." if one.chosen else
                  f"  Its code stands in this file at {x['start']:#x}; two readers have read it there for this description. It is still assumed, not proved, and the kernel has not compared it." if x["name"] in reviewed and x["name"] in here else
@@ -714,6 +1075,44 @@ def far_lines(functions, rooms, outside, codes, system=(), signs=False, unseen=(
         out += ["TRUSTED FOR THIS, not proved: before the program starts, the loader finds each of these functions in the library that the file names, and writes its address into the slot. The file asks for that (-z now), "
                 "and the slot is closed for writing then. If another file takes over such a name (LD_PRELOAD), other code runs, and this result is not about it."]
     return out
+
+
+def kept_lines(described, functions, shown, data):
+    """What stands in the answer about `keeps`. It ends here if the code of such a function stands not in this file, is not called by its name, or speaks against it (kept.py). `shown`: {name: its stub or place}."""
+    out, program = [], {x["name"]: x for x in functions}
+    for x in described:
+        if not x["keeps"]:
+            continue
+        who = x["function"]
+        try:
+            if who not in program or program[who]["contract"]:
+                raise ValueError("it is not given with --assumed and called by its name")
+            if shown[who].slot is not None or shown[who].chosen:
+                raise ValueError("its code does not stand in this file under this name: the call goes to a stub, or the code is chosen when the program starts")
+            out += kept.lines(x, entry_name(x), *kept.look(data, program[who]["name"], program[who]["start"], x["keeps"]))
+        except ValueError as why:
+            raise SystemExit(f"NOT CHECKED: the statement assumes that {who} leaves {', '.join(f'x{r}' for r in x['keeps'])} unchanged (`keeps`). A plain look at {who} speaks against it or can't tell: {why}. "
+                             "If the assumption is false, the statement says nothing.") from None
+    return out
+
+
+def entries_of(described, name):
+    return [x for x in described if x["function"] == name]
+
+
+def entries_fit(described, functions):
+    """Whether what the judge says of the entries fits the program file. A function that the statement describes several times is only called; each entry has calls of its own, and together they are all calls of it. For one with a single entry the judge names no calls.
+    No description that speaks of the whole call of the checked function (AT_MOST_ONCE) is a reviewed one if there are several."""
+    program = {x["name"]: x for x in functions}
+    for name in {x["function"] for x in described}:
+        its = entries_of(described, name)
+        if len(its) == 1:
+            if its[0].get("calls"):
+                return False
+        elif name not in program or program[name]["contract"] or program[name]["inner"] or program[name]["jumps"] or not all(x.get("calls") for x in its) or \
+                sorted(at for x in its for at in x["calls"]) != sorted(program[name]["calls"]) or name in AT_MOST_ONCE and any(x.get("reviewed") for x in its):
+            return False
+    return True
 
 
 def again_lines(again):
@@ -731,8 +1130,8 @@ def answer(opts, folder, data, name, book):
     if both := {str(x) for x in opts.assumed} & {name, *map(str, (*opts.callee, *opts.library, *opts.never))}:
         raise SystemExit(f"ERROR: {min(both)} is given with --assumed and once more")
     moved = shifted.movable(data)
-    if not moved and stack_guard.FAIL in opts.never:
-        raise SystemExit("ERROR: a function with a stack guard in a program with fixed addresses is not supported yet. Build the program so that it can be loaded at any address (-pie)")
+    if not moved and stack_guard.FAIL in opts.never and constants.with_loader(data):
+        raise SystemExit(f"ERROR: {stack_guard.LOADER}")
     if moved and opts.exit:
         raise SystemExit(MOVED_EXIT)
     outside, links, edges, leaving, pointed, again = {}, {}, {}, {}, [], []
@@ -758,7 +1157,13 @@ def answer(opts, folder, data, name, book):
         raise SystemExit(f"ERROR: {why}") from None
     if pointed and not any(registers({fn: code for fn, code in codes.items() if fn not in pointed}).values()):
         raise SystemExit(f"ERROR: --callee {pointed[0]}: {name} does not reach it, and no code that it reaches calls or jumps through a register")
-    slot, reading = check.guards(data, {}, {name: codes[name], **{c: codes[c] for c in reversed(order)}})[:2] if moved else (None, [])
+    if moved:
+        slot, reading = check.guards(data, {}, {name: codes[name], **{c: codes[c] for c in reversed(order)}})[:2]
+    else:
+        try:
+            slot, reading, guard_at, closed = stack_guard.fixed(data, codes, opts.never, [*((f"--constant {c.name}", c.at, len(c.raw)) for c in given), *((f"--variable {v.name}", v.at, v.size) for v in places)])
+        except ValueError as why:
+            raise SystemExit(f"ERROR: {why}") from None
     signs = any(word in shifted.SIGNING_WORDS for _, words in codes.values() for word in words)
     functions = far(codes, outside, opts.assumed, pointed)
     away = exits_of(opts.exit, leaving, codes)
@@ -773,40 +1178,58 @@ def answer(opts, folder, data, name, book):
         mine = check.sources(folder, fn, ("Paths",) if alone_ else check.PARTS)
         proved[fn] = not alone_
         texts[fn] = check.written(opts.elf, fn, loose.get(fn, ()), opts.constant, **more)
-        if other := [i for i in loose.get(fn, ()) if listing.rows_of(fn, codes[fn][1])[0][i].tag not in PLAIN_LOADS]:
-            raise SystemExit(f"ERROR: --any-address: instruction {other[0]} of {fn}: the joint claim allows this only for a plain load: {', '.join(PLAIN_LOADS)}")
+        if other := [i for i in loose.get(fn, ()) if listing.rows_of(fn, codes[fn][1])[0][i].tag not in (*PLAIN_LOADS, *MOVING_LOADS, *LOOSE_STORES)]:
+            raise SystemExit(f"ERROR: --any-address: instruction {other[0]} of {fn}: the joint claim allows this only for these loads and stores: {', '.join((*PLAIN_LOADS, *MOVING_LOADS, *LOOSE_STORES))}")
         if mine[0].read_text(encoding="utf-8") != texts[fn][0]:
             raise SystemExit(f"NOT CHECKED: {mine[0].relative_to(folder)} is not what `listing` writes for this program file. Run `listing` again for this file, with the same options")
         memories[fn] = check.described(mine, fn)
         files += mine
-    if loose and not any("coded" in f.read_text(encoding="utf-8") for f in files):
-        print("ATTENTION: --any-address is given, but no file says `coded`. The joint claim lets a load state no alignment only if the header names an argument in `coded`. Without it Lean refuses the field `aligned` of `result`.", flush=True)
+    if loose and not any(word in f.read_text(encoding="utf-8") for f in files for word in ("coded", "unalignedLoads", "unalignedStores")):
+        print("ATTENTION: --any-address is given, but no file says `unalignedLoads`, `unalignedStores` or `coded`. The joint claim lets a load or store state no alignment only if the header names it in one of the first two; "
+              "with an argument in `coded` it lets every plain load do so; with an array whose length is `.anywhere`, nothing in `coded` and both lists empty, it lets the 8-byte `ldr` at a fixed offset in the function itself do so. If none of this is the case, Lean refuses the field `aligned` of `result`.", flush=True)
     added = {fn: check.further(folder, fn, files) for fn in codes}
     result = check.judged(opts, folder, files, name, *codes[name], texts[name][1], [(c, *codes[c], texts[c][1], proved[c]) for c in order], memories, moved=moved, given=given, added=added, places=places,
                           joint=facts(slot, signs, links, functions, moved, registers(codes, pointed), exits=away, codes=codes, loose=pointed, guarded=guarded, own=own_functions(moved, outside, data)))
     found = result.get("joint")
-    if result.get("claim") != CLAIM or not found or [x["function"] for x in found["rooms"]] != [x for x in dict.fromkeys(r["function"] for r in found["rooms"])] or \
+    if result.get("claim") != CLAIM or not found or ASKED - found.keys():
+        raise SystemExit("NOT CHECKED: the judging program did not answer for everything that was asked")
+    contracts = {x["function"]: x for x in found["contracts"]}
+    allocators = {x["function"]: x | {"listed": x["function"] not in found["unlisted"]} for x in found["allocators"]}
+    if [x["function"] for x in found["rooms"]] != [x for x in dict.fromkeys(r["function"] for r in found["rooms"])] or \
             [x["function"] for x in found["exits"]] != [x["name"] for x in away] or {x["function"] for x in found["rooms"]} != {x["name"] for x in functions} or len(result.get("variables", ())) != len(places) or \
-            {x["function"] for x in found["described"]} != {x["name"] for x in functions if not x["contract"]} | {x["function"] for x in found["pointers"]} or \
+            any(len(one) != 2 or type(one[1]) is not int or one[1] < 1 for one in found["begins"]) or any(type(x["instruction"]) is not int or x["function"] not in codes or not 0 <= x["instruction"] < len(codes[x["function"]][1]) for kind in ("loads", "stores") for x in found[kind]) or \
+            {x["function"] for x in found["described"]} != ({x["name"] for x in functions if not x["contract"]} | {x["function"] for x in found["pointers"]}) - {*allocators} - {*contracts} or \
+            {*contracts} - {x["function"] for x in found["pointers"]} or {*contracts} - {*found["system"]} or {x["variable"] for x in contracts.values()} - {v.name for v in places} or any(x["contract"] not in BLOCKS for x in contracts.values()) or \
+            {*allocators} - {x["name"] for x in functions if not x["contract"]} - {x["function"] for x in found["pointers"]} or {*allocators} - {*found["system"]} or sum("moves" in x for x in allocators.values()) > 1 or sum("moves" not in x for x in allocators.values()) > 1 or any(x.get("moves") in x["registers"] for x in allocators.values()) or \
             any(set(x[kind]) - set(sites) for x in found["pointers"] for kind, sites in registers(codes, pointed).items()) or \
+            any(len(one) != 2 or one[0] not in ("read", "update") for one in found["untold"]) or any(len(one) != 2 for kind in ("cases", "codes", "counts", "tells") for one in found[kind]) or any(len(one) != 3 for one in found["shifts"]) or any(len(one) != 3 for one in found["moved"]) or \
             any(len(one) != 2 or one[0] not in USES for x in found["described"] for one in x["memory"]) or \
+            any("keeps" not in x for x in found["described"]) or \
+            any(not isinstance(x.get("may_end"), bool) for x in (*found["described"], *allocators.values())) or {x["function"] for x in found["described"] if x["may_end"]} - {*found["system"]} or \
+            not entries_fit(found["described"], functions) or \
             {x["function"] for x in found["described"] if x.get("reviewed")} - ({*LISTED} - {*own_functions(moved, outside, data)}) or \
             found["lands"] and guarded or {codes[fn][0] for fn in pointed} - set(found["lands"]) or \
             {at for at in found["lands"]} - {start + 4 * i for start, words in codes.values() for i in range(len(words))} or \
             {x["goes"] for x in found["points"]} - {x.at for x in (*given, *places)} - {start for start, _ in codes.values()}:
         raise SystemExit("NOT CHECKED: the judging program did not answer for everything that was asked")
+    refuse_other_names(loose, found["loads"], found["stores"])
     system, unseen, shown = found["system"], [], {s.name: s for s in outside.values()}
+    dealers = [x for x in found["described"] if x.get("deals")]
+    if {x["function"] for x in dealers} - ({*system} & {*opts.assumed}) or dealers and (allocators or found["exits"]) or found["handed"] and not (found["takes"] or any(x["deals"]["takes"] for x in dealers)):
+        raise SystemExit("NOT CHECKED: the judging program names a function that deals with blocks of memory, and what it says of it does not fit together")
     if not {*system} <= {*opts.assumed, *(x["function"] for x in found["pointers"]), *(x["name"] for x in functions if x["contract"] in BLOCKS)}:
         raise SystemExit("NOT CHECKED: the judging program names a function with system calls that nobody described")
-    if sorted(found.get("gives", ())) != sorted(x["name"] for x in functions if x["contract"] in ("malloc", "calloc")):
+    if sorted(found["gives"]) != sorted([*allocators, *(who for who, x in contracts.items() if x["contract"] != "free"), *(x["name"] for x in functions if x["contract"] in ("malloc", "calloc"))]):
         raise SystemExit("NOT CHECKED: the judging program did not say for each function that hands out new blocks that its example was compared")
+    ends = [*dict.fromkeys(x["function"] for x in (*found["described"], *allocators.values()) if x["may_end"])]
     told, tells = dict(found["errnoOf"]), [who for who, what in found["errnoOf"] if what == "told"]
-    if {*told} != {*opts.assumed, *(x["function"] for x in found["pointers"])}:
+    if {*told} != {*opts.assumed, *(x["function"] for x in found["pointers"])} - {*contracts}:
         raise SystemExit("NOT CHECKED: the judging program did not say for each described function what it does to `errno`")
     for x in found["described"]:
         if not x["library"] and (one := shown.get(x["function"])) and (one.slot is not None or one.chosen):
             raise SystemExit(f"NOT CHECKED: the description of {x['function']} says that it never changes memory of the C library (`library := false`), but it is a function of another library, and nobody has shown that. "
                              "Many such functions set `errno`. Write `library := true`")
+    keeping_more = kept_lines(found["described"], functions, shown, data)
     for one in (x["name"] for x in functions if (not x["contract"] or moved and shown[x["name"]].slot is None) and x["name"] not in system):
         at, whole = seen_calls(opts.elf, one, moved) if shown[one].slot is None and not shown[one].chosen else ([], False)
         if at:
@@ -830,43 +1253,67 @@ def answer(opts, folder, data, name, book):
     print(f"\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
     leaves = check.leave_out_lines(result.get("may_leave_out") or {}, joint=True, errno=found["errno"])
     only, conditions = own_code(found["points"], found["lands"], codes, (*given, *places), moved)
-    assumed = [x["name"] for x in functions] + [x["function"] for x in found["pointers"]]
-    print((f"\nCHECKED, CONDITIONAL on {check.listed(assumed)}, NOT A PASS{by_author(found["described"])}{check.nobody_proved(assumed)}" if assumed else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.") + only + exit_verdict(found["exits"]) + leaves)
-    for line in library_lines([x["name"] for x in functions if x["contract"]], found["described"], found["errno"]):
+    assumed, sure = [x["name"] for x in functions] + [x["function"] for x in found["pointers"]], sure_ends(found)
+    print((f"\nCHECKED, CONDITIONAL on {check.listed(assumed)}, NOT A PASS{by_author([*found['described'], *allocators.values()])}{check.nobody_proved(assumed)}" if assumed else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.") + only + exit_verdict(found["exits"], sure) + leaves)
+    for line in end_lines(found["described"], allocators, found["unlisted"], bool(found["exits"])):
+        print(line)
+    for line in contract_lines(contracts.values()):
+        print(line)
+    for line in allocator_lines(allocators, found["takes"]):
+        print(line)
+    for who, quits in ((x["function"], x["may_end"]) for x in dealers):
+        print(f"{who[0].upper() + who[1:] if who.startswith('the ') else who} HANDS OUT OR TAKES BACK BLOCKS OF MEMORY by the author's own description{'' if quits else ', and comes back from every such call'}: that is the author's word and a premise of this result. Say it in the first lines of your answer.")
+    named = [*found["named"], *(f"the variable {v.name}, {v.size} bytes" for v in places), *(f"the constant {c.name}, {len(c.raw)} bytes" for c in given), *(f"the place of the loader at base + {at:#x}, 8 bytes" for at in sorted(links)),
+             *([] if slot is None else ["the stack guard"])]
+    keeping = [*found["described"], *({"function": who, "library": True} for who in allocators)]        # Those that may have memory of their own, besides the contracts of the library.
+    for line in library_lines([*(x["name"] for x in functions if x["contract"]), *contracts], keeping, found["errno"]):
+        print(line)
+    for line in [*untold_lines(found["untold"]), *pointer_plus_number_lines(found["moved"]), *shape_lines(found["counts"], found["codes"], found["anything"], found["cases"], found["tells"], found["shifts"], found["void"], found["free18"])]:
         print(line)
     for line in conditions:
         print(line)
     if assumed:
         print("A new kernel accepts the proof of the statement above, which rests on what is assumed below. If an assumption is false for this program, Lean can't notice it.")
-    print("\n".join(far_lines(functions, found["rooms"], outside, codes, system, signs, unseen, tells, [x["function"] for x in found["described"] if x.get("reviewed")], [x["function"] for x in found["described"] if x["library"]], read_here(data, outside))))
-    if own := own_lines(found["described"], bool(found.get("handed") or found.get("gives") or found.get("takes"))):
+    for line in keeping_more:
+        print(line)
+    print("\n".join(far_lines(functions, found["rooms"], outside, codes, system, signs, unseen, tells, [x["name"] for x in functions if (its := entries_of(found["described"], x["name"])) and all(one.get("reviewed") for one in its)],
+                              [x["function"] for x in found["described"] if x["library"]], read_here(data, outside), allocators, named, {x["name"]: its for x in functions if len(its := entries_of(found["described"], x["name"])) > 1}, ends, [x["function"] for x in dealers])))
+    if own := own_lines(keeping, bool(found["handed"] or found["gives"] or found["takes"] or dealers)):
         print(own[0])
     if found["exits"]:
         from_loader = constants.Fixed(data) if constants.with_loader(data) else None
-        print("\n".join(exit_lines(found["exits"], away, leaving, codes, lambda at: stubs.at(from_loader, at) if from_loader and stubs.name(from_loader, at) else None, found["one_answer"], assumed, system, found["errno"], found.get("handed"))))
-    print("\n".join([*described_lines(found["described"], [*system, *(x["function"] for x in found["pointers"]), *(told if found["errno"] else ())], name, locale_names(data)), *pointer_lines(found["pointers"], codes, found["any_choice"], system, signs, tells, found["lands"]), *printf_lines([x["name"] for x in functions], locale_names(data, REGISTER)), *last_jump_lines(functions, found["pointers"]), *errno_lines(found["errno"], told, [x["name"] for x in functions if x["contract"]]), *together_lines(system, [x for x in assumed if x not in system]), *struct_lines(found["structs"]), *fresh_lines(found.get("gives"), found.get("takes"), {x["name"]: len({*x["calls"], *x["inner"], *x["jumps"]}) for x in functions}), *handed_lines(found.get("handed"), found.get("takes"), (found.get("takes") or {}).get("function") in {x["name"] for x in functions}, (found.get("takes") or {}).get("function") in {x["name"] for x in functions if x["contract"]}, found["structs"])]))
+        print("\n".join(exit_lines(found["exits"], away, leaving, codes, lambda at: stubs.at(from_loader, at) if from_loader and stubs.name(from_loader, at) else None, found["one_answer"], assumed, system, found["errno"], found["handed"], ends, found["gives"], sure, not {*assumed} <= {*found["unlisted"]}, found["any_choice"])))
+    print("\n".join([*described_lines(found["described"], [*system, *(x["function"] for x in found["pointers"]), *(told if found["errno"] else ())], name, locale_names(data), found["any_choice"]), *pointer_lines(found["pointers"], codes, found["any_choice"], system, signs, tells, found["lands"], allocators, named, contracts, ends, found["choice"], [x["name"] for x in functions]), *printf_lines([x["name"] for x in functions], locale_names(data, REGISTER)), *last_jump_lines(functions, found["pointers"], ends), *errno_lines(found["errno"], told, [*(x["name"] for x in functions if x["contract"]), *contracts]), *together_lines(system, [x for x in assumed if x not in system]), *struct_lines(found["structs"]), *list_lines(found["lists"], bool(result.get("may_leave_out", {}).get("allowed")), any(x.get("kind") == "node" for x in found["handed"] or ()), found["counted"]), *fresh_lines(found["gives"], found["takes"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, allocators, contracts, leaves=bool(found["exits"]), one_answer=found["one_answer"]), *dealing_lines(dealers, name, found["handed"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, found["gives"], found["takes"], one_answer=found["one_answer"]), *handed_lines(found["handed"], found["takes"], (found["takes"] or {}).get("function") in {x["name"] for x in functions}, (found["takes"] or {}).get("function") in {*contracts, *(x["name"] for x in functions if x["contract"])}, found["structs"], found["lists"], (found["takes"] or {}).get("function") in ends, [x["function"] for x in dealers if x["deals"]["takes"]], ends, "moves" in allocators.get((found["takes"] or {}).get("function"), {}), one_answer=found["one_answer"])]))
     for x in found["rooms"]:
         if shown[x["function"]].slot is None and moved:
             looked = x["function"] not in system
             print(f"The code of {x['function']} stands in this file. " + ("This check has only searched it, and what it calls, for a system call." if looked else "This check has not looked at it."))
         elif shown[x["function"]].slot is None and not shown[x["function"]].chosen:
-            print("\n".join([f"A PLAIN LOOK at the code of {x['function']}, which proves nothing:", *("    " + line for line in check.look(opts.elf, x["function"], x["room"], x["function"] in system))]))
+            print("\n".join([f"A PLAIN LOOK at the code of {x['function']}, which proves nothing:", *("    " + line for line in check.look(opts.elf, x["function"], x["room"], x["function"] in system, own_memory=x["function"] in own_memory(keeping)))]))
     print(f"Nobody has compared the statement with the request.\nThe statement applies {CLAIM} of the library. It holds only under the conditions of that claim. Read \"What a pass means and assumes\" in docs/MATRIX.md.\n"
           f"THE FILE: this result is about {opts.elf.name if opts.elf.name.isprintable() else ascii(opts.elf.name)} with sha256 {hashlib.sha256(data).hexdigest()}, not about another copy, such as an installed one. The kernel has compared the code of these functions with it:")
     for fn, (at, words) in codes.items():
         print(f"  {fn} at {at:#x}" + (f" in the file, base + {at:#x} in memory" if moved else "") + f", {len(words)} instructions")
-    guard = [] if slot is None else stack_guard.lines(name, slot, signs, reading)
+    for line in naming.lines(data, [fn for fn in codes if isinstance(fn, naming.Named)]):          # An own name can be the name of another function of the program.
+        print(line)
+    guard = [] if slot is None else stack_guard.lines(name, slot, signs, reading) if moved else stack_guard.fixed_lines(name, slot, guard_at, closed, signs, reading)
     linked = [f"PLACES OF THE LOADER. The kernel has compared: at base + {place:#x} stands the address base + {goes:#x}. TRUSTED FOR THIS, not proved: the loader has written it there, as the file asks." for place, goes in sorted(links.items())]
     for line in [*check.constant_lines(given, opts.constant, moved), *guard, *variables.lines(places, result["variables"]), *linked, *check.moved_lines(data, name, codes[name][0], slot, joint=True), *([] if moved else check.loader_lines(data, name)), *floating]:
         print(line)
-    for line in loose_lines(loose, codes):
+    for fn, (_, words) in codes.items():            # It depends on the instructions only, so a proof cannot make it disappear.
+        if line := check.address_line(check.addresses(words), bool(given), slot if fn in reading else None, bool(places), bool(links), moved):
+            print(line if fn == name else line.replace("The code takes", f"The code of {fn} takes", 1))
+    begins = [*found["begins"], *node_begins(found["lists"])]
+    for line in unaligned_lines(found["loads"], found["stores"], codes, begins) or loose_lines(loose, codes, begins) or begin_lines([(what, n) for what, n in begins if n > 1], alone=True):
         print(line)
     for n, x in found_calls(gone, {**outside, **leaving}):
         print(f"LEFT OUT: {n} calls {x}. The proof shows that no run that the statement covers comes there.")
     if not found["one_answer"]:
-        print(several_line(found.get("gives")))
+        print(several_line([x for x in (*found["gives"], *(x["function"] for x in dealers)) if x not in ends]))
     if found["unlisted"]:
-        print(f"CALLS THAT THE STATEMENT DOES NOT TELL: whether, how often, in which order and with which arguments the function calls {check.listed(found['unlisted'])}. " + ("With malloc or calloc this check supports no list of the calls." if found.get("gives") else "The list `listed` in the header could say it."))
+        print(f"CALLS THAT THE STATEMENT DOES NOT TELL: whether, how often, in which order and with which arguments the function calls {check.listed(found['unlisted'])}. " + ("With a function whose description deals with blocks this check supports no list of the calls." if dealers else "The list `listed` in the header could say it."))
+    for line in [*replies_lines(found["gives"], found["unlisted"], [x["function"] for x in (*found["rooms"], *found["pointers"])], ends), *pointers_in_list(found["described"], found["unlisted"])]:
+        print(line)
     print(f"STACK: at a call the function and all that it calls may change, below the stack pointer, as many bytes as `stack` says, and the caller must have them there:\n  {found['stack']}\n"
           f"  It is never more than {found['max_stack']} (`maxStack`), and a multiple of 16. The first variable stands for the arguments, the second for the contents of the memory.")
     for line in again_lines(again):
@@ -878,7 +1325,7 @@ def answer(opts, folder, data, name, book):
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
     print(check.not_covered(data))
-    print("\n".join(check.order_lines({fn: words for fn, (_, words) in codes.items()}) + vector_lines(found["vectors"], assumed) + check.limits(CLAIM, assumed, True, signs, [x["name"] for x in functions], system, [x["function"] for x in found["exits"]])))
+    print("\n".join(check.order_lines({fn: words for fn, (_, words) in codes.items()}) + vector_lines(found["vectors"], assumed) + check.limits(CLAIM, assumed, True, signs, [x["name"] for x in functions], system, [x["function"] for x in found["exits"]], ends)))
     return check.CONDITIONAL if assumed else 0
 
 
@@ -893,11 +1340,45 @@ def loose_loads(given, name, order):
     return {fn: sorted(numbers) for fn, numbers in found.items()}
 
 
-def loose_lines(loose, codes):
+def loose_lines(loose, codes, begins):
     """Each load that states no alignment. Lean can't see it if the answer leaves one out (`alignedIn` in JointClaim.lean)."""
-    return ["LOADS AT ANY ADDRESS: the listing states no alignment for these loads, and the theorem does not say that their addresses are multiples of the size that is read. "
-            "The statement holds for them in ordinary memory and with alignment checking off, as Linux sets it for programs. Name them in your answer:",
-            *(f"  {fn}, instruction {i}: {listing.rows_of(fn, codes[fn][1])[0][i].tag.removesuffix('U')}, {1 << (codes[fn][1][i] >> 30)} bytes" for fn, numbers in loose.items() for i in numbers)] if loose else []
+    return ["LOADS AT ANY ADDRESS: the listing states no alignment for these loads, and the statement asks for none because of them. "
+            "It holds for them in ordinary memory and with alignment checking off, as Linux sets it for programs. Name them in your answer:",
+            *(f"  {fn}, instruction {i}: {listing.rows_of(fn, codes[fn][1])[0][i].tag.removesuffix('U')}, {1 << (codes[fn][1][i] >> 30)} bytes" for fn, numbers in loose.items() for i in numbers), *begin_lines(begins)] if loose else []
+
+
+def refuse_other_names(loose, loads, stores):
+    """The lists of the header and --any-address must name the same instructions. With both lists empty the option alone counts: then only `coded` lets a load state no alignment, and loose_lines names it."""
+    given, named = {(fn, i) for fn, numbers in loose.items() for i in numbers}, {(x["function"], x["instruction"]) for x in (*loads, *stores)}
+    if named and named != given:
+        words = lambda which: ", ".join(f"instruction {i} of {fn}" for fn, i in sorted(which)) or "none"
+        raise SystemExit(f"NOT CHECKED: --any-address and the header (`unalignedLoads`, `unalignedStores`) name different loads and stores. Only --any-address names: {words(given - named)}. Only the header names: {words(named - given)}")
+
+
+def begin_lines(begins, alone=False):
+    """What the memory in the header asks of its own addresses. Only there a caller sees which calls stay out. `begins`: (what, the number of which its address must be a multiple). `alone`: no lines about loads and stores at any address stand above."""
+    if not begins:
+        return []
+    return ["WHERE THE MEMORY IN THE HEADER BEGINS. A call that breaks one of these conditions is not covered:" if alone else "THE MEMORY IN THE HEADER KEEPS ITS OWN CONDITIONS, whatever stands above. A call that breaks one of them is not covered:",
+            *(f"  {what} " + (f"must begin at a multiple of {n}." if n > 1 else "may begin at an odd address, too.") for what, n in begins)]
+
+
+def node_begins(lists):
+    """The same for the nodes of each list, for `begin_lines`: the number that `list_lines` names, too."""
+    return [(f"each node of the list whose first pointer is {pointer_text(start)}", node["align"]) for x in lists for node, (start, _) in zip(x["nodes"], x["first"])]
+
+
+def unaligned_lines(loads, stores, codes, begins):
+    """Each load and store that the header names in `unalignedLoads` and `unalignedStores`, as the judge has read them there."""
+    def row(x):
+        fn, i = x["function"], x["instruction"]
+        at, words = codes[fn]
+        return f"  {fn}, instruction {i} ({at + 4 * i:#x}): {listing.rows_of(fn, words)[0][i].tag.removesuffix('U').removesuffix('Post').removesuffix('Reg')}, {1 << (words[i] >> 30)} bytes"
+    begin = "the listing states no alignment for these {0}s, and the statement asks for none because of them. It holds for them in ordinary memory and with alignment checking off, as Linux sets it for programs. Name them in your answer:"
+    return [*(["LOADS AT ANY ADDRESS: " + begin.format("load"), *map(row, loads),
+               "Such a load need not be one single access. That nobody else writes there during the call is assumed for these loads as for all others."] if loads else []),
+            *(["STORES AT ANY ADDRESS: " + begin.format("store"), *map(row, stores),
+               "Such a store need not be one single access. The result speaks of the memory when the function ends; what somebody else reads there in between, it does not say."] if stores else []), *(begin_lines(begins) if loads or stores else [])]
 
 
 def found_calls(gone, outside):

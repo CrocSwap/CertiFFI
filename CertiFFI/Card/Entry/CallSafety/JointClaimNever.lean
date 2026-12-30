@@ -54,11 +54,19 @@ theorem Kept.of_quiet {c : Library.Contract} {E : Env} {room : Nat} {v t : State
       have k : Library.Back c E room v t ∧ (signs = true → Pac.SameKey v t) := k
       exact ⟨k.1.ready, ⟨.ofWalks k.1.walk, k.1.sp, k.1.saved, k.1.float, fun q low _ => k.1.same q low, k.1.gives⟩, fun _ => key⟩
 
+/-- The word "or it does not come back" stands only beside system calls. -/
+theorem comes_back_quiet {H : Header} {a : Assumption} (sound : Assumption.sound H a = true) (quiet : a.outside = .quiet) : a.says.mayEnd = false := by
+  unfold Assumption.sound at sound
+  rw [quiet] at sound
+  cases e : a.says.mayEnd with
+  | false => rfl
+  | true => rw [e] at sound; simp at sound
+
 theorem never_contradicts_record (H : Header) (a : Assumption) (value : a.says.Model) (base : BitVec 64) (own : Own) (E : Env) (s v : State) (how : How) (h : History)
     (member : a ∈ H.assumed) (sound : Assumption.sound H a = true) (desc : a.says.described? = true) (fair : a.says.Fair value) (safe : E.Safe)
-    (owed : Owed E s a.entry how (a.entry.start base s) a.room v) (owes : (a.contract value H.caller base own h).Owes a.room E v) :
+    (owed : Owed E s a.entry how (a.entry.start base s) a.room v) (owes : (a.contract value H.caller base own h).Owes a.room E v) (stays : a.says.mayEnd = false) :
     ∃ t r, NoNew a.says r ∧ a.says.Fits base own h v t r value ∧ Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ Kept a.outside H.signs how (a.contract value H.caller base own h) E a.room v t own h := by
-  obtain ⟨g, z, W, recd, empty, fits, view⟩ := quiet_views_record H a value base own E v member sound desc fair owes
+  obtain ⟨g, z, W, recd, empty, fits, view⟩ := quiet_views_record H a value base own E v member sound desc fair owes stays
   obtain ⟨t, r⟩ := state_can safe owed view.writable (g := g) view.saved (some z)
   have low : t.regs._Z[0].extractLsb' 0 64 = z := by
     have e := r.v0
@@ -69,12 +77,12 @@ theorem never_contradicts_record (H : Header) (a : Assumption) (value : a.says.M
 /-- A state that keeps the description, including the case with system calls. -/
 theorem never_contradicts (H : Header) (a : Assumption) (value : a.says.Model) (base : BitVec 64) (own : Own) (E : Env) (s v : State) (how : How) (h : History)
     (member : a ∈ H.assumed) (sound : Assumption.sound H a = true) (desc : a.says.described? = true) (fair : a.says.Fair value) (safe : E.Safe)
-    (owed : Owed E s a.entry how (a.entry.start base s) a.room v) (owes : (a.contract value H.caller base own h).Owes a.room E v) :
+    (owed : Owed E s a.entry how (a.entry.start base s) a.room v) (owes : (a.contract value H.caller base own h).Owes a.room E v) (stays : a.says.mayEnd = false) :
     ∃ t, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ Kept a.outside H.signs how (a.contract value H.caller base own h) E a.room v t own h := by
-  obtain ⟨t,_,_,_,ret,kept⟩ := never_contradicts_record H a value base own E s v how h member sound desc fair safe owed owes
+  obtain ⟨t,_,_,_,ret,kept⟩ := never_contradicts_record H a value base own E s v how h member sound desc fair safe owed owes stays
   exact ⟨t,ret,kept⟩
 
 theorem never_contradicts_quiet : NeverContradicts :=
-  fun H a value base own E s v how h member _ _ sound desc fair _ safe owed owes => never_contradicts H a value base own E s v how h member sound desc fair safe owed owes
+  fun H a value base own E s v how h member _ quiet sound desc fair _ safe owed owes => never_contradicts H a value base own E s v how h member sound desc fair safe owed owes (comes_back_quiet sound quiet)
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

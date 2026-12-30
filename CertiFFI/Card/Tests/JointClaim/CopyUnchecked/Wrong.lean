@@ -16,14 +16,14 @@ open Steps.copy_text
 set_option autoImplicit false
 set_option maxRecDepth 16000
 
-def strlen : Assumption := { entry := .at_ 0x100001b0, room := 512, calls := [0x10000150], says := .library .strlen }
-def malloc : Assumption := { entry := .at_ 0x10000200, room := 512, calls := [0x1000015c], outside := .system (.gives (.reg 0)), says := .library .malloc }
-def memcpy : Assumption := { entry := .at_ 0x100001e0, room := 512, calls := [0x1000016c], says := .library .memcpy }
+def strlen : Assumption := { entry := .at_ 0x100001b0, room := 4608, calls := [0x10000150], says := .library .strlen }
+def malloc : Assumption := { entry := .at_ 0x10000200, room := 4608, calls := [0x1000015c], outside := .system (.gives (.reg 0)), says := .library .malloc }
+def memcpy : Assumption := { entry := .at_ 0x100001e0, room := 4608, calls := [0x1000016c], says := .library .memcpy }
 /-- As in CopyText, with the addresses of this program. -/
 abbrev header : Header :=
   { code := fun _ => code, arrays := [⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩], assumed := [strlen, malloc, memcpy], free18 := true, kept := 18, answer := .bits 0 0 64 }
 /-- The header is right: the claim can be written for this program. -/
-theorem header_sound : header.sound 544 = true := by decide +kernel
+theorem header_sound : header.sound 4640 = true := by decide +kernel
 
 /-- From the return of malloc to the call of memcpy: x0 stays as it is. No instruction looks at it. -/
 theorem same_x0 (w : StateSnap) : (path2.out image w).g[0] = w.g[0] := by

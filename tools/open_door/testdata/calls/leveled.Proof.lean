@@ -1,6 +1,7 @@
-import OpenDoor.leveled.Memory
-import OpenDoor.level.Proof
-noncomputable section
+module
+public import OpenDoor.leveled.Memory
+public import OpenDoor.level.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.leveled
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `used` and the result are `x`. -/

@@ -48,6 +48,7 @@ TRIALS = {
     "behind_a_pointer": ("[at_ 0 .read, behind 0 .update]", "[]", "[]", 0, [START.format("the memory at the address that stands in memory at x0 + 8"), POINTER + ".", LAST]),
 }
 # name: (blocks, arrays, the line on NULL), all without `meet` and stack
+BUFFER = "A call in which {} is NULL (0) is covered only if that struct has no buffer there, or one of 0 bytes."
 NEVER, EMPTY, SAY = "A call in which {} is NULL (0) is not covered.", "A call in which {} is NULL (0) is covered at most if that array has no elements.", " The statement does not say what the function does then. Say it in your answer, too."
 NULLS = {
     "null_never": ("[at_ 0 .read]", "[]", NEVER.format("x0")),
@@ -72,9 +73,15 @@ JOINT = {
     "joint_nullable": ("arrays := [text 0 .read, text 1 .read], nullable := [1]", [NULL_X0]),
     "joint_coded": ("blocks := [at_ 1 .read], coded := [⟨.reg 0, fun _ => none⟩]", [f"NULL: {NEVER.format('x1 or x0')}{SAY}"]),
     "joint_coded_behind": ("blocks := [null 0 .read], coded := [⟨.stored (.reg 0) 8, fun _ => none⟩]", [f"NULL: {NEVER.format('x0 or the address that stands in memory at x0 + 8')}{SAY}"]),
-    "joint_struct_texts": ("structs := [⟨⟨.reg 2, 16, 8, [⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩], .read, false, false⟩, .is (.reg 1), [8], false⟩]",
+    "joint_struct_texts": ("structs := [⟨⟨.reg 2, 16, 8, [⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩], .read, false, false⟩, .is (.reg 1), [8], false, []⟩]",
                            [f"NULL: {NEVER.format('the pointer at offset 8 of a struct of the array at x2')} {EMPTY.format('x2')}{SAY}"]),
-    "joint_structs": ("structs := [⟨at_ 2 .read, .is (.reg 1), [], false⟩]", [f"NULL: {EMPTY.format('x2')}{SAY}"]),
+    "joint_structs": ("structs := [⟨at_ 2 .read, .is (.reg 1), [], false, []⟩]", [f"NULL: {EMPTY.format('x2')}{SAY}"]),
+    # The pointer of a buffer may be NULL where its struct says 0 bytes, so it must not stand among those that are never NULL. The buffers are only read: alone they need no line, beside an area that is written they are "another area".
+    "joint_struct_buffers": ("structs := [⟨⟨.reg 2, 16, 8, [⟨0, 8, 1, []⟩, ⟨8, 4, 1, []⟩, ⟨12, 4, 1, []⟩], .read, false, false⟩, .is (.reg 1), [], false, [⟨0, (8, 4), none⟩]⟩]", [f"NULL: {EMPTY.format('x2')} {BUFFER.format('the pointer at offset 0 of a struct of the array at x2')}{SAY}"]),
+    "joint_struct_buffers_only": ("structs := [⟨⟨.reg 2, 16, 8, [⟨0, 8, 1, []⟩, ⟨8, 4, 1, []⟩, ⟨12, 4, 1, []⟩], .read, false, false⟩, .is (.reg 1), [], false, [⟨0, (8, 4), some (12, 4, [(1, 1)])⟩]⟩]", [f"NULL: {EMPTY.format('x2')} {BUFFER.format('the pointer at offset 0 of a struct of the array at x2')}{SAY}"]),
+    "joint_struct_buffers_written": ("blocks := [at_ 0 .update], structs := [⟨⟨.reg 2, 16, 8, [⟨0, 8, 1, []⟩, ⟨8, 4, 1, []⟩, ⟨12, 4, 1, []⟩], .read, false, false⟩, .is (.reg 1), [], false, [⟨0, (8, 4), none⟩]⟩]",
+                                     [f"NULL: {NEVER.format('x0')} {EMPTY.format('x2')} {BUFFER.format('the pointer at offset 0 of a struct of the array at x2')}{SAY}", START.format("the memory at x0"), POINTER + ".", LAST]),
+    "joint_struct_buffers_behind_a_variable": ("structs := [⟨at_ 2 .read, .is (.reg 1), [], false, unknown⟩]", check.null_lines("unknown") + check.area_lines("unknown")),
 }
 MAIN = """open Lean OpenDoor.Judge in
 unsafe def main (args : List String) : IO Unit := do
@@ -95,6 +102,9 @@ unsafe def main (args : List String) : IO Unit := do
     let joint := name.startsWith "joint_"
     IO.println (Json.mkObj [("name", toJson name), ("found", ← mayLeaveOut env new full lctx (if joint then mkConst certifiedJoint else e) (if joint then some part else none))]).compress
 """
+
+
+HEAD += "opaque unknown : List Memory.Buffered\n"          # A list that the kernel can't compute.
 
 
 def main():

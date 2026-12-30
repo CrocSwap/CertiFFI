@@ -1,6 +1,7 @@
-import OpenDoor.nn_to_null.Memory
-import OpenDoor.get_first.Proof
-noncomputable section
+module
+public import OpenDoor.nn_to_null.Memory
+public import OpenDoor.get_first.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.nn_to_null
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Tail-call `get_first` with a non-NULL vector pointer. -/

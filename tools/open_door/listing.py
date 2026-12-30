@@ -464,8 +464,8 @@ def lean_name(name):
 
 
 # Loads and stores that have a library rule without a condition on the address.
-ANY_ADDRESS = ("ldrU", "ldrPost", "ldp", "ldur", "ldrhU", "ldurh", "ldrshU", "ldrswU", "ldursh", "ldursw",
-               "ldrReg", "ldrhReg", "ldrshReg", "ldrswReg", "strU", "stur")
+ANY_ADDRESS = ("ldrU", "ldrPost", "ldrhPost", "ldp", "ldur", "ldrhU", "ldurh", "ldrshU", "ldrswU", "ldursh", "ldursw",
+               "ldrReg", "ldrhReg", "ldrshReg", "ldrswReg", "strU", "stur", "strhU", "sturh")
 
 
 def any_address(rows, chosen):

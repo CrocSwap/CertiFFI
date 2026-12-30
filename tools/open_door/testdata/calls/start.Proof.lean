@@ -1,5 +1,6 @@
-import OpenDoor.start.Memory
-noncomputable section
+module
+public import OpenDoor.start.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.start
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Both fields are written: `used` is 0, `limit` is the argument. What was there before plays no part. -/

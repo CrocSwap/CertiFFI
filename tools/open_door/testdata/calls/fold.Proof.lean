@@ -1,5 +1,6 @@
-import OpenDoor.fold.Memory
-noncomputable section
+module
+public import OpenDoor.fold.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.fold
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Element 0 becomes the sum of both, element 1 stays. -/

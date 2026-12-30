@@ -1,7 +1,8 @@
-import OpenDoor.twostep.Memory
-import OpenDoor.start.Proof
-import OpenDoor.add.Proof
-noncomputable section
+module
+public import OpenDoor.twostep.Memory
+public import OpenDoor.start.Proof
+public import OpenDoor.add.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.twostep
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The caller's limit is `v` afterwards. The result is 0 and 5 more. -/

@@ -1,6 +1,7 @@
-import OpenDoor.both.Memory
-import OpenDoor.restart.Proof
-noncomputable section
+module
+public import OpenDoor.both.Memory
+public import OpenDoor.restart.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.both
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The result is the limit and what was used before. The caller's `used` is 0 afterwards. -/

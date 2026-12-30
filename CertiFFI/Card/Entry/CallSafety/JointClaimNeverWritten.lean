@@ -814,10 +814,11 @@ theorem dealing_fair {may : List Place} {x : d.Dealing}
 def NoNew (w : Says) (r : Dealt) : Prop :=
   r.new = [] ∧ match w with | .dealing .. => True | _ => r = .none
 
+/-- For a function that comes back (`stays`): there is an answer without a new block. -/
 theorem dealing_views {may : List Place} {x : d.Dealing}
     (member : a ∈ H.assumed) (sound : Assumption.sound H a = true)
     (said : a.says = .dealing d may) (fair : Says.Fair (.dealing d may) x)
-    (due : (d.dealing x may H.library base own hist).Owes a.room E s) :
+    (due : (d.dealing x may H.library base own hist).Owes a.room E s) (stays : d.mayEnd = false) :
     ∃ g z W r, NoNew (.dealing d may) r ∧
       QuietView ({ a with says := .dealing d may }.contract x H.caller base own hist) E s g z W ∧
       (∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z →
@@ -840,7 +841,7 @@ theorem dealing_views {may : List Place} {x : d.Dealing}
     simp only [Bool.and_eq_true] at sound
     simp only [Assumption.sound, K, b, Assumption.everywhere, Says.results,
       Bool.and_eq_true, beq_self_eq_true, Bool.true_or, true_and]
-    exact ⟨⟨sound.1.1,trivial⟩,
+    exact ⟨⟨sound.1.1,by simp [Says.mayEnd, stays]⟩,
       ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨sound.2.1.1.1.1.1.1.1.1.1.1.2, sound.2.1.1.1.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.1.2⟩, sound.2.1.1.1.1.1.2⟩, sound.2.1.1.1.1.2⟩, sound.2.1.1.1.2⟩, sound.2.1.1.2⟩, sound.2.1.2⟩, sound.2.2⟩⟩
   let f : d.Model := fun c m y => ∃ l, x c m y l
   have owes : (d.contract f K.library base own hist).Owes b.room E s := by
@@ -849,6 +850,7 @@ theorem dealing_views {may : List Place} {x : d.Dealing}
   have bs : b.says = .described d := rfl
   obtain ⟨m,finds,_⟩ := owes.2.2
   obtain ⟨out,gone,allowed,empty⟩ := (fair.2.1 _ m finds.2.2.2.2.2).1
+  have empty : out.fresh = [] := by rw [stays] at empty; exact empty
   obtain ⟨g,z,W,h⟩ := written (value := f) (out := out) List.mem_cons_self good bs proj owes finds ⟨gone,allowed⟩
   have deals : ∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z →
       (∀ q, Untagged q → memory t q = W q) → d.Deals x base own hist s t ⟨[],gone⟩ := by
@@ -886,7 +888,7 @@ theorem quiet_views_record (H : Header) (a : Assumption) (model : a.says.Model)
     (member : a ∈ H.assumed)
     (sound : Assumption.sound H a = true) (desc : a.says.described? = true)
     (fair : a.says.Fair model)
-    (owes : (a.contract model H.caller base own hist).Owes a.room E s) :
+    (owes : (a.contract model H.caller base own hist).Owes a.room E s) (stays : a.says.mayEnd = false) :
     ∃ g z W r, NoNew a.says r ∧ (∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z →
       (∀ q, Untagged q → memory t q = W q) → a.says.Fits base own hist s t r model) ∧
       QuietView (a.contract model H.caller base own hist) E s g z W := by
@@ -894,7 +896,7 @@ theorem quiet_views_record (H : Header) (a : Assumption) (model : a.says.Model)
   cases w with
   | library => cases desc
   | dealing d may =>
-    obtain ⟨g,z,W,r,n,v,f,_⟩ := dealing_views (x := model) member sound rfl fair owes.1
+    obtain ⟨g,z,W,r,n,v,f,_⟩ := dealing_views (x := model) member sound rfl fair owes.1 stays
     exact ⟨g,z,W,r,n,f,v⟩
   | described d =>
     let a : Assumption := ⟨entry,room,calls,jumps,inner,keeps,o,.described d⟩
@@ -926,9 +928,9 @@ theorem quiet_views (H : Header) (a : Assumption) (model : a.says.Model)
     (member : a ∈ H.assumed)
     (sound : Assumption.sound H a = true) (desc : a.says.described? = true)
     (fair : a.says.Fair model)
-    (owes : (a.contract model H.caller base own hist).Owes a.room E s) :
+    (owes : (a.contract model H.caller base own hist).Owes a.room E s) (stays : a.says.mayEnd = false) :
     ∃ g z W, QuietView (a.contract model H.caller base own hist) E s g z W := by
-  obtain ⟨g,z,W,_,_,_,v⟩ := quiet_views_record H a model base own E s member sound desc fair owes
+  obtain ⟨g,z,W,_,_,_,v⟩ := quiet_views_record H a model base own E s member sound desc fair owes stays
   exact ⟨g,z,W,v⟩
 
 /- Exact boundaries of the stronger, informal frame requirements. -/

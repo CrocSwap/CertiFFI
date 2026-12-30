@@ -88,7 +88,7 @@ proved](docs/WHAT-IS-PROVED.md) has the exact claims and what is still open.
 
 ## Try it
 
-You need Python 3.11 or later, 16 GB of memory (more with many cores), about 40 GB of disk and [a few
+You need Python 3.12 or later, 16 GB of memory (more with many cores), about 40 GB of disk and [a few
 packages](docs/BUILDING.md#what-you-need). We have built it only on Linux, on a GB10 and on rented Arm and Intel
 servers. On a GB10 with another kernel than ours, read [this](docs/BUILDING.md#read-this-first) first.
 
@@ -104,6 +104,9 @@ lake build
 The last command takes about an hour with 16 cores. Then follow the [guide](docs/MATRIX.md), or give it to your AI
 agent. After every update of the checkout, run the last four commands again, or a result can rest on old parts of the
 library.
+
+If you only want to see what a proof by hand tells you, you don't have to build anything: read the answer for a small
+function, [sum_ab](docs/by-hand/examples/sum_ab/letter.md).
 
 ## Read more
 

@@ -644,7 +644,7 @@ def emit_call(w):
 
 def emit_var_steps(w, t):
     """Emit load/store lemmas for one program variable `t`."""
-    from tools.open_door.memory import name
+    from tools.open_door.memory import after_store, name
     n, k = t.name, w.at[t.name]
     fimp = f" {w.fill_implicit()}" if w.fills else ""
     now_t = w.here()
@@ -659,7 +659,7 @@ def emit_var_steps(w, t):
         if t.writes:
             w.put(f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} (at_ : p = {n}_.start 0)",
                   f"    {{d : BitVec ({b} * 8)}} {{v : BitVec {8 * b}}} (data : d = v) : SpanAt (InAreas (touched s m0)) p {b} {b} ∧ WriteNormalOK E s p {b} ∧",
-                  f"      {w.here(mem=f'{{ m with {n} := v }}', v=f'(patch V p {b} (fun j => d.extractLsb\' (8 * j) 8))')} :=",
+                  f"      {w.here(mem=f'{{ m with {n} := v }}', v=after_store(b))} :=",
                   f"  now.storeField (y' := {n}Cells v) call.{n}_given rfl (i := {k}) rfl",
                   f"    (at_.trans (var_at_zero s 0 {b} {n}_)) data (by dsimp only [{n}Block, Variable.block]; decide) (by dsimp only [{n}Block, Variable.block]) (by decide) (by decide) (by dsimp only [{n}Block, Variable.block]; decide)",
                   f"    (fun _ => by dsimp only [{n}Block, Variable.block]; decide) (by dsimp only [{n}Block, Variable.block]; exact Updated.field trivial)")
@@ -681,7 +681,7 @@ def emit_var_steps(w, t):
                 to1 = w.update(t, f"{name(f)} := v")
                 w.put(f"theorem store_{n}_{f} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} (at_ : p = {n}_.start 0 + BitVec.ofNat 64 {o})",
                       f"    {{d : BitVec ({b} * 8)}} {{v : BitVec {8 * b}}} (data : d = v) : SpanAt (InAreas (touched s m0)) p {b} {b} ∧ WriteNormalOK E s p {b} ∧",
-                      f"      {w.here(mem=to1, v=f'(patch V p {b} (fun j => d.extractLsb\' (8 * j) 8))')} :=",
+                      f"      {w.here(mem=to1, v=after_store(b))} :=",
                       f"  now.storeField (y' := {n}Cells {{ m.{n} with {name(f)} := v }}) call.{n}_given rfl (i := {k}) rfl",
                       f"    (at_.trans (var_at s 0 {al} {n}_ {o})) data (by {ds}; decide) (by {ds}) (by decide) (by decide) (by {ds}; decide)",
                       f"    (fun _ => by {ds}; decide) (by {ds}; exact {miss})")
@@ -703,7 +703,7 @@ def emit_var_steps(w, t):
                 w.put("/-- `stp`: two fields at once. -/",
                       f"theorem store_{n}_{f}_{g} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} (at_ : p = {n}_.start 0 + BitVec.ofNat 64 {o})",
                       f"    {{d : BitVec ({2 * b} * 8)}} {{v1 v2 : BitVec {8 * b}}} (data : d = {pair} v1 v2) : SpanAt (InAreas (touched s m0)) p {2 * b} {b} ∧ WriteNormalOK E s p {2 * b} ∧",
-                      f"      {w.here(mem=to2, v=f'(patch V p {2 * b} (fun j => d.extractLsb\' (8 * j) 8))')} := by",
+                      f"      {w.here(mem=to2, v=after_store(2 * b))} := by",
                       f"  have one := store_{n}_{f} call now at_ (d := v1) rfl",
                       f"  have two := store_{n}_{g} call one.2.2 (p := p + BitVec.ofNat 64 {b}) (by rw [at_, BitVec.add_assoc, ← BitVec.ofNat_add]) (d := v2) rfl",
                       f"  rw [{split} V p data]",
@@ -722,7 +722,7 @@ def emit_var_steps(w, t):
         to1 = f"{{ m with {n} := m.{n}.set i v }}"
         w.put(f"theorem store_{n} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i < m.{n}.length)",
               f"    {{d : BitVec ({z} * 8)}} {{v : BitVec {8 * z}}} (data : d = v) : SpanAt (InAreas (touched s m0)) p {z} {z} ∧ WriteNormalOK E s p {z} ∧",
-              f"      {w.here(mem=to1, v=f'(patch V p {z} (fun j => d.extractLsb\' (8 * j) 8))')} :=",
+              f"      {w.here(mem=to1, v=after_store(z))} :=",
               f"  now.storeItem (a := {A}) call.{n}_given rfl (k := {k}) rfl at_ hi data (by dsimp only [{n}Array, Variable.array]; decide)")
     if z in (4, 8):
         pair, join, split = ("Pair32.pair8", "two_words", "patch_two_w") if z == 4 else ("IsaWitness.Release.Export.SvebM1b.pair16", "WriteGen.two_longs", "patch_two_x")
@@ -742,7 +742,7 @@ def emit_var_steps(w, t):
             w.put("/-- `stp`: two elements at once. -/",
                   f"theorem store_{n}_two (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = itemAt s {A} i) (hi : i + 1 < m.{n}.length)",
                   f"    {{d : BitVec ({2 * z} * 8)}} {{v w : BitVec {8 * z}}} (data : d = {pair} v w) : SpanAt (InAreas (touched s m0)) p {2 * z} {z} ∧ WriteNormalOK E s p {2 * z} ∧",
-                  f"      {w.here(mem=to2, v=f'(patch V p {2 * z} (fun j => d.extractLsb\' (8 * j) 8))')} := by",
+                  f"      {w.here(mem=to2, v=after_store(2 * z))} := by",
                   f"  have one := store_{n} call now at_ (Nat.lt_of_succ_lt hi) (d := v) rfl",
                   f"  have two := store_{n} call one.2.2 (i := i + 1) (p := p + BitVec.ofNat 64 {z}) (by rw [at_]; exact itemAt_add s {A} i 1) (by simpa using hi) (d := w) rfl",
                   f"  have len := {n}_length now",

@@ -1,0 +1,11 @@
+   1421  calls
+    302  meet all
+      0  NOT r at a multiple of 8
+      0  NOT value and count at multiples of 4
+      0  NOT value outside *r
+    476  NOT count outside *r
+    469  NOT value and count are two objects
+      0  NOT the text outside all three
+    525  NOT r->at even
+    119  these end as stated
+    183  THESE END OTHERWISE

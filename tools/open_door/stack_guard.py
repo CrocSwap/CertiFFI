@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The stack guard in a file that Linux may load at any address.
+"""The stack guard in a file that Linux may load at any address, and in a program with fixed addresses (`fixed`, at the end).
 
 gcc copies a number, the guard, into the stack of a function with a local array, and compares the copy before the return. The guard belongs to another file,
 the loader of the C library. The function finds its address in the slot: 8 bytes of its own file, into which the loader writes the address when it starts the
@@ -111,8 +111,33 @@ def _slot(file):
 
 
 def reads(file, use, page):
-    """Whether an ADRP with this `page` and this `use` (shifted._find_adrp_use) loads the address of the guard: all 8 bytes of the slot."""
+    """Whether an ADRP or ADR that gives the address `page`, with this `use` (shifted._find_adrp_use) loads the address of the guard: all 8 bytes of the slot."""
     return use is not None and use[0] == "load" and use[2] == 8 and page + use[1] == slot(file)
+
+
+def _whole_slot(file, name, i, use, start, first):
+    """Whether the instruction `first` (ADRP or ADR), which gives the address `start`, and its `use` load the whole slot of the guard. False if they don't touch
+    it. ValueError if they touch it in another way."""
+    kind, off, width = use
+    target, guard_slot = start + off, slot(file)
+    if guard_slot is None or not _overlaps(target, width, guard_slot, 8):
+        return False
+    if kind == "add":
+        raise ValueError(f"instruction {i} of {name} takes the address of the stack guard slot ({guard_slot:#x}) with {first} + ADD; "
+                         f"only an 8-byte load ({first} + LDR) is supported")
+    if target != guard_slot or width != 8:
+        raise ValueError(f"instruction {i} of {name} loads {width} bytes at {target:#x} from the stack guard slot ({guard_slot:#x}); "
+                         "an 8-byte load of the whole slot is required")
+    if kind != "load":
+        raise ValueError(f"instruction {i} of {name} loads the stack guard slot ({guard_slot:#x}) into a vector register; only LDR of a general register is supported")
+    return True
+
+
+def check_adr(file, name, i, use, start):
+    """Whether an ADR that gives the address `start`, with this `use`, is the first half of a valid 8-byte load of the guard slot. The linker writes ADR in place of
+    ADRP where ADRP would be one of the last two instructions of a page (erratum 843419 of the Cortex-A53): the register then holds the same address of a page.
+    Refuses by name if it accesses the guard slot wrongly. False for every other ADR: the caller treats it as if there were no guard."""
+    return use is not None and bool(_overlapping_relocs(file, start + use[1], use[2])) and _whole_slot(file, name, i, use, start, "ADR")
 
 
 def check_adrp(file, name, i, use, pg, ranges=(), links=None):
@@ -132,16 +157,7 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
     hits = _overlapping_relocs(file, target, width)
     if not hits:
         return False
-    guard_slot = slot(file)
-    if guard_slot is not None and _overlaps(target, width, guard_slot, 8):
-        if kind == "add":
-            raise ValueError(f"instruction {i} of {name} takes the address of the stack guard slot ({guard_slot:#x}) with ADRP + ADD; "
-                             "only an 8-byte load (ADRP + LDR) is supported")
-        if target != guard_slot or width != 8:
-            raise ValueError(f"instruction {i} of {name} loads {width} bytes at {target:#x} from the stack guard slot ({guard_slot:#x}); "
-                             "an 8-byte load of the whole slot is required")
-        if kind != "load":
-            raise ValueError(f"instruction {i} of {name} loads the stack guard slot ({guard_slot:#x}) into a vector register; only LDR of a general register is supported")
+    if _whole_slot(file, name, i, use, pg, "ADRP"):
         return True
     r_at, r_kind, r_num, _ = hits[0]
     if links is not None and r_kind == RELATIVE and kind == "load":
@@ -186,7 +202,7 @@ def names(file, at, words):
 def used(file, at, words, find):
     """The slot, if the function reads it, or None. `find`: shifted._find_adrp_use."""
     for i, word in enumerate(words):
-        if word & 0x9f000000 == 0x90000000:
+        if word & 0x1f000000 == 0x10000000:                 # ADRP, or ADR in its place: see check_adr
             use = find(words, i, word & 31)
             pg = page(at, i, word)
             if use is not None and _overlapping_relocs(file, pg + use[1], use[2]) and reads(file, use, pg):
@@ -195,9 +211,9 @@ def used(file, at, words, find):
 
 
 def page(at, i, word):
-    """The address in the file that the ADRP `word` computes, instruction `i` of a function at `at`."""
-    far = (word >> 5 & (1 << 19) - 1) << 2 | word >> 29 & 3
-    return (at + 4 * i & ~0xfff) + ((far ^ 1 << 20) - (1 << 20) << 12)
+    """The address in the file that the ADRP or ADR `word` computes, instruction `i` of a function at `at`."""
+    far = (((word >> 5 & (1 << 19) - 1) << 2 | word >> 29 & 3) ^ 1 << 20) - (1 << 20)
+    return (at + 4 * i & ~0xfff) + (far << 12) if word >> 31 else at + 4 * i + far
 
 
 def how(place, own=True):
@@ -211,17 +227,117 @@ def how(place, own=True):
             f"with slot `{place:#x}`, not `Claim.Anywhere`. Pass `--never {FAIL}` to `paths` and `check`.")
 
 
+def _reading(name, guarders):
+    who = list(guarders) if guarders else [name]
+    return f"{who[0]} reads the stack guard." if len(who) == 1 else f"{', '.join(who[:-1])} and {who[-1]} read the stack guard."
+
+
+EVERY = ("The statement holds for every address of the guard that is a multiple of 8 and for every number in it, if both places can be read, lie apart from what the function writes, and nobody changes "
+         "them during the call.")
+NOT_SAID = ("NOT SAID: that the guard notices every write behind an array, that it is random or secret, that no copy of it stays in the stack or in a register, "
+            f"and what {FAIL} does. The runs of the statement do not call it. A call that a signal or an interrupt interrupts is not covered.")
+
+
 def lines(name, place, signs, guarders=None):
     """What `check` says about it. `guarders`: the functions that load the address of the guard (defaults to `[name]`)."""
-    who = list(guarders) if guarders else [name]
-    reading = f"{who[0]} reads the stack guard." if len(who) == 1 else f"{', '.join(who[:-1])} and {who[-1]} read the stack guard."
+    reading = _reading(name, guarders)
     return [f"STACK GUARD. {reading} The kernel has compared the place that holds the address of the guard "
             f"({place:#x} in the file, base + {place:#x} in memory) with the statement. The file names it in one relocation, for {GUARD}.",
-            f"TRUSTED FOR THIS, not proved: the loader has written the address of the guard there before {name} is called. The statement holds for every address of "
-            "the guard that is a multiple of 8 and for every number in it, if both places can be read, lie apart from what the function writes, and nobody changes "
-            "them during the call.",
-            "NOT SAID: that the guard notices every write behind an array, that it is random or secret, that no copy of it stays in the stack or in a register, "
-            f"and what {FAIL} does. The runs of the statement do not call it. A call that a signal or an interrupt interrupts is not covered.",
+            f"TRUSTED FOR THIS, not proved: the loader has written the address of the guard there before {name} is called. {EVERY}",
+            NOT_SAID,
             "The certificate has one example call, for a load address and a place of the guard that its author chose. That almost all load addresses that Linux "
             "chooses at random allow such a call is a count on paper, not a proof."
             + (" This function, or one that it calls, signs its return address, so the statement asks that the call may do that." if signs else "")]
+
+
+# A program with fixed addresses. No relocation names the slot there: the linker has written the address of the guard into the file.
+
+def _stays(file, at):
+    """Whether the 8 bytes at `at` lie in memory that the start code of the program closes for writing (RELRO), with pages of every size."""
+    return any(start <= at and at + 8 <= (start + room) // PAGE * PAGE for start, room in file.closed)
+
+
+def _written_at_start(file):
+    """(place, size) of all that the start code of a static program writes by a relocation. It finds them in a section that is loaded with the program."""
+    for _, kind, flags, _, start, size, _, _, _, stride in file.sections:
+        if not flags & 2 or kind not in (4, 9, 19) or not size:
+            continue
+        if kind != 4 or stride != 24 or size % 24 or start + size > len(file.data):
+            raise ValueError("the program has a table of relocations of a form that this script does not know")
+        for i in range(start, start + size, 24):
+            yield int.from_bytes(file.data[i:i + 8], "little"), _SIZES.get(int.from_bytes(file.data[i + 8:i + 12], "little"), 8)
+
+
+def _fixed_slot(file):
+    """(the slot, the address of the guard). The slot is the only place of the file, a multiple of 8, with the address of the only symbol of the guard. ValueError if anything is not certain."""
+    from tools.open_door import constants
+    found = constants.places(file, GUARD)
+    if not found:
+        raise ValueError(f"the file has no symbol {GUARD} for a variable, so it is not certain where the stack guard stands. Use the program as the linker wrote it, before `strip`")
+    if len(found) > 1:
+        raise ValueError(f"the file has {len(found)} variables named {GUARD}, at {', '.join(f'{at:#x}' for at, _ in sorted(found))}. One is supported")
+    (guard, size), = found
+    if size != 8 or guard % 8:
+        raise ValueError(f"{GUARD} at {guard:#x} has {size} bytes. Supported are 8 bytes at a multiple of 8")
+    if not any(start <= guard and guard + 8 <= start + room and flags & R for start, _, room, _, flags in file.loads):
+        raise ValueError(f"{GUARD} at {guard:#x} does not lie in memory that can be read")
+    raw, slots = guard.to_bytes(8, "little"), []
+    for start, size, _, place, _ in file.loads:
+        i = file.data.find(raw, place, place + size)
+        while i >= 0:
+            if (start + i - place) % 8 == 0:
+                slots.append(start + i - place)
+            i = file.data.find(raw, i + 1, place + size)
+    if len(slots) != 1:
+        raise ValueError(f"the file has {len(slots) or 'no'} place{'s' if len(slots) > 1 else ''} with the address of {GUARD}, {guard:#x}{': ' * bool(slots)}{', '.join(map(hex, slots))}. "
+                         "The claim needs exactly one, from which the code loads this address")
+    if not _stays(file, slots[0]):
+        raise ValueError(f"the place for the address of {GUARD} at {slots[0]:#x} does not lie in the part that is closed for writing after the start (RELRO). So it is not certain that it still holds this address at the call")
+    if any(_overlaps(slots[0], 8, at, size) for at, size in _written_at_start(file)):
+        raise ValueError(f"a relocation changes the place for the address of {GUARD} at {slots[0]:#x} when the program starts")
+    return slots[0], guard
+
+
+def fixed(data, codes, never, taken=()):
+    """(the slot, the functions that read it, the address of the guard, whether its own bytes are closed after the start) for a program with fixed addresses and the joint claim.
+    `codes`: {function: (address, words)}. `taken`: (what, address, bytes) of all other memory of the file that the statement names. Without `--never __stack_chk_fail` nobody asks for a guard.
+    The author never says where the slot is: a wrong one would be a condition on some other pointer. The guard itself lies in this file, too, and the claim wants it apart from all
+    that the statement names. So check refuses where it isn't: else the theorem could be true and never speak about this program."""
+    from tools.open_door import constants, shifted
+    if FAIL not in never:
+        return None, [], None, False
+    if constants.with_loader(data):
+        raise ValueError(LOADER)
+    file = constants.Fixed(data)
+    slot_, guard = _fixed_slot(file)
+    file.guard_slot = slot_, None                       # So `slot` finds it, and `_whole_slot` with it.
+    for what, start, size in (*taken, *((f"the code of {fn}", at, 4 * len(words)) for fn, (at, words) in codes.items())):
+        for thing, place in (("the address of the stack guard", slot_), ("the stack guard", guard)):
+            if _overlaps(place, 8, start, size):
+                raise ValueError(f"{what} shares bytes with {thing} at {place:#x}. The claim wants them apart, so the result would not be about this program")
+    reading = []
+    for fn, (at, words) in codes.items():
+        for i, word in enumerate(words):
+            if word & 0x1f000000 != 0x10000000 or (use := shifted._find_adrp_use(words, i, word & 31)) is None:
+                continue
+            start = page(at, i, word)
+            if _overlaps(start + use[1], use[2], guard, 8):
+                raise ValueError(f"instruction {i} of {fn} takes the stack guard at {guard:#x} without the place that holds its address. This is not supported yet")
+            if _whole_slot(file, fn, i, use, start, "ADRP" if word >> 31 else "ADR") and fn not in reading:
+                reading.append(fn)
+    if not reading:
+        raise ValueError(f"--never {FAIL}: no compared code loads the address of the stack guard from {slot_:#x} with ADRP or ADR and then LDR")
+    return slot_, reading, guard, _stays(file, guard)
+
+
+LOADER = ("a function with a stack guard in a program with fixed addresses that uses shared libraries is not supported yet. "
+          "Link the program with -static, or so that it can be loaded at any address (-pie)")
+
+
+def fixed_lines(name, place, guard, closed, signs, guarders):
+    """What `check` says about the guard in a program with fixed addresses. The arguments behind `name` are those that `fixed` found."""
+    return [f"STACK GUARD. {_reading(name, guarders)} The kernel has compared the place that holds the address of the guard ({place:#x}) with the statement. "
+            f"This script has found it in the file: it is the only place with the address of the symbol {GUARD}, {guard:#x}.",
+            "TRUSTED FOR THIS, not proved: the file holds the guard's address there, and the start code leaves it as it is. "
+            + ("The guard's own 8 bytes are read-only after the start, too. " if closed else "The guard's own 8 bytes can still be written after the start: nobody changes them during the call. ") + EVERY,
+            NOT_SAID, *(["This function, or one that it calls, signs its return address, so the statement asks that the call may do that."] if signs else [])]

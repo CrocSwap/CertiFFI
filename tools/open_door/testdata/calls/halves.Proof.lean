@@ -1,6 +1,7 @@
-import OpenDoor.halves.Memory
-import OpenDoor.split.Proof
-noncomputable section
+module
+public import OpenDoor.halves.Memory
+public import OpenDoor.split.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.halves
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `used` becomes the upper half of `x`, the result is the lower half. -/

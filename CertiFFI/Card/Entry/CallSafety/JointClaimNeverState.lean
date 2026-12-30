@@ -30,7 +30,7 @@ theorem Owed.image (h : Owed E s e how target room v) :
   | at_ =>
     obtain ⟨_, w, hw, cur⟩ := a
     exact ⟨w, hw, cur.ready, cur.small, cur.sep, cur.image⟩
-  | behind =>
+  | behind | behindVar =>
     cases hj : how.jump <;> rw [hj] at a <;> exact a.2.2
 
 theorem Owed.grant_backed (h : Owed E s e how target room v)

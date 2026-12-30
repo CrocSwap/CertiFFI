@@ -125,8 +125,11 @@ theorem putAt : release.entry.start base first = 0x80030004#64 := by
   change (if pool.base first = 0 then 0 else number (memory first) (pool.base first + BitVec.ofNat 64 8) 8) = _
   rw [ite_eq_right pool_given.some]; exact number_of_view pool1
 theorem distinct : header.Distinct base first := by
-  change (([alloc.entry.start base first, release.entry.start base first]).filter fun p => decide (p ≠ 0#64)).Nodup
-  rw [getAt,putAt]; decide
+  refine List.Pairwise.cons ?_ (List.pairwise_singleton _ _)
+  intro b mb _ same
+  obtain rfl := List.mem_singleton.mp mb
+  rw [getAt, putAt] at same
+  exact absurd same (by decide)
 theorem available : ∀ a ∈ header.assumed, a.outside ≠ .quiet → a.entry.start base first ≠ 0#64 →
     (∃ i, machine.code (a.entry.start base first) i) ∧ (a.entry.pointer = true → Through.Apart (a.entry.start base first) [code base]) := by
   intro a mem _ _

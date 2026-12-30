@@ -1,6 +1,7 @@
-import OpenDoor.box_first_plus.Memory
-import OpenDoor.get_first.Proof
-noncomputable section
+module
+public import OpenDoor.box_first_plus.Memory
+public import OpenDoor.get_first.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.box_first_plus
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- `get_first(b->v) + 1`, or 0 if `b` is NULL. -/

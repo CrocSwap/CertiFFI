@@ -1,6 +1,7 @@
-import OpenDoor.slice_sum_jump.Memory
-import OpenDoor.sum_i32.Proof
-noncomputable section
+module
+public import OpenDoor.slice_sum_jump.Memory
+public import OpenDoor.sum_i32.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.slice_sum_jump
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 

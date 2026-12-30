@@ -1,5 +1,6 @@
-import OpenDoor.noted.Memory
-noncomputable section
+module
+public import OpenDoor.noted.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.noted
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Writes `a[0]` with the first element of `d` (or 0 if `n ≤ 0`, when `d` is empty) and `a[1] := 7`. -/

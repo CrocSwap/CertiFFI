@@ -434,6 +434,31 @@ theorem BlockGiven.pointer {b : Block} {x : Contents b.parts} (h : BlockGiven b 
   rw [ite_eq_right there]
   exact number_of_view field
 
+/-! ## An array that begins at a pointer plus a number (`Place.plus`) -/
+theorem Place.moved_toNat (a : BitVec 64) (d : Nat) : (Place.moved a d).toNat = min (a.toNat + d) 0xffffffffffffffff := by
+  rw [Place.moved, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+/-- **What `check` prints about it is what the claim says:** pointer, number and length, added without wrapping, are at most 2^55. -/
+theorem Place.moved_low {a : BitVec 64} {d n : Nat} (low : (Place.moved a d).toNat + n ≤ 2^55) : a.toNat + d + n ≤ 2^55 := by
+  rw [Place.moved_toNat] at low
+  omega
+theorem Place.moved_eq {a : BitVec 64} {d n : Nat} (low : (Place.moved a d).toNat + n ≤ 2^55) : Place.moved a d = a + BitVec.ofNat 64 d := by
+  have small := Place.moved_low low
+  apply BitVec.eq_of_toNat_eq
+  rw [Place.moved_toNat, BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+/-- The place `.plus p q o z` when both are known: the pointer `a`, which is not 0, and the number `d` that stands `o` bytes behind `q`. -/
+theorem Place.plus_address {p q : Place} {o z : Nat} {a : BitVec 64} {d : BitVec (z * 8)} (pointer : p.address s = a) (there : a ≠ 0) (behind : q.address s ≠ 0)
+    (field : Versions.wordView (memory s) (q.address s + BitVec.ofNat 64 o) z d) : (Place.plus p q o z).address s = Place.moved a d.toNat := by
+  show (if p.address s = 0 then 0 else Place.moved (p.address s) (if q.address s = 0 then 0 else (number (memory s) (q.address s + BitVec.ofNat 64 o) z).toNat)) = _
+  rw [pointer, ite_eq_right there, ite_eq_right behind, number_of_view field]
+/-- The same as a sum, for an array that is there. `low`: the field of `ArrayGiven`. -/
+theorem Place.moved_address {p q : Place} {o z n : Nat} {a : BitVec 64} {d : BitVec (z * 8)} (pointer : p.address s = a) (there : a ≠ 0) (behind : q.address s ≠ 0)
+    (field : Versions.wordView (memory s) (q.address s + BitVec.ofNat 64 o) z d) (low : ((Place.plus p q o z).address s).toNat + n ≤ 2^55) :
+    (Place.plus p q o z).address s = a + BitVec.ofNat 64 d.toNat := by
+  have is := Place.plus_address pointer there behind field
+  rw [is] at low ⊢
+  exact Place.moved_eq low
+
 /-- The length `b.f` of a header is the value of field `f` at the call. -/
 theorem ArrayGiven.count_field {b : Block} {x : Contents b.parts} (given : BlockGiven b E s x) {size o z : Nat} {place : Place} {use : Use}
     {xs : List (BitVec (size * 8))} (h : ArrayGiven ⟨size, place, .stored b.place o z, use⟩ E s xs) {d : BitVec (z * 8)}

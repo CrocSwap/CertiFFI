@@ -855,7 +855,7 @@ theorem option_inj {α : Type} : (n : Bool) → {x y : OrNull n α} → OrNull.o
 /-- Where the pointer is 0, the computed address is 0. The other direction is false: `before p 8` for p = 8. -/
 theorem absent_zero {s : State} : (p : Place) → p.absent s → p.address s = 0
   | .reg _, h | .belowSP _, h | .stored _ _, h => h
-  | .before p _, h | .after p _, h => by simp only [Place.address, ite_eq_left (absent_zero p (show p.absent s from h))]
+  | .before p _, h | .after p _, h | .plus p _ _ _, h => by simp only [Place.address, ite_eq_left (absent_zero p (show p.absent s from h))]
 /-- All blocks together, if none is `fill` or `scratch`. -/
 theorem all_unique {E : Env} {s : State} : (bs : List Block) → (∀ b ∈ bs, b.use = .read ∨ b.use = .update) → {x y : Ins bs} →
     All E s bs x → All E s bs y → x = y
@@ -1015,7 +1015,7 @@ theorem join_keeps_sp (u v : Root × Int) (h : ¬(u.1 = .sp ∧ v.1 = .sp)) (k :
   obtain ⟨u, a⟩ := u
   obtain ⟨v, b⟩ := v
   cases u <;> cases v <;> simp_all [join, Root.put, Root.depth]
-  split <;> simp
+  all_goals (split <;> simp)
 abbrev P (p : Place) (al : Nat) (use : Use) : Block := ⟨p, 16, al, [⟨0, 8, 2, []⟩], use, false, false⟩
 abbrev T : Block := P (.after (.belowSP 0) 8) 8 .read
 /-- T at SP + 8 is never a multiple of 16, so it is never the struct at x0. Refused in both orders. -/
@@ -1038,6 +1038,18 @@ end Seventh
 Tests/Works/Lengths.lean has the proofs: old claims as cases of `Works`, and one certificate for each. -/
 namespace Lengths
 abbrev ar (size r : Nat) (l : Length) (u : Use := .read) : ArrayArg := ⟨size, .reg r, l, u⟩
+/-- `given`, a length that the caller chooses: refused, unless the claim says that it is meant so (the joint header does), and then only for an array that is read or updated. -/
+def mayChoose (chosen : Bool) (arrays : List ArrayArg) (meet : List (Nat × Nat × Meet) := []) : Bool := Works.headerSound [] arrays [] meet 18 .void [] 0 chosen
+example : mayChoose false [ar 4 0 .given] = false := by decide +kernel
+example : mayChoose false [ar 4 0 .given .update] = false := by decide +kernel
+example : mayChoose true [ar 4 0 .given] = true := by decide +kernel
+example : mayChoose true [ar 4 0 .given .update] = true := by decide +kernel
+example : mayChoose true [ar 4 0 .given .fill] = false := by decide +kernel
+example : mayChoose true [ar 4 0 .given .scratch] = false := by decide +kernel
+/-- Two of them have no common length, so they can't be named as one and the same memory: every call with two different lengths would be left out without a word. -/
+example : mayChoose true [ar 4 0 .given .update, ar 4 1 .given] = true := by decide +kernel
+example : mayChoose true [ar 4 0 .given .update, ar 4 1 .given] [(1, 2, .same)] = false := by decide +kernel
+example : mayChoose true [ar 4 0 (.reg 2) .update, ar 4 1 (.reg 2)] [(1, 2, .same)] = true := by decide +kernel
 /-! ### `asMany`: accepted -/
 /-- equal(begin, end, other) -/
 example : check [] [ar 4 0 (.endAt 1), ar 4 2 (.asMany 0 1 4)] = true := by decide +kernel

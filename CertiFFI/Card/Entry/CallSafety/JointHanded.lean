@@ -29,7 +29,7 @@ theorem handedAt_nil (H : Header) : handedAt H [] = fun _ _ => [] := rfl
 /-! ## The form and the memory -/
 theorem Place.absent_zero (s : State) : ∀ p : Place, p.absent s → p.address s = 0
   | .reg _, h | .belowSP _, h | .stored _ _, h => h
-  | .before p _, h | .after p _, h => ite_eq_left (Place.absent_zero s p h)
+  | .before p _, h | .after p _, h | .plus p _ _ _, h => ite_eq_left (Place.absent_zero s p h)
 theorem fieldIn_number {V : Bytes} {base : BitVec 64} {o : Nat} : ∀ {ps : List Part} {x : Contents ps}, Memory.Holds V base ps x → ps.any (Part.isPointer o) = true →
     fieldIn o ps x = some (number V (base + BitVec.ofNat 64 o) 8)
   | [], _, _, h => by cases h
@@ -92,6 +92,6 @@ theorem handedAt_eq (H : Header) {places : List (Place × Nat)} (sound : handedS
       show blockAt n (if h : r < 8 then some (argsOf s ⟨r, h⟩) else none) = _
       rw [dite_eq_left low]; rfl
     | stored base o => exact fieldOf_address all this n
-    | belowSP _ | before _ _ | after _ _ => cases this
+    | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

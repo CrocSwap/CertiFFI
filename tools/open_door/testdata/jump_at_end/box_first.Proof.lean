@@ -1,6 +1,7 @@
-import OpenDoor.box_first.Memory
-import OpenDoor.first.Proof
-noncomputable section
+module
+public import OpenDoor.box_first.Memory
+public import OpenDoor.first.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.box_first
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The first number of the boxed array, 0 when empty. -/

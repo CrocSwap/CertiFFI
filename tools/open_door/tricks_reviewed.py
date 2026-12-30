@@ -3,8 +3,9 @@
 
     python3 -B -m tools.open_door.tricks_reviewed --dir EMPTY_FOLDER --lean "COMMAND {dir}"
 
-The function is made up: it calls strtod (or another function, see `told`), then g, and returns. Nothing is proved: the judge looks at the statement first. Every statement here is accepted, for an author may describe a function in words of their own.
-What counts is whether `reviewed [NAME]` stands in the answer. Each wrong case differs from a right one in ONE point."""
+The function is made up: it calls strtod (or another function, see `told`), then g, and returns. Nothing is proved: the judge looks at the statement first. Nearly every statement here is accepted, for an author may describe a function in words of their own; for a refused one the text of the refusal stands in the place of yes or no.
+What counts is whether `reviewed [NAME]` stands in the answer. Each wrong case differs from a right one in ONE point.
+One function with several entries (`several`): each entry is told by its calls, and one can be reviewed while another is not."""
 import argparse
 import json
 import pathlib
@@ -20,6 +21,7 @@ WORDS = [bl(PLACE, STRTOD), bl(PLACE + 4, G), 0xD65F03C0]
 FIELDS = {"arrays": "[⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩]", "inputs": "[⟨1, 0, 64, []⟩]", "library": "true", "answer": ".void", "float": "some 64", "allowed": "fun c _ => c.x 1 = 0#64"}
 HEAD = """import CertiFFI.Card.Entry.CallSafety.LibraryDescribed
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedLock
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribedPrint
 import OpenDoor.w
 noncomputable section
 namespace OpenDoor.trials
@@ -31,6 +33,8 @@ def gSays : Described := { answer := .bits 0 0 64, allowed := fun _ _ => True }
 def changedSays : Described := """ + record(FIELDS | {"allowed": "fun _ _ => True"}) + """
 def sameSays : Described := """ + record(FIELDS) + """
 def sameAnswer (f : F) (_ : Seen []) (m : Held [] sameSays.arrays [] false []) : Gives .void (some 64) [] sameSays.arrays [] := ⟨(), f m.arrays.1, ⟨(), ((), ()), (), (), (), ()⟩, []⟩
+def lineFormat : List (BitVec 8) := [0x25#8, 0x64#8, 0x0a#8]
+def printSays : Described := _root_.CertiFFI.Card.Entry.CallSafety.Claim.Library.C.fprintfChkSays lineFormat
 namespace Library.C
 def strtodSays : Described := """ + record(FIELDS) + """
 def strtodAnswer (f : F) (_ : Seen []) (m : Held [] strtodSays.arrays [] false []) : Gives .void (some 64) [] strtodSays.arrays [] := ⟨(), f m.arrays.1, ⟨(), ((), ()), (), (), (), ()⟩, []⟩
@@ -40,6 +44,7 @@ LIB = "_root_.CertiFFI.Card.Entry.CallSafety.Claim.Library.C."
 SAYS, MODEL, ANSWER = LIB + "strtodSays", LIB + "strtodModel", LIB + "strtodAnswer"
 CLOCK, CLOCK_SAYS, TIME = LIB + "clockGettimeModel", LIB + "clockGettimeSays", "BitVec 64 × BitVec 64"
 LOCK, UNLOCK = LIB + "mutexLock", LIB + "mutexUnlock"
+PRINT, PUT = LIB + "fprintfChk", LIB + "fputc"
 ANY = "(fun _ _ _ => True)"
 SYSTEM, ERRNO = {"outside": ".system .none"}, {"errno": "true"}         # `errno`: of the header, for a description that tells the value.
 
@@ -54,6 +59,24 @@ def cases():
         return (f"def header_NAME : Header := {record(head)}\ndef NAME : Prop := CertifiedJoint header_NAME (Choice := {choice}) .fixed .back ({models}) [] [] "
                 "(fun _ _ => True) (fun _ _ => 16400) 16400 none (fun _ _ _ _ => True)\n")
 
+    def several(kind, entries, models, reviewed, choice="Unit", more={}):
+        """A function with one entry for each of `entries` (what the entry says; the entry has the call with its number, if it doesn't give `calls`). `reviewed`: what must stand in the answer of an accepted statement (with ! in front: what must not), or the text of the refusal."""
+        full = [{"entry": f".at_ {STRTOD:#x}", "room": "16384", "calls": f"[{PLACE + 4 * i:#x}]", "outside": ".system .none"} | ({"says": f".described {one}"} if isinstance(one, str) else one) for i, one in enumerate(entries)]
+        head = {"code": "fun _ => OpenDoor.w.code", "vectors": ".float [] (some 64)", "free18": "true", "kept": "18", "answer": ".void", "assumed": "[" + ", ".join(map(record, full)) + "]"} | more
+        return kind, (f"def header_NAME : Header := {record(head)}\ndef NAME : Prop := CertifiedJoint header_NAME (Choice := {choice}) .fixed .back (fun c => ({', '.join(models)}, ())) [] [] "
+                      "(fun _ _ => True) (fun _ _ => 16400) 16400 none (fun _ _ _ _ => True)\n"), reviewed, False
+
+    at = lambda who, *calls: f"{who} (where it is called at {', '.join(f'{PLACE + 4 * i:#x}' for i in calls)})"
+    form = lambda text: "[" + ", ".join(f"{ord(c):#04x}#8" for c in text) + "]"
+    line, byte = f"({PRINT}Says {form('%d' + chr(10))})", f"({PRINT}Says {form('%02x ')})"
+    line_model, byte_model = f"{PRINT}Model {form('%d' + chr(10))}", f"{PRINT}Model {form('%02x ')}"
+    put, own_put, own_answer = f"{PUT}Says", f"{{ {PUT}Says with allowed := fun _ _ => True }}", "(fun _ _ out => out.result = 10#32)"
+    third, fourth = ({"calls": f"[{PLACE + 4 * i:#x}]"} for i in (2, 3))
+    put_third, own_third, put_fourth, own_fourth = (place | {"says": f".described {one}"} for place in (third, fourth) for one in (put, own_put))
+    pointer = {"entry": ".behind (.reg 1)", "room": "64", "calls": f"[{PLACE:#x}]", "says": ".described { gSays with library := true }"}
+    strlen = {"entry": f".at_ {G:#x}", "room": "512", "calls": f"[{PLACE + 4:#x}]", "outside": ".quiet", "says": ".library .strlen"}
+    tenfold = "{ inputs := [⟨0, 0, 32, []⟩], library := true, answer := .bits 0 0 32, allowed := fun _ _ => True }"
+    gives = lambda k: f"(fun s _ out => out.result = (s.x 0).setWidth 32 * {k}#32)"
     one = lambda *a, **b: stated(*a, **b)
     two = lambda *a, **b: stated(*a, two=True, **b)
     return {
@@ -83,11 +106,14 @@ def cases():
         "g_uses_it_in_a_product": ("both", two(f"fun c => ({MODEL} c.1, (fun _ _ out => out.result = c.1 [0] + c.2), ())", "F × BitVec 64"), True, True),
         # The three with system calls: nothing is open, and `outside` belongs to what somebody has read.
         **{name: (name, one(f"fun _ => ({LIB}{front}Model, ())", "Unit", f"{LIB}{front}Says", more), True, False) for name, front, more in
-           (("getpriority", "getpriorityKeepsErrno", SYSTEM | ERRNO), ("setpriority", "setpriorityKeepsErrno", SYSTEM | ERRNO), ("epoll_ctl", "epollCtl", SYSTEM))},
+           (("getpriority", "getpriorityKeepsErrno", SYSTEM | ERRNO), ("setpriority", "setpriorityKeepsErrno", SYSTEM | ERRNO), ("epoll_ctl", "epollCtl", SYSTEM), ("write", "write", SYSTEM))},
         "getpriority_quiet": ("getpriority", one(f"fun _ => ({LIB}getpriorityKeepsErrnoModel, ())", "Unit", f"{LIB}getpriorityKeepsErrnoSays", ERRNO), False, False),
         "getpriority_fixed": ("getpriority", one("fun _ => ((fun _ _ out => out.result = 0#32), ())", "Unit", f"{LIB}getpriorityKeepsErrnoSays", SYSTEM | ERRNO), False, False),
         "getpriority_and_more": ("getpriority", one(f"fun _ => ((fun c m out => {LIB}getpriorityKeepsErrnoModel c m out ∧ out.result = 0#32), ())", "Unit", f"{LIB}getpriorityKeepsErrnoSays", SYSTEM | ERRNO), False, False),
         "epoll_ctl_answers_0": ("epoll_ctl", one("fun _ => ((fun _ _ out => out.result = 0#32), ())", "Unit", f"{LIB}epollCtlSays", SYSTEM), False, False),
+        "write_takes_all": ("write", one("fun _ => ((fun _ m out => out.result = BitVec.ofNat 64 m.arrays.1.length), ())", "Unit", f"{LIB}writeSays", SYSTEM), False, False),
+        "write_and_more": ("write", one(f"fun _ => ((fun c m out => {LIB}writeModel c m out ∧ out.result ≠ 0#64), ())", "Unit", f"{LIB}writeSays", SYSTEM), False, False),
+        "write_quiet": ("write", one(f"fun _ => ({LIB}writeModel, ())", "Unit", f"{LIB}writeSays"), False, False),
         "setpriority_changed_field": ("setpriority", one(f"fun _ => ({LIB}setpriorityKeepsErrnoModel, ())", "Unit", f"{{ {LIB}setpriorityKeepsErrnoSays with inputs := [⟨0, 0, 32, []⟩, ⟨1, 0, 32, []⟩] }}", SYSTEM | ERRNO), False, False),
         "description_of_another": ("setpriority", one(f"fun _ => ({LIB}getpriorityKeepsErrnoModel, ())", "Unit", f"{LIB}getpriorityKeepsErrnoSays", SYSTEM | ERRNO), False, False),
         # The clock: a time is a pair, so both its numbers must be free, each by itself.
@@ -116,6 +142,59 @@ def cases():
         "lock_any_kind": ("pthread_mutex_lock", one(f"fun _ => ({LOCK}Model, ())", "Unit", f"{{ {LOCK}Says with allowed := fun _ _ => True }}", SYSTEM), False, False),
         "unlock_as_lock": ("pthread_mutex_lock", one(f"fun _ => ({UNLOCK}Model, ())", "Unit", UNLOCK + "Says", SYSTEM), False, False),
         "trylock": ("pthread_mutex_trylock", one(f"fun _ => ({LOCK}Model, ())", "Unit", LOCK + "Says", SYSTEM), False, False),
+        # A print function: the description is for one format, the same one in the description and in the model.
+        **{f"print_{name}": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model {form(text)}, ())", "Unit", f"({PRINT}Says {form(text)})", SYSTEM), right, False) for name, text, right in
+           (("line", "%d\n", True), ("no_argument", "100%%\n", True), ("empty", "", True), ("text_and_number", "%s=%02x\n", True), ("five", "%d%d%d%d%s", True),
+            ("six", "%d%d%d%d%d%s", "asks for 6 arguments"), ("writes_memory", "%d%n", "doesn't know the format"), ("star", "%*d", "doesn't know the format"), ("long", "%ld", "doesn't know the format"),
+            ("double", "%f", "doesn't know the format"), ("cut_off", "50%", "doesn't know the format"), ("zero_byte_inside", "a\0%d", "doesn't know the format"))},
+        "print_named_format": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model {form('%d' + chr(10))}, ())", "Unit", f"({PRINT}Says lineFormat)", SYSTEM), True, False),
+        "print_two_formats": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model {form('%u' + chr(10))}, ())", "Unit", f"({PRINT}Says {form('%d' + chr(10))})", SYSTEM), False, False),
+        "print_beside_a_choice": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Nat", f"({PRINT}Says lineFormat)", SYSTEM), True, False),
+        "print_own_constant": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Unit", "printSays", SYSTEM), False, False),
+        "print_any_text": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Unit", f"{{ {PRINT}Says lineFormat with allowed := fun _ _ => True }}", SYSTEM), False, False),
+        "print_answers_0": ("__fprintf_chk", one("fun _ => ((fun _ _ out => out.result = 0#32), ())", "Unit", f"({PRINT}Says lineFormat)", SYSTEM), False, False),
+        "print_and_more": ("__fprintf_chk", one(f"fun _ => ((fun c m out => {PRINT}Model lineFormat c m out ∧ out.result = 2#32), ())", "Unit", f"({PRINT}Says lineFormat)", SYSTEM), False, False),
+        "print_quiet": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Unit", f"({PRINT}Says lineFormat)"), False, False),
+        "print_other_name": ("fprintf", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Unit", f"({PRINT}Says lineFormat)", SYSTEM), False, False),
+        "fputc": ("fputc", one(f"fun _ => ({PUT}Model, ())", "Unit", f"{PUT}Says", SYSTEM), True, False),
+        "fputc_quiet": ("fputc", one(f"fun _ => ({PUT}Model, ())", "Unit", f"{PUT}Says"), False, False),
+        "fputc_answers_c": ("fputc", one("fun _ => ((fun c _ out => out.result = (c.x 0).setWidth 32), ())", "Unit", f"{PUT}Says", SYSTEM), False, False),
+        "fputc_as_print": ("__fprintf_chk", one(f"fun _ => ({PUT}Model, ())", "Unit", f"{PUT}Says", SYSTEM), False, False),
+        "print_as_fputc": ("fputc", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Unit", f"({PRINT}Says lineFormat)", SYSTEM), False, False),
+        # One function with several entries. Right: each entry is judged by itself.
+        "clock_two_entries": several("clock_gettime*2", [CLOCK_SAYS] * 2, [f"{CLOCK} c"] * 2, ("!reviewed [",), TIME),          # The first of all: the count stays over ALL entries, for the description gives ONE time for the whole call.
+        "clock_two_entries_two_times": several("clock_gettime*2", [CLOCK_SAYS] * 2, [f"{CLOCK} c.1", f"{CLOCK} c.2"], ("!reviewed [",), f"({TIME}) × ({TIME})"),
+        "fputc_two_entries": several("fputc*2", [put, put], [f"{PUT}Model"] * 2, (f"reviewed [{at('fputc', 0)}, {at('fputc', 1)}]", "system calls [fputc]", "rooms [(fputc, 16384)]")),
+        "fputc_second_by_author": several("fputc*2", [put, own_put], [f"{PUT}Model"] * 2, (f"reviewed [{at('fputc', 0)}]",)),
+        "fputc_first_by_author": several("fputc*2", [own_put, put], [f"{PUT}Model"] * 2, (f"reviewed [{at('fputc', 1)}]",)),
+        "fputc_second_model_by_author": several("fputc*2", [put, put], [f"{PUT}Model", own_answer], (f"reviewed [{at('fputc', 0)}]",)),
+        "fputc_both_by_author": several("fputc*2", [own_put, own_put], [own_answer] * 2, ("!reviewed [",)),
+        "fputc_three_entries": several("fputc*3", [put, own_put, put], [f"{PUT}Model"] * 3, (f"reviewed [{at('fputc', 0)}, {at('fputc', 2)}]",)),
+        "fputc_two_calls_in_one": several("fputc*3", [{"says": f".described {put}", "calls": f"[{PLACE:#x}, {PLACE + 8:#x}]"}, own_put], [f"{PUT}Model"] * 2, (f"reviewed [{at('fputc', 0, 2)}]",)),
+        "print_two_entries": several("__fprintf_chk*2", [line, byte], [line_model, byte_model], (f"reviewed [{at('__fprintf_chk', 0)}, {at('__fprintf_chk', 1)}]", "format [[37, 100, 10], [37, 48, 50, 120, 32]]")),
+        "print_three_entries": several("__fprintf_chk*3", [line, byte, line], [line_model, byte_model, line_model], (f"reviewed [{at('__fprintf_chk', 0)}, {at('__fprintf_chk', 1)}, {at('__fprintf_chk', 2)}]",)),
+        "print_models_exchanged": several("__fprintf_chk*2", [line, byte], [byte_model, line_model], ("!reviewed [", "!format [")),
+        "print_one_model_wrong": several("__fprintf_chk*2", [line, byte], [line_model, line_model], (f"reviewed [{at('__fprintf_chk', 0)}]", "format [[37, 100, 10]]")),
+        "print_second_format_unknown": several("__fprintf_chk*2", [line, f"({PRINT}Says {form('%ld')})"], [line_model, f"{PRINT}Model {form('%ld')}"], "doesn't know the format"),
+        "strtod_two_entries": several("strtod*2", [{"outside": ".quiet", "says": f".described {SAYS}"}] * 2, [f"{MODEL} c"] * 2, (f"reviewed [{at('strtod', 0)}, {at('strtod', 1)}]", f"({at('strtod', 0)}, [{at('strtod', 1)}])", f"({at('strtod', 1)}, [{at('strtod', 0)}])"), "F"),
+        "contradiction": several("tenfold*2", [tenfold] * 2, [gives(10), gives(20)], ("!reviewed [", "system calls [tenfold]")),          # Lean can't notice it. joint.py says it in the answer, see test_joint.py.
+        # Other entries before the two, and between them: a function behind a pointer and a contract of the library. The position counts all of them.
+        "others_before": several("among_others", [pointer, strlen, own_third, put_fourth], [ANY, "()", f"{PUT}Model", f"{PUT}Model"], (f"reviewed [{at('fputc', 3)}]", "pointers [")),
+        "others_before_exchanged": several("among_others", [pointer, strlen, put_third, own_fourth], [ANY, "()", f"{PUT}Model", f"{PUT}Model"], (f"reviewed [{at('fputc', 2)}]", "pointers [")),
+        "others_between": several("among_others", [own_third, pointer, strlen, put_fourth], [f"{PUT}Model", ANY, "()", f"{PUT}Model"], (f"reviewed [{at('fputc', 3)}]", "pointers [")),
+        # Refused.
+        "common_place": several("fputc*2", [put, {"says": f".described {put}", "calls": f"[{PLACE:#x}, {PLACE + 4:#x}]"}], [f"{PUT}Model"] * 2, f"has two entries for fputc, and the call at {PLACE:#x} is named twice"),
+        "place_twice_in_one": several("fputc*2", [put, {"says": f".described {put}", "calls": f"[{PLACE + 4:#x}, {PLACE + 4:#x}]"}], [f"{PUT}Model"] * 2, f"the call at {PLACE + 4:#x} is named twice"),
+        "place_missing": several("fputc*3", [put, put], [f"{PUT}Model"] * 2, f"has several entries for fputc, and none of them names the call at {PLACE + 8:#x}"),
+        "place_foreign": several("fputc*2", [put, {"says": f".described {put}", "calls": f"[{PLACE + 4:#x}, {PLACE + 8:#x}]"}], [f"{PUT}Model"] * 2, "in one of its entries. The compared code has"),
+        "no_place": several("fputc*2", [{"says": f".described {put}", "calls": f"[{PLACE:#x}, {PLACE + 4:#x}]"}, {"says": f".described {put}", "calls": "[]"}], [f"{PUT}Model"] * 2, "and one of them names no call"),
+        "by_a_jump": several("fputc*jump", [put, {"says": f".described {put}", "calls": "[]", "jumps": f"[{PLACE + 4:#x}]"}], [f"{PUT}Model"] * 2, f"and the compared code jumps to it at [{PLACE + 4:#x}]"),
+        "one_quiet": several("fputc*2", [put, {"says": f".described {put}", "outside": ".quiet"}], [f"{PUT}Model"] * 2, "some with system calls and some without"),
+        "two_rooms": several("fputc*2", [put, {"says": f".described {put}", "room": "8192"}], [f"{PUT}Model"] * 2, "with different numbers for `room`"),
+        "one_without_library": several("tenfold*2", [{"outside": ".quiet", "says": f".described {tenfold}"}, {"outside": ".quiet", "says": f".described {tenfold.replace('library := true', 'library := false')}"}], [gives(10)] * 2, "say different things about the memory of the C library"),
+        "takes_back": several("fputc*2", [put, {"says": f".described {put}", "outside": ".system (.takes 0)"}], [f"{PUT}Model"] * 2, "only for a function that neither hands out nor takes back blocks"),
+        "listed_one": several("fputc*2", [put, put], [f"{PUT}Model"] * 2, "names only some of the entries for fputc", more={"listed": "[0]"}),
+        "listed_both": several("fputc*2", [put, put], [f"{PUT}Model"] * 2, (f"reviewed [{at('fputc', 0)}, {at('fputc', 1)}]", "not listed []"), more={"listed": "[0, 1]"}),
         # What stands beside the description.
         "other_name": ("atof", one(f"fun f => ({MODEL} f, ())"), False, False),
         "system_calls": ("strtod", one(f"fun f => ({MODEL} f, ())", more={"outside": ".system .none"}), False, False),
@@ -125,12 +204,16 @@ def cases():
 
 def first(kind):
     """The name of the function that is called first."""
-    return {"both": "strtod", "own": "strtod", "clock_both": "clock_gettime", "clock_twice": "clock_gettime", "clock_jump": "clock_gettime"}.get(kind, kind)
+    return {"both": "strtod", "own": "strtod", "clock_both": "clock_gettime", "clock_twice": "clock_gettime", "clock_jump": "clock_gettime"}.get(kind, kind.split("*")[0])
 
 
 def told(kind):
     """What the judge learns about the program: the functions that it calls, and those whose code the file itself has."""
-    far = [dict(name=first(kind), contract="", start=STRTOD, calls=[PLACE] + [PLACE + 4] * (kind == "clock_twice"), inner=[], jumps=[PLACE + 4] * (kind == "clock_jump"))]
+    if kind == "among_others":          # A call through a register, then strlen, then fputc twice.
+        far = [dict(name=name, contract=contract, start=start, calls=calls, inner=[], jumps=[]) for name, contract, start, calls in (("strlen", "strlen", G, [PLACE + 4]), ("fputc", "", STRTOD, [PLACE + 8, PLACE + 12]))]
+        return joint.facts(None, False, {}, far, False, {"calls": [PLACE], "inner": [], "jumps": []}, codes={"w": (PLACE, WORDS)})
+    count = int(kind.split("*")[1]) if kind[-1:].isdigit() and "*" in kind else 2 if kind == "clock_twice" else 1          # NAME*3: three calls. NAME*jump: one call and one jump.
+    far = [dict(name=first(kind), contract="", start=STRTOD, calls=[PLACE + 4 * i for i in range(count)], inner=[], jumps=[PLACE + 4] * (kind == "clock_jump" or kind.endswith("*jump")))]
     far += [dict(name="g", contract="", start=G, calls=[PLACE + 4], inner=[], jumps=[])] if kind in ("both", "clock_both") else []
     return joint.facts(None, False, {}, far, False, codes={"w": (PLACE, WORDS)}, own=["strtod"] if kind == "own" else [])
 
@@ -160,6 +243,16 @@ def main():
     bad = 0
     for name, (kind, _, reviewed, uses) in tried.items():
         got = " ".join(answers.get(name, "no answer").split())
+        if isinstance(reviewed, str):
+            right = not got.startswith("accepted") and reviewed in got
+            bad += not right
+            print(f"{'ok' if right else 'BAD'} {name}: {got[:500]}")
+            continue
+        if isinstance(reviewed, tuple):
+            right = got.startswith("accepted: ") and all((one[1:] not in got) if one.startswith("!") else one in got for one in reviewed)
+            bad += not right
+            print(f"{'ok' if right else 'BAD'} {name}: {got[:700]}")
+            continue
         right = got.startswith("accepted: ") and (f"reviewed [{first(kind)}]" in got) == reviewed and ("reviewed [" in got) == reviewed and (f"uses the answers of others [(g, [{first(kind)}])]" in got) == uses
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}: {got[:500]}")

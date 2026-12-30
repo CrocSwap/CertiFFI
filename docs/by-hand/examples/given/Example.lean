@@ -65,13 +65,13 @@ theorem stack : StackGiven 16 machine start := by
 /-- No function is assumed, so nobody asks for the library's memory. -/
 def own : Own := { bytes := fun _ => InFootX 0x1000#64 4, errno := 0x1000#64, given := fun _ _ _ => False, comes := fun _ _ _ _ => False, whole := InFootX 0x1000#64 4 }
 def held : header.Held := ⟨(), (), (), (), (), (), ()⟩
-theorem example_ : Example header .anywhere true none none () (fun _ _ => True) (fun _ _ => 16) 16 (exactly value) := by
+theorem example_ : Example header .anywhere true none none () (header.HoldsMoved .anywhere none (fun _ _ => True) (fun _ _ => 16) (exactly value) fun _ _ => []) (fun _ _ => 16) 16 (exactly value) := by
   have single : ∀ x : Area, ApartAll [] [x] := by
     intro x i j hi hj lt
     have hj1 : j < 1 := hj
     omega
   refine ⟨base, plan, machine, start, own, (), held, ⟨by decide, by decide⟩, loaded, safe, Platform.Linked.det checked, entered, by decide, by decide +kernel,
-    ⟨[], _, fun _ => rfl, rfl, trivial⟩, nofun, nofun, nofun, trivial, nofun, nofun, ?_, trivial, by rw [sp]; decide, fun _ => stack, rfl, ?_, fun _ => ⟨by decide +kernel, by decide +kernel⟩, nofun, ?_, nofun, nofun, nofun, ?_, ?_, by unfold Header.Distinct; decide⟩
+    ⟨[], _, fun _ => rfl, rfl, trivial⟩, nofun, nofun, nofun, trivial, nofun, nofun, ?_, .intro trivial fun _ _ _ _ _ => ⟨trivial, rfl, rfl, [], _, fun _ => rfl, rfl, trivial⟩, by rw [sp]; decide, fun _ => stack, rfl, ?_, fun _ => ⟨by decide +kernel, by decide +kernel⟩, nofun, ?_, nofun, nofun, nofun, ?_, ?_, by unfold Header.Distinct; decide⟩
   · exact ⟨nofun, fun p m => by cases List.mem_singleton.mp m; rfl, trivial, trivial, nofun, trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩
   · exact single _
   · exact single _

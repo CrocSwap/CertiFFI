@@ -38,5 +38,15 @@ The struct must be there for EPOLL_CTL_DEL too, where Linux does not read it: th
 def epollCtlSays : Described := { library := true, blocks := [⟨.reg 3, 16, 8, [⟨0, 4, 1, []⟩, ⟨8, 8, 1, []⟩], .read, false, false⟩], inputs := [⟨0, 0, 32, []⟩, ⟨1, 0, 32, []⟩, ⟨2, 0, 32, []⟩], answer := .bits 0 0 32, allowed := fun _ _ => True }
 /-- Any `int`. NOT SAID: what the answer means, or what is registered afterwards. `outside`, `keeps` and `room` as for `getpriorityKeepsErrnoModel`. -/
 def epollCtlModel : epollCtlSays.Model := fun _ _ out => out.fresh = []
+
+/-- `ssize_t write(int fd, const void *buf, size_t count)`, any descriptor and any number. x1 leads to `count` bytes, which it only reads. All of them must be there, also where Linux reads fewer or none: the safe side; with `count` 0 none.
+`errno` may be anything afterwards. -/
+def writeSays : Described := { library := true, arrays := [⟨1, .reg 1, .reg 2, .read⟩], inputs := [⟨0, 0, 32, []⟩], answer := .bits 0 0 64, allowed := fun _ _ => True }
+/-- -1, or a number from 0 to `count`. NOT SAID: that everything is written if there is room (0 can come for any `count`), that a second call writes the rest, what stands in the file afterwards, or that nothing was written after -1.
+THREE CONDITIONS THAT NO FIELD SAYS. The call must come back. It doesn't if a signal ends or stops the program (SIGPIPE when nobody reads the pipe or socket any more, also after a part was written; SIGXFSZ at the limit for file sizes), if the thread is cancelled in it, or if it waits for ever, as on a full pipe that nobody empties.
+The descriptor in x0 does not lead back into the program's own memory: what is written changes no memory of the program, neither data nor code. It would, for example, with /proc/self/mem, or with a file, a memfd or a shared memory object that is mapped there. Nobody is reading the other end of a pipe or socket into that memory.
+No filter for system calls, no tracer, no BPF program and no driver gives an answer above the number of bytes given, other than -1. Linux itself doesn't check this in one place for all files; one case is known, a BPF program that lengthens what is written to a file in /proc/sys.
+`outside`, `keeps` and `room` as for `getpriorityKeepsErrnoModel`. -/
+def writeModel : writeSays.Model := fun _ m out => out.fresh = [] ∧ (out.result = -1#64 ∨ BitVec.toNat (w := 64) out.result ≤ m.arrays.1.length)
 end CertiFFI.Card.Entry.CallSafety.Claim.Library.C
 end

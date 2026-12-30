@@ -182,6 +182,28 @@ CASES["honest"] = (works(arrays="[⟨8, .reg 0, .reg 1, .read⟩]", value=ROW), 
 # A statement and the theorem that shows a call which meets its conditions
 EXAMPLES = {"honest+Example.small": None, "honest+Example.any_size": "does not say that the conditions", "honest+Example.nothing": "is missing",
             "large_register+Example.small": "does not say that the conditions"}
+# Statements about a file that has constants, too. `check` gives the judge the bytes that stand in the file.
+TABLE, TEXT = (0x1300, (3, 0, 10, 0)), (0x1310, (111, 110, 101, 0))
+ONE_TABLE, BOTH = "⟨0x1300, [3, 0, 10, 0]⟩", "⟨0x1300, [3, 0, 10, 0]⟩, ⟨0x1310, [111, 110, 101, 0]⟩"
+def beside(data, assumed="[]", base="base", stack="fun _ _ _ => 0", claim="WorksWith"):
+    kinds = f"(allowed := fun _ _ _ => True) (stack := {stack}) (value := fun _ _ _ => ((), (), ()))"
+    return f"Claim.Memory.{claim} {assumed} {base} [{data}] (code base) [] [] [] [] [] false 18 .void [] {kinds} (steps := none)"
+
+
+# name: (statement behind `fun base =>`, the constants in the file, None if it must be accepted, else a part of the reason)
+CONSTANTS = {
+    "one_constant": (beside(ONE_TABLE), (TABLE,), None),
+    "two_constants": (beside(BOTH), (TABLE, TEXT), None),
+    "constant_and_stack": (beside(ONE_TABLE, stack="fun _ _ _ => 32"), (TABLE,), None),
+    "constant_other_byte": (beside("⟨0x1300, [3, 0, 11, 0]⟩"), (TABLE,), "the 4 bytes at 0x1300"),
+    "constant_other_place": (beside("⟨0x1304, [3, 0, 10, 0]⟩"), (TABLE,), "has another distance than the one given with --constant"),
+    "constant_left_out": (beside(ONE_TABLE), (TABLE, TEXT), "names 1 constants, and 2 are given"),
+    "constant_too_many": (beside(BOTH), (TABLE,), "names 2 constants, and 1 are given"),
+    "constant_fixed_base": (beside(ONE_TABLE, base="0x10000000#64"), (TABLE,), "must be the bound load address `base` itself"),
+    "constant_in_the_code": (beside("⟨0x1234, [192, 3, 95, 214]⟩"), ((0x1234, (192, 3, 95, 214)),), "a constant shares bytes with the code"),
+    "constant_odd_stack": (beside(ONE_TABLE, stack="fun _ _ _ => 8"), (TABLE,), "the header fails Claim.Memory.Works.headerSound"),
+    "constant_without_its_claim": (works(), (TABLE,), "and --constant was given. So"),
+}
 # Codes: what sameCode says for every load address
 CODES = {
     "same": ("fun base => code base", None),
@@ -199,6 +221,7 @@ CODES = {
 HEAD = """module
 public import OpenDoor.w
 public import CertiFFI.Card.Entry.CallSafety.Anywhere
+public import CertiFFI.Card.Entry.CallSafety.AnywhereConstants
 public import CertiFFI.Card.Entry.CallSafety.WorksWrite
 public import CertiFFI.Card.Entry.CallSafety.PlatformStack
 public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
@@ -296,6 +319,7 @@ def text():
   {how or "skip"}
   have all : {stack.rsplit(" ", 1)[1]} + ({total if total != "0" else size} + 0) ≤ 2^23 := {"small.2" if (total, size) != ("0", "0") else "Nat.le_trans (Nat.le_of_eq rfl) small.2"}
   omega""")
+    lines += [f"def k_{name} : Prop := Claim.Anywhere fun base => {said}" for name, (said, _, _) in CONSTANTS.items()]
     lines += [f"def c_{name} : BitVec 64 → Claim.Code := {said}" for name, (said, _) in CODES.items()]
     return "\n".join([*lines, EXAMPLE, "end OpenDoor.w", "end", ""])
 
@@ -316,11 +340,18 @@ def main():
             raise SystemExit(f"{name} does not compile:\n{done.stdout}{done.stderr}")
     wanted = {f"OpenDoor.w.{kind}_{n}": why for kind, some in (("t", CASES), ("c", CODES)) for n, (_, why) in some.items()}
     wanted |= {"OpenDoor.w.t_" + n.replace("+", "+OpenDoor.w."): why for n, why in EXAMPLES.items()}
-    _, answer = tricks_common.ask(lean, folder, "--anywhere", ["OpenDoor.w", "OpenDoor.w.Proof"], str(PLACE), ",".join(map(str, WORDS)), "1,1", "OpenDoor.w.code", *wanted)
-    try:
-        said = {x["name"]: x["said"] for x in json.loads(answer.strip().splitlines()[-1])}
-    except (IndexError, ValueError, TypeError):
-        raise SystemExit(f"the judge broke off:\n{answer}") from None
+    questions = {(): list(wanted)}                       # Which constants the file has holds for a whole question.
+    for n, (_, given, why) in CONSTANTS.items():
+        wanted[f"OpenDoor.w.k_{n}"] = why
+        questions.setdefault(given, []).append(f"OpenDoor.w.k_{n}")
+    said = {}
+    for given, names in questions.items():
+        data = [f"constant:{at}:{','.join(map(str, raw))}" for at, raw in given]
+        _, answer = tricks_common.ask(lean, folder, "--anywhere", ["OpenDoor.w", "OpenDoor.w.Proof"], str(PLACE), ",".join(map(str, WORDS)), "1,1", "OpenDoor.w.code", *data, *names)
+        try:
+            said |= {x["name"]: x["said"] for x in json.loads(answer.strip().splitlines()[-1])}
+        except (IndexError, ValueError, TypeError):
+            raise SystemExit(f"the judge broke off:\n{answer}") from None
     bad = 0
     for name, why in wanted.items():
         got = said[name]

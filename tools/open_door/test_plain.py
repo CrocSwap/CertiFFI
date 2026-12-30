@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,6 +18,21 @@ CMP = 0x7100191F    # cmp w8, #6
 BNE = 0x54000041    # b.ne .+8
 REV = 0xDAC00C00    # rev x0, x0
 CBZ = 0xB4000041    # cbz x1, .+8
+UMULH = 0x9BC27C24  # umulh x4, x1, x2
+# One of each kind, with a part of the value that its theorem in Plain.lean shows.
+VALUES = {
+    0xEA02003F: "some (FlagValue.logical (s.g[1] &&& s.g[2]))",              # tst x1, x2
+    0xDA82B423: "if condHolds 11 (s.fl.getD 0#4) then s.g[1] else -s.g[2]",  # csneg x3, x1, x2, lt
+    UMULH: "((s.g[1].setWidth 128 * s.g[2].setWidth 128) >>> 64).setWidth 64",
+    0xBA040066: "CompareValue.carried",                                      # adcs x6, x3, x4
+    0x9A0500C7: "+ if condHolds 2#4",                                        # adc x7, x6, x5
+    0x93C720C8: "BitVec.extractLsb' 8 64 (",                                 # extr x8, x6, x7, #8
+    0x9AC22109: " <<< (",                                                    # lsl x9, x8, x2
+    0x9AC4092A: " / ",                                                       # udiv x10, x9, x4
+    0x9B04A54B: " - ",                                                       # msub x11, x10, x4, x9
+    0x6A2A0D6C: "&&& ~~~(",                                                  # bics w12, w11, w10, lsl #3
+    0xCA8C0D80: "sshiftRight 3",                                             # eor x0, x12, x12, asr #3
+}
 LOAD = 0xF9400041   # ldr x1, [x2]
 STORE = 0xF9000040  # str x0, [x2]
 
@@ -143,6 +159,30 @@ class Plain(unittest.TestCase):
         self.assertIn("(after3 img t lr0 lo3 hi3).g.setIfInBounds 30 (lr4)", text)
         self.assertNotIn("dsimp", text)
 
+    def test_values_of_more_instructions(self):
+        text, log = self.emit([*VALUES, RET])
+        self.assertIn(f"{len(VALUES)} plain, 0 not plain", log)
+        self.assertNotIn("No plain form", text)
+        for i, (word, value) in enumerate(VALUES.items()):
+            with self.subTest(word=hex(word)):
+                self.assertIn(value, text.split(f"\ntheorem plain{i} ")[1].split(" := ")[0])
+
+    def test_what_stays_as_paths_writes_it(self):
+        # The model computes `lsr #0` as `lsl #0`. Division with the zero register has no plain form.
+        text, log = self.emit([0x8B410020, 0x9ADF0C20, RET])      # add x0, x1, x1, lsr #0; sdiv x0, x1, xzr
+        self.assertIn("t.g[1] + t.g[1]", text)
+        self.assertIn("1 plain, 1 not plain", log)
+        self.assertIn("NOT PLAIN: instruction 1 (sdiv)", log)
+
+    def test_says_which_instructions_it_did_not_write(self):
+        _, log = self.emit([ADD8, 0x4EA28420, 0x910003FD, RET])               # add v0.4s, v1.4s, v2.4s between two ordinary ones
+        self.assertIn("2 plain, 0 not plain (different instructions, each counted once)", log)
+        self.assertIn("NOT HERE: instruction 1: vector registers", log)
+        self.assertIn("NOT HERE: instruction 3: the return", log)
+        self.assertEqual(log.count("NOT HERE"), 2)
+        _, log = self.emit([ADD8, ADD8, RET])
+        self.assertEqual(log.count("NOT HERE"), 1)
+
     @unittest.skipUnless(os.environ.get("RB_LEAN") and os.environ.get("RB_LEAN_PATH"), "needs Lean")
     def test_lean_rejects_wrong_addend(self):
         def lean(file):
@@ -150,7 +190,7 @@ class Plain(unittest.TestCase):
                                   cwd=self.root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   env=dict(os.environ, LEAN_PATH=f"{self.root}:{os.environ['RB_LEAN_PATH']}"))
 
-        words = [CMP, BNE, ADD8, REV, RET]
+        words = [CMP, BNE, ADD8, REV, *VALUES, RET]
         good, _ = self.emit(words)
         _, target = paths.write(self.elf, "f", [], self.root)
         for file in (target, self.folder / "Plain.lean"):
@@ -173,6 +213,20 @@ class Plain(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertRegex(result.stdout, r"Plain\.lean:\d+:\d+: error:")
         self.assertIn("9#64", result.stdout)
+
+        def swapped(row, raw, data):
+            fields, proof = original(row, raw, data)
+            if row.word == UMULH:
+                fields["g"] = fields["g"].replace("s.g[2]", "s.g[3]")
+            return fields, proof
+
+        with mock.patch.object(plain, "effect", swapped):
+            bad, _ = self.emit(words)
+        self.assertNotEqual(good, bad)
+        result = lean(self.folder / "Plain.lean")
+        self.assertNotEqual(0, result.returncode)
+        first = min(int(n) for n in re.findall(r"Plain\.lean:(\d+):\d+: error:", result.stdout))
+        self.assertIn("umulh", "\n".join(bad.split("\n")[:first]).rsplit("\ntheorem ", 1)[1] + bad.split("\n")[first - 1])
 
 
 if __name__ == "__main__":

@@ -100,7 +100,7 @@ theorem witness (full : Bool) (ends : Option (Fin header.exits.length)) (h : (an
     Platform.Linked.det checked, entered n, by decide, lr n, ⟨[], answer n, fun _ => rfl, ?_, h⟩,
     nofun, nofun, exits, trivial, nofun, nofun, given n, trivial, by rw [sp]; decide,
     fun _ => stack n, rfl, apart n, nofun, nofun, apart n, nofun, nofun, nofun, ?_, nofun,
-    by show ([] : List (BitVec 64)).Nodup; decide⟩
+    .nil⟩
   · change answer n = answer (start n).regs.gpr[0]
     rw [x0]
   · exact fun _ => ⟨nofun, ⟨nofun, by show (0 : Nat) < 2^32; decide, by simp [Long]⟩, trivial, trivial, nofun⟩

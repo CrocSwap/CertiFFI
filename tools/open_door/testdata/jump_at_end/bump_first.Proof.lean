@@ -1,7 +1,8 @@
-import OpenDoor.bump_first.Memory
-import OpenDoor.bump.Proof
-import OpenDoor.first.Proof
-noncomputable section
+module
+public import OpenDoor.bump_first.Memory
+public import OpenDoor.bump.Proof
+public import OpenDoor.first.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.bump_first
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Increments the counter and returns the first number of the array, 0 when empty. -/

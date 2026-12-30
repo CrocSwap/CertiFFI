@@ -11,7 +11,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import check, listing, memory, naming, paths, shifted, test_joint_files as joint_files, test_shared_libraries as libraries
+from . import check, joint, listing, memory, naming, paths, shifted, test_joint_files as joint_files, test_shared_libraries as libraries
+from .test_check import compiler, without_lean
+from .test_joint import ANSWER, FOUND
 from .test_open_door import PAGE, PC, program
 from .test_shifted import ADD, RET, TEXT, bl, multi_program, program as shared
 
@@ -30,6 +32,10 @@ def pair(symbol="step", second="step", same=False, alias_words=(SUB, RET)):
         (second, TEXT if same else TEXT + 16, alias_words, 2, 1),
         ("top", TOP, (0xA9BF7BFD, 0x910003FD, bl(TOP + 8, TEXT), 0xA8C17BFD, RET), 0x12, 1),
     ])
+
+
+def setUpModule():
+    without_lean()
 
 
 class Commands(unittest.TestCase):
@@ -122,21 +128,93 @@ class ChoiceTests(Commands):
                     self.assertIn("12 bytes", said)
         self.assertFalse(self.out.exists())
 
-    def test_check_takes_neither_yet(self):
-        """`listing`, `paths` and `memory` do. What check says about such a function has to name the choice first."""
-        def said(*options):
-            with mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--dir", str(self.folder), "--lean", "lean", *options]), mock.patch.object(check, "run") as run:
-                with self.assertRaises(SystemExit) as stop:
-                    check.main()
+    def checked(self, *options, answer=None):
+        """(the exit code, what check says or why it stops, what the judge is given each time: name, address, words). `answer`: Lean is played, and the judge says this. Without it Lean must not start."""
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--dir", str(self.folder), "--lean", "lean", *options]), contextlib.redirect_stdout(out), \
+                mock.patch.object(check, "run", side_effect=compiler(answer) if answer else None) as run, mock.patch.object(joint, "opened", return_value={"anywhere", "fixed", "code", "reaches"}), \
+                mock.patch.object(check, "judge", wraps=check.judge) as judge:
+            try:
+                code, said = check.main(), out.getvalue()
+            except SystemExit as stop:
+                code, said = 1, str(stop.code)
+        if not answer:
             run.assert_not_called()
-            return str(stop.exception.code)
+        return code, said, [c.args[2:5] for c in judge.call_args_list]
+
+    def files(self, choice, *more):
+        self.command(listing, choice, *more)
+        folder = self.out / choice.split()[0]
+        folder.mkdir(exist_ok=True)
+        for part in check.PARTS:
+            (folder / f"{part}.lean").write_text("-- nothing\n")
+
+    def test_check_says_which_function_was_chosen(self):
+        """In a file that is loaded at any address, too. The judge gets the place and the words of the chosen one, and the answer names it as the program does."""
+        def answer(name):
+            return ANSWER | {"example_name": f"OpenDoor.{name}.Example.runs", "variables": [], "joint": FOUND | {"rooms": []}}
+        for choice, at, file, words in ((LEFT, TEXT, "left.c", (ADD, RET)), (RIGHT, TEXT + 16, "right.c", (SUB, RET))):
+            own = choice.split()[0]
+            self.files(choice)
+            code, said, judge = self.checked("--function", choice, "--joint", answer=answer(own))
+            self.assertEqual((code, [(n, a, tuple(w)) for n, a, w in judge]), (0, [(own, at, words)]), said)
+            self.assertIn(f'{own} is the function "step" at {at:#x}, 8 bytes. The symbol table lists it under {file}.', said)
+            self.assertIn(f"  {own} at {at:#x} in the file", said)
+            self.assertIn('if another file takes over the name "step", a call', said)
+        self.files("top", "--callee", LEFT)
+        code, said, _ = self.checked("--function", "top", "--callee", LEFT, "--joint", answer=answer("top"))
+        self.assertEqual(code, 0, said)
+        self.assertEqual([said.count(x) for x in ('left_step is the function "step"', "top is the function", "takes over the name top,")], [1, 0, 1])
+        self.elf.write_bytes(program({"x.isra.5": (ADD, RET)}))
+        choice = 'mine from "x.isra.5"'
+        self.files(choice)
+        code, said, judge = self.checked("--function", choice, "--joint", answer=answer("mine"))
+        self.assertEqual((code, [(n, a) for n, a, _ in judge]), (0, [("mine", PC)]), said)
+        self.assertIn(f'mine is the function "x.isra.5" at {PC:#x}, 8 bytes. No source file is listed.', said)
+        self.assertIn("looks like a copy that the compiler made from `x`", said)
+
+    def test_an_own_name_that_another_function_has(self):
+        """That is allowed, and the answer says which one was compared, directly behind the list of the compared functions."""
+        self.elf.write_bytes(pair("left", "right"))
+        choice = 'right from "left"'
+        self.files(choice)
+        code, said, judge = self.checked("--function", choice, "--joint", answer=ANSWER | {"example_name": "OpenDoor.right.Example.runs", "variables": [], "joint": FOUND | {"rooms": []}})
+        self.assertEqual((code, judge), (0, [("right", TEXT, [ADD, RET])]), said)
+        self.assertIn(f'The kernel has compared the code of these functions with it:\n  right at {TEXT:#x} in the file, base + {TEXT:#x} in memory, 2 instructions\n'
+                      f'right is the function "left" at {TEXT:#x}, 8 bytes.', said)
+        self.assertIn("is not what `listing` writes for this program file", self.checked("--function", "right", "--joint")[1])
+
+    def test_an_own_name_like_a_function_of_the_library(self):
+        """The call of the library's strlen stays a call that nobody has given."""
+        self.elf.write_bytes(joint_files.file())
+        chosen = 'strlen from "g"'
         for more in ((), ("--joint",)):
-            for options in (("--function", LEFT), ("--function", "top", "--callee", LEFT), ("--function", "top", "--assumed", LEFT)):
-                self.assertIn("a name with `from` in a file that is loaded at any address yet. Nothing was checked", said(*options, *more))
+            self.assertIn("add --library strlen", self.checked("--function", "f", "--callee", chosen, "--variable", "count", *more)[1])
+
+    def test_check_refuses_another_choice(self):
+        """The files are those of the left one."""
+        self.files(LEFT)
+        self.files("top", "--callee", LEFT)
+        mine = LEFT.split()[0]
+        for more in ((), ("--joint",)):
+            for choice, why in ((f'{mine} from "step" in "right.c"', "is not what `listing` writes for this program file"), (f'{mine} from "step" at 0x1010', "is not what `listing` writes for this program file"),
+                                (f'{mine} from "step"', 'The program has 2 functions "step"'), (f'{mine} from "step" in "top.c"', 'lists no function "step" under top.c'),
+                                (f'{mine} from "step.cold"', "cannot be proved by itself"), ('step', 'The program has 2 functions "step"')):
+                code, said, _ = self.checked("--function", choice, *more)
+                self.assertEqual(code, 1)
+                self.assertIn(why, said, (choice, more))
+            for callee in (RIGHT, f'{mine} from "step" in "right.c"'):         # top calls the left one.
+                self.assertIn(naming.option("--callee", naming.Named("step_1", "step", "left.c")), self.checked("--function", "top", "--callee", callee, *more)[1])
+            with mock.patch.object(shifted.File, "resolve", return_value=(TEXT + 16, 8, 1)):
+                self.assertIn("Two parts of this tool chose different functions", self.checked("--function", LEFT, *more)[1])
+
+    def test_check_does_not_take_these_yet(self):
+        for more in ((), ("--joint",)):
+            self.assertIn("a name with `from` for --assumed in a file that is loaded at any address yet. Nothing was checked", self.checked("--function", "top", "--assumed", LEFT, *more)[1])
         for data, at in ((pair(), TEXT), (program({"f": (ADD, RET)}), PC)):
             self.elf.write_bytes(data)
             for more in ((), ("--joint",)):
-                self.assertIn("check doesn't support a range of addresses yet. Nothing was checked", said("--function", f"x at {at:#x} to {at + 8:#x}", *more))
+                self.assertIn("check doesn't support a range of addresses yet. Nothing was checked", self.checked("--function", f"x at {at:#x} to {at + 8:#x}", *more)[1])
 
     def test_a_second_name_without_a_size(self):
         """Functions written in assembler often have one. It says nothing about the size, so it is no contradiction."""

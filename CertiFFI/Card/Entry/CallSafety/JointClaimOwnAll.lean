@@ -155,8 +155,7 @@ theorem goes (hit : H.assumed[k]? = some a) (eq : a.outside = .system b)
   cases b with
   | told may align =>
     obtain ⟨e,nd,places,walk,preserved⟩ := record
-    refine ⟨nd,places,⟨[],e.symm,?_,?_,?_,?_⟩,fun x mx _ =>
-      ⟨.ofWalks walk,fun q b _ => preserved (safe rfl) x mx q b⟩⟩
+    refine ⟨nd,places,⟨[],e.symm,?_,?_,?_,?_⟩, .ofWalks walk, fun x mx _ q b _ => preserved (safe rfl) x mx q b⟩
     · simp
     · simp
     · simp [owner,step,update,reclaimList,Own.Block]
@@ -175,34 +174,6 @@ theorem goes (hit : H.assumed[k]? = some a) (eq : a.outside = .system b)
     · intro nz
       rw [ite_eq_right nz] at step
       simp only [Own.Block, owner, step, iff_self, implies_true, and_self]
-
-theorem different {l : List Assumption} {j : Nat} {d : Assumption}
-    (uniq : ((l.map fun a => a.entry.start base s).filter fun p => decide (p ≠ 0#64)).Nodup)
-    (ha : l[k]? = some a) (hd : l[j]? = some d)
-    (nz : a.entry.start base s ≠ 0#64) (eq : a.entry.start base s = d.entry.start base s) : k = j := by
-  induction l generalizing j k with
-  | nil => simp at ha
-  | cons x xs ih =>
-    have dn : d.entry.start base s ≠ 0#64 := eq ▸ nz
-    cases k <;> cases j
-    · rfl
-    · simp only [List.getElem?_cons_zero, Option.some.injEq] at ha
-      subst x
-      simp only [List.map_cons, List.filter_cons, decide_eq_true nz, ite_true, List.nodup_cons] at uniq
-      exact False.elim (uniq.1 (List.mem_filter.mpr
-        ⟨List.mem_map.mpr ⟨d, List.mem_of_getElem? hd, eq.symm⟩, decide_eq_true nz⟩))
-    · simp only [List.getElem?_cons_zero, Option.some.injEq] at hd
-      subst x
-      simp only [List.map_cons, List.filter_cons, decide_eq_true dn, ite_true, List.nodup_cons] at uniq
-      exact False.elim (uniq.1 (List.mem_filter.mpr
-        ⟨List.mem_map.mpr ⟨a, List.mem_of_getElem? ha, eq⟩, decide_eq_true dn⟩))
-    · apply congrArg Nat.succ
-      refine ih ?_ ha hd
-      simp only [List.map_cons, List.filter_cons] at uniq
-      split at uniq
-      · exact (List.nodup_cons.mp uniq).2
-      · exact uniq
-
 
 abbrev empty : History → State → State → Dealt → Prop := fun _ _ _ _ => False
 
@@ -231,7 +202,7 @@ def back (H : Header) (models : Models H.assumed) (base : BitVec 64)
     (start : Own) (E : Env) (s : State) (h : History) (v t : State) (r : Dealt) : Prop :=
   let own := owner H start empty
   ∀ k a x, Picks H.assumed models k a x → ∀ b, a.outside = .system b →
-    v.regs._PC = a.entry.start base s → ∀ how,
+    v.regs._PC = a.entry.start base s → a.CalledFrom base v → ∀ how,
     Owed E s a.entry how (a.entry.start base s) a.room v →
     (a.contract x H.caller base own h).Owes a.room E v →
     Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧ ReplyOK v t b
@@ -252,16 +223,17 @@ theorem together (plans : Plans) : OwnExists := by
     | quiet => exact absurd e sys
     | system b => exact ⟨b, rfl⟩
   refine ⟨(code a mem sys there).1, (code a mem sys there).2, ?_⟩
-  intro how d _ h v _ owed owes _
+  intro how d md h v comes_ owed owes _
+  have from_ : a.CalledFrom base v := .of_comes md comes_
   have ce : a.contract x H.caller base own h = a.contract x H.caller base raw h :=
     contract a x H.caller base H start rel h
   rw [ce] at owes ⊢
-  have can : ∃ t r, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ ReplyOK v t b ∧ RecordOK raw h v t r b ∧ a.says.Fits base raw h v t r x ∧
+  have can (stays : a.says.mayEnd = false) : ∃ t r, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧ ReplyOK v t b ∧ RecordOK raw h v t r b ∧ a.says.Fits base raw h v t r x ∧
       ∀ how', Owed E s a.entry how' (a.entry.start base s) a.room v →
         Kept a.outside H.signs how' (a.contract x H.caller base raw h) E a.room v t raw h := by
     have get := fun how' o => one_record (own := raw) (h := h) (s := s) (v := v)
       plans H a x base how' mem (sound a mem) (fair.pick pick) safe eq
-      (fun i hi => grows (err i hi)) o owes
+      (fun i hi => grows (err i hi)) o owes stays
     by_cases call : ∃ how', how' ≠ .last ∧ Owed E s a.entry how' (a.entry.start base s) a.room v
     · obtain ⟨how', ne, o⟩ := call
       obtain ⟨t, r, ret, kept, ok, fit, recd⟩ := get how' o
@@ -275,14 +247,14 @@ theorem together (plans : Plans) : OwnExists := by
       RecordOK raw h v t r b ∧ a.says.Fits base raw h v t r x := by
     rw [eq] at ret
     have came : rel h v t r := ret.2.1
-    exact came k a x pick b eq owed.pc how owed owes
-  refine ⟨⟨?_, fun t r ret => transfer eq (each t r ret).1⟩, ?_⟩
-  · obtain ⟨t, r, ret, ok, recd, fit, kept⟩ := can
+    exact came k a x pick b eq owed.pc from_ how owed owes
+  refine ⟨Answers.of (fun stays => ?_) fun t r ret => transfer eq (each t r ret).1, ?_⟩
+  · obtain ⟨t, r, ret, ok, recd, fit, kept⟩ := can stays
     refine ⟨t, r, ?_⟩
     rw [eq]
     refine ⟨ret, ?_, by cases b <;> first | trivial | exact recd⟩
-    intro j a' y other b' eq' pc how' o _
-    have e : k = j := different distinct pick.get other.get there (owed.pc.symm.trans pc)
+    intro j a' y other b' eq' pc from' how' o _
+    have e : k = j := distinct.same sound pick.get other.get there (owed.pc.symm.trans pc) from_ from'
     subst j
     cases pick.same other
     have eb := Outside.system.inj (eq.symm.trans eq')

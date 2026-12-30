@@ -1,5 +1,6 @@
-import OpenDoor.feed.Memory
-noncomputable section
+module
+public import OpenDoor.feed.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.feed
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Adds the first number of `d` to `used`, 0 if there is none. -/

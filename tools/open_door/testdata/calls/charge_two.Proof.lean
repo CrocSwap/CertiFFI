@@ -1,6 +1,7 @@
-import OpenDoor.charge_two.Memory
-import OpenDoor.restart.Proof
-noncomputable section
+module
+public import OpenDoor.charge_two.Memory
+public import OpenDoor.restart.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.charge_two
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- `more` units more. If the limit is reached, the meter starts again at 0 first. The result is `n` and the units used by then. -/

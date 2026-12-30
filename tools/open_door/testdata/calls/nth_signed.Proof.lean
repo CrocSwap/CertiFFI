@@ -1,5 +1,6 @@
-import OpenDoor.nth_signed.Memory
-noncomputable section
+module
+public import OpenDoor.nth_signed.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.nth_signed
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Element `n`, a number with a sign. 0 if there is none. -/

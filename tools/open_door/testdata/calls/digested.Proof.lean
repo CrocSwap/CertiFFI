@@ -1,8 +1,9 @@
-import OpenDoor.digested.Memory
-import OpenDoor.start.Proof
-import OpenDoor.feed.Proof
-import OpenDoor.digest.Proof
-noncomputable section
+module
+public import OpenDoor.digested.Memory
+public import OpenDoor.start.Proof
+public import OpenDoor.feed.Proof
+public import OpenDoor.digest.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.digested
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The xor of the low halves of `d[0]` (0 if there is none) and of `limit`. -/

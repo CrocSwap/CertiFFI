@@ -7,7 +7,8 @@ import re
 import tempfile
 import unittest
 
-from . import states as ps
+from . import check, paths, states as ps
+from .test_shifted import program, RET
 
 HEAD = "import OpenDoor.f\nnoncomputable section\nnamespace OpenDoor.f.Steps.f\n\n"
 PATHS = HEAD + """namespace path0
@@ -110,6 +111,27 @@ class States(unittest.TestCase):
     def test_two_functions_have_two_tactics(self):
         both = [run(text)[0]["Paths.lean"] for text in (PATHS, PATHS.replace("OpenDoor.f", "OpenDoor.g").replace("Steps.f", "Steps.g"))]
         self.assertEqual([re.findall(r'^macro "(\w+)"', t, re.M) for t in both], [["flat_f"], ["flat_g"]])
+
+    def test_check_takes_what_paths_and_states_write(self):
+        # A whole file of `paths`, not the short text above: with a frame, a branch and a store.
+        words = [0xA9BE7BFD, 0x910003FD, 0xB4000041, 0xF9000040, 0xA8C27BFD, RET]
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "input").write_bytes(program(words))
+            with contextlib.redirect_stdout(io.StringIO()):
+                _, file = paths.write(root / "input", "f", [], root)
+                ps.main(["--function", "f", "--out", d])
+            (root / "OpenDoor" / "f.lean").touch()
+            (file.parent / "Proof.lean").write_text("import OpenDoor.f.Paths\n")
+            (file.parent / "Example.lean").write_text("import OpenDoor.f.Proof\n")
+            text = file.read_text(encoding="utf-8")
+            self.assertIn('macro "flat_f"', text)
+            self.assertIn(file, check.sources(root, "f"))
+            self.assertEqual(text.split("\n")[ps.flat_line(text, "f")][:14], 'macro "flat_f"')
+            self.assertIsNone(ps.flat_line(text, "g"))
+            file.write_text(text.replace("(try simp only [", "(try simp only [OpenDoor.f.mine, ", 1), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "contains `macro`"):
+                check.sources(root, "f")
 
     def test_unknown_forms(self):
         for rhs in ("f t", "⟨a, b, c⟩", "{ t with sp := a, fl := none }", "{ (f t) with fl := none }", "{ t with pc := a }"):

@@ -26,12 +26,12 @@ SIGNED_OFFSETS = {
 UNSIGNED_OFFSETS = {"ldurb": "Ldurb", "ldurh": "Ldurh"}
 # All loads that go through `OffsetRead`.
 OFFSET_LOADS = {**SIGNED_OFFSETS, **UNSIGNED_OFFSETS}
-# Of these, and `ldur` and `ldrhU`: the loads of more than one byte whose rule without alignment is in Walk/LoadAnyAddress.lean.
-LOOSE_LOADS = frozenset({"ldur", "ldrhU", "ldurh", "ldrshU", "ldrswU", "ldursh", "ldursw"})
+# Of these, and `ldur`, `ldrhU` and `ldrhPost`: the loads of more than one byte whose rule without alignment is in Walk/LoadAnyAddress.lean.
+LOOSE_LOADS = frozenset({"ldur", "ldrhPost", "ldrhU", "ldurh", "ldrshU", "ldrswU", "ldursh", "ldursw"})
 # The loads of more than one byte with an index register. Their rule without alignment is in Walk/IndexedAnyAddress.lean.
 LOOSE_INDEXED = frozenset({"ldrReg", "ldrhReg", "ldrshReg", "ldrswReg"})
-# The stores of 4 or 8 bytes. Their rule without alignment is in Walk/StoreAnyAddress.lean.
-LOOSE_STORES = frozenset({"strU", "stur"})
+# The stores of 2, 4 or 8 bytes with a constant offset. Their rule without alignment is in Walk/StoreAnyAddress.lean.
+LOOSE_STORES = frozenset({"strU", "stur", "strhU", "sturh"})
 REGISTER_BRANCH_TAGS = frozenset({"cbz", "cbnz", "tbz", "tbnz"})
 CONDITIONAL_TAGS = REGISTER_BRANCH_TAGS | {"condBranch"}
 BLOCK_END_TAGS = CONDITIONAL_TAGS | {"jump"}

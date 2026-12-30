@@ -37,20 +37,27 @@ def parts(source, program, names, flags=SMALL):
 
 # program: the commands that build it, as the head of its C file or its page says
 BUILDS = {
-    **{f"{n}.elf": f"gcc {FIXED} {n}.c -o {n}.elf" for n in ("bigger", "clear", "count", "examples", "memory", "next4", "wide", "fill4", "publish")},
+    **{f"{n}.elf": f"gcc {FIXED} {n}.c -o {n}.elf" for n in ("bigger", "clear", "count", "examples", "memory", "next4", "wide", "fill4", "publish", "node_new", "node_must", "has")},
     **{f"{n}.elf": f"gcc {BARE} {n}.c -o {n}.elf" for n in ("array", "hand", "log")}, **{f"{n}.elf": f"gcc {ANY} {n}.c -o {n}.elf" for n in ("down", "given")},
     "guard.elf": f"gcc -fstack-protector-strong {FIXED} guard.c -o guard.elf", "one.elf": "gcc -O2 -fno-stack-protector -static -no-pie one.c -o one.elf",
     "nums.elf": "gcc -O2 -static -no-pie -fno-pie -nostdlib -fno-stack-protector -mbranch-protection=none -Wl,-Ttext-segment=0x10000000 nums.c tab.c -o nums.elf",
     "signed.elf": f"gcc {FRAMES} -static -no-pie -Wl,-Ttext-segment=0x10000000 signed.c -o signed.elf", "unset.elf": f"gcc {FRAMES} unset.c -o unset.elf",
     "hexdigit.so": "gcc -O2 -shared -fPIC -mbranch-protection=none -fno-stack-protector -Wl,--build-id=none hexdigit.c -o hexdigit.so", "keep.so": "gcc -O2 -shared -fPIC keep.c -o keep.so",
+    "resize.elf": "F='-O2 -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-tree-vectorize -fno-stack-protector -fPIE -fvisibility=hidden -mbranch-protection=none -fno-optimize-sibling-calls'; "
+                  "gcc $F -DSTART -c resize.c -o START.o; gcc $F -DRESIZE -c resize.c -o RESIZE.o; gcc -static-pie -nostdlib -Wl,--build-id=none -o resize.elf START.o RESIZE.o",
+    "swap_at.so": "gcc -O2 -fPIC -shared -nostdlib -Wl,-z,now swap_at.c -o swap_at.so", "read6.so": "gcc -O2 -fPIC -shared -nostdlib -Wl,-z,now read6.c -o read6.so", "clear2.so": "gcc -O2 -fPIC -shared -nostdlib -Wl,-z,now clear2.c -o clear2.so", "view_at.so": "gcc -O2 -fPIC -shared -nostdlib -Wl,-z,now view_at.c -o view_at.so", "take4.so": "gcc -O2 -fPIC -shared -nostdlib -Wl,-z,now take4.c -o take4.so",
+    "cell.so": "gcc -O2 -fPIC -shared -nostdlib -Wl,-z,now -Wl,--build-id=none cell.c -o cell.so",
+    "choose.elf": "gcc -O2 -static -no-pie -fno-stack-protector -mbranch-protection=none -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 choose.c -o choose.elf",
     "libswitch.so": "gcc -O2 --param case-values-threshold=4 -fPIC -shared -mbranch-protection=none -fno-stack-protector -Wl,--build-id=none,-z,relro,-z,now switch.c -o libswitch.so",
+    "priced.elf": "gcc -O2 -static -no-pie -nostdlib -fno-stack-protector -mbranch-protection=none -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 priced.c -o priced.elf",
     "soft": "gcc -O2 -fPIE -pie -Wl,-z,now -fno-stack-protector -mbranch-protection=none -o soft soft.c", "digits.elf": "gcc -O2 -static -no-pie -fno-stack-protector digits.c -o digits.elf",
     "put.elf": parts("library.c", "put.elf", "START_PUT PUT COPY"), "fill.elf": parts("library.c", "fill.elf", "START_FILL FILL SET"),
     "text_size.elf": parts("library.c", "text_size.elf", "START_TEXT TEXT LENGTH"), "heap.elf": parts("heap.c", "heap.elf", "START COPY_TEXT DROP_PAIR LIBRARY", SMALL + " -fno-optimize-sibling-calls"),
+    "enlarge.elf": parts("enlarge.c", "enlarge.elf", "START BOX HELPERS", SMALL + " -fno-optimize-sibling-calls"),
     "bytefar.elf": "gcc -O2 -fstack-protector-strong -S guard.c -o bytefar.s; sed -i -e '0,/cmp\\tx1, 9/s//cmp\\tx1, 10/' -e 's/bytesum/bytefar/g' bytefar.s; "
                    "gcc -static -no-pie -Wl,-Ttext-segment=0x10000000 bytefar.s -o bytefar.elf",
     "steps.elf": "gcc -O2 -static -no-pie -mbranch-protection=none steps.c -o steps.elf"}
-# folder below examples/: (program, options for listing, paths and memory, options for check, called functions with files of their own, how check ends; None: the page has no check)
+# folder below examples/: (program, options for listing, paths and memory, options for check, called functions with files of their own, each with its options for paths, how check ends; None: the page has no check)
 RUNS = {
     **{n: ("examples.elf", "", "", (), "checked") for n in ("total", "sum_ab", "set_b", "draw")}, **{n: ("hand.elf", "", "", (), "checked") for n in ("ahead", "touch")},
     "mark": ("memory.elf", "", "", (), "checked"), "read32": ("memory.elf", "--any-address 0", "--any-address 0", (), "checked"), "sum": ("array.elf", "", "", (), "checked"),
@@ -61,17 +68,22 @@ RUNS = {
     "clear8": ("clear.elf", "", "--result none", (), "checked"), "next4": ("next4.elf", "", "--result none", (), "checked"), "bigger": ("bigger.elf", "", "--result integer", (), "checked"),
     "zero_count": ("count.elf", "", "", (), "checked"), "reset_count": ("count.elf", "--callee zero_count", "--callee zero_count", ("zero_count",), "checked"),
     "put": ("put.elf", "--cut 4", "--library memcpy", (), "conditional"), "fill": ("fill.elf", "--cut 4", "--library memset", (), "conditional"),
-    "text_size": ("text_size.elf", "--cut 3", "--joint --library strlen", (), "conditional"),
+    "text_size": ("text_size.elf", "--cut 3", "--joint --library strlen", (), "conditional"), "priced": ("priced.elf", "--assumed rate", "--joint --assumed rate", (), "conditional"),
     "copy_text": ("heap.elf", "--cut 5 --cut 8 --cut 13", "--joint --library strlen --library malloc --library memcpy", (), "conditional"),
     "drop_pair": ("heap.elf", "--cut 5 --cut 7", "--joint --library free", (), "conditional"),
     "soft": ("soft", "--library __errno_location --assumed step", "--joint --library __errno_location --assumed step", (), "conditional"),
-    "down": ("down.elf", "--cut 4 --cut 5", "--joint", (), "checked"), "given": ("given.elf", "", "--joint --callee twice", ("twice",), "checked"),
+    "has": ("has.elf", "--cut 4", "--joint", (), "checked"), "down": ("down.elf", "--cut 4 --cut 5", "--joint", (), "checked"), "given": ("given.elf", "", "--joint --callee twice", ("twice",), "checked"),
+    "choose": ("choose.elf", "--cut 2", "--joint --callee note --result integer --variable last", ("note",), "checked"),
+    "enlarge": ("enlarge.elf", "--assumed grow", "--joint --assumed grow --result integer", (), "conditional"),
+    "node_must": ("node_must.elf", "--cut 5", "--joint --assumed xmalloc --result pointer", (), "conditional"),
+    "node_new": ("node_new.elf", "--cut 5", "--joint --callee fresh --library malloc --result pointer", ("fresh --cut 2",), "conditional"),
     "combine": ("libswitch.so", "--constant tab=0x56c:6", "--joint --constant tab=0x56c:6", (), "checked"), "keep": ("keep.so", "", "--joint", (), "conditional"),
-    "ask": ("keep.so", "", "--joint", (), "conditional"), "fill4": ("fill4.elf", "", "--result none", (), "checked"), "publish": ("publish.elf", "", "", (), "checked"),
+    "ask": ("keep.so", "", "--joint", (), "conditional"), "swap_at": ("swap_at.so", "", "--joint", (), "checked"), "resize": ("resize.elf", "--cut 10 --cut 15 --cut 25", "--joint", (), "conditional"),
+    "read6": ("read6.so", "--any-address 0 --any-address 1", "--joint --any-address 0 --any-address 1", (), "checked"), "clear2": ("clear2.so", "--any-address 0", "--joint --any-address 0", (), "checked"), "view_at": ("view_at.so", "", "--joint", (), "checked"), "take4": ("take4.so", "--any-address 0 --any-address 1 --any-address 2", "--joint --any-address 0 --any-address 1 --any-address 2", (), "checked"), "cell": ("cell.so", "--variable do_malloc", "--joint --variable do_malloc", (), "conditional"), "fill4": ("fill4.elf", "", "--result none", (), "checked"), "publish": ("publish.elf", "", "", (), "checked"),
     "digits": ("digits.elf", "--cut 4 --cut 16", "", (), None), "bytefar": ("bytefar.elf", "--never __stack_chk_fail --cut 10 --cut 18 --cut 30", "", (), None)}
 # Files that are only compiled. name: (files or folders below docs/by-hand, functions of steps.elf with their cuts, examples whose files they import)
 PAGES = {
-    "lists": (("examples/OpenDoor",), {}, ()), "lemmas": (("Every.lean", "TableValues.lean", "Values.lean", "Words.lean"), {}, ()), "interrupted": (("Interrupted.lean",), {}, ("draw",)),
+    "lists": (("examples/OpenDoor",), {}, ()), "lemmas": (("Every.lean", "TableValues.lean", "Values.lean", "Words.lean"), {}, ()), "interrupted": (("Interrupted.lean",), {}, ("draw",)), "border": (("Border.lean",), {}, ("clear2",)),
     "steps": (("steps/Kinds.lean", "steps/Plain.lean", "steps/Whole.lean"), {"five": "--cut 1 --cut 2", "pick5": "--cut 1 --cut 2 --cut 3 --cut 4", "keep5": "--cut 1 --cut 2"}, ())}
 # Files that this command does not run, and what does.
 ELSEWHERE = {"examples/power/power.lean": "tools/matrix with --by-hand; it writes into the checkout"}
@@ -93,6 +105,7 @@ def table_faults(docs=None):
     files = lean_files(docs)
     out = [f"docs: {f} stands in {len(job_of(f))} rows of tools/open_door/handbook.py, not in one" for f in files if len(job_of(f)) != 1]
     out += [f"row {n}: no Lean file belongs to it" for n in [*RUNS, *PAGES, *ELSEWHERE] if not any(n in job_of(f) for f in files)]
+    out += [f"row {n}: {c.split()[0]} has a row of its own, so its options here are not read" for n, row in RUNS.items() for c in row[3] if len(c.split()) > 1 and c.split()[0] in RUNS]
     return out + [f"row {n}: nobody builds {row[0]}" for n, row in RUNS.items() if row[0] not in BUILDS]
 
 
@@ -155,7 +168,7 @@ class Run:
         """The files that the tools write: listing, paths, and the memory. If `paths` names more places for a cut, it gets them."""
         given, cuts = shlex.split(options), []
         base = ["--elf", elf, "--function", function]
-        listed = [x for flag, value in zip(given, given[1:]) if flag in ("--constant", "--any-address") for x in (flag, value)]
+        listed = [x for flag, value in zip(given, given[1:]) if flag in ("--constant", "--any-address", "--variable") for x in (flag, value)]
         if self.tool(log, "listing", *base, *listed, "--out", work)[0]:
             raise Red(f"listing of {function} failed")
         while True:
@@ -171,11 +184,11 @@ class Run:
 
     def example(self, name, work, log):
         elf, options, _, callees, _ = RUNS[name]
-        for fn in callees:                                          # Its files come from its own row, if it has one.
+        for fn, _, cuts in (c.partition(' ') for c in callees):         # Its files come from its own row, if it has one.
             if fn in RUNS:
                 self.example(fn, work, log)
             else:
-                self.written(work, log, self.program(elf), fn, "")
+                self.written(work, log, self.program(elf), fn, cuts)
         memory = EXAMPLES / name / f"{name}.mem"
         self.written(work, log, self.program(elf), name, options, memory if memory.exists() else None)
         (work / "OpenDoor" / name).mkdir(parents=True, exist_ok=True)

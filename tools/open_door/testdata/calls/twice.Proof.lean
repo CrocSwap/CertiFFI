@@ -1,6 +1,7 @@
-import OpenDoor.twice.Memory
-import OpenDoor.first.Proof
-noncomputable section
+module
+public import OpenDoor.twice.Memory
+public import OpenDoor.first.Proof
+@[expose] public noncomputable section
 namespace OpenDoor.twice
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Twice what `first` says. -/

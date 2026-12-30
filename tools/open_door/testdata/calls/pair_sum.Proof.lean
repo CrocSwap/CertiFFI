@@ -1,5 +1,6 @@
-import OpenDoor.pair_sum.Memory
-noncomputable section
+module
+public import OpenDoor.pair_sum.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.pair_sum
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- The sum of the two numbers. -/

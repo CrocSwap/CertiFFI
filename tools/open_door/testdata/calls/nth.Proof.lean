@@ -1,5 +1,6 @@
-import OpenDoor.nth.Memory
-noncomputable section
+module
+public import OpenDoor.nth.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.nth
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 /-- Element `n`, 0 if there is none. -/

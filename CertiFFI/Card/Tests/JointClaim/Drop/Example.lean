@@ -115,9 +115,7 @@ theorem apart : Through.Apart 0x80030000#64 [code base] := by
   intro f mem
   cases List.mem_singleton.mp mem
   exact (by decide +kernel : (0x80030000#64).toNat + 4 ≤ (Layout.pc (code base).pc (code base).text 0).toNat ∨ (Layout.pc (code base).pc (code base).text 0).toNat + 4 * (code base).text.count ≤ (0x80030000#64).toNat)
-theorem distinct : header.Distinct base first := by
-  show (([arg 64 first 1]).filter fun p => decide (p ≠ 0#64)).Nodup
-  rw [target]; decide
+theorem distinct : header.Distinct base first := List.pairwise_singleton _ _
 /-- The memory that `own_exists` gives: it begins like `begin_`, and in it `release` keeps what is assumed. -/
 structure Fits (own : Own) : Prop where
   errno : own.errno = 0x100000040#64

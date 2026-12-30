@@ -6,7 +6,8 @@
 DIR is the folder that `paths` wrote to. At the end of DIR/OpenDoor/NAME/Paths.lean it adds, for each state of each path,
 one lemma for the stack pointer, and one for memory, registers and flags where the step leaves them alone. The tactic
 `flat_NAME` rewrites with all of them. Then Lean doesn't have to compare two whole states. Each function has its own tactic,
-so that a proof can import the files of a callee. Run it again after `paths`; twice is the same as once. It replaces
+so that a proof can import the files of a callee. `check` lets the line with the tactic through as long as you leave this part as
+it is. Run the command again after `paths`; twice is the same as once. It replaces
 everything behind its own heading: write nothing below that line. A state in a form that it does not know is named and left
 out. If Lean refuses a lemma, run `paths` again and go on without this command.
 
@@ -90,12 +91,18 @@ def lemmas(text):
     return body, names, left
 
 
+def namespace(text):
+    """The last namespace OpenDoor... in front of the first path, or None. The names of the lemmas and of the tactic come from it."""
+    first = PATH.search(text)
+    return (re.findall(r"^namespace (OpenDoor\.\S+)$", text[:first.start()], re.M)[-1:] or [None])[0] if first else None
+
+
 def written(text):
     """The text behind the imports, the number of lemmas and the states left out."""
     body, names, left = lemmas(text)
     if not any(names.values()):
         raise SystemExit("ERROR: no path with a state in this file")
-    space, = re.findall(r"^namespace (OpenDoor\.\S+)$", text[:PATH.search(text).start()], re.M)[-1:] or [None]
+    space = namespace(text)
     if space is None:
         raise SystemExit("ERROR: no namespace OpenDoor... before the first path")
     groups = [[*some, "base31"] for some in names.values() if some]
@@ -105,6 +112,20 @@ def written(text):
                       "theorem base31 (g : Vector (BitVec 64) 31) (sp : BitVec 64) : baseOf g sp 31 = sp := rfl", f"end {space}",
                       "/-- Writes the parts of a state of a path as those of the state before the path. -/",
                       f'macro "flat_{space.split(".")[1]}" : tactic => `(tactic| ({tactic}))', "end", ""]), sum(map(len, names.values())), left
+
+
+def flat_line(text, name):
+    """The number of the line with the tactic `flat_NAME` in `text`, a whole Paths.lean, or None. For `check`, which refuses every other macro.
+    Only if everything behind the heading is, letter by letter, what this command writes for the text in front of it, for the function `name`. So nothing
+    but the names of its own lemmas can stand in the line, and nothing can stand behind it that adds to it."""
+    head, mark, tail = text.partition(MARK)
+    if not mark or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or namespace(head) != f"OpenDoor.{name}.Steps.{name}":
+        return None
+    try:
+        new, _, _ = written(head)
+    except SystemExit:          # No state, so no lemma and no tactic.
+        return None
+    return (head + mark + new).count("\n") - 2 if tail == new else None
 
 
 def main(argv=None):

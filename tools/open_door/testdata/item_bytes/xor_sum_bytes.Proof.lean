@@ -1,5 +1,6 @@
-import OpenDoor.xor_sum_bytes.Memory
-noncomputable section
+module
+public import OpenDoor.xor_sum_bytes.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.xor_sum_bytes
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Walk.Region IsaWitness.Std
 

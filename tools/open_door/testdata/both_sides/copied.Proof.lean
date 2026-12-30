@@ -1,5 +1,6 @@
-import OpenDoor.copied.Memory
-noncomputable section
+module
+public import OpenDoor.copied.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.copied
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- Writes `o.used` with the first element of `v` (or 0 if `v` is NULL or empty) and `o.limit := 1`. -/

@@ -4,7 +4,7 @@ public import CertiFFI.Card.Walk.LoadAnyAddress
 public import CertiFFI.Card.Walk.OpStepIndexed
 
 /-! Loads of 2, 4 or 8 bytes with an index register, at an address that need not be a multiple of their size: `LDR`, `LDRH`, `LDRSH` and `LDRSW`.
-As in LoadAnyAddress.lean, every byte must lie in ordinary memory; alignment checking is off (`Env.Safe`). -/
+As in LoadAnyAddress.lean, every byte must lie in ordinary memory; alignment checking is off (part of `At`, the state of the processor). -/
 
 section
 open IsaWitness.Release.Export.KitLdpPost (baseVal_see)

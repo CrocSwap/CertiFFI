@@ -1,5 +1,6 @@
-import OpenDoor.get_first_nn.Memory
-noncomputable section
+module
+public import OpenDoor.get_first_nn.Memory
+@[expose] public noncomputable section
 namespace OpenDoor.get_first_nn
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 /-- First element of the vector, or 0 if empty. -/
