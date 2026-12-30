@@ -22,6 +22,8 @@ FIELDS = {"arrays": "[⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩]", "inputs": "
 HEAD = """import CertiFFI.Card.Entry.CallSafety.LibraryDescribed
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedLock
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedPrint
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribedErase
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribedCopy
 import OpenDoor.w
 noncomputable section
 namespace OpenDoor.trials
@@ -45,6 +47,8 @@ SAYS, MODEL, ANSWER = LIB + "strtodSays", LIB + "strtodModel", LIB + "strtodAnsw
 CLOCK, CLOCK_SAYS, TIME = LIB + "clockGettimeModel", LIB + "clockGettimeSays", "BitVec 64 × BitVec 64"
 LOCK, UNLOCK = LIB + "mutexLock", LIB + "mutexUnlock"
 PRINT, PUT = LIB + "fprintfChk", LIB + "fputc"
+ERASE = LIB + "explicitBzeroChk"
+COPY = LIB + "memcpyChk"
 ANY = "(fun _ _ _ => True)"
 SYSTEM, ERRNO = {"outside": ".system .none"}, {"errno": "true"}         # `errno`: of the header, for a description that tells the value.
 
@@ -114,6 +118,18 @@ def cases():
         "write_takes_all": ("write", one("fun _ => ((fun _ m out => out.result = BitVec.ofNat 64 m.arrays.1.length), ())", "Unit", f"{LIB}writeSays", SYSTEM), False, False),
         "write_and_more": ("write", one(f"fun _ => ((fun c m out => {LIB}writeModel c m out ∧ out.result ≠ 0#64), ())", "Unit", f"{LIB}writeSays", SYSTEM), False, False),
         "write_quiet": ("write", one(f"fun _ => ({LIB}writeModel, ())", "Unit", f"{LIB}writeSays"), False, False),
+        # The one that erases: no system call. Reviewed only with all that the caller owes and with the library's own model.
+        "erase": ("__explicit_bzero_chk", one(f"fun _ => ({ERASE}Model, ())", "Unit", f"{ERASE}Says"), True, False),
+        "erase_with_system_calls": ("__explicit_bzero_chk", one(f"fun _ => ({ERASE}Model, ())", "Unit", f"{ERASE}Says", SYSTEM), False, False),
+        "erase_owes_nothing_about_the_room": ("__explicit_bzero_chk", one(f"fun _ => ({ERASE}Model, ())", "Unit", f"{{ {ERASE}Says with allowed := fun c _ => c.x 0 ≠ 0#64 }}"), False, False),
+        "erase_other_bytes": ("__explicit_bzero_chk", one("fun _ => ((fun _ m out => out.fresh = [] ∧ out.left.arrays.1 = List.replicate m.arrays.1.length 255#8), ())", "Unit", f"{ERASE}Says"), False, False),
+        "erase_by_another_name": ("explicit_bzero", one(f"fun _ => ({ERASE}Model, ())", "Unit", f"{ERASE}Says"), False, False),
+        # The one that copies: no system call. Reviewed only with all that the caller owes and with the library's own model.
+        "copy": ("__memcpy_chk", one(f"fun _ => ({COPY}Model, ())", "Unit", f"{COPY}Says"), True, False),
+        "copy_with_system_calls": ("__memcpy_chk", one(f"fun _ => ({COPY}Model, ())", "Unit", f"{COPY}Says", SYSTEM), False, False),
+        "copy_owes_nothing_about_the_room": ("__memcpy_chk", one(f"fun _ => ({COPY}Model, ())", "Unit", f"{{ {COPY}Says with allowed := fun c m => c.x 0 ≠ 0#64 ∧ c.x 1 ≠ 0#64 ∧ m.arrays.1.length = m.arrays.2.1.length }}"), False, False),
+        "copy_other_answer": ("__memcpy_chk", one("fun _ => ((fun c m out => out.fresh = [] ∧ out.result = c.x 1 ∧ out.left.arrays.1 = m.arrays.2.1), ())", "Unit", f"{COPY}Says"), False, False),
+        "copy_by_another_name": ("memcpy", one(f"fun _ => ({COPY}Model, ())", "Unit", f"{COPY}Says"), False, False),
         "setpriority_changed_field": ("setpriority", one(f"fun _ => ({LIB}setpriorityKeepsErrnoModel, ())", "Unit", f"{{ {LIB}setpriorityKeepsErrnoSays with inputs := [⟨0, 0, 32, []⟩, ⟨1, 0, 32, []⟩] }}", SYSTEM | ERRNO), False, False),
         "description_of_another": ("setpriority", one(f"fun _ => ({LIB}getpriorityKeepsErrnoModel, ())", "Unit", f"{LIB}getpriorityKeepsErrnoSays", SYSTEM | ERRNO), False, False),
         # The clock: a time is a pair, so both its numbers must be free, each by itself.

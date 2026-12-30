@@ -1760,6 +1760,16 @@ def area_lines(found):
     return [*lines, "  Say it in your answer, too."]
 
 
+def count_lines(found, limits=()):
+    """The lines on arrays whose length is counted with all 64 bits of registers, a list. `found`: for each such array its name in words and the registers. `limits`: the same for texts of which a register gives only the greatest length."""
+    if found == "unknown":
+        return ["LENGTH: this check could not read with which registers the statement counts its arrays. Where it takes all 64 bits of a register and the C type is shorter, such as int, a caller may leave anything in the upper half, and then the statement says nothing about that call."]
+    return [f"{what[0].upper() + what[1:]}: its length is counted with all 64 bits of {listed([f'x{r}' for r in dict.fromkeys(registers)])}. If the C type is shorter, such as int, a caller may leave anything in the upper half, and then the statement says nothing about that call."
+            for what, registers in found or () if registers] + [
+            f"{what[0].upper() + what[1:]}: its greatest length is counted with all 64 bits of {listed([f'x{r}' for r in dict.fromkeys(registers)])}. If the C type is shorter, such as int, a caller may leave anything in the upper half. Then the statement takes the whole number as the limit, and covers that call only if an end mark comes before it, or if the memory really is that long."
+            for what, registers in limits or () if registers]
+
+
 def null_lines(found):
     """The line on pointers that must not be NULL, a list, empty if there are none. `found`: `not_null` of what judge.lean says about conditions."""
     if not found:
@@ -1793,7 +1803,7 @@ def leave_out_lines(found, guarded=False, joint=False, errno=False):
     `guarded`: the claim is Memory.CertifiedGuarded, whose conditions get the argument registers and not the whole state."""
     named = {"allowed": "", "inputs": "limits for bits of the argument registers: ", "fields": "limits for fields that the caller gives: "}
     parts = [(lead + found[key]).replace("\n", "\n  ") for key, lead in named.items() if found.get(key)]
-    apart = null_lines(found.get("not_null")) + area_lines(found.get("areas"))
+    apart = null_lines(found.get("not_null")) + area_lines(found.get("areas")) + count_lines(found.get("counts"), found.get("limits"))
     if not parts:
         return "".join("\n" + line for line in apart)
     several = len(parts) > 1

@@ -26,6 +26,13 @@ def judge(command, folder, name, address, words, widths, callees=(), *more, **op
         return check.judge(command, folder, name, address, words, widths, callees, *more, alone=alone, **options)
 
 
+def last_line(asked, every, bad):
+    """How a set of trials ends. If only some were asked for, the line says how many of how many, and never that all are as expected. `asked`: their names, or none for all."""
+    if asked and set(asked) != set(every):
+        return f"END OF A PART: asked {len(set(asked))} of {len(every)} trials, {bad} BAD"
+    return "END: " + ("all as expected" if not bad else f"{bad} BAD")
+
+
 def compile_there(command, folder, names):
     """Compile the finished files of these functions in `folder` itself, the called ones first. `check` leaves nothing there, and some trials change only one file of them."""
     for name in names:

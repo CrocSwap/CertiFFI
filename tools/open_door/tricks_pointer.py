@@ -124,6 +124,7 @@ def behind_variables(sites):
         "free_as_the_last": (stated(last, models="fun _ => ((), any, (), ())"), rf"^accepted: .*contracts \[\({one}, malloc\), \({two}, free\)\]"),
         "free_as_the_last_called": (stated(last | {"third": last["third"] | {"calls": f"[{sites['third']:#x}]", "jumps": "[]"}}, models="fun _ => ((), any, (), ())"), rf"gives {two} the calls .* the compared code has not a call \(`blr`\)"),
         "another_contract": (stated({"first": {"outside": ".quiet", "says": ".library .strlen"}}), rf"gives {one} another contract of the library\. {only}"),
+        "realloc": (stated({"first": {"outside": ".system (.moves 0 (.reg 1))", "says": ".library .realloc"}}), rf"gives {one} another contract of the library\. {only}"),
         "described": (stated({"first": {"outside": ".quiet", "says": ".described says_NAME"}}, models="fun _ => (any, (), any, ())"), rf"gives {one} a description of the author's own\. {only}"),
         "own_allocator": (stated({"first": own}), rf"says that {one} is an allocator of the program's own\. {only}"),
         "own_allocator_beside": (stated({"third": own}, models="fun _ => ((), (), (), ())"), rf"is an allocator of the program's own, and {one} belongs to the C library"),

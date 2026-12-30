@@ -128,7 +128,7 @@ def main():
         right = bool(re.search(wanted, said))
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}, {trick}: {said[:420]}", flush=True)
-    print("END: " + ("all as expected" if not bad else f"{bad} BAD"))
+    print(tricks_common.last_line(opts.trick, every, bad))
     return int(bad > 0)
 
 

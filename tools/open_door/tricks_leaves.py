@@ -77,7 +77,8 @@ run_meta do
     bad = 0
     for name, (_, wanted) in CASES.items():
         got = {key: part for key, part in said[name].items() if key not in ("areas", "not_null")}       # tricks_areas.py looks at these.
-        right = set(got) == set(wanted) and all(part in got[key] for key, part in wanted.items())
+        # No statement here counts a length: the judge must give both lists of such lengths, and they must be empty.
+        right = set(got) == {*wanted, "counts", "limits"} and got["counts"] == got["limits"] == [] and all(part in got[key] for key, part in wanted.items())
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}: {got}")
     print(f"{len(CASES) - bad} of {len(CASES)} as expected")

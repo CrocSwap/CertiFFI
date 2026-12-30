@@ -49,8 +49,14 @@ of the [guide](MATRIX.md) and refused a wrong model of it. We have not tried AMD
 - **Git**, **`curl`** and **Python 3.12 or later**.
 - **Compilers and binary tools:** `build-essential`, `clang`, GNU binutils and `dpkg-dev` on Ubuntu.
   On an x86-64 computer also `binutils-aarch64-linux-gnu`.
-- **16 GB of memory** and **about 40 GB of disk**, including Lean, the other two projects and downloaded inputs. Many
-  cores at once need more memory: with 48 the build used up to about 80 GB.
+  On a fresh Ubuntu 24.04:
+  ```sh
+  sudo apt-get update
+  sudo apt-get install -y git curl python3 build-essential clang binutils dpkg-dev
+  ```
+- **16 GB of memory** and **about 45 GB of disk**, including Lean, the other two projects, downloaded inputs, and all
+  of IsaWitness compiled for the checks (about 3 GB). Many cores at once need more memory: with 48 the build used up to
+  about 80 GB, with 32 (Neoverse-V2) up to about 60 GB.
 
 The [`Dockerfile`](../Dockerfile) sets this up on Ubuntu 24.04. A container shares its host's kernel and processor, so
 [the first section](#read-this-first) applies to it, too. On an x86-64 computer the image lacks
@@ -77,8 +83,13 @@ lake build
 ```
 
 The last command, `lake build`, takes about an hour: in four runs on rented Arm servers with 16 cores (Neoverse-V2) and
-61 GB of memory it took 65 to 67 minutes. If you are an AI agent, start it in the background and wait with one long
-command. Looking every few minutes costs you more than it tells you.
+61 GB of memory it took 65 to 67 minutes. With 32 cores of the same kind it took 47 and 51 minutes. If you are an AI
+agent, start it in the background and wait with one long command. Looking every few minutes costs you more than it
+tells you.
+
+It prints about 21,500 warnings. Nearly all of them are hints of Lean on style, on names that are used in two places,
+or on old names. None of them says `sorry`, Lean's word for a gap in a proof. The build is good if the last line says
+"Build completed successfully".
 
 **After every update of the checkout,** for example with `git pull`, run the last four commands again before you use
 the tools. Until then a result can rest on old compiled parts of the library, even if the message names the new
@@ -107,16 +118,36 @@ git config --global url."/path/to/local/OSWitness".insteadOf "https://github.com
 
 ## Checking
 
-After building:
+After building, compile the rest of IsaWitness, too: `lake build` makes only what CertiFFI uses, and nine checks need
+all of it (about 5 minutes with 32 cores, and about 3 GB of disk):
 
 ```sh
+lake build @IsaWitness
 python3 tools/gates.py
 ```
 
-This confirms, among other things, that no extra axioms or shortcuts appear, that every claim matches what was proved,
-that every assumption is recorded, and that generated files match their source binaries. If an input is missing, a check
-fails instead of being skipped. Add `--no-semantic` for a quicker check that doesn't need a build. We run these checks
-on our GB10 and have not tried all of them on another computer.
+If all are OK, or all but `C-constraint`, this confirms, among other things, that no extra axioms or shortcuts appear,
+that every claim matches what was proved, that every assumption is recorded, and that generated files match their
+source binaries.
+
+Each of the 27 checks ends with OK, NOT RUN or FAILED. **On a computer that isn't a GB10 the best result is "26 OK, 0
+failed, 1 not run", with exit code 3.** The one is `C-constraint`: one part of it needs the kernel of our own computer.
+That says nothing against your build. On a GB10 of your own with another kernel than ours, or on Arm if the script
+can't tell which cores it has, `C-constraint` says FAILED instead, and the exit code is 1. If it has just two findings,
+one that begins with `VDSO:` and one that names `registry.py` and ends with `kernel text drift`, they come from the
+kernel, not from your build. We have not tried these checks on x86-64.
+
+Only OK says something about your copy, and "ran only in part" names what is left out. NOT RUN means that something the
+check needs isn't there; the lines below it say what, and how to get it. If you leave out `lake build @IsaWitness`,
+nine more checks are NOT RUN. FAILED means that a check found something wrong, or that a program or a file it needs,
+such as git, objdump or a downloaded input, is missing. If git, binutils, lake, a package or the downloaded files are
+missing altogether, the first lines say so, with the word MISSING.
+
+The exit code is 0 if all checks ran and are OK, 1 if at least one failed (also if others did not run), 2 for wrong
+arguments, and 3 if none failed, but some did not run. Add `--no-semantic` for a quicker check that doesn't need a
+build. Four checks are then left out, and others run only in part; the last line says how many. One of the four is
+`G-exec`, which looks for extra axioms and for `sorry`: so the quicker check does not tell you whether there are any.
+The exit code doesn't show this: checks that `--no-semantic` leaves out don't change it.
 
 ## Finding your way around
 

@@ -1,0 +1,31 @@
+In short: yes, if `__explicit_bzero_chk` of the C library does what is described below. Then all 40 bytes of the struct are 0 afterwards. Copies of the key in other places are not covered.
+
+**CONDITIONAL on __explicit_bzero_chk.** `session_end` erases a key by a call of `explicit_bzero`. gcc turns this into a call of `__explicit_bzero_chk` in the C library, at 0x1000b980. Nobody has proved what its code does. The theorem assumes it. If the assumption is false for the call that `session_end` makes, the theorem says nothing about that call of `session_end`.
+
+You asked: "Prove that session_end erases the whole key and marks the session as closed."
+
+I wrote the statement myself, with the joint claim of the library, `CertifiedJoint`. Nobody else has compared the Lean text with your request. Please do.
+
+**Proved in Lean.** From the first instruction there is a run to the return address, and at its end all 40 bytes of the struct at x0 are 0: the 32 bytes of `key`, and `open`. It doesn't matter what stood there before. In this program 0 in `open` means closed. I read that in the C text; Lean knows nothing of it.
+
+The theorem says that there is such a run without an interruption. It does not say that every run goes this way. A call that an interrupt, a page fault or a signal stops is not covered. The number of steps is not told, so nothing is said about how long it takes. The theorem does not tell whether, how often or with which arguments `__explicit_bzero_chk` is called.
+
+**What it does not say about the key: that no copy is left.** Copies of the old bytes can stay elsewhere in memory, in registers, also in the vector registers, or on the stack. The theorem speaks only of the 40 bytes of this struct.
+
+**Proved for each call of __explicit_bzero_chk.** The pointer is not NULL, the bytes to be erased are there and may be written, and their number is not larger than the third argument, the size that the compiler knows for the target. Here gcc knows none and passes 2^64 - 1. For a number that is larger, the real function ends the program. This holds for every such call that the function makes; how many there are the theorem does not tell.
+
+**What is assumed about __explicit_bzero_chk.** The description is the library's reviewed one, `explicitBzeroChkSays` in LibraryDescribedErase.lean. Reviewed means that a second AI agent has read it, against the machine code of `libc.so.6` of glibc 2.39 of Ubuntu for AArch64, not against the code in this file. This program has the same version linked into it. There `__explicit_bzero_chk` uses one of six forms of `memset`; which one depends on the processor. One of the six has been read line by line, the generic one. The other five have not been read, and I have not looked which one your processor uses. Nobody has proved that the code keeps the description, and for another library nobody has read it. It says: the function comes back to the instruction behind the call, makes no system call, and leaves 0 in as many bytes from x0 on as x1 says. It may change the C library's own memory, for example `errno`. x19 to x29, the stack pointer and the lower halves of v8 to v15 come back as before. Below the stack pointer of its call it changes at most 256 bytes. I chose the number 256; a smaller one assumes more. In one run with 32 bytes the real function used 16.
+
+**What the caller must supply.** x0 is not NULL and a multiple of 8. The 40 bytes from there on are present and can be written. The stack pointer is a multiple of 16, and the 288 bytes below it are free to use: 32 for `session_end` and 256 for `__explicit_bzero_chk`. They share no byte with the struct, and both lie outside the C library's own memory and end at or below 2^55. The code is in memory at its address with exactly the bytes named below. During the call no other thread, process, signal handler or device changes this memory. A call during which a signal handler of the program runs and changes memory, `errno` too, is not covered. The return address is in x30, is below 2^55 and lies outside the code.
+
+**Afterwards.** x19 to x30 and the stack pointer are as before, and all memory below 2^55 outside the struct, the 288 bytes below the stack pointer and the C library's own memory. Nothing is said about `errno`, x0 to x18, the flags, FPCR and FPSR, and the vector registers, except the lower halves of v8 to v15. If another thread changes other memory meanwhile, "as before" means only that this function did not change it. That is how to read the result; it is not proved.
+
+**How the values are read.** The struct has 40 bytes: `key` at 0, 32 bytes, and `open` at 32, 8 bytes. The statement names them as five numbers of 8 bytes, all 0 at the end.
+
+**Which code.** The 11 instructions of `session_end` at 0x10000830 in wipe.elf, sha256 3b29ab66811e01f6e3eb3f142cbae59b9bd62a7f05241e8596cc75977ac3d266. The program is linked for fixed addresses and built as [wipe.c](../wipe.c) says. The C library is linked into it, so with another version of the library the file and its addresses are others. I read the file outside Lean. Lean compared the words with those in the theorem, and the address of `__explicit_bzero_chk` and its one call, at 0x10000848, with the assumption. A copy of the code elsewhere, for example inlined into a caller, is not covered. Lean knows nothing of the C text.
+
+**The system.** The theorem does not cover a program in a virtual machine, as on many rented servers. The processor, the system, the program and the call must be as listed in docs/MATRIX.md, "What a pass means and assumes". For example: all pages of the code and the data are already in memory, no interrupt is pending when the function is entered, and no debugger is active. I tested no computer against that list. Nothing is shown about time.
+
+**Example.** With the struct at 2^32 and the stack pointer at 2^32 + 1024 all conditions on the caller hold together. This is a state of the library's model, not a measurement on a computer.
+
+This is a Lean theorem, not a pass of the CertiFFI tool: `OpenDoor.session_end.result`, with the axioms propext, Classical.choice and Quot.sound. The handbook's check command, with `--joint`, ended with `VERDICT: conditional`. For a pass, a separate program also builds the expected statement itself and compares it with the one proved. That was not done here.

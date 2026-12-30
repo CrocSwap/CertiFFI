@@ -66,6 +66,7 @@ class GateTests(unittest.TestCase):
         bad, info = self.look(files, not_run=("tools/test-c.py",))
         self.assertEqual(bad, [])
         self.assertIn("INFO not run (needs Lean or a package): tools/test-c.py", info)
+        self.assertIn(gates.PART + "1 test files, 1 tests, 0 of them skipped; 1 scripts not run. ", "\n".join(info))
         self.assertTrue(self.look(files, not_run=("tools/test-c.py",), extra=("tools/d_test.py",))[0])
         self.assertTrue(self.look({"tools/test_a.py": GOOD}, not_run=("tools/test-gone.py",))[0])
 
@@ -76,6 +77,7 @@ class GateTests(unittest.TestCase):
         bad, info = self.look({name: text("needs Lean")}, silent=(name,))
         self.assertEqual(bad, [])
         self.assertIn("INFO skipped 1: needs Lean", info)
+        self.assertIn(gates.PART + "1 test files, 1 tests, 1 of them skipped; 0 scripts not run. ", "\n".join(info))
         self.assertIn(f"INFO every test skipped, shows nothing here: {name} (1)", info)
         self.assertIn("not in TESTS_ALL_SKIPPED", self.look({name: text("needs Lean")})[0][0])
         self.assertIn("drop the row", self.look({name: GOOD}, silent=(name,))[0][0])

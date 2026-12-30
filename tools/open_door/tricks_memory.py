@@ -2,7 +2,7 @@
 """Wrong second statements (`position`) that judge.lean must refuse, each with its own reason, and honest ones that it must accept.
 Slow (a minute for each), so not part of the unit tests.
 
-    python3 -B -m tools.open_door.tricks_memory --elf F --dir DIR --work NEW --lean COMMAND --prepare
+    python3 -B -m tools.open_door.tricks_memory --elf F --dir DIR --work NEW --lean COMMAND --prepare [STEP ...]
     python3 -B -m tools.open_door.tricks_memory --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
 F is made from docs/by-hand/examples/log.c, see its head. --prepare writes the examples `log_put`, which stores a position, and
@@ -264,33 +264,47 @@ def tool(module, opts, name, *more):
 
 
 def prepare(opts):
-    source, status = opts.dir / "log_put.mem", 0
+    """All examples, or only the steps of PREPARED that are named. They write into the same DIR: one after the other, in this order, never two at once."""
+    steps = PREPARED if opts.trick == list(TRICKS) else opts.trick
+    if not steps or set(steps) - set(PREPARED):
+        raise SystemExit(f"no such step of --prepare. There are: {'; '.join(PREPARED)}")
     opts.dir.mkdir(parents=True, exist_ok=True)
+    status = 0
+    for step in PREPARED:
+        if step in steps:
+            status |= (stored if step in (NAME, CALLER) else ring if step in RINGS else lambda opts, step: described_pair(opts, f"{step}.elf", *PAIRS[step]))(opts, step)
+    return status
+
+
+def stored(opts, name):
+    source = opts.dir / "log_put.mem"
     source.write_text(MEMORY, encoding="utf-8")
-    for name, memory, cut in ((NAME, source, ()), (CALLER, EXAMPLES / CALLER / f"{CALLER}.mem", ("--cut", "4"))):
-        out = ("--out", str(opts.dir))
-        tool("listing", opts, name, *out)
-        tool("paths", opts, name, *out, *cut)
-        tool("memory", opts, name, *out, *cut, "--memory", str(memory))
-        tool("memory", opts, name, *out, "--memory", str(memory), "--example")
-        proof = PROOF if name == NAME else (EXAMPLES / CALLER / "Proof.lean").read_text(encoding="utf-8")
-        (opts.dir / "OpenDoor" / name / "Proof.lean").write_text(proof, encoding="utf-8")
-        status |= whole(opts, opts.elf, name)
+    memory, cut = (source, ()) if name == NAME else (EXAMPLES / CALLER / f"{CALLER}.mem", ("--cut", "4"))
+    out = ("--out", str(opts.dir))
+    tool("listing", opts, name, *out)
+    tool("paths", opts, name, *out, *cut)
+    tool("memory", opts, name, *out, *cut, "--memory", str(memory))
+    tool("memory", opts, name, *out, "--memory", str(memory), "--example")
+    proof = PROOF if name == NAME else (EXAMPLES / CALLER / "Proof.lean").read_text(encoding="utf-8")
+    (opts.dir / "OpenDoor" / name / "Proof.lean").write_text(proof, encoding="utf-8")
+    return whole(opts, opts.elf, name)
+
+
+def ring(opts, name):
     (opts.dir / "ring.mem").write_text(RING_MEMORY, encoding="utf-8")
     (opts.dir / "ring.elf").write_bytes(laid(RINGS))
-    for name in RINGS:
-        rings = argparse.Namespace(elf=opts.dir / "ring.elf")
-        out = ("--out", str(opts.dir))
-        tool("listing", rings, name, *out)
-        tool("paths", rings, name, *out)
-        tool("memory", rings, name, *out, "--memory", str(opts.dir / "ring.mem"))
-        tool("memory", rings, name, *out, "--memory", str(opts.dir / "ring.mem"), "--example")
-        (opts.dir / "OpenDoor" / name / "Proof.lean").write_text(TRICKS[f"{name}: honest"][0], encoding="utf-8")
-        status |= whole(opts, rings.elf, name)
-    for file, code, first, second in (("pair.elf", PAIR, PAIR_DATA, PAIR_DATA), ("jump.elf", JUMP, PAIR_DATA, JUMP_DATA),
-                                      ("jump_row.elf", JUMP_ROW, JUMP_DATA, JUMP_DATA)):
-        status |= described_pair(opts, file, code, first, second)
-    return status
+    rings = argparse.Namespace(elf=opts.dir / "ring.elf")
+    out = ("--out", str(opts.dir))
+    tool("listing", rings, name, *out)
+    tool("paths", rings, name, *out)
+    tool("memory", rings, name, *out, "--memory", str(opts.dir / "ring.mem"))
+    tool("memory", rings, name, *out, "--memory", str(opts.dir / "ring.mem"), "--example")
+    (opts.dir / "OpenDoor" / name / "Proof.lean").write_text(TRICKS[f"{name}: honest"][0], encoding="utf-8")
+    return whole(opts, rings.elf, name)
+
+
+PAIRS = {"pair": (PAIR, PAIR_DATA, PAIR_DATA), "jump": (JUMP, PAIR_DATA, JUMP_DATA), "jump_row": (JUMP_ROW, JUMP_DATA, JUMP_DATA)}
+PREPARED = [NAME, CALLER, *RINGS, *PAIRS]           # The steps of --prepare.
 
 
 def described_pair(opts, file, code, first, second):

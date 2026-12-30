@@ -242,7 +242,7 @@ _RUNS = {}
 # the gates that read the semantic run (gates.py sem_bad/semantic); they share one gates.py process per tree state
 RELEASE = {"C-imgbind", "C-wkind", "C-fidelity", "C-cover", "C-bridge"}   # Doug D2589: gates.py --release
 SEMANTIC = {"C-card", "C-below", "C-generic", "C-thin", "C-split", "C-claim", "C-fixture", "G-exec", "G-ledger"}
-HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|FAIL \d+) [\d.]+ s$")
+HDR = re.compile(r"^([A-Za-z][\w-]*): (OK|NOT RUN|LEFT OUT|FAILED, \d+ findings?,) [\d.]+ s(?:, but it ran only in part)?$")
 
 
 def tree_key(d, extra):
@@ -292,7 +292,7 @@ def _gates(d, only, *extra):
     head, secs, full = _RUNS[k]
     if only not in secs:
         return 1, full + f"\n(test-gates: no section for {only})"
-    return (1 if secs[only][0].split(": ", 1)[1].startswith("FAIL") else 0), "\n".join(head + secs[only])
+    return (0 if secs[only][0].split(": ", 1)[1].startswith("OK ") else 1), "\n".join(head + secs[only])
 
 
 def expect_fail(scen, d, check, needles, *extra):

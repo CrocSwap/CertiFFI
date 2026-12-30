@@ -2,6 +2,75 @@
 
 ## Unreleased
 
+- For maintainers: **two long sets of trials can run in pieces.** `tricks_signed_calls` takes the names of single trials,
+  as other sets already did, and `tricks_memory --prepare` the names of single steps. If only some trials of
+  `tricks_signed_calls` or `tricks_guard` were asked for, the last line says how many of how many, and no longer that all
+  are as expected. The trials themselves are the same.
+- **`tools/gates.py` now says NOT RUN when a check needs something that a normal build doesn't make.** Until now eight
+  checks said FAILED on another computer after a good `lake build`, because the rest of IsaWitness wasn't compiled, and
+  a ninth because it needs the kernel of our own computer. A tenth, `C-split`, was wrong in the other direction: it
+  said OK there although it had looked at nothing. Now the line says what is missing and which command brings it, and
+  the last line counts what is OK, failed and not run. An OK that covers less than the whole check says "ran only in
+  part". With `--no-semantic`, four checks said OK although they had looked at nothing, among them `G-exec`, which
+  looks for extra axioms and for `sorry`; now they say LEFT OUT. If you relied on `--no-semantic` for that, run the
+  checks once without it. New exit code 3: nothing failed, but some checks did not run. If a script of yours reads the
+  output or the exit code of `gates.py`, look at it again.
+- **What `check` prints from your files now gives every `private` name in full.** Until now such a name was printed
+  short, with a small cross behind it, as in `step✝`. Two private definitions with the same last name then looked like
+  one, and where a public definition had this name, too, the printed text seemed to point to the public one although
+  the statement uses the private one. No verdict of `check` rests on this text, so none changes. But whoever compares
+  the statement with the request reads it. If you compared a statement in which a name with ✝ stands, compare it
+  again.
+- **`check --joint` takes `realloc` of the C library** (`--library realloc`). The form was in the claim before; now the
+  check opens it, and says in words what is assumed: NULL, and the old block is still there, unchanged; or a block of
+  at least the new size that begins with the old bytes, as many as fit in the new size, and the old block is gone. The
+  new one may stand at the old address. What stands behind the old bytes is unknown. The proof owes that the size is
+  not 0: with size 0 glibc frees the block and answers NULL, so such a call is not covered. As for `malloc`, a call in
+  which Linux first has to bring in the new memory is not covered either; for a block that grows by a lot that is the
+  usual case. One more theorem is asked for, `Example.moves_realloc`: a call with a real old block, in which a new one
+  fits. The description has been compared with glibc 2.39 of Ubuntu only. Still refused: `realloc` through a pointer or
+  a variable, beside an exit, beside a function that may end the program (`mayEnd`), beside a helper with `.dealing`,
+  and beside an allocator of the program's own; and `reallocarray`. A whole example is `more` in the handbook.
+- **`check` refuses a statement that compares nothing of a result.** If a statement named 0 bits of a result, or only
+  bits above the 64 of a register, it was true whatever the function returns there. `check` accepted it, and no line
+  said so. This concerns only claims in their plain form, such as `Claim.Scalar` or `Memory.Works`; the Certified
+  forms and `check --joint` refused it before. Now all refuse it. They also refuse an answer that names bits above the
+  64 beside real ones, and a number of bits that is not one fixed number, as in a theorem for every n. No theorem was
+  false. If you have a result of `check` for a claim in its plain form, look in its statement at the number of bits of
+  each result.
+- **`check` says more often when a length is counted with all 64 bits of a register.** If the C type is shorter, such
+  as `int`, a caller may leave anything in the upper half. Until now only `check --joint` said so, and not for every
+  kind of length. Both have a line of their own for a register that gives only the greatest length of a text. If
+  `check` can't read how an array is counted, it says that, too. `check --joint` already refused a length that Lean's
+  kernel can't compute; now it also refuses one if the number that it is computed from, or a limit inside it, can't be
+  computed. This changes no other verdict. If your letter rests on such a result, look whether it says this.
+- **The handbook's tool no longer calls a file checked that `check` has not read.** With `--whole`, a file that
+  neither Proof nor Example imports got the verdict of the example. Now it is compiled, and its line says so.
+- **`__explicit_bzero_chk` has a reviewed description in the library:** `explicitBzeroChkSays` and
+  `explicitBzeroChkModel` in `CertiFFI/Card/Entry/CallSafety/LibraryDescribedErase.lean`, for a function that is given
+  with `--assumed __explicit_bzero_chk`. gcc calls it for `explicit_bzero` with `-D_FORTIFY_SOURCE`. The bytes are 0
+  afterwards. The caller owes that the pointer is not NULL, also for 0 bytes, and that the length is not above the room
+  in x2. It is an assumption, read against glibc 2.39 of Ubuntu only. It doesn't say that no copy of the old bytes is
+  left in registers or on the stack; `check` prints that. A whole example is `session_end` in the handbook.
+- **`__memcpy_chk` has a reviewed description in the library:** `memcpyChkSays` and `memcpyChkModel` in
+  `CertiFFI/Card/Entry/CallSafety/LibraryDescribedCopy.lean`, for a function that is given with `--assumed
+  __memcpy_chk`. gcc calls it for `memcpy` with `-D_FORTIFY_SOURCE`, the default of Ubuntu, if it knows the size of the
+  target but not that the length fits. The caller owes that both pointers are not NULL, also for 0 bytes, that the
+  areas share no byte, and that the length is not above the room in x3. It is an assumption, read against glibc 2.39 of
+  Ubuntu only. A whole example is `read_code` in the handbook. For a larger length the real function ends the program.
+- **The joint claim takes bytes that say themselves where they end (`coded`) also right behind a struct**, as in a list
+  whose head the function writes while it only reads the entries. The struct must always be there, and the distance must
+  be its size. For a described function the old rule stays. No statement that was accepted before is refused.
+  `codedSound` has one more argument, the first: a proof by hand that names it must add `true`.
+- **`check --joint` no longer says of `strtod` that nobody has looked whether it makes system calls,** if the statement
+  uses the library's reviewed description. Another AI agent has looked, by a script, in the machine code of glibc 2.39
+  of Ubuntu. The new line says that nobody has proved it, and that for another library somebody has to look again.
+  `__explicit_bzero_chk` and `__memcpy_chk` have the same line; for these two an agent has read the code. For all other
+  functions nothing changes.
+- **The guide's runner, `walk_gen.safety.matrix`, now removes what it compiled.** It left the compiled files of its
+  generated module in `.lake/build`, and `tools/gates.py` then said FAILED at `C-generic`, although nothing was wrong.
+  Now it removes them at its end, also after an error or Ctrl-C. What was there before the run stays, and the runner
+  names the folder: if an older version left it, delete it.
 - **Repaired: with Python 3.11 `check --joint` and `memory` stopped with a SyntaxError before they did anything.** The
   documentation promised Python 3.11 or later at first, but some lines used a form of f-string that Python knows only
   since 3.12. What the tools write is the same, and a new unit test looks for such lines. We had no Python 3.11 here:
@@ -10,11 +79,11 @@
   the C library (`.allocator` with `.moves`). The header says which argument holds the old block, which the new size,
   and at a multiple of what a block begins. If it answers NULL, the old block is still there; else the new one begins
   with the old bytes, as many as the old block has, but no more than were asked for, and the old one is gone. One
-  function that hands out blocks and one that takes them back may stand beside it. All of this is the author's word, and
-  the answer says so in its first lines. It also says what the function gets in its other arguments, for example the old
-  size, or that nobody has shown it. A second theorem is asked for, `Example.moves_...`: a call in which the function gets
-  a real block and a new one fits (`Header.ExampleMoves`). `both_moves` shows that both answers are possible there. Still
-  refused: `realloc` of the C library, such a function beside an exit (`exits`) or beside a helper with `.dealing`, and one
+  function that hands out blocks and one that takes them back may stand beside it. All of this is the author's word,
+  and the answer says so in its first lines. It also says what the function gets in its other arguments, for example
+  the old size, or that nobody has shown it. A second theorem is asked for, `Example.moves_...`: a call in which the
+  function gets a real block and a new one fits (`Header.ExampleMoves`). `both_moves` shows that both answers are
+  possible there. Still refused: such a function beside an exit (`exits`) or beside a helper with `.dealing`, and one
   that may end the program instead of coming back (`mayEnd`).
 - **`check --joint` claims less in five sentences.** They said more than the certificate shows. (1) Beside a function
   that is named by its place, a function behind a pointer was called "really reached"; shown is only that it is reached
@@ -477,9 +546,9 @@
   [joint-claim.md](docs/by-hand/joint-claim.md) says for which. As before, a proof by hand is never a pass.
 - **Proofs by hand: `malloc`, `calloc` and `free`.** A statement can now say which new blocks a function leaves to its
   caller and which blocks of the caller it gives back. What the three functions do is assumed, not proved, so such a
-  result is CONDITIONAL. Two of the assumptions matter most. The heap must be in order at the call. And new memory must be
-  there at once: Linux brings in most pages of new memory only when they are first touched, and such a call is not
-  covered. For new memory that is the usual case. `realloc` is still refused.
+  result is CONDITIONAL. Two of the assumptions matter most. The heap must be in order at the call. And new memory must
+  be there at once: Linux brings in most pages of new memory only when they are first touched, and such a call is not
+  covered. For new memory that is the usual case.
 - **Proofs by hand: called functions that make system calls.** You describe such a function yourself, with everything
   that it and Linux may write. Nobody has proved the description, and `check` can't see that something is missing in it.
   See [system-calls.md](docs/by-hand/system-calls.md). Of the C library, `check --joint --library` now also takes

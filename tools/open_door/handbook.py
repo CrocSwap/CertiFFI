@@ -56,6 +56,9 @@ BUILDS = {
     "enlarge.elf": parts("enlarge.c", "enlarge.elf", "START BOX HELPERS", SMALL + " -fno-optimize-sibling-calls"),
     "bytefar.elf": "gcc -O2 -fstack-protector-strong -S guard.c -o bytefar.s; sed -i -e '0,/cmp\\tx1, 9/s//cmp\\tx1, 10/' -e 's/bytesum/bytefar/g' bytefar.s; "
                    "gcc -static -no-pie -Wl,-Ttext-segment=0x10000000 bytefar.s -o bytefar.elf",
+    "more.elf": "gcc -O2 -static -no-pie -fno-optimize-sibling-calls -mbranch-protection=none -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 more.c -o more.elf",
+    "wipe.elf": "gcc -O2 -static -no-pie -D_FORTIFY_SOURCE=2 -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 wipe.c -o wipe.elf",
+    "read_code.elf": "gcc -O2 -fno-stack-protector -static -no-pie -D_FORTIFY_SOURCE=2 -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 read_code.c -o read_code.elf",
     "steps.elf": "gcc -O2 -static -no-pie -mbranch-protection=none steps.c -o steps.elf"}
 # folder below examples/: (program, options for listing, paths and memory, options for check, called functions with files of their own, each with its options for paths, how check ends; None: the page has no check)
 RUNS = {
@@ -70,11 +73,14 @@ RUNS = {
     "put": ("put.elf", "--cut 4", "--library memcpy", (), "conditional"), "fill": ("fill.elf", "--cut 4", "--library memset", (), "conditional"),
     "text_size": ("text_size.elf", "--cut 3", "--joint --library strlen", (), "conditional"), "priced": ("priced.elf", "--assumed rate", "--joint --assumed rate", (), "conditional"),
     "copy_text": ("heap.elf", "--cut 5 --cut 8 --cut 13", "--joint --library strlen --library malloc --library memcpy", (), "conditional"),
+    "more": ("more.elf", "--cut 3 --cut 4", "--joint --library realloc", (), "conditional"),
     "drop_pair": ("heap.elf", "--cut 5 --cut 7", "--joint --library free", (), "conditional"),
     "soft": ("soft", "--library __errno_location --assumed step", "--joint --library __errno_location --assumed step", (), "conditional"),
     "has": ("has.elf", "--cut 4", "--joint", (), "checked"), "down": ("down.elf", "--cut 4 --cut 5", "--joint", (), "checked"), "given": ("given.elf", "", "--joint --callee twice", ("twice",), "checked"),
     "choose": ("choose.elf", "--cut 2", "--joint --callee note --result integer --variable last", ("note",), "checked"),
     "enlarge": ("enlarge.elf", "--assumed grow", "--joint --assumed grow --result integer", (), "conditional"),
+    "session_end": ("wipe.elf", "--assumed __explicit_bzero_chk", "--joint --assumed __explicit_bzero_chk", (), "conditional"),
+    "read_code": ("read_code.elf", "--assumed __memcpy_chk", "--joint --assumed __memcpy_chk --result integer", (), "conditional"),
     "node_must": ("node_must.elf", "--cut 5", "--joint --assumed xmalloc --result pointer", (), "conditional"),
     "node_new": ("node_new.elf", "--cut 5", "--joint --callee fresh --library malloc --result pointer", ("fresh --cut 2",), "conditional"),
     "combine": ("libswitch.so", "--constant tab=0x56c:6", "--joint --constant tab=0x56c:6", (), "checked"), "keep": ("keep.so", "", "--joint", (), "conditional"),
@@ -230,16 +236,23 @@ class Run:
                         shutil.copy(HAND / f, work)
                         ran.append((HAND / f, work / pathlib.Path(f).name))
             sums = [(f, hashlib.sha256(copy.read_bytes()).hexdigest()) for f, copy in ran]
+            left, bad = set(), None
             if name in RUNS and self.whole and end:
                 status, said = self.tool(log, "check", "--elf", self.program(elf), "--function", name, "--dir", work, *shlex.split(options), wrap=wrap)
                 how, good = f"check {options}: exit {status}", status == {"checked": 0, "conditional": 4}[end] and f"VERDICT: {end}" in said
+                # `check` reads only what Proof and Example import. It names the other files, and they are compiled here.
+                left = set(re.findall(r"^NOT CHECKED, because neither Proof nor Example of \S+ imports it: (.+)$", said, re.MULTILINE))
+                bad = self.compile(work, log, wrap) if good and left else None
             else:
                 bad = self.compile(work, log, wrap)
                 how, good = "compiled only" + (f": Lean refuses {bad}" if bad else ""), not bad
-            for f, digest in sums:
+            for (f, copy), (_, digest) in zip(ran, sums):
                 if hashlib.sha256(f.read_bytes()).hexdigest() != digest:
                     raise Red(f"{f.relative_to(ROOT)} changed while this ran")
-                self.say(f"{'ok ' if good else 'RED'} {f.relative_to(HAND)} | sha256 {digest} | {how}" + (f" | {note}" if note else ""))
+                fine, what = good, how
+                if str(copy.relative_to(work)) in left:
+                    fine, what = good and not bad, "not read by check, because nothing imports it; " + (f"Lean refuses {bad}" if bad else "compiled only" if good else "not compiled")
+                self.say(f"{'ok ' if fine else 'RED'} {f.relative_to(HAND)} | sha256 {digest} | {what}" + (f" | {note}" if note else ""))
         except (Red, OSError) as why:
             self.say(f"RED {name}: {why}. See {log}")
 

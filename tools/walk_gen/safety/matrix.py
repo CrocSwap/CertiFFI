@@ -3298,6 +3298,48 @@ def prepare_folder(folder, out):
     folder.mkdir()
 
 
+def compiled_folders(top):
+    """Where Lake puts what it compiles from the generated module folder `top`."""
+    return [Path(".lake/build", kind, "CertiFFI/Programs", top) for kind in ("lib/lean", "ir")]
+
+
+def through_link(path):
+    return any(place.is_symlink() for place in (path, *path.parents))
+
+
+def clear_compiled(places, stood, modules):
+    """Remove what this run compiled from its own `modules`. Return each folder that stays, with the reason.
+
+    `stood` holds the folders that were there before the run. A folder goes as a whole or not at all: one entry
+    that does not belong to a module of this run, and all of it stays."""
+    files = {module.replace(".", "/") for module in modules}
+    folders = {parent.as_posix() for file in files for parent in Path(file).parents}
+    left = []
+    for place in places:
+        try:
+            if not place.exists() and not place.is_symlink():
+                continue
+            if through_link(place):
+                left.append((place, "a link leads there"))
+            elif place in stood:
+                left.append((place, "it was there before this run"))
+            else:
+                entries = sorted(place.rglob("*"), reverse=True)  # What is in a folder comes before the folder.
+                names = {entry: entry.relative_to(place) for entry in entries}
+                strange = [name for entry, name in names.items() if entry.is_symlink() or not (
+                    name.as_posix() in folders if entry.is_dir() else
+                    entry.is_file() and name.suffix and name.as_posix().split(".")[0] in files)]
+                if strange:
+                    left.append((place, f"this run did not make {strange[-1]}"))
+                    continue
+                for entry in entries:
+                    entry.rmdir() if entry.is_dir() else entry.unlink()
+                place.rmdir()
+        except OSError as exc:  # Clearing up never changes a verdict.
+            left.append((place, f"it could not be cleared, {type(exc).__name__}"))
+    return left
+
+
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--author", type=Path, required=True)
@@ -3319,7 +3361,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     result = dict(argv=sys.argv, python=sys.version, attempt=opts.attempt, commands={},
                   sources={}, stage="inventory", status="error")
-    owned = False
+    owned, left = False, []
     lock = Path("lakefile.toml").open("rb")
     try:
         # First of all, so that every refusal shows the request. `user_text.files` compares this copy after the run.
@@ -3359,6 +3401,8 @@ def main():
         top = "Matrix"+sha256(key.encode()).hexdigest()[:20]
         folder = Path("CertiFFI/Programs")/top
         prepare_folder(folder, out)
+        places = compiled_folders(top)
+        stood = {place for place in places if place.exists() or place.is_symlink()}
         owned = True
         ns = "CertiFFI.Programs."+top
         result["namespace"] = ns
@@ -3396,6 +3440,8 @@ def main():
             for child in (folder / "Gen", folder):
                 if child.is_dir() and not any(child.iterdir()):
                     child.rmdir()
+            # Before the lock is given back: no other run of this checkout can be compiling now.
+            left = clear_compiled(places, stood, result["sources"])
         lock.close()
         if result["status"] not in ("pass", write_run.PROVISIONAL):
             # A late failure must not leave an entry that reads like a certificate.
@@ -3405,6 +3451,8 @@ def main():
         provisional = result["status"] == write_run.PROVISIONAL
         write_json(out/"result.json", {"checked" if provisional and k == "accepted" else k: v for k, v in result.items()})
     print(summary(result))
+    for place, why in left:
+        print(f"The folder {place} with compiled files stays: {why}.")
     if opts.interrupted:
         print("--interrupted is no longer needed: every run looks for this theorem.")
     # 2 is a wrong option. A script that waits for 0 does not take a provisional result for a pass.

@@ -83,6 +83,33 @@ JOINT = {
                                      [f"NULL: {NEVER.format('x0')} {EMPTY.format('x2')} {BUFFER.format('the pointer at offset 0 of a struct of the array at x2')}{SAY}", START.format("the memory at x0"), POINTER + ".", LAST]),
     "joint_struct_buffers_behind_a_variable": ("structs := [⟨at_ 2 .read, .is (.reg 1), [], false, unknown⟩]", check.null_lines("unknown") + check.area_lines("unknown")),
 }
+# name: (the claim, the (array, registers) of the lines on lengths, and those of the lines on limits, if any). A claim without its last arguments is enough: only its numbers are read.
+WORKS = "Works f [] [] {} [] [] false 18 .void [] (fun _ _ _ => True) (fun _ _ _ => 0) none v"
+COUNTS = {
+    "count_reg": (WORKS.format("[⟨4, .reg 0, .reg 1, .read⟩]"), [("the array at x0", "x1")]),
+    "count_two": (WORKS.format("[numbers 1 .read, ⟨1, .reg 2, .reg 3, .fill⟩]"), [("the array at x1 + 16", "x7"), ("the array at x2", "x3")]),
+    "count_sum": (WORKS.format("[⟨1, .reg 0, .sum 1 [(2, 3), (1, 4)], .read⟩]"), [("the array at x0", "x3 and x4")]),
+    "count_computed_64": (WORKS.format("[⟨1, .reg 0, .computed (.reg 1 64 false) 7 8 1, .read⟩]"), [("the array at x0", "x1")]),
+    "count_computed_32": (WORKS.format("[⟨1, .reg 0, .computed (.reg 1 32 true) 7 8 1, .read⟩]"), []),
+    "count_fixed_and_text": (WORKS.format("[⟨4, .reg 0, .fixed 4, .read⟩, text 1 .read]"), []),
+    "count_end_pointer": (WORKS.format("[⟨4, .reg 0, .endAt 1, .read⟩]"), []),
+    "count_limit": (WORKS.format("[⟨1, .reg 0, .upTo [(0, 0)] (some (.reg 1)), .read⟩]"), [], [("the array at x0", "x1")]),
+    "count_limit_alone": (WORKS.format("[⟨1, .reg 0, .upTo [] (some (.reg 1)), .read⟩]"), [("the array at x0", "x1")]),
+    "count_limit_addresses": (WORKS.format("[⟨1, .reg 0, .upTo [(0, 0)] (some (.minus 2 1)), .read⟩]"), []),
+    "count_length_and_limit": (WORKS.format("[⟨4, .reg 0, .reg 1, .read⟩, ⟨1, .reg 2, .upTo [(0, 0)] (some (.reg 3)), .read⟩]"), [("the array at x0", "x1")], [("the array at x2", "x3")]),
+    "count_length_not_readable": (WORKS.format("[⟨4, .reg 0, unknownLength, .read⟩]"), None),
+    "count_amount_not_readable": (WORKS.format("[⟨4, .reg 0, .computed unknownAmount 0 1 1, .read⟩]"), None),
+    "count_limit_not_readable": (WORKS.format("[⟨1, .reg 0, .upTo [(0, 0)] unknownLimit, .read⟩]"), None),
+    "count_not_readable": (WORKS.format("unknownArrays"), None),
+    "count_array": ("Claim.Array 4 f 0 false 1 32 18 0", [("the array at x0", "x1")]),
+    "count_array_ends": ("Claim.Array 4 f 0 true 1 32 18 0", []),
+    "count_array_own_name": ("Claim.Array 4 f 0 mine 1 32 18 0", [("the array at x0", "x1")]),
+    "count_two_arrays": ("Claim.TwoArrays 4 f 0 false 2 4 1 32 18 0", [("the array at x0", "x2"), ("the array at x1", "x2")]),
+    "count_overlap": ("Claim.Overlap f 0 1 2 18", [("the array at x0", "x2"), ("the array at x1", "x2")]),
+    "count_scalar": ("Claim.Scalar 32 f [] 18 0", []),
+}
+COUNTED = "{}: its length is counted with all 64 bits of {}. If the C type is shorter, such as int, a caller may leave anything in the upper half, and then the statement says nothing about that call."
+LIMITED = "{}: its greatest length is counted with all 64 bits of {}. If the C type is shorter, such as int, a caller may leave anything in the upper half. Then the statement takes the whole number as the limit, and covers that call only if an end mark comes before it, or if the memory really is that long."
 MAIN = """open Lean OpenDoor.Judge in
 unsafe def main (args : List String) : IO Unit := do
   initSearchPath (← getBuildDir)
@@ -104,6 +131,7 @@ unsafe def main (args : List String) : IO Unit := do
 """
 
 
+HEAD += "opaque unknownArrays : List ArrayArg\ninstance : Inhabited Length := ⟨.given⟩\nopaque unknownLength : Length\ninstance : Inhabited Amount := ⟨.reg 0 0 false⟩\nopaque unknownAmount : Amount\nopaque unknownLimit : Option Limit\ndef mine : Bool := false\n"
 HEAD += "opaque unknown : List Memory.Buffered\n"          # A list that the kernel can't compute.
 
 
@@ -116,6 +144,7 @@ def main():
     (folder / "OpenDoor").mkdir(parents=True)
     source = folder / "OpenDoor/areas.lean"
     source.write_text(HEAD + "".join(FORM.format(name, blocks, arrays, meet, stack) for name, (blocks, arrays, meet, stack, _) in (TRIALS | {n: (b, a, "[]", 0, "") for n, (b, a, _) in NULLS.items()}).items()) +
+                      "".join(f"def {n} := fun (f : Code) {'v' if 'none v' in claim else '(_ : Nat)'} => {claim}\n" for n, (claim, *_) in COUNTS.items()) +
                       "".join(f"def {n} := fun (c : BitVec 64 → Code) => ({{ code := c, kept := 18, answer := .void, {fields} }} : Joint.Header)\n" for n, (fields, _) in JOINT.items()) + "end OpenDoor.areas\nend\n", encoding="utf-8")
     judge, end = check.JUDGE.read_text(encoding="utf-8"), "unsafe def main := OpenDoor.Judge.main"
     if judge.count(end) != 1:
@@ -125,7 +154,7 @@ def main():
     check.compile_file(command, folder, source)
     with tempfile.TemporaryDirectory() as place:
         check.for_judge(command, folder, ["OpenDoor.areas"], pathlib.Path(place))
-        done = subprocess.run([*command, "--run", str(folder / "reader.lean"), place, *TRIALS, *NULLS, *JOINT], capture_output=True, text=True, cwd=folder)
+        done = subprocess.run([*command, "--run", str(folder / "reader.lean"), place, *TRIALS, *NULLS, *COUNTS, *JOINT], capture_output=True, text=True, cwd=folder)
         if done.returncode:
             raise SystemExit((done.stdout + done.stderr)[-3000:])
     found = {x["name"]: x["found"] for x in map(json.loads, (line for line in done.stdout.splitlines() if line.startswith("{")))}      # Lean may print warnings in front.
@@ -139,11 +168,16 @@ def main():
         right = said == ([f"NULL: {wanted}{SAY}"] if wanted else [])
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}: " + ("\n".join(said) or "no line"), flush=True)
+    for name, (_, wanted, *limits) in COUNTS.items():
+        said = [line for line in check.leave_out_lines(found[name]).split("\n")[1:] if "length" in line or line.startswith("LENGTH")]
+        right = said == (check.count_lines("unknown") if wanted is None else [COUNTED.format(what[0].upper() + what[1:], registers) for what, registers in wanted] + [LIMITED.format(what[0].upper() + what[1:], registers) for what, registers in (limits or [()])[0]])
+        bad += not right
+        print(f"{'ok' if right else 'BAD'} {name}: " + ("\n".join(said) or "no line"), flush=True)
     for name, (_, wanted) in JOINT.items():
         said = check.leave_out_lines(found[name], joint=True).split("\n")[1:]
         bad += said != wanted
         print(f"{'ok' if said == wanted else 'BAD'} {name}: " + ("\n".join(said) or "no line"), flush=True)
-    print(f"END: {len(TRIALS) + len(NULLS) + len(JOINT)} trials, " + (f"{bad} BAD" if bad else "all as expected"))
+    print(f"END: {len(TRIALS) + len(NULLS) + len(COUNTS) + len(JOINT)} trials, " + (f"{bad} BAD" if bad else "all as expected"))
     return int(bad > 0)
 
 

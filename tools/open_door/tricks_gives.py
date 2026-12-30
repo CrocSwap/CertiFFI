@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Trials for new blocks from malloc and calloc (`.gives` in the joint claim): right statements, and others that differ from one in ONE point and must be refused, each for its own reason. None is proved.
-The theorem `Example.gives_malloc` is tried in whole runs of `check`, for it needs a certificate.
+"""Trials for new blocks from malloc, calloc and realloc (`.gives` and `.moves` in the joint claim): right statements, and others that differ from one in ONE point and must be refused, each for its own reason. None is proved.
+The theorems `Example.gives_malloc` and `Example.moves_realloc` are tried in whole runs of `check`, for it needs a certificate.
 
     python3 -B -m tools.open_door.tricks_gives --elf FILE --dir DIR --lean "COMMAND {dir}"
 
 FILE is the own example, built from C with fixed addresses: `copy_text(s)` calls strlen, malloc and memcpy. DIR holds the file that `listing` has written for it.
-calloc and free are tried with the same file: the judge is told another name for the function at the address of malloc or strlen."""
+calloc, realloc and free are tried with the same file: the judge is told another name for the function at the address of malloc, strlen or memcpy."""
 import argparse
 import json
 import pathlib
@@ -38,7 +38,7 @@ def cases(functions):
         text = []
         for name, x, says, changed in zip("abc", (size, new, copy), contracts, (first, second, third)):
             entry = {"entry": f".at_ {x['start']:#x}", "room": "512", "calls": "[" + ", ".join(map(hex, x["calls"])) + "]", "says": f".library .{says}"}
-            entry |= {"malloc": {"outside": ".system (.gives (.reg 0))"}, "calloc": {"outside": ".system (.gives (.times 0 1))"}, "free": {"outside": ".system (.takes 0)"}}.get(says, {})
+            entry |= {"malloc": {"outside": ".system (.gives (.reg 0))"}, "calloc": {"outside": ".system (.gives (.times 0 1))"}, "realloc": {"outside": ".system (.moves 0 (.reg 1))"}, "free": {"outside": ".system (.takes 0)"}}.get(says, {})
             text += [f"def {name}_NAME : Assumption := {record(entry | changed)}"]
         head = {"code": "fun _ => OpenDoor.copy_text.code", "arrays": "[⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩]", "free18": "true", "kept": "18", "answer": ".bits 0 0 64", "assumed": "[a_NAME, b_NAME, c_NAME]"} | header
         return "\n".join(text) + (f"\ndef header_NAME : Header := {record(head)}\n"
@@ -46,7 +46,7 @@ def cases(functions):
 
     outside = lambda how: {"outside": how}
     malloc, calloc = (rf"`outside` of {n} in .* must be `\.system \(\.gives {re.escape(how)}\)`" for n, how in (("malloc", "(.reg 0)"), ("calloc", "(.times 0 1)")))
-    closed = r"functions that hand out new blocks of memory are not opened yet, but for malloc and calloc given with --library"
+    closed = r"functions that hand out new blocks of memory are not opened yet, but for malloc, calloc and realloc given with --library"
     new_from = lambda n: rf"^accepted: .*, new blocks from \[\({n}, 1\)\]$"
     described = "{ inputs := [⟨0, 0, 64, []⟩], answer := .void, allowed := fun _ _ => True, library := true }"
     any_ = "((fun _ _ _ => True), (), (), ())"
@@ -66,6 +66,11 @@ def cases(functions):
     all_own, handed = dict(contracts=("", "", "")), " (handed := handedAt header_NAME [(.reg 0, 0)])"
     with_own = dict(contracts=("strlen", "", "memcpy"))
     with_free = dict(contracts=("free", "malloc", "memcpy"))
+    # realloc of the C library: its form is the library's own, letter by letter for the kernel.
+    realloc = r"`outside` of realloc in .* must be `\.system \(\.moves 0 \(\.reg 1\)\)`: the contract of realloc makes the block in x0 larger or smaller, to as many bytes as x1 says"
+    with_realloc, three = dict(contracts=("strlen", "realloc", "memcpy")), dict(contracts=("free", "realloc", "malloc"))
+    beside = lambda first="": dict(contracts=(first, "realloc", "memcpy"))
+    jumps = "[" + ", ".join(map(hex, new["calls"])) + "]"               # As `return realloc(p, n);` ends: the judge is told that these places are jumps.
     return {
         ("strlen", "malloc", "memcpy"): {
             "right": (stated(), new_from("malloc")),
@@ -76,6 +81,7 @@ def cases(functions):
             "own_allocator": (stated(first=own()), r"says that strlen is an allocator of the program's own, but it is given with --library"),
             "may_end_of_the_library": (stated(second=own(ends=" true")), r"says that malloc is an allocator of the program's own, but it is given with --library"),
             "as_calloc": (stated(contracts=("strlen", "calloc", "memcpy")), r"another contract than that of malloc"),
+            "as_realloc": (stated(contracts=("strlen", "realloc", "memcpy")), r"another contract than that of malloc"),
             "as_free": (stated(contracts=("strlen", "free", "memcpy")), r"another contract than that of malloc"),
             "own_description": (stated(second={"says": f".described {described}"}, models="((), (fun _ _ _ => True), (), ())"), r"gives malloc a description of the author's own, but it is given with --library"),
             "keeps": (stated(second={"keeps": "[9]"}), r"says that malloc keeps more registers"),
@@ -96,6 +102,46 @@ def cases(functions):
             "with_free_both_listed": (stated(header={"listed": "[0, 1]"}, **with_free), r"^accepted: .*, not listed \[memcpy\], .*new blocks from \[\(malloc, 1\)\]$"),
             "with_free_handed": (stated(handed=" (handed := handedAt header_NAME [(.reg 0, 0)])", **with_free), r"^accepted: .*, handed \[\(x0, 0\)\], taken by \(some \(free, 0\)\), new blocks from \[\(malloc, 1\)\]$"),
             "with_free_a_number": (stated(handed=" (handed := fun _ _ => [(0x1000, 8)])", **with_free), r"This check can't say in words which blocks another function names"),
+        },
+        ("strlen", "realloc", "memcpy"): {
+            "realloc": (stated(**with_realloc), new_from("realloc")),
+            "realloc_written_out": (stated(second=outside(".system (.moves 0 (.reg 1 64) .c)"), **with_realloc), new_from("realloc")),
+            "realloc_listed": (stated(header=told, value="fun _ x _ _ => ∀ r ∈ x.replies, r.x0 = 0#64", **with_realloc), r"^accepted: .*, not listed \[strlen, memcpy\], .*new blocks from \[\(realloc, 1\)\]$"),
+            "realloc_handed": (stated(handed=handed, **with_realloc), r"^accepted: .*, handed \[\(x0, 0\)\], taken by \(some \(realloc, 0\)\), new blocks from \[\(realloc, 1\)\]$"),
+            "realloc_other_block": (stated(second=outside(".system (.moves 2 (.reg 1))"), **with_realloc), realloc),
+            "realloc_other_size": (stated(second=outside(".system (.moves 0 (.reg 2))"), **with_realloc), realloc),
+            "realloc_size_of_32_bits": (stated(second=outside(".system (.moves 0 (.reg 1 32))"), **with_realloc), realloc),
+            "realloc_aligned": (stated(second=outside(".system (.moves 0 (.reg 1) (.every 16))"), **with_realloc), realloc),
+            "realloc_gives": (stated(second=outside(".system (.gives (.reg 1))"), **with_realloc), realloc),
+            "realloc_takes": (stated(second=outside(".system (.takes 0)"), **with_realloc), realloc),
+            "realloc_none": (stated(second=outside(".system .none"), **with_realloc), realloc),
+            "realloc_quiet": (stated(second=outside(".quiet"), **with_realloc), realloc),
+            "realloc_as_malloc": (stated(), r"another contract than that of realloc"),
+            "realloc_as_free": (stated(contracts=("strlen", "free", "memcpy")), r"another contract than that of realloc"),
+            "realloc_as_own_allocator": (stated(second=moves()), r"says that realloc is an allocator of the program's own, but it is given with --library"),
+            "realloc_own_description": (stated(second={"says": f".described {described}"}, models="((), (fun _ _ _ => True), (), ())"), r"gives realloc a description of the author's own, but it is given with --library"),
+        },
+        ("strlen", "realloc", "memcpy", "exit"): {
+            "realloc_and_exit": (stated(header=leaves, **with_realloc), r"realloc moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),
+            "realloc_and_exit_listed": (stated(header=told | leaves, **with_realloc), r"realloc moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),
+        },
+        ("strlen", "realloc", "memcpy", "jump"): {
+            "realloc_last_jump": (stated(second={"calls": "[]", "jumps": jumps}, **with_realloc), new_from("realloc")),
+            "realloc_last_jump_as_a_call": (stated(**with_realloc), r"gives realloc the calls .* The compared code has \[\]"),
+            "realloc_last_jump_other_size": (stated(second={"calls": "[]", "jumps": jumps, "outside": ".system (.moves 0 (.reg 2))"}, **with_realloc), realloc),
+        },
+        ("free", "realloc", "malloc"): {
+            "all_three_of_c": (stated(**three), r"^accepted: .*, new blocks from \[\(realloc, 1\), \(malloc, 2\)\]$"),
+            "all_three_of_c_handed": (stated(handed=handed, **three), r"^accepted: .*, handed \[\(x0, 0\)\], taken by \(some \(free, 0\)\), new blocks from \[\(realloc, 1\), \(malloc, 2\)\]$"),
+        },
+        ("", "realloc", "memcpy"): {
+            "realloc_with_a_description": (stated(first={"says": f".described {described}", "outside": ".system .none"}, models=any_, **beside()), new_from("realloc")),
+            "realloc_beside_may_end": (stated(first={"says": ends, "outside": ".system .none"}, models=any_, **beside()), r"realloc moves a block, and strlen may end the program \(`mayEnd`\)\. This check doesn't support both together yet"),
+            "realloc_another_taker": (stated(first=taker, models=any_, **beside()), r"Nobody has said that both belong to the same allocator"),
+            "realloc_beside_own_gives": (stated(first=own(), **beside()), r"strlen is an allocator of the program's own, and realloc belongs to the C library"),
+            "realloc_beside_own_moves": (stated(first=moves(), **beside()), r"strlen is an allocator of the program's own, and realloc belongs to the C library"),
+            "realloc_beside_dealing": (stated(first={"says": f".dealing {described} [.reg 0]", "outside": ".system (.told [.reg 0] 16)"}, models="((fun _ _ _ _ => True), (), (), ())", **beside()), r"strlen is described with `\.dealing`, and realloc of the C library moves a block\. This check doesn't support both together"),
+            "realloc_beside_dealing_one_heap": (stated(first={"says": f".dealing {described[:-2]}, oneHeap := true }} [.reg 0]", "outside": ".system (.told [.reg 0] 16)"}, models="((fun _ _ _ _ => True), (), (), ())", **beside()), r"strlen is described with `\.dealing`, and realloc of the C library moves a block\. This check doesn't support both together"),
         },
         ("", "malloc", "memcpy"): {
             "with_a_description": (stated(first={"says": f".described {described}", "outside": ".system .none"}, models=any_), new_from("malloc")),
@@ -194,6 +240,8 @@ def main():
     answers = {}
     for contracts, group in groups.items():
         told = [x | {"contract": c, "name": c or x["name"]} for x, c in zip(sorted(functions, key=lambda x: ("strlen", "malloc", "memcpy").index(x["name"])), contracts)]
+        if "jump" in contracts:
+            told = [x | ({"calls": [], "jumps": x["calls"]} if x["contract"] == "realloc" else {}) for x in told]
         status, said = tricks_common.ask(command, folder, "--joint-forms", ["OpenDoor.copy_text", "OpenDoor.trials"], "OpenDoor.copy_text.code", "",
                                  joint.facts(None, False, {}, told, False, joint.registers(codes), codes=codes, exits=away if "exit" in contracts else ()), *(f"OpenDoor.trials.try_{name}" for name in group))
         try:

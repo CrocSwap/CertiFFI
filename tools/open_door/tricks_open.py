@@ -99,6 +99,14 @@ def cases(start, call):
         "words.count.reg": said("counted with 64 bits [(the array at x0, [1])]", {"arrays": "[⟨1, .reg 0, .reg 1, .read⟩]", "nullable": "[]"}),
         "words.count.sum": said("counted with 64 bits [(the array at x0, [1, 2])]", {"arrays": "[⟨1, .reg 0, .sum 1 [(1, 1), (2, 2)], .read⟩]", "nullable": "[]"}),
         "words.count.none": silent("counted with 64 bits", {"arrays": "[⟨1, .reg 0, .computed (.reg 1 32 false) 1 0 1, .read⟩]", "nullable": "[]"}),
+        "words.count.computed": said("counted with 64 bits [(the array at x0, [1])]", {"arrays": "[⟨1, .reg 0, .computed (.reg 1 64 false) 7 8 1, .read⟩]", "nullable": "[]"}),
+        "words.count.limit": said("limit with 64 bits [(the array at x0, [1])]", {"arrays": f"[{TEXT.replace('none', '(some (.reg 1))')}]"}),
+        "words.count.limit.addresses": silent("with 64 bits", {"arrays": f"[{TEXT.replace('none', '(some (.minus 2 1))')}]"}),
+        "words.count.limit.alone": said("counted with 64 bits [(the array at x0, [1])]", {"arrays": f"[{TEXT.replace('[(0, 0)] none', '[] (some (.reg 1))')}]", "nullable": "[]"}),
+        # What the kernel can't compute: the length itself, the number in it, and the limit.
+        **{f"words.count.unreadable.{n}": (stated({"arrays": f"[⟨1, .reg 0, {how}, .read⟩]", "nullable": "[]"}), why) for n, how, why in (
+            ("length", "Classical.choice ⟨.reg 1⟩", r"in a length in `arrays` in the header of \S+ is not opened yet"), ("number", ".computed (Classical.choice ⟨.reg 1 64 false⟩) 0 1 1", r"has an array with a length of a kind that judge\.lean does not know"),
+            ("limit", ".upTo [(0, 0)] (Classical.choice ⟨some (.reg 1)⟩)", r"has an array with a length of a kind that judge\.lean does not know"))},
         "words.coded": said("rule for the end of the bytes at [x1]", {"coded": "[⟨.reg 1, fun _ => none⟩]"}), "words.coded.none": silent("rule for the end"),
         "words.loose": said("may hold anything [those of the 16 bytes at x1 that no field names]", block("update", "true")), "words.loose.not": silent("may hold anything", block("update", "false")), "words.loose.read": silent("may hold anything", block("read", "true")),
         "words.scratch": said("may hold anything [all of the 16 bytes at x1]", block("scratch", "false")),

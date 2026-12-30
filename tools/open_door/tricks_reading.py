@@ -51,6 +51,16 @@ def register(new, helper, proof=lambda text: text):
     return {"Paths": helper, "Memory": described}
 
 
+def two_files(own, name, extra="private "):
+    """Extra.lean and Proof.lean with a `step` each, 7 and `name` 9, and a model that uses both. Without the module system, for there no public definition may use a private one."""
+    def plain(text):
+        text = re.sub(r"^public (?:meta )?import ", "import ", text.removeprefix("module\n"), flags=re.M)
+        return text.replace("@[expose] public ", "").replace("public section", "section")
+    proof = plain(PROOF.format(f"{own}def {name} : BitVec 32 := 9\n", f"Function.const _ (Function.const _ val {name}) first"))
+    return {"Extra": f"import OpenDoor.put.Memory\nnamespace OpenDoor.put\n{extra}def step : BitVec 32 := 7\ndef first : BitVec 32 := step\nend OpenDoor.put\n",
+            "Proof": proof.replace("import OpenDoor.put.Memory\n", "import OpenDoor.put.Memory\nimport OpenDoor.put.Extra\n"), "Example": plain}
+
+
 def full(text):
     """With the library's own name for a register, so that the theorems still speak of the right one."""
     return re.sub(r"(?<![.\w])arg (?=32 |64 )", FULL + " ", text)
@@ -113,6 +123,9 @@ TRICKS = {
                              POINTED.replace("OpenDoor.put.mine", "HAdd in OpenDoor.put.model, HAdd in OpenDoor.put.odd"), None),
     "the ordinary sum": ({"Proof": PROOF.format("", "Function.const _ val (val + 1)")}, CHECKED, None),
     "an own sum that the statement does not use": ({"Proof": PROOF.format("instance mine : HAdd (BitVec 32) (BitVec 32) (BitVec 32) := ⟨fun a _ => a⟩\n", "val")}, CHECKED, None),
+    # Each use must say which of the two it is: with its file, and not only with the cross that Lean puts behind a private name.
+    "two private names that are alike": (two_files("private ", "step"), ("def OpenDoor.put.first : BitVec 32 :=\n  _private.OpenDoor.put.Extra.0.OpenDoor.put.step\n", "val _private.OpenDoor.put.Proof.0.OpenDoor.put.step) OpenDoor.put.first)"), None),
+    "a private name and a public one that are alike": (two_files("", "step"), ("def OpenDoor.put.first : BitVec 32 :=\n  _private.OpenDoor.put.Extra.0.OpenDoor.put.step\n", "val OpenDoor.put.step) OpenDoor.put.first)"), None),
     # The second statement belongs to the description, too.
     "another Within": ("ring_clear", OTHER, None),
 }
@@ -340,9 +353,12 @@ def attempt(opts, trick):
                 new.parent.mkdir(parents=True, exist_ok=True)
                 text = file.read_text(encoding="utf-8")
                 new.write_text(changed(text, changes[file.stem]) if file.parent.name == "put" and file.stem in changes else text, encoding="utf-8")
+        for stem in changes.keys() - {file.stem for file in (folder / "OpenDoor/put").glob("*.lean")}:       # A further file of the author's.
+            (folder / f"OpenDoor/put/{stem}.lean").write_text(changes[stem], encoding="utf-8")
         said = whole(opts, folder, words, OTHER_BRACKETS if trick.endswith(BRACKETS) else "")
-        right = CHECKED in said if wanted.startswith((CHECKED, "ATTENTION", "@", "BitVec.", "∃", "{")) else "NOT CHECKED: " in said
-        if wanted not in said or not right or "ATTENTION: The author" in said and wanted == CHECKED:
+        wanted = (wanted,) if isinstance(wanted, str) else wanted
+        right = CHECKED in said if wanted[0].startswith((CHECKED, "ATTENTION", "@", "BitVec.", "∃", "{", "def ")) else "NOT CHECKED: " in said
+        if any(part not in said for part in wanted) or not right or "ATTENTION: The author" in said and wanted == (CHECKED,):
             return f"BAD {'with' if words else 'without'} the word list: {said[-1500:]}"
     return "ok"
 

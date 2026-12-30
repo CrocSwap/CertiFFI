@@ -497,7 +497,7 @@ def c_regress(root, mods):
     except Exception as e:
         return [f"cannot read tools/regressions.tsv: {e}"]
     lake = shutil.which("lake") or os.path.expanduser("~/.elan/bin/lake")
-    v = []
+    v = [NOT_BUILT] if rows and not ARGS.no_semantic and not_built(root) else []
     for rel, _ in rows:
         f = os.path.realpath(os.path.join(owner_view(root), rel))
         if not (f.startswith(os.path.join(os.path.realpath(owner_view(root)), "tools") + os.sep)
@@ -510,6 +510,8 @@ def c_regress(root, mods):
         if ARGS.no_semantic:   # Doug D2452: elaboration needs the built tree; the registry checks above still run
             v.append(f"INFO {rel}: elaboration not run (--no-semantic: tools/landcheck without a built tree; "
                      "the land hook runs it)")
+            continue
+        if NOT_BUILT in v:
             continue
         try:
             r = subprocess.run([lake, "env", "lean", "-DwarningAsError=true", f], cwd=root,
@@ -528,6 +530,59 @@ def c_regress(root, mods):
 STD3 = ("propext", "Classical.choice", "Quot.sound")
 _SEM = {}
 
+# A check returns findings. One that begins with NOT_RUN says that the check could not run because something it needs was never
+# there: what, and which command brings it. It is no pass: gates.py ends with exit code 3, and a land refuses every code but 0.
+# In doubt it is a failure: a file that is there but damaged, or a build that is there in part, is never NOT RUN.
+NOT_RUN = "NOT RUN "
+PART = "INFO ran only in part: "       # an OK that covers less than the check's name says
+ELSEWHERE = "needs the kernel of our own computer"      # no command brings this one
+NOT_BUILT = NOT_RUN + ("this check needs the compiled library. Build it as docs/BUILDING.md says (about an hour), then "
+                       "lake build @IsaWitness, then run python3 tools/gates.py again")
+
+
+def not_built(root):
+    """Has nothing of CertiFFI been compiled yet? A build that is there in part counts as no."""
+    build = os.path.join(root, ".lake", "build")
+    return not any(os.path.lexists(os.path.join(build, d, LIB + e)) for d in ("lib/lean", "ir") for e in ("", ".olean"))
+
+
+def isawitness_not_compiled(root, stdout, stderr=""):
+    """The NOT RUN line, if this output of the semantic run says only that a file of IsaWitness was never compiled; else None.
+    Lean writes to stdout; on stderr Lake may write notes, but no error.
+    `lake build` compiles just the part of IsaWitness that CertiFFI imports. Looked up on the disk: the module has its source
+    and nothing compiled, and no module of the package is compiled by half or has an empty file. NOT SEEN: whether a file
+    that is there is damaged in another way; Lean finds that once the missing ones are there."""
+    m = re.fullmatch(r"\S*PhasecSemantic\.lean:1:0: error: object file '(.+)' of module (IsaWitness(?:\.\w+)+) does not exist",
+                     "\n".join(l for l in stdout.splitlines() + [l for l in stderr.splitlines() if "error" in l.lower()] if l.strip()))
+    package = os.path.join(root, ".lake", "packages", "IsaWitness")
+    lib, ir = (os.path.join(package, ".lake", "build", d) for d in ("lib/lean", "ir"))
+    if not m or os.path.realpath(m[1]) != os.path.realpath(os.path.join(lib, *m[2].split("."))) + ".olean":
+        return None
+    missing, count = set(), 0
+    for folder, _, files in os.walk(os.path.join(package, "IsaWitness")):
+        rel = os.path.relpath(folder, package)
+        have = collections.defaultdict(set)
+        for base in (lib, ir):
+            for f in list(os.scandir(os.path.join(base, rel))) if os.path.isdir(os.path.join(base, rel)) else ():
+                if f.is_file(follow_symlinks=False) and "." in f.name:
+                    if not f.stat().st_size:
+                        return None
+                    have[f.name.split(".")[0]].add(f.name.split(".", 1)[1])
+                elif f.is_symlink() and not f.is_dir():
+                    return None
+        for f in files:
+            if f.endswith(".lean"):
+                count += 1
+                if "olean" not in have[f[:-5]]:
+                    if have[f[:-5]]:
+                        return None
+                    missing.add(os.path.join(rel, f)[:-5].replace(os.sep, "."))
+    if m[2] not in missing:
+        return None
+    return (f"{NOT_RUN}this check needs all of IsaWitness compiled. Nothing is wrong with your build: lake build compiles only what "
+            f"CertiFFI uses, and {len(missing)} of the {count} files are left. To run it: lake build @IsaWitness && python3 tools/gates.py "
+            "(the build took about 5 minutes with 32 cores; 3 GB of disk)")
+
 
 def semantic(root, mods):
     """Run tools/semantic.lean.in once over every built CertiFFI module; return
@@ -542,6 +597,9 @@ def semantic(root, mods):
     import shutil, subprocess, tempfile
     olean = lambda m: os.path.join(root, ".lake", "build", "lib", "lean", *m.split(".")) + ".olean"
     missing = [m.name for m in mods if not os.path.exists(olean(m.name))]
+    if missing and not_built(root):
+        _SEM[key] = ([], NOT_BUILT)
+        return _SEM[key]
     if missing:
         _SEM[key] = ([], "no .olean for " + ", ".join(missing) + " (build first)")
         return _SEM[key]
@@ -633,7 +691,8 @@ def semantic(root, mods):
     out = (r.stdout + r.stderr).splitlines()
     done = [l for l in out if "SEM DONE" in l]
     err = None if (r.returncode == 0 and done) else \
-        "semantic run did not complete: " + " | ".join(l for l in out[-3:])
+        r.returncode != 0 and isawitness_not_compiled(root, r.stdout, r.stderr) or \
+        "semantic run did not complete: " + " | ".join([l for l in out if "error" in l][:3] or out[-3:])
     if err is None and not any("SEM COVER DONE" in l for l in out):
         err = "C-claim reverse check did not complete"
     if err is None and not any("SEM CARD DONE" in l for l in out):
@@ -751,9 +810,11 @@ def c_split(root, mods):
     """Report proofs in Defs/Interface and non-private definitions in Proofs (Doug D2651).
     The shared semantic checks retain their own independent verdicts."""
     try:
-        findings = sem_bad(root, mods, "C-split")
+        findings, err = sem_bad(root, mods, "C-split"), semantic(root, mods)[1]
     except Exception as exc:
-        return [f"INFO C-split report unavailable: {type(exc).__name__}: {exc}"]
+        return [f"{PART}C-split report unavailable: {type(exc).__name__}: {exc}"]
+    if err and not err.startswith("INFO "):      # nothing was looked at; the checks that need the same run say if it is a failure
+        return [err] if err.startswith(NOT_RUN) else [f"{PART}no C-split report (report only, D2651): {err}"]
     if not findings:
         return ["INFO C-split (report only, D2651): no findings"]
     return ["INFO C-split (report only, D2651): " + item.removeprefix("INFO ") for item in findings]
@@ -1695,7 +1756,7 @@ def c_time(root, mods):
     limit; the former 240 s / 600 s incremental limits and the D2452 solo re-time are gone). Every line it returns
     is an INFO line, so C-time never fails a land."""
     if not ARGS.build_log or ARGS.build_wall is None:
-        return ["INFO no hook build log (C-time reports only inside the land hook)"]
+        return [PART + "it only reports the build times of our own land, and there are none here. It judges nothing, so nothing is missing for you"]
     n, slow, unparsed = 0, [], []
     with open(ARGS.build_log, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -2093,17 +2154,57 @@ def premise_table(root):
     return host + local
 
 
+def other_kernel(pinned):
+    """Is the kernel text (vDSO) that this Linux maps into every program surely another one than the pinned? If it can't be read: no."""
+    import hashlib
+    try:
+        with open("/proc/self/maps", encoding="utf-8") as f:
+            span, = [l.split()[0] for l in f if l.rstrip().endswith("[vdso]")]
+        lo, hi = (int(x, 16) for x in span.split("-"))
+        with open("/proc/self/mem", "rb", buffering=0) as f:
+            f.seek(lo)
+            text = f.read(hi - lo)
+    except (OSError, ValueError):
+        return False
+    return len(text) == hi - lo > 0 and hashlib.sha256(text).hexdigest() != pinned
+
+
+def only_the_kernel_differs(lines, pinned, elsewhere, other=other_kernel):
+    """Did OSWitness' registry find nothing but this: its check VDSO could not start, because the running kernel is not the
+    pinned one? Both must say so: its message and our own look at the kernel. And only elsewhere, on a computer that is certainly
+    no GB10 (machine_facts.py): on ours another kernel is a failure, and so it is in doubt."""
+    if not elsewhere:
+        return False
+    first = [i for i, l in enumerate(lines) if l.startswith("BAD ")]
+    if len(first) != 1 or not re.match(r"BAD VDSO: \S+/deploy/checks/VDSO/plants\.py rc 1, 0 plants: ", lines[first[0]]):
+        return False
+    text = [l for l in lines[first[0]:] if l.strip()]
+    return len(text) > 2 and text[-1].startswith("C-constraint: BAD ") and \
+        text[-2] in ("ValueError: kernel text drift", "ValueError: unexpected kernel text span") and other(pinned)
+
+
 def c_constraint(root, mods):
     """Validate pinned OSWitness deployment data and exercise both sets of plants."""
+    import runpy
     api = deployment(root)
     api["bindings"](root)
     lib, _, _ = api["verify"](root)
+    facts = runpy.run_path(os.path.join(root, "tools", "machine_facts.py"))
     v = []
     for path, opts in [(lib / "tools/registry.py", ["--program-root", str(owner_view(root))]),
                        (os.path.join(owner_view(root), "tools", "deploy-gate-plants.py"), [])]:
         r = subprocess.run([sys.executable, "-I", str(path), *opts], cwd=root,
                            capture_output=True, text=True, timeout=150)
         lines = r.stdout.splitlines()
+        if not opts:
+            pass
+        elif r.returncode == 1 and not r.stderr.strip() and \
+                only_the_kernel_differs(lines, facts["KERNEL_TEXT_SHA"], facts["other_computer"]()):
+            v += [l for l in lines if l.startswith("INFO ") and not l.startswith("INFO VDSO: ")]
+            v.append(NOT_RUN + f"one part of this check {ELSEWHERE} (VDSO, the code that the kernel gives to "
+                     "every program). It can't run elsewhere; nothing is wrong with your build. It isn't "
+                     "called OK, because on our computer it must run before anything is published. The other parts ran")
+            continue
         v += [l[4:] for l in lines if l.startswith("BAD ")] + [l for l in lines if l.startswith("INFO ")]
         if r.returncode:
             v.append(f"{path} exit {r.returncode}: {(r.stdout + r.stderr)[-400:]}")
@@ -4220,7 +4321,9 @@ def c_tests(root, mods):
             found = list(pool.map(lambda f: run_test_file(tree, f), run))
     v += [f"{f}: {bad}" for f, (bad, _, _) in zip(run, found) if bad]
     skipped = sum((collections.Counter(w) for _, _, w in found), collections.Counter())
-    v.append(f"INFO {len(run)} test files, {sum(n for _, n, _ in found)} tests, {sum(skipped.values())} of them skipped")
+    count = f"{len(run)} test files, {sum(n for _, n, _ in found)} tests, {sum(skipped.values())} of them skipped"
+    v.append((PART if skipped or TESTS_NOT_RUN else "INFO ") + count + f"; {len(TESTS_NOT_RUN)} scripts not run. "
+             "They need Lean, a package or our own computer; there is nothing to do for you" * bool(skipped or TESTS_NOT_RUN))
     v += [f"INFO skipped {n}: {why}" for why, n in sorted(skipped.items(), key=lambda x: (-x[1], x[0]))]
     for f, (bad, n, w) in zip(run, found):
         silent = n > 0 and sum(w.values()) == n
@@ -4247,8 +4350,60 @@ RELEASE_GATES = [("C-imgbind", c_imgbind), ("C-wkind", c_wkind), ("C-fidelity", 
                  ("C-bridge", c_bridge)]
 
 
+def lacking(root):
+    """What the checks need and this computer lacks: programs, downloads, packages. Only words for the reader: a check that
+    needs one of these still says FAILED, often in the words of the program that did not find it."""
+    there = lambda *names: any(shutil.which(n) for n in names)
+    names = lambda n: (n, "g" + n, "aarch64-linux-gnu-" + n, "llvm-" + n)
+    home = os.path.expanduser("~/.elan/bin/lake")
+    inputs = os.environ.get("CF_REGEN_INPUTS") or os.path.join(
+        os.path.expanduser(os.environ.get("CF_INPUTS_DIR", "~/.cache/certiffi-inputs")), "inputs.local")
+    rows = [("the program git", there("git"), "sudo apt-get install git"),
+            *((f"the program {n}", there(*names(n)) or os.environ.get(n.upper()), "sudo apt-get install binutils")
+              for n in ("objdump", "readelf")),
+            ("the program lake", there("lake") or os.path.exists(home), "install elan, see docs/BUILDING.md"),
+            ("the downloaded files", os.path.exists(inputs), "python3 tools/fetch-inputs.py"),
+            *((f"the package {p}", os.path.isdir(os.path.join(root, ".lake", "packages", p)), "lake env true")
+              for p in ("IsaWitness", "OSWitness"))]
+    return [f"MISSING {what}. Checks that need it say FAILED, though nothing may be wrong with the proofs. To get it: {how}"
+            for what, found, how in rows if not found]
+
+
+ONLY_LEAN = ("C-split", "C-fixture", "G-exec", "G-ledger")      # with --no-semantic these judge nothing at all
+
+
+def verdict(info, findings):
+    """(OK, NOT RUN or FAILED; did an OK cover only a part?). One finding that is not NOT RUN makes it FAILED."""
+    if any(not x.startswith(NOT_RUN) for x in findings):
+        return "FAILED", False
+    if findings:
+        return "NOT RUN", False
+    return "OK", any(x.startswith(PART) or "not run (--no-semantic" in x for x in info)
+
+
+def last_line(count, missing=0, whole=True):
+    """`whole`: every check was asked for, with its part that needs a build. Only then a result can be the best one."""
+    ok, failed, waits, part, out = (count[k] for k in ("OK", "FAILED", "NOT RUN", "part", "LEFT OUT"))
+    text = f"{ok + failed + waits + out} checks: {ok} OK"
+    if failed or waits or out:
+        text += f", {failed} failed" + (f", {waits} not run" if waits or not out else "") + (f", {out} left out" if out else "")
+    text += "." + (f" {part} of the OK ran only in part." if part else "")
+    if failed:
+        text += " See FAILED and NOT RUN above." if waits else " See FAILED above."
+        text += " Something these checks need is missing: see MISSING at the top." if missing else ""
+    elif waits:
+        more, only = waits - count["elsewhere"], ELSEWHERE + (": elsewhere this is the best result." if whole else ".")
+        text += " Nothing was found wrong in what ran. " + (
+            f"The one not run {only}" if not more else
+            f"What the other {waits} look for is not checked. To run {more} of them, see above." if more < waits else
+            f"What the other {waits} look for is not checked; see above what they need." if waits > 1 else
+            "What the other one looks for is not checked; see above what it needs.")
+    return text
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(epilog="exit code: 0 all checks ran and are OK, 1 a check failed, 2 wrong arguments, "
+                                        "3 none failed, but some could not run")
     ap.add_argument("--root", default=".")
     ap.add_argument("--only", help="run only these checks (comma-separated names)")
     ap.add_argument("--release", action="store_true", help="Doug D2589: run the release / claim-review checks "
@@ -4284,9 +4439,10 @@ def main():
     if a.write_vocab:
         write_vocab(root, mods)
         return
-    bad = 0
+    count, first, missing = collections.Counter(), {}, lacking(root)
+    print("".join(x + "\n" for x in missing), end="")
     if not mods:
-        print(f"no {LIB} sources under {root}"); bad += 1
+        print(f"no {LIB} sources under {root}"); count["FAILED"] += 1
     for name, fn in gates:
         if only and name not in only:
             continue
@@ -4297,14 +4453,22 @@ def main():
             v = [f"check crashed: {type(e).__name__}: {e}"]
         info = [x for x in v if x.startswith("INFO ")]
         v = [x for x in v if not x.startswith("INFO ")]
-        print(f"{name}: {'OK' if not v else 'FAIL ' + str(len(v))} {time.perf_counter() - t:.4f} s")
+        word, part = verdict(info, v)
+        if a.no_semantic and word == "OK" and name in ONLY_LEAN:
+            word, part, info = "LEFT OUT", False, ["INFO --no-semantic leaves this check out; it needs the compiled library"]
+        count[word] += 1
+        count["part"] += part
+        count["elsewhere"] += word == "NOT RUN" and all(ELSEWHERE in x for x in v)
+        print(f"{name}: {word}{f', {len(v)} finding' + 's' * (len(v) > 1) + ',' if word == 'FAILED' else ''} {time.perf_counter() - t:.4f} s"
+              + (", but it ran only in part" if part else ""))
         for x in info:
             print("  " + x)
-        for x in v:
-            print("  " + x)
-        bad += len(v)
+        for x in v:                       # nine checks can wait for the same thing: say it once
+            print("  " + (x if first.setdefault(x, name) == name or not x.startswith(NOT_RUN) else
+                          f"{NOT_RUN}for the same reason as {first[x]}"))
     print(f"total {time.perf_counter() - t0:.4f} s")
-    sys.exit(1 if bad else 0)
+    print(last_line(count, len(missing), whole=not (only or a.no_semantic)))
+    sys.exit(1 if count["FAILED"] else 3 if count["NOT RUN"] else 0)
 
 
 if __name__ == "__main__":

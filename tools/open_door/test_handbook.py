@@ -129,6 +129,16 @@ class Ends(unittest.TestCase):
         self.assertTrue(self.lines(check=(4, "VERDICT: conditional\n"), name="put")[0].startswith("ok "))
         self.assertTrue(self.lines(name="put")[0].startswith("RED"))
 
+    def test_a_file_that_check_did_not_read_is_not_called_checked(self):
+        said = "VERDICT: checked\n\nNOT CHECKED, because neither Proof nor Example of total imports it: OpenDoor/total/Proof.lean\n"
+        for refused, begins, words in ((None, "ok ", "not read by check, because nothing imports it; compiled only"), ("OpenDoor/total/Proof.lean (exit 1)", "RED", "Lean refuses OpenDoor/total/Proof.lean (exit 1)")):
+            with self.subTest(begins):
+                line, = self.lines(check=(0, said), refused=refused)
+                self.assertTrue(line.startswith(begins) and words in line and "exit 0" not in line, line)
+        line, = self.lines(check=(1, said.replace("checked", "refused", 1)))
+        self.assertTrue(line.startswith("RED") and "not compiled" in line, line)
+        self.assertNotIn("not read by check", self.lines()[0])
+
     def test_a_file_that_lean_refuses_is_red(self):
         line, = self.lines(whole=False, refused="OpenDoor/total/Proof.lean (exit 1)")
         self.assertTrue(line.startswith("RED") and "Lean refuses OpenDoor/total/Proof.lean" in line)

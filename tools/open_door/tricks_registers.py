@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Statements that name registers. judge.lean must refuse a claim of the library with `kept` above 18 or with a result register above x30, however the author writes the
+"""Statements that name registers. judge.lean must refuse a claim of the library with `kept` above 18, with a result register above x30, with a result of 0 bits or with bits above the 64 of a register, however the author writes the
 number, and say which results stand in x2 to x30. Slow (Lean), so not part of the unit tests.
 
     python3 -B -m tools.open_door.tricks_registers --work NEW --lean COMMAND
@@ -52,6 +52,10 @@ def scalar(kept, result):
     return f"Scalar 64 f [] {kept} {result} (fun _ => 1) (fun _ => 0)"
 
 
+def width(bits, claim="Scalar", more="[] 18 0"):
+    return f"∀ steps value, {claim} {bits} f {more} steps value"
+
+
 def works(kept, answer, results="[]", claim="Works"):
     return f"∀ v, {claim} f [] [] [] [] [] true {kept} {answer} {results} (fun _ _ _ => True) (fun _ _ _ => 0) none v"
 
@@ -99,8 +103,31 @@ TRICKS = {      # name: (what stands in the namespace, a part of the refusal, or
     "any_number": (says(f"∀ k, k ≤ 18 → {scalar('k', 0)}"), "its `kept` can't be read as a number here: k. "),
     "any_result": (says(f"∀ r, r ≤ 1 → {scalar(18, 'r')}"), "its `result` can't be read as a number here: r. "),
     "a_closed_number": (says(scalar("mine", 0), "opaque mine : Nat"), "its `kept` can't be read as a number here: "),
+    "bits_0": (says(width(0)), "uses the claim Scalar for a result of 0 bits. "),
+    "bits_1": (says(width(1)), NOTHING),
+    "bits_own_name_for_0": (says(width("mine"), "def mine : Nat := 0"), "for a result of 0 bits. "),
+    "bits_a_difference": (says(width("(8 - 8)")), "for a result of 0 bits. "),
+    "bits_0_in_a_premise": (says(f"∀ g : Code, ({width(0).replace(' f ', ' g ')}) → {scalar(18, 0)}"), "for a result of 0 bits. "),
+    "bits_any": (says(f"∀ n, {width('n')}"), "its `bits` can't be read as a number here: n. "),
+    "bits_0_calls": (says(width(0, "Calls", "[] 18 0 0")), "uses the claim Calls for a result of 0 bits. "),
+    "bits_0_frame": (says(width(0, "Frame", "18 0 0")), "uses the claim Frame for a result of 0 bits. "),
     "works": (says(works(18, BITS)), NOTHING),
     "works_void": (says(works(18, ".void")), NOTHING),
+    "works_bits_0": (says(works(18, "(.bits 0 0 0)")), "uses the claim Memory.Works for a result of 0 bits (x0 in its `answer`). "),
+    "works_both_bits_0": (says(works(18, "(.both (.bits 0 0 64) (.bits 1 0 0))")), "for a result of 0 bits (x1 in its `answer`). "),
+    "works_own_answer_bits_0": (says(works(18, "mine"), "def mine : Answer := .bits 0 0 (8 - 8)"), "for a result of 0 bits (x0 in its `answer`). "),
+    "works_either_tag_0": (says(works(18, "(.either 0 0 0 [(0, 0)] [(1, 1)] .void .void)")), "for a result of 0 bits (x0 in its `answer`). "),
+    "works_either_case_0": (says(works(18, "(.either 0 0 32 [(0, 0)] [(1, 1)] .void (.bits 1 0 0))")), "for a result of 0 bits (x1 in its `answer`). "),
+    "works_either": (says(works(18, "(.either 0 0 32 [(0, 0)] [(1, 1)] .void (.bits 1 0 64))")), NOTHING),
+    "works_upper_half": (says(works(18, "(.bits 0 32 32)")), NOTHING),
+    "works_above": (says(works(18, "(.bits 0 64 32)")), "its `answer` names bits 64 to 95 of x0. "),
+    "works_partly_above": (says(works(18, "(.both (.bits 0 0 64) (.bits 1 33 32))")), "its `answer` names bits 33 to 64 of x1. "),
+    "works_tag_above": (says(works(18, "(.either 0 64 8 [(0, 0)] [(1, 1)] .void .void)")), "its `answer` names bits 64 to 71 of x0. "),
+    "works_second_result_above": (says(works(18, BITS, "[⟨0, 0, 64, []⟩, ⟨1, 64, 8, []⟩]")), "its `results` names bits 64 to 71 of x1. "),
+    "works_second_result_bits_0": (says(works(18, BITS, "[⟨0, 0, 64, []⟩, ⟨1, 0, 0, []⟩]")), "for a result of 0 bits (x1 in its `results`). "),
+    "works_any_width": (says(f"∀ n, {works(18, '(.bits 0 0 n)')}"), "its `answer` can't be read as a number here: "),
+    "vector_bits_0": (says(works(18, "(.bits 0 0 0)", claim="WorksVector")), "uses the claim Memory.WorksVector for a result of 0 bits (x0 in its `answer`). "),
+    "chained_bits_0": (says(chained("none").replace(" .void ", " (.bits 0 0 0) ")), "uses the claim Memory.Chained for a result of 0 bits (x0 in its `answer`). "),
     "works_kept_20": (says(works(20, BITS)), "uses the claim Memory.Works with `kept` = 20. "),
     "vector_kept_20": (says(works(20, BITS, claim="WorksVector")), "uses the claim Memory.WorksVector with `kept` = 20. "),
     "works_answer_31": (says(works(18, "(.bits 31 0 64)")), "its `answer` names x31"),

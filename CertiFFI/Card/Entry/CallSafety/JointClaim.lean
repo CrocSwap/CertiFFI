@@ -889,8 +889,12 @@ def pointerAt (blocks : List Block) (arrays : List ArrayArg) : Place → Bool
   | .reg r => decide (r < 8) && !((registerRows blocks arrays []).any fun row => row.1 == r)
   | .stored base offset => offset % 8 == 0 && blocks.any fun b => b.place == base && b.use.reads && b.parts.any fun p => p.offset == offset && p.size == 8 && p.count == 1
   | _ => false
-def codedSound (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) (cs : List CodedArg) : Bool :=
-  cs.all (fun c => pointerAt blocks arrays c.place && inputs.all fun w => c.place.direct != some w.reg) && ((cs.map (·.place)).eraseDups.length == cs.length)
+/-- Where an argument in `coded` may begin: where a pointer may stand (`pointerAt`), or, if `own`, right behind a struct: one that may not be NULL and has exactly as many bytes as the distance says. `own` is true for the function of the claim and false for a described one. -/
+def codedAt (own : Bool) (blocks : List Block) (arrays : List ArrayArg) : Place → Bool
+  | .after p n => own && blocks.any fun b => b.place == p && !b.null && b.size == n
+  | p => pointerAt blocks arrays p
+def codedSound (own : Bool) (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) (cs : List CodedArg) : Bool :=
+  cs.all (fun c => codedAt own blocks arrays c.place && inputs.all fun w => c.place.direct != some w.reg) && ((cs.map (·.place)).eraseDups.length == cs.length)
 /-! From JointHanded.lean, unchanged. -/
 /-- One field of 8 bytes at byte `o` of a struct. -/
 def Part.isPointer (o : Nat) (p : Part) : Bool := p.offset == o && p.size == 8 && p.count == 1
@@ -928,7 +932,7 @@ def Assumption.sound (H : Header) (a : Assumption) : Bool :=
   | .library f => f.sound && (a.entry.pointer == false || a.outside.allocates) && a.room % 16 == 0 && (match a.outside with | .quiet => f.blocks == .none | .system b => f.blocks == b)
   | .described d => (match a.outside with | .system (.takes r) => d.library && decide (r < 8) | .system (.gives ..) | .system (.moves ..) | .system (.told ..) => false | _ => true) && (!d.errno || (d.library && H.errno)) && Works.headerSound d.blocks d.arrays d.inputs [] 18 d.answer [] a.room && d.blocks.all (fun b => b.use != .scratch) &&
       d.arrays.all (fun b => decide (0 < b.size) && b.use != .scratch && b.length != .given && (b.use.reads || b.length.settled)) && (tellable d.answer && (answerRegisters d.answer).all fun r => decide (r ≤ 17)) && widths d.floats d.float &&
-      nullableSound d.arrays d.nullable && codedSound d.blocks d.arrays d.inputs d.coded && (!d.usesFloat || match H.vectors with | .float .. => true | _ => false) &&
+      nullableSound d.arrays d.nullable && codedSound false d.blocks d.arrays d.inputs d.coded && (!d.usesFloat || match H.vectors with | .float .. => true | _ => false) &&
       variablesSound [] d.vars && d.vars.all fun v => H.vars.any fun w => w.at_ == v.at_ && w.size == v.size && (!v.written || w.written)
   -- As for a description, and: the same places in both, each a whole argument register that the description names, or a pointer in a struct that it reads, none twice; an alignment that C knows; the function may change the library's memory.
   | .dealing d may => (match a.outside with | .system (.told more align) => d.library && more == may && [1, 2, 4, 8, 16].contains align | _ => false) &&
@@ -936,7 +940,7 @@ def Assumption.sound (H : Header) (a : Assumption) : Bool :=
         | .reg r => decide (r < 8) && (d.inputs.any (fun w => w.reg == r && w.low == 0 && w.bits == 64) || (registerRows d.blocks d.arrays []).any fun row => row.1 == r)
         | .stored base o => d.blocks.any (Block.points base o) | _ => false) && (may.eraseDups.length == may.length) && (!d.errno || (d.library && H.errno)) && Works.headerSound d.blocks d.arrays d.inputs [] 18 d.answer [] a.room && d.blocks.all (fun b => b.use != .scratch) &&
       d.arrays.all (fun b => decide (0 < b.size) && b.use != .scratch && b.length != .given && (b.use.reads || b.length.settled)) && (tellable d.answer && (answerRegisters d.answer).all fun r => decide (r ≤ 17)) && widths d.floats d.float &&
-      nullableSound d.arrays d.nullable && codedSound d.blocks d.arrays d.inputs d.coded && (!d.usesFloat || match H.vectors with | .float .. => true | _ => false) &&
+      nullableSound d.arrays d.nullable && codedSound false d.blocks d.arrays d.inputs d.coded && (!d.usesFloat || match H.vectors with | .float .. => true | _ => false) &&
       variablesSound [] d.vars && d.vars.all fun v => H.vars.any fun w => w.at_ == v.at_ && w.size == v.size && (!v.written || w.written)
 /-- No assumed function named by its place begins inside a table, a variable, a place of the loader or the slot. -/
 def Header.startsClear : Bool := H.assumed.all fun (a : Assumption) => match a.entry with
@@ -974,7 +978,7 @@ def Header.sound (maxStack : Nat) : Bool :=
   pairwise (fun a b => decide (a.1 + 8 ≤ b.1) || decide (b.1 + 8 ≤ a.1)) H.links && H.links.all (fun l => decide (0 < l.1) && l.1 % 8 == 0 && decide (l.1 + 8 ≤ 2^54) && decide (l.2 < 2^54) &&
     H.data.all fun c => decide (c.at_ + c.bytes.length ≤ l.1) || decide (l.1 + 8 ≤ c.at_)) &&
   (match H.guard with | none => true | some slot => guardedSound slot H.data && H.vars.all (fun v => v.apart slot 8) && H.links.all fun l => decide (l.1 + 8 ≤ slot) || decide (slot + 8 ≤ l.1)) &&
-  nullableSound H.arrays H.nullable && codedSound H.blocks H.arrays H.inputs H.coded && H.points.all (fun p => pointerAt H.blocks H.arrays p.1 && decide (0 < p.2) && decide (p.2 < 2^54)) && ((H.points.map (·.1)).eraseDups.length == H.points.length) &&
+  nullableSound H.arrays H.nullable && codedSound true H.blocks H.arrays H.inputs H.coded && H.points.all (fun p => pointerAt H.blocks H.arrays p.1 && decide (0 < p.2) && decide (p.2 < 2^54)) && ((H.points.map (·.1)).eraseDups.length == H.points.length) &&
   H.assumed.all (Assumption.sound H) && H.oneFamily && H.heapSaid &&
   H.startsClear && entriesSound H.assumed &&
   ((H.assumed.flatMap fun a => a.everywhere).eraseDups.length == (H.assumed.flatMap fun a => a.everywhere).length) &&

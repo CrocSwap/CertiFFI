@@ -173,9 +173,10 @@ def run(a):
                     f.seek(0); out = f.read()
                 cur = None
                 for l in out.splitlines():
-                    mm = re.match(r"([GC]-[\w-]+): (OK|FAIL \d+) ", l)
+                    mm = re.match(r"([GC]-[\w-]+): (OK|NOT RUN|LEFT OUT|FAILED, \d+ findings?,) ", l)
                     if mm:
-                        cur = mm.group(1); checks[cur] = mm.group(2)
+                        cur = mm.group(1)
+                        checks[cur] = mm.group(2).rstrip(",") + ", ran only in part" * l.endswith(", but it ran only in part")
                     elif cur and l.startswith("  INFO ") and "not run (--no-semantic" in l and "not run" not in checks[cur]:
                         checks[cur] += ", build-dependent part not run"     # never reads as a full pass
                 missing = [n for n in only.split(",") if n not in checks]
@@ -185,7 +186,7 @@ def run(a):
                     errors.append(f"gates.py rc {rc}" + (f"; no verdict for {', '.join(missing)}" if missing else ""))
                     cur, n = None, {}
                     for l in out.splitlines():                    # at most 40 findings of each check, with its name
-                        mm = re.match(r"([GC]-[\w-]+): (OK|FAIL \d+) ", l)
+                        mm = re.match(r"([GC]-[\w-]+): (OK|NOT RUN|LEFT OUT|FAILED, \d+ findings?,) ", l)
                         if mm:
                             cur = mm.group(1)
                         elif l.startswith("  ") and not l.startswith("  INFO"):

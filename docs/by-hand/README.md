@@ -23,7 +23,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Fifty complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill`, `zero_count` and `digits` have a letter. Lean has checked all of them. The results of `put`, `fill`, `text_size`, `priced`, `soft`, `copy_text`, `resize`, `node_new`, `node_must`, `cell`, `drop_pair`, `enlarge`, `keep` and `ask` are CONDITIONAL.
+Fifty-three complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill`, `zero_count` and `digits` have a letter. Lean has checked all of them. The results of `put`, `fill`, `text_size`, `priced`, `soft`, `copy_text`, `more`, `resize`, `node_new`, `node_must`, `cell`, `drop_pair`, `enlarge`, `session_end`, `read_code`, `keep` and `ask` are CONDITIONAL.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -72,13 +72,16 @@ Fifty complete examples are in [examples](examples). Each has a proof and an exa
 | [has](examples/has) | `for (; p; p = p->next) if (p->number == number) return 1; return 0;` ([has.c](examples/has.c)) | a list linked by pointers, of any length, that is only read (`lists`), and the walk along it. An empty list is covered. Joint claim, see [joint-claim.md](joint-claim.md) |
 | [soft](examples/soft) | `int r = step(fd); if (r != 0 && errno == 13) errno = 1; return r;` ([soft.c](examples/soft.c)) | a call that makes a system call and can fail, and `errno`. The result is CONDITIONAL, see [system-calls.md](system-calls.md) |
 | [copy_text](examples/copy_text) | a copy of a text in new memory, or NULL ([heap.c](examples/heap.c)) | calls of `strlen`, `malloc` and `memcpy`; the new block that belongs to the caller at the end. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
+| [more](examples/more) | `return realloc(p, 8 * sizeof *p);` ([more.c](examples/more.c)) | `realloc` of the C library, with a block that the caller hands over: the new block begins with the old bytes and the old one is gone, or the answer is NULL and the old one is still there. `Wrong.lean` shows what such a proof can't do. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [resize](examples/resize) | a text gets room for `n` bytes and keeps what fits ([resize.c](examples/resize.c)) | the program's own allocator, behind three pointers in a struct: one function hands out a block, one makes it larger or smaller (`.moves`), one takes it back. What happens when there is no memory: the old block is still there. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [node_new](examples/node_new) | a new list node, or NULL ([node_new.c](examples/node_new.c)) | `malloc` is called inside a helper, and the helper is proved along with its caller. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [node_must](examples/node_must) | a new list node, never NULL ([node_must.c](examples/node_must.c)) | the helper `xmalloc` may end the program instead of coming back (`mayEnd`), so the function needs no test for NULL. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [enlarge](examples/enlarge) | makes a buffer larger, two times ([enlarge.c](examples/enlarge.c)) | the helper `grow` puts a new block in the place of the old one and gives the old one back. The second call gives back the block that the first one gave. What `grow` does with blocks stands in its description (`.dealing`). The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
+| [session_end](examples/session_end) | `explicit_bzero(s->key, 32); s->open = 0;` ([wipe.c](examples/wipe.c)) | a call into the C library with a description from the library's reviewed list. [wipe16.c](examples/wipe16.c) is a wrong program beside it, see [joint-claim.md](joint-claim.md#a-description-that-asks-too-little). The result is CONDITIONAL |
+| [read_code](examples/read_code) | `unsigned long code = 0; memcpy(&code, from, n);` ([read_code.c](examples/read_code.c)) | a called function fills a local variable, and the result is made from it. The description of `__memcpy_chk` is from the library's reviewed list. [read_code4.c](examples/read_code4.c) is a wrong program beside it. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [drop_pair](examples/drop_pair) | `free(p->text); free(p);` ([heap.c](examples/heap.c)) | the pair and its text, two blocks that the caller hands over and that are given back; the pointer to the text may be NULL. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 
-[bytefar](examples/bytefar/False.lean) is not one of the fifty. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the fifty-three. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
