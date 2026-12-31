@@ -162,6 +162,8 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
     if _whole_slot(file, name, i, use, pg, "ADRP"):
         return True
     r_at, r_kind, r_num, _ = hits[0]
+    if kind == "add" and r_kind == RELATIVE and getattr(file, "taken", None) is not None:
+        return address_alone(file, name, i, target, hits)
     if links is not None and r_kind == RELATIVE and kind == "load":
         goes = hits[0][3]
         if len(hits) != 1 or target != r_at or width != 8 or sum(r_at < start + size and start < r_at + 8 for start, size in file.written) != 1:
@@ -169,7 +171,7 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
         if not any(start <= r_at and r_at + 8 <= (start + room) // PAGE * PAGE for start, room in file.closed):
             raise ValueError(f"instruction {i} of {name} loads an address from {r_at:#x}, which can still be written when the program runs. Link it with -z relro -z now")
         if not any(s <= goes < s + n for s, n in ranges):
-            raise ValueError(f"instruction {i} of {name} loads the address {goes:#x} from {r_at:#x}, {file.describe_target(goes, 1, ranges, name)}")
+            raise ValueError(f"instruction {i} of {name} loads the address {goes:#x} from {r_at:#x}" + (file.advice(goes, True) or f", {file.describe_target(goes, 1, ranges, name)}"))
         links[r_at] = goes
         return True
     if r_kind == GLOB_DAT:
@@ -181,6 +183,26 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
                          f"only a GLOB_DAT ({GLOB_DAT}) relocation for {GUARD} is supported")
     raise ValueError(f"instruction {i} of {name} accesses a relocation of type {r_kind} at {r_at:#x}, "
                      f"not a GLOB_DAT ({GLOB_DAT}) relocation for {GUARD}")
+
+
+def address_alone(file, name, i, target, hits):
+    """ADRP + ADD take the address of a place where the loader writes its own start plus a number, as Rust does for the source position of a panic. The address does
+    not depend on what the loader writes. No header can name the place, so a proof has no premise that lets it read there. The places go into `file.taken`: the
+    command must tell its reader (`alone_lines`). ValueError if it is not the beginning of one whole place that is closed afterwards."""
+    at = hits[0][0]
+    if len(hits) != 1 or target != at or sum(at < start + size and start < at + 8 for start, size in file.written) != 1:
+        raise ValueError(f"instruction {i} of {name} takes the address {target:#x}, which is not the beginning of one place that the loader writes once ({at:#x})")
+    if not _stays(file, at):
+        raise ValueError(f"instruction {i} of {name} takes the address {at:#x}, where the loader writes an address and which can still be written when the program runs. "
+                         "This is not supported yet")
+    file.taken[name, i] = at
+    return True
+
+
+def alone_lines(taken):
+    """What `listing`, `paths` and `check` say about `file.taken`."""
+    return [f"ADDRESS ALONE: instruction {i} of {name} takes the address of {at:#x} in this file, where the loader writes 8 bytes before any code of this file runs. "
+            "Nothing was compared there, and the statement says nothing about what stands there." for (name, i), at in sorted(taken.items())]
 
 
 def fails(file, target):

@@ -90,6 +90,7 @@ Pages for one subject each:
 |---|---|
 | [stack-guard.md](stack-guard.md) | functions that check the stack guard of the compiler, and a wrong program that the guard misses |
 | [memory.md](memory.md) | Structs, arrays, pointers, constant tables and [global variables](memory.md#variables-of-the-program) with the command `memory`: it writes the statement and proves the loads and stores. The way without it: [followed-pointer.md](followed-pointer.md) |
+| [loops-in-pieces.md](loops-in-pieces.md) | functions with several loops, or loops inside loops: `cuts` proposes where to cut, and `join` writes one small goal for each way |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [lists.md](lists.md) | lists and search trees whose nodes are joined by pointers: general facts for a proof by hand, with four examples |
 | [assumed-functions.md](assumed-functions.md) | a called function that nobody has proved: write down what it does, and prove yours under this condition |
@@ -125,7 +126,13 @@ If Lean can't use a name, write `--function 'quorem_isra from "quorem.isra.0"'`.
 
 For a call, use the same words after `--callee` in `paths`, `listing` or `memory`. In the memory description write just `calls step_1`. Write the files for `step_1` first. If the same code has several names, use any one of them throughout. The commands stop if their sizes disagree. `--assumed` also takes `from` where the check supports it. A function assumed by a memory description still needs its own unambiguous name.
 
-If the function has no name, find both ends in the instructions. Write `--function 'total_1 at 0x7e0 to 0x80c'` or give the same choice after `--callee`. The first address belongs to the function. The second is just past its last instruction, which must leave the function. Both addresses must be multiples of four. A jump out must land at the start of another function. The listing says that a person chose the range. Check both ends again for every build.
+If the function has no name, find both ends in the instructions. Write `--function 'total_1 at 0x7e0 to 0x80c'` or give the same choice after `--callee`. The first address belongs to the function. The second is just past its last instruction. Both must be multiples of four.
+
+The commands compare the range with the names that are left in the file and with its unwind table, a list of its pieces of code that most compilers write. If one of them contradicts the range, it is refused, and no option changes that. The last instruction must leave the function, unless the unwind table confirms the end.
+
+The function may call another library: give `--library NAME`, as for a function with a name. If it calls or jumps to a function without a name, describe that one with `--assumed 'step at 0x7f0'`, or give its range after `--callee`. `check` takes a range only with `--joint`.
+
+The answer says that a person chose the range, and what in the file confirms it. Nothing says which function of the source it is: say that in your letter. Check both ends again for every build.
 
 **If the function calls others.** Without further options `paths` leaves out every way that comes to a call. Its first lines name each such way, the branches on it and the called function. There is no theorem for a way that is left out. So your statement needs a condition that excludes the inputs that go there, or your proof must show that no input does. Say in your letter which calls are left out, and for which inputs your theorem therefore says nothing.
 

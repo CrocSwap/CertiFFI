@@ -17,14 +17,14 @@ def side(entries, actions=b"", lead=b"\xff", types=b"\xff"):
     return lead + types + b"\x01" + bytes([len(rows)]) + rows + actions
 
 
-def program(table=None, marks=b"zRL", header=True, form=0x3B, code=0x1B, names=False, listed=1, table_name=b".gcc_except_table", side_form=0x1B):
-    """A shared library with one function of WORDS. `table`: its exception table."""
+def program(table=None, marks=b"zRL", header=True, form=0x3B, code=0x1B, names=False, listed=1, table_name=b".gcc_except_table", side_form=0x1B, rules=b"", own=b""):
+    """A shared library with one function of WORDS. `table`: its exception table. `rules`, `own`: what the common entry and the function's own entry say of the caller's registers."""
     body = {CODE: struct.pack("<8I", *WORDS), SIDE: table or b"\0"}
-    common = struct.pack("<IB", 0, 1) + marks + b"\0" + b"\x04\x78\x1e" + (bytes([len(marks) - 1, code]) + (bytes([side_form]) if b"L" in marks else b"") if marks else b"")
+    common = struct.pack("<IB", 0, 1) + marks + b"\0" + b"\x04\x78\x1e" + (bytes([len(marks) - 1, code]) + (bytes([side_form]) if b"L" in marks else b"") if marks else b"") + rules
     common += bytes(-len(common) % 4)
     common = struct.pack("<I", len(common)) + common
     at = FRAME + len(common)
-    entry = struct.pack("<Iii", at + 4 - FRAME, CODE - (at + 8), 4 * len(WORDS)) + (b"\x04" + struct.pack("<i", SIDE - (at + 17) if table else 0) if b"L" in marks else b"\0")
+    entry = struct.pack("<Iii", at + 4 - FRAME, CODE - (at + 8), 4 * len(WORDS)) + (b"\x04" + struct.pack("<i", SIDE - (at + 17) if table else 0) if b"L" in marks else b"\0") + own
     entry += bytes(-len(entry) % 4)
     body[FRAME] = common + struct.pack("<I", len(entry)) + entry + bytes(4)
     body[HEAD] = bytes([1, 0x1B, 3, form]) + struct.pack("<iIii", FRAME - HEAD - 4, listed, CODE - HEAD, at - HEAD)
@@ -130,6 +130,45 @@ class Places(unittest.TestCase):
         first, second = exceptions.lines(program(side([(4, 12, 20, 1)], CATCH)), {"f": (CODE, WORDS)}, {CODE + 12: "__cxa_throw"}.get, {CODE + 12})
         self.assertIn("for its call at instruction 1. If such a call throws", first)
         self.assertEqual(second, "ATTENTION: f has a C++ `catch` block at 0x1014, for its call at instruction 3 (__cxa_throw). The statement ends at this call. THIS RESULT SAYS NOTHING ABOUT WHAT HAPPENS AT 0x1014.")
+
+
+class Pieces(unittest.TestCase):
+    """Whether a function can begin where an entry of the unwind table begins."""
+    START, END = CODE, CODE + 4 * len(WORDS)
+    ENTRY = b"\x0c\x1f\x00"                                   # The caller's stack pointer is sp + 0.
+
+    def fresh(self, own=b"", rules=ENTRY, **more):
+        (first, end, fresh), = exceptions.pieces(program(rules=rules, own=own, **more), self.START, self.END)
+        self.assertEqual((first, end), (self.START, self.END))
+        return fresh
+
+    def test_a_function_begins(self):
+        for marks in (b"zRL", b"zR"):
+            self.assertTrue(self.fresh(marks=marks))
+            self.assertTrue(self.fresh(b"\x41\x0e\x10\x9d\x02\x9e\x01", marks=marks))      # The frame comes with the second instruction.
+        for ahead in (b"\x02\x04", b"\x03\x04\x00", b"\x04\x04\x00\x00\x00"):
+            self.assertTrue(self.fresh(ahead + b"\x0e\x10"))
+        self.assertTrue(self.fresh(b"\x07\x12"))
+
+    def test_a_frame_stands_there(self):
+        for own in (b"\x0e\x10", b"\x9e\x01", b"\x0c\x1d\x10", b"\x0d\x1d", b"\x2d", b"\x05\x1e\x01", b"\x40\x0e\x10", b"\x0f\x01\x30",
+                    b"\x02\x00\x0e\x10", b"\x03\x00\x00\x0e\x10", b"\x04\x00\x00\x00\x00\x0e\x10"):          # An advance by 0 is none.
+            self.assertFalse(self.fresh(own), own.hex())
+        self.assertFalse(self.fresh(rules=b""))
+        self.assertFalse(self.fresh(rules=b"\x0c\x1f\x10"))
+
+    def test_unknown_rule_is_said(self):
+        for rule in (0x3F, 0x13, 0x01):
+            with self.assertRaisesRegex(ValueError, f"a rule of the unwind table that is not known: {rule:#x}"):
+                self.fresh(bytes([rule]) + bytes(8))
+        with self.assertRaisesRegex(ValueError, "^a rule of an entry is cut off$"):
+            exceptions._fresh([self.ENTRY, b"\x04\x01"])
+
+    def test_only_entries_that_meet_the_range(self):
+        data = program(rules=self.ENTRY)
+        for start, stop, many in ((self.START + 8, self.START + 12, 1), (self.START - 8, self.START + 4, 1), (self.START - 8, self.START, 0), (self.END, self.END + 8, 0)):
+            self.assertEqual(len(exceptions.pieces(data, start, stop)), many)
+        self.assertIsNone(exceptions.pieces(program(header=False), self.START, self.END))
 
 
 class Names(unittest.TestCase):

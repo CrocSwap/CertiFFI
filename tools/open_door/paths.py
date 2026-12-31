@@ -50,7 +50,7 @@ from tools.open_door import alignment, check, constants, cut_long, jump_table, l
 
 LIMIT = 64
 TOTAL_LIMIT = 400
-JOINT = ("Linux may load this file at any address, and the code uses a function whose behaviour is only assumed, a variable, a call or jump through a register, or a call of itself. Only the joint claim (CertifiedJoint) has room for that. "
+JOINT = ("Linux may load this file at any address, and the code uses a function whose behaviour is only assumed, a variable, an address of the file at a place that the loader writes, a call or jump through a register, or a call of itself. Only the joint claim (CertifiedJoint) has room for that. "
          "Give `check` the same options and --joint.")
 
 
@@ -481,7 +481,7 @@ def switch(fn, i, tables):
 
 
 def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}, library=(), places=(), described=(), exits=()):
-    outside, links, leaving, stray = {}, {}, {}, {}
+    outside, links, leaving, stray, taken = {}, {}, {}, {}, {}
     order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving, stray=stray)
     if shifted.movable(data := pathlib.Path(elf).read_bytes()):
         from tools.open_door import joint
@@ -493,7 +493,8 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
         codes = [(fn, at, len(ws)) for fn in (*order, name) for at, ws in [file.read_one(fn)]]
         given = listing.ranges_of(data, asked, places, codes)
         file.assumed, file.again, file.signed, file.late = (*described, *(n for n in library if n in stubs.OWN)), True, True, True
-        found = {fn: file.function(fn, order, given, (*library, *described), never, links if places else None, True, exits) for fn in (*order, name)}
+        file.taken = taken
+        found = {fn: file.function(fn, order, given, (*library, *described), never, links, True, exits) for fn in (*order, name)}
         all_told(file, stray)
         words = {fn: tuple(ws) for fn, (_, ws) in found.items()}
         graph = linked._calls(found, words, file.entries(), file.chooser_at, without, by_register)
@@ -566,7 +567,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     target.write_text(text, encoding="utf-8")
     used = frozenset(i for way in plan.paths for i in way.words) | apart
     warns = alignment.warnings(fn.rows, loose, listing.ANY_ADDRESS, used)
-    told = stray_lines(stray, (*never, *exits)) + [f"LINK: the loader writes an address into {slot:#x}: load address + {goes:#x}. The statement must name both numbers" for slot, goes in sorted(links.items())]
+    told = stray_lines(stray, (*never, *exits)) + stack_guard.alone_lines(taken) + [f"LINK: the loader writes an address into {slot:#x}: load address + {goes:#x}. The statement must name both numbers" for slot, goes in sorted(links.items())]
     return told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving, switches, fn.pc, shifted.movable(data)) + vector_calls(name, sites, below) + warns, target
 
 
@@ -763,12 +764,12 @@ def main():
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args()
     data = opts.elf.read_bytes()
-    opts.function, opts.callee, _, book = naming.take(data, opts.function, opts.callee)
+    opts.assumed = naming.descriptions(data, opts.assumed)
+    opts.function, opts.callee, _, book = naming.take(data, opts.function, opts.callee, described=opts.assumed)
     if stack_guard.FAIL in opts.callee:
         raise SystemExit(f"ERROR: --callee {stack_guard.FAIL}: {stack_guard.FAIL} cannot be given with --callee; use --never {stack_guard.FAIL}")
     from tools.open_door import joint
     joint.only_open(shifted.movable(data), opts.never, opts.library, opts.variable, opts.exit)
-    opts.assumed = naming.descriptions(data, opts.assumed)
     joint.refuse_unfit(opts.assumed, delete=True)
     if opts.assumed and "assumed.described" not in joint.opened():
         raise SystemExit("ERROR: --assumed: this check does not support that claim yet")
@@ -807,6 +808,7 @@ def main():
     through = any(shifted.through_register(word) for fn in (opts.function, *opts.callee) for word in listing.read(opts.elf, fn, opts.constant, opts.never, opts.variable, selected, opts.exit)[2])
     # For a file with fixed addresses there is another way: a statement of one's own that names the code.
     through = through or shifted.movable(data) and any(stack_guard.target(at, i, word) == at for i, word in enumerate(words))
+    through = through or any(line.startswith(("LINK:", "ADDRESS ALONE:")) for line in lines)          # Only the joint claim takes a place that the loader writes.
     if shifted.movable(data):
         file = shifted.File(data)
         own_slot = stack_guard.used(file, at, words, shifted._find_adrp_use)

@@ -533,6 +533,54 @@ def by_author(described):
     return f". What {check.listed([*map(entry_name, described)])} {'does' if len(described) == 1 else 'do'} was written by the author of this proof, not taken from the library's reviewed list" if described else ""
 
 
+def library_sum(root):
+    """(sum, number of files) of the library's sources and of the files that say with what it is built. Only for a library that lake has just found up to date."""
+    whole, files = hashlib.sha256(), sorted([*(root / "CertiFFI").rglob("*.lean"), *(file for n in ("lakefile.lean", "lakefile.toml", "lake-manifest.json", "lean-toolchain") if (file := root / n).is_file())])
+    for file in files:
+        whole.update(f"{file.relative_to(root).as_posix()} {hashlib.sha256(file.read_bytes()).hexdigest()}\n".encode())
+    return whole.hexdigest(), len(files)
+
+
+def shared_sums(folder, files):
+    """For each shared file, by its name: its sum, and the names of all shared files that it imports, also through others. `files`: each behind what it imports."""
+    from tools.open_door import check
+    out = {}
+    for file in files:
+        raw = file.read_bytes()
+        mine = [n for module in check.imports(raw.decode("utf-8")) if (n := check.shared_name(module)) is not None]
+        out[file.stem] = (hashlib.sha256(raw).hexdigest(), [*dict.fromkeys(m for n in mine for m in (*out[n][1], n))])
+    return out
+
+
+def added_text(field, text):
+    """One field of an entry of `assumed`, shorter: without the long front of the library's names, and places in the program as everywhere else in the answer."""
+    text = " ".join(text.split()).replace("CertiFFI.Card.Entry.CallSafety.Claim.Joint.", "")
+    return f"{field} " + (re.sub(r"(?<![\w.])\d+(?![\w.])", lambda m: hex(int(m[0])), text) if field in ("entry", "calls", "jumps", "inner") else text)
+
+
+def shared_lines(described, sums, starts, library):
+    """What stands in the answer about descriptions that several statements can use. `sums`: see shared_sums. `starts`: the function's address in words, by its name. `library`: the sum of the library, or None if nobody can say which one it is."""
+    if not sums:
+        return []
+    spell = lambda n: f"OpenDoor/Shared/{n}.lean, sha256 {sums[n][0]}"
+    out, used = [], {}
+    for x in described:
+        if not (its := x.get("shared")):
+            continue
+        used[its["file"]] = True
+        who, more = entry_name(x), sums[its["file"]][1]
+        out += [f"SHARED DESCRIPTION of {who}: `{its['says']}`, with the model `{its['model']}`, from {spell(its['file'])}." + (f" It imports {', and '.join(map(spell, more))}." if more else ""),
+                f"  The shared file does not say which function it describes. This statement uses it for {who}{starts.get(x['function'], '')}. The author wrote it, and nobody has reviewed it.",
+                "  WHAT ONLY THIS STATEMENT SAYS. Another statement with the same description can say something else here: " + "; ".join(added_text(field, text) for field, text in its["adds"]) + "."]
+    if rest := [n for n in sums if n not in used and not any(n in sums[m][1] for m in used)]:
+        out += [f"SHARED FILE{'S' if len(rest) > 1 else ''} from which the header takes no description together with its model as {'they stand' if len(rest) > 1 else 'it stands'}: {'; '.join(map(spell, rest))}. What the statement uses of {'them' if len(rest) > 1 else 'it'} stands above."]
+    if used:
+        out += ["Another answer that shows the same two names, the same sums and the same library uses the same words for this description. This check has not looked at other answers. If the description is wrong, it is wrong in all of them.",
+                f"The library: sha256 {library[0]} over its {library[1]} source files." if library else
+                "This check can't say which library it used, because the library was given with --lean. Make sure yourself that it is the same one."]
+    return out
+
+
 # What a described function does with a block or an array, by the name of its `Use` in the claim: how it is said, what stands behind the places, and what else the proof has shown at each call. `.scratch` is refused by judge.lean.
 USES = {"read": ("reads", "", ""), "update": ("reads and may change", "", " and may be written"),
         "fill": ("may write", ", and the statement says nothing of what stood there before", " and may be written")}
@@ -1173,7 +1221,8 @@ def far_lines(functions, rooms, outside, codes, system=(), signs=False, unseen=(
                  "  At this address stands the linker's stub of an IFUNC with this name: the program picks the code when it starts. The name comes from the symbol table of this file. Nobody has compared it with the code. The assumption covers the stub and whatever code is picked." if one.chosen else
                  "  " + one.name.notice() if naming.by_address(one.name) else
                  f"  Its code stands in this file at {x['start']:#x}; two readers have read it there for this description. It is still assumed, not proved, and the kernel has not compared it." if x["name"] in reviewed and x["name"] in here else
-                 "  At this address the program file has a function with this name. The name comes from the symbol table of this file. Nobody has compared it with the code.")]
+                 "  " + naming.unread(next((s.unread for s in outside.values() if s.name == one.name and getattr(s, "unread", None)), None), one.at)
+                 + "At this address the program file has a function with this name. The name comes from the symbol table of this file. Nobody has compared it with the code.")]
     if still := [x["name"] for x in functions if x["name"] not in system]:
         out += ["A CONDITION OF EACH CALL: nothing interrupts it, neither in the function nor in " + " or ".join(still) + ": no interrupt, no page fault, no signal. Their code must be in memory already, too.",
                 "If one of these is false in a call of the function, the result says nothing about that call."]
@@ -1263,10 +1312,11 @@ def answer(opts, folder, data, name, book):
     try:
         file = shifted.File(data) if moved else constants.Fixed(data)
         file.assumed, file.again, file.signed, file.late = (*opts.assumed, *(n for n in opts.library if moved and n in stubs.OWN)), True, True, True
+        file.taken = taken = {}
         spans = [(fn, at, len(words)) for fn in (*order, name) for at, words in [file.read_one(fn) if moved else check.function(data, fn)]]
         given, places = check.constants_of(data, opts.constant, spans), check.variables_of(data, opts.variable, spans)
         ranges = listing.ranges_of(data, opts.constant, opts.variable, spans)
-        codes = {fn: file.function(fn, (*order, name) if again else order, ranges, (*opts.library, *opts.assumed), opts.never, links if places else None, True, opts.exit) if moved else check.function(data, fn) for fn in (name, *order)}
+        codes = {fn: file.function(fn, (*order, name) if again else order, ranges, (*opts.library, *opts.assumed), opts.never, links, True, opts.exit) if moved else check.function(data, fn) for fn in (name, *order)}
         paths.all_told(file, stray)
         for (one, at, count), (other, start, _) in zip(laid := sorted(spans, key=lambda x: x[1]), laid[1:]):
             if at + 4 * count > start:
@@ -1289,7 +1339,8 @@ def answer(opts, folder, data, name, book):
     for x in functions:
         print(f"ASSUMED, NOT PROVED: what {x['name']} does.", flush=True)
     files, memories, texts, proved = [], {}, {}, {}
-    more = {k: v for k, v in dict(never=opts.never, places=opts.variable, exits=opts.exit if moved else (), selected=tuple(by_address)).items() if v}
+    more = {k: v for k, v in dict(never=opts.never, places=opts.variable, exits=opts.exit if moved else (),
+                                     selected=(*by_address, *(opts.callee if any(isinstance(n, naming.Span) for n in opts.callee) else ()))).items() if v}          # A range has no name in the file, as in `listing`.
     for fn in (*order, name):
         # The proof of `result` runs through the code of each called function, so such a function needs no theorem of its own. If it brings one, it must be whole.
         alone_ = fn != name and not any((folder / "OpenDoor" / fn / f"{part}.lean").is_file() for part in ("Proof", "Example"))
@@ -1306,7 +1357,10 @@ def answer(opts, folder, data, name, book):
         print("ATTENTION: --any-address is given, but no file says `unalignedLoads`, `unalignedStores` or `coded`. The joint claim lets a load or store state no alignment only if the header names it in one of the first two; "
               "with an argument in `coded` it lets every plain load do so; with an array whose length is `.anywhere`, nothing in `coded` and both lists empty, it lets the 8-byte `ldr` at a fixed offset in the function itself do so. If none of this is the case, Lean refuses the field `aligned` of `result`.", flush=True)
     added = {fn: check.further(folder, fn, files) for fn in codes}
-    result = check.judged(opts, folder, files, name, *codes[name], texts[name][1], [(c, *codes[c], texts[c][1], proved[c]) for c in order], memories, moved=moved, given=given, added=added, places=places,
+    if common := check.shared_files(folder, files, codes):
+        files = [*common, *files]
+    sums = shared_sums(folder, common)
+    result = check.judged(opts, folder, files, name, *codes[name], texts[name][1], [(c, *codes[c], texts[c][1], proved[c]) for c in order], memories, shared=common, moved=moved, given=given, added=added, places=places,
                           joint=facts(slot, signs, links, functions, moved, registers(codes, pointed), exits=away, codes=codes, loose=pointed, guarded=guarded, own=own_functions(moved, outside, data)))
     found = result.get("joint")
     if result.get("claim") != CLAIM or not found or ASKED - found.keys():
@@ -1324,7 +1378,7 @@ def answer(opts, folder, data, name, book):
             any(set(x[kind]) - set(sites) for x in found["pointers"] for kind, sites in registers(codes, pointed).items()) or \
             any(len(one) != 2 or one[0] not in ("read", "update") for one in found["untold"]) or any(len(one) != 2 for kind in ("cases", "codes", "counts", "limits", "tells") for one in found[kind]) or any(len(one) != 3 for one in found["shifts"]) or any(len(one) != 3 for one in found["moved"]) or \
             any(len(one) != 2 or one[0] not in USES for x in found["described"] for one in x["memory"]) or \
-            any({"keeps", "format", "saved"} - x.keys() for x in found["described"]) or any((x["saved"] is None) == bool(x.get("reviewed") and x["function"] in SAVED) for x in found["described"]) or \
+            any({"keeps", "format", "saved", "shared"} - x.keys() or x["shared"] and (x["shared"]["file"] not in sums or not x["shared"]["adds"]) for x in found["described"]) or any((x["saved"] is None) == bool(x.get("reviewed") and x["function"] in SAVED) for x in found["described"]) or \
             any(not isinstance(x.get("may_end"), bool) for x in (*found["described"], *allocators.values())) or {x["function"] for x in found["described"] if x["may_end"]} - {*found["system"]} or \
             not entries_fit(found["described"], functions) or \
             {x["function"] for x in found["described"] if x.get("reviewed")} - ({*LISTED} - {*own_functions(moved, outside, data)}) or \
@@ -1410,6 +1464,9 @@ def answer(opts, folder, data, name, book):
         from_loader = file if moved else constants.Fixed(data) if constants.with_loader(data) else None
         print("\n".join(exit_lines(found["exits"], away, leaving, codes, lambda at: stubs.at(from_loader, at) if from_loader and stubs.name(from_loader, at) else None, found["one_answer"], assumed, system, found["errno"], found["handed"], ends, found["gives"], sure, not {*assumed} <= {*found["unlisted"]}, found["any_choice"], moved, [x["function"] for x in found["pointers"] if x["function"] not in ends], name, [x for x in allocators if "moves" in allocators[x]])))
     print("\n".join([*described_lines(found["described"], [*system, *(x["function"] for x in found["pointers"]), *(told if found["errno"] else ())], name, locale_names(data), found["any_choice"]), *pointer_lines(found["pointers"], codes, found["any_choice"], system, signs, tells, found["lands"], allocators, named, contracts, ends, found["choice"], [x["name"] for x in functions], holders), *printf_lines([x["name"] for x in functions], locale_names(data, REGISTER)), *last_jump_lines(functions, found["pointers"], ends), *errno_lines(found["errno"], told, [*(x["name"] for x in functions if x["contract"]), *contracts]), *together_lines(system, [x for x in assumed if x not in system]), *struct_lines(found["structs"]), *list_lines(found["lists"], bool(result.get("may_leave_out", {}).get("allowed")), any(x.get("kind") == "node" for x in found["handed"] or ()), found["counted"]), *fresh_lines(found["gives"], found["takes"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, allocators, contracts, leaves=bool(found["exits"]), one_answer=found["one_answer"], late=any(getattr(s, "late", False) for s in outside.values())), *dealing_lines(dealers, name, found["handed"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, found["gives"], found["takes"], one_answer=found["one_answer"]), *handed_lines(found["handed"], found["takes"], (found["takes"] or {}).get("function") in {x["name"] for x in functions}, (found["takes"] or {}).get("function") in {*contracts, *(x["name"] for x in functions if x["contract"])}, found["structs"], found["lists"], (found["takes"] or {}).get("function") in ends, [x["function"] for x in dealers if x["deals"]["takes"]], ends, "moves" in allocators.get((found["takes"] or {}).get("function"), {}) or (found["takes"] or {}).get("function") in {x["name"] for x in functions if x["contract"] == "realloc"}, one_answer=found["one_answer"], also=found["also_takes"])]))
+    starts = {x["name"]: f" at {'base + ' if moved else ''}{shown[x['name']].at:#x}" for x in functions if shown[x["name"]].at is not None}
+    for line in shared_lines(found["described"], sums, starts, None if opts.lean or not any(x["shared"] for x in found["described"]) else library_sum(check.ROOT)):
+        print(line)
     for x in found["rooms"]:
         if isinstance(shown[x["function"]].name, naming.Entry):
             print(f"The code of {x['function']} stands in this file. This check has not looked at it, for nobody knows where it ends.")
@@ -1440,7 +1497,7 @@ def answer(opts, folder, data, name, book):
         print(line)
     for n, x in found_calls(gone, {**outside, **leaving}):
         print(f"LEFT OUT: {n} calls {x}. The proof shows that no run that the statement covers comes there.")
-    for line in paths.stray_lines(stray, (*opts.never, *opts.exit)):
+    for line in [*paths.stray_lines(stray, (*opts.never, *opts.exit)), *stack_guard.alone_lines(taken)]:
         print(line)
     if not found["one_answer"]:
         print(several_line([x for x in (*found["gives"], *(x["function"] for x in dealers)) if x not in ends]))

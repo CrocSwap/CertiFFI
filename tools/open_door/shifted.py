@@ -132,6 +132,7 @@ class File:
         self.again = False                  # May a function call itself, also through others? Only the joint claim has room for that.
         self.signed = False                 # May a function that signs its return address use --constant or --variable? Only the joint claim has room for that.
         self.assumed = ()                   # Functions of this file that the joint claim assumes by a description. Their code is not read.
+        self.taken = None                  # {(function, instruction): place} for `stack_guard.address_alone`. None: the command doesn't tell its reader, so it is refused.
         self.late = False                   # May the loader fill the slot of a called function at the first call? Only the joint claim has room for that.
         self.relocations, self.written, self.tags = [], [], {}    # (place, kind, symbol, addend); (start, size) of all that the loader writes.
         self.jump_slots, self.irelative = set(), {}      # The places with the address of a function of another file, and {place: chooser}.
@@ -388,15 +389,29 @@ class File:
         end = "For a file that is loaded at any address this is not supported yet"
         slot, section = self.stub_slot(target), self.section_at(target)
         _, choosers, known_stubs = self.known
-        by_chooser = slot in self.irelative or section == ".iplt" or target in choosers
+        by_chooser = slot in self.irelative or section == ".iplt" or target in choosers or target in self.irelative.values()      # In a stripped file only the entry for the loader names the chooser.
         who = self.chooser_at(target) or sorted(choosers.get(target, ()))
-        need(not by_chooser, f"{begin} {' or '.join(map(naming.shown, who)) or f'the stub at {target:#x}'}, a function chosen by the loader (GNU_IFUNC). {end}")
+        need(not by_chooser, f"{begin} {' or '.join(map(naming.shown, who)) or (f'the code at {target:#x}' if target in self.irelative.values() else f'the stub at {target:#x}')}, a function chosen by the loader (GNU_IFUNC). {end}")
         by_stub = slot in self.jump_slots or section in STUBS or target in known_stubs
         if by_stub and (library is None or library):
             return True
         need(not by_stub,
              f"{begin} a stub for another library (@plt) at {target:#x}. For a file that is loaded at any address, only a direct call of a function in the same file is supported")
         return False
+
+    def begins(self, begin, target, who, names):
+        """Why the unwind table can't be read, or None. ValueError if it shows that no function begins at `target`, to which a function jumps and which nobody compares. A part that the compiler moved away stands on the frame of the function, so
+        it doesn't follow the rules for calls. `names`: those in the file for this place; with one, an entry that begins earlier says nothing, for in assembly one entry can hold several functions."""
+        from . import exceptions
+        try:
+            pieces = exceptions.pieces(self.data, target, target + 4) or ()
+        except ValueError as why:
+            if naming.by_address(who):
+                who.unread = str(why)
+            return str(why)                                     # Then only the person or the name says what stands there, and the answer tells it.
+        for first, stop, fresh in pieces:
+            need(first == target or names, f"{begin} {target:#x}, which lies inside the piece of code from {first:#x} to {stop:#x} by the unwind table of the file. No function begins there")
+            need(fresh or first != target, f"{begin} {target:#x}. By the unwind table of the file a stack frame stands there already, so this is a part of a function that the compiler moved away, and no function begins there")
 
     def called(self, name, at, i, count, target, callees, path=(), library=(), tail=False):
         """The function of this file that instruction `i` of `name` calls with a plain BL, one of `callees`. With `callees` None any function of
@@ -421,7 +436,7 @@ class File:
              f"To assume its behaviour in the joint claim, give --assumed 'NAME at {target:#x}'")
         if manual:
             need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
-            return stubs.Inside(manual[0], target, False)
+            return stubs.Inside(manual[0], target, False, self.begins(begin, target, manual[0], names) if tail else None)
         naming.extent(naming.table(self.data)[0], target)
         again = [n for n in path if self.resolve(n)[0] == target]
         back = target == at or bool(again)
@@ -432,7 +447,7 @@ class File:
         if callees is None:
             return names[0]
         if assumed := [n for n in self.assumed if not naming.by_address(n) and n in names]:
-            return stubs.Inside(assumed[0], target, False)
+            return stubs.Inside(assumed[0], target, False, self.begins(begin, target, assumed[0], names) if tail else None)
         given = [n for n in callees if (self.resolve(n)[0] == target if isinstance(n, naming.Named) else n in names)]
         if not given:
             how = naming.hint(self.data, target, (*path, *callees))

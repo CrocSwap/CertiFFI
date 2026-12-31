@@ -864,6 +864,23 @@ class Way:
             if where is None and self.m.variables:
                 from tools.open_door import memory_variables
                 where = memory_variables.in_var(self.w.writer, start + off)
+        # GCC adds a byte index to a wider table's base, then supplies the
+        # distance to the byte table in LDRB. Only the fixed part selects it.
+        byte_addr = None
+        if where is None and self.m.constants and row.tag == "ldrbU":
+            add = re.fullmatch(r"(\((\w+)At (?:base )?0\)) \+ ([xv]\d+)", self.seen(values.get(rn, "")))
+            if add and self.w.writer.thing(add[2] + "'").size > 1:
+                other = self.in_table(self.number(add[1]) + off)
+                if other and self.w.writer.thing(other[0]).size == 1:
+                    at = ("pos", other[0], str(other[1]))
+                    text, proof = self.scaled(at, add[3], 0)
+                    where = pointer(text)
+                    delta = f"BitVec.ofInt 64 ({off})"
+                    eq = self.file_offset() if self.m.anywhere else "decide +kernel"
+                    byte_addr = (f"(congrArg (fun z => z + {delta}) base{word}).trans (by "
+                                 f"change {add[1]} + {add[3]} + {delta} = _; "
+                                 f"rw [BitVec.add_assoc, BitVec.add_comm {add[3]}, ← BitVec.add_assoc, "
+                                 f"show {add[1]} + {delta} = {self.pos(at[1], at[2])} by {eq}]; exact {proof})")
         swapped = False         # gcc writes ldrb w0, [index, address], too: for bytes it is the same sum
         if where is None and row.tag == "ldrbReg" and row.fields[-4:-2] == (3, 0):
             where = pointer(values.get(row.fields[-5], ""))
@@ -1056,6 +1073,8 @@ class Way:
                     x = f"{x} - {base_back}"
                 else:
                     how = f"base{word}"
+            elif byte_addr:
+                how = byte_addr
             elif far:
                 eq = self.file_offset() if self.m.anywhere else "decide +kernel"
                 how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (by {eq})"

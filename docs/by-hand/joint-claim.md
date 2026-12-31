@@ -33,6 +33,7 @@ Examples with small letters lie in the folder [examples](examples): copy them. T
 | **other functions, described by you** | `assumed`, a description of your own | `--assumed` | [soft](examples/soft) (its `step`) |
 | ... which read or change arrays, or return a `double` in v0 | `arrays`, `float := some 64` in the description; `vectors := .float ..` in your header. If the length of an array comes from an argument, say so in `allowed` of the description, too, for example `fun c m => m.arrays.1.length = (c.x 1).toNat`, or let the model take the length from the array. The model must fit (`Fair`) for every array and every argument that `allowed` permits. Without such a condition it must fit also where x1 is another number than the length | `--assumed` | [RecordNumber](../../CertiFFI/Card/Tests/JointClaim/RecordNumber) (`strtod`) |
 | ... with a description from the library's reviewed list | import `CertiFFI.Card.Entry.CallSafety.LibraryDescribed`; `says := .described Library.C.strtodSays`, and beside it in `models` `Library.C.strtodModel f` | `--assumed` | [RecordNumber](../../CertiFFI/Card/Tests/JointClaim/RecordNumber) (`strtod`), [session_end](examples/session_end) (`__explicit_bzero_chk`), [read_code](examples/read_code) (`__memcpy_chk`) |
+| ... with one description for several proofs | a file `OpenDoor/Shared/NAME.lean`, see [below](#one-description-for-several-proofs) | `--assumed` | no example yet |
 | ... which leave registers alone that the calling convention lets them change | `keeps := [2]` in the entry of `assumed` | `--assumed` | [priced](examples/priced) (its `rate`) |
 | ... which make system calls | `outside := .system .none`, `library := true` | `--assumed` | [soft](examples/soft), see [system-calls.md](system-calls.md) |
 | ... which may end the program instead of coming back, as `xmalloc` or `die_if(...)` | `mayEnd := true` in the description, for an allocator of the program's own `true` as the last word: `.allocator (.gives (.reg 0) (.every 16)) false true`; always with `outside := .system ...` | `--assumed` | [node_must](examples/node_must) |
@@ -53,6 +54,8 @@ Examples with small letters lie in the folder [examples](examples): copy them. T
 | a stack guard | `guard` | `--never __stack_chk_fail` | [stack-guard.md](stack-guard.md#with-the-joint-claim) (fixed addresses) |
 | a function that signs its return address, as in the packages of Ubuntu | `signs := true`; a constant table stands in `data`, a variable in `vars` | `--constant` and `--variable`, if there are any | [pick_next](examples/pick_next) (a table, a variable and a called function, at any load address) |
 | a file that Linux loads at any address | `code` by distance | | [given](examples/given), [down](examples/down), [LastPair](../../CertiFFI/Card/Tests/JointClaim/LastPair), [RecordNumber](../../CertiFFI/Card/Tests/JointClaim/RecordNumber) |
+
+`listing` takes no `--library`. Give it to `paths` and `check`.
 
 In a file that can be loaded at any address your example must also show that no exit is the return address and that none lies in memory that the statement names, also not in memory that is only read. For fixed addresses this isn't asked.
 
@@ -144,11 +147,13 @@ Without `points`, or with fixed addresses, the proof of `allowed` stands there a
 
 A call to which no way through the code leads needs no option, in a file that can be loaded at any address. g++ writes such calls in a `catch` block, for example: only the C++ runtime jumps there. `paths` and `check` print `NOT REACHED` with each call that they skip for this reason, `listing` only with some of them. The result says nothing about what happens there.
 
+A function may take the address of a place in its own file where the loader writes an address, and hand it on. Rust does this when an index is out of range: it hands over a record with the file name, the line and the column. This needs no option if the place is closed for writing after the start. `listing`, `paths` and `check` print `ADDRESS ALONE` for the first instruction that uses the address, not yet for a later one. Nothing was compared there. If the function reads from the record through this address, no statement can name these bytes yet: a proof has no permission for the read, and `check` refuses a statement that calls the record a constant.
+
 ## What the result says
 
 This is for a run that returns. Other ends (`exits`), last jumps and memory that was given back have their own lines below.
 
-*If* every assumed function does what its description says, *then*, for every call that meets the conditions, there is a run without interruption that returns with the result of your model. All memory below 2^55 is then as before, except the lent bytes below the stack pointer, the memory that your statement names as written (what the called functions write must lie there, too), and the library's own memory if a function of a library is assumed. If an assumed function may make system calls, this is said only of memory that could be read at the call. x19 to x30, the stack pointer and the lower halves of v8 to v15 are as before, too. Nothing is said about the other registers and the flags. It does not say that every run goes this way. If anything is assumed about a function, the result is **conditional**. Say so in the first line to the person, for example: "CONDITIONAL on strlen: nobody has shown that the strlen of this program does what the theorem assumes."
+*If* every assumed function does what its description says, *then*, for every call that meets the conditions, there is a run without interruption that returns with the result of your model. If an assumed function may make system calls, `without interruption` is said only of the code that was compared, not of what happens inside that function. All memory below 2^55 is then as before, except the lent bytes below the stack pointer, the memory that your statement names as written (what the called functions write must lie there, too), and the library's own memory if a function of a library is assumed. If an assumed function may make system calls, this is said only of memory that could be read at the call. x19 to x30, the stack pointer and the lower halves of v8 to v15 are as before, too. Nothing is said about the other registers and the flags. It does not say that every run goes this way. If anything is assumed about a function, the result is **conditional**. Say so in the first line to the person, for example: "CONDITIONAL on strlen: nobody has shown that the strlen of this program does what the theorem assumes."
 
 ## What a reader must believe, piece by piece
 
@@ -204,6 +209,39 @@ Copy these points into your letter if the piece is in your statement. `check` pr
 - **Pointers that must not be NULL:** the statement covers only calls in which they are not NULL; that holds for pointers in memory, too, for example in a struct. `check` prints one line that names them. Say it in your answer.
 - **Structs and arrays of structs:** you write the layout yourself: the size of a struct, and the place and size of each field. Nobody has compared it with the C type. Compare it yourself, and say it in your answer. For a struct in `blocks`, `check` prints no such sentence. If an array goes up to an end entry, the caller must have that entry there; it is not counted, and only its end field is read. If your statement takes a whole register as the number of structs, all 64 bits count: with a shorter C type, such as `int`, a caller may leave anything in the upper half, and then the statement says nothing about that call.
 - **A function that calls itself:** this is no assumption; the caller must see to it. `stack` counts all levels together and may depend on an argument. `maxStack` is one fixed number, so the argument that sets the depth needs a limit in `inputs`. For arguments beyond the limit the result says nothing. The caller must have that much stack.
+
+### One description for several proofs
+
+Does your project have a function that many others call, for example one that writes a line to a log? Then write its description once, in `DIR/OpenDoor/Shared/Log.lean`:
+
+```lean
+import CertiFFI.Card.Entry.CallSafety.JointClaim
+
+noncomputable section
+namespace OpenDoor.Shared.Log
+open CertiFFI.Card.Entry.CallSafety.Claim.Memory CertiFFI.Card.Entry.CallSafety.Claim.Joint
+
+def says : Described := { library := true, inputs := [⟨0, 0, 32, []⟩], answer := .void, allowed := fun _ _ => True }
+def model : Says.Model (.described says) := fun _ _ out => out.fresh = []
+end OpenDoor.Shared.Log
+end
+```
+
+In each proof write `import OpenDoor.Shared.Log`, in the entry of `assumed` `says := .described OpenDoor.Shared.Log.says`, and beside it in `models` `OpenDoor.Shared.Log.model`. `check --joint` needs no option for it. You can prove `Fair` in the shared file, too, once for all. `Possible` stays in each proof, for it depends on `room`.
+
+- **What `check` prints:** the names of description and model, the file, its sha256 and that of every shared file that it imports, and a sum of the library. If two answers show the same names for description and model, the same sums and the same library, they use the same words. `check` looks at one answer only and doesn't compare them.
+- **What it doesn't mean:** you wrote the description, and nobody has reviewed it. If it is wrong, it is now wrong in every proof that uses it.
+- **What still stands in each proof:** the stack that the function may use (`room`), the registers it leaves alone (`keeps`), whether it may make system calls (`outside`), and which function it is. One proof can say "no system call" and the other one can allow them. `check` prints these fields behind the description. Compare them.
+- **It counts as shared only as it stands.** If you change it in the proof (`{ Log.says with ... }`), give it an argument (`Log.says 512`), put a name of your own in between, or take the model from elsewhere, `check` says that the description is your own, and names the shared file only as one that you use.
+- **What may stand in such a file:** definitions and theorems, all under `OpenDoor.Shared.Log`, and imports of the library and of other shared files. No attributes, no notation, no `instance`. `check` compiles these files first and alone, so nothing in a proof can change what they mean.
+
+If you change a shared file, run `check` again for every proof that uses it; an old answer shows the old sum. This command lists the proofs that import it, and what the statements say differently beside one description:
+
+```
+python3 -B -m tools.open_door.shared --dir DIR ANSWER ...
+```
+
+`ANSWER` are files with the output of `check`. The command gives no verdict.
 
 ### A description that asks too little
 

@@ -23,6 +23,9 @@ the file into which the loader writes the address of the guard. With callees als
 themselves, and `callee-reaches:CALLEE:FUNCTION,...` for each callee, all functions that it reaches. Then the statement of each function that reads the guard, or
 reaches one that does, must be `Memory.CertifiedGuarded` with this slot (`guardedShape`). check.py reads all three from the program file.
 
+`--shared:X:FILE` for each file OpenDoor/Shared/X.lean, only with the joint claim: descriptions that several statements use. check.py has compiled these files alone, before any
+other file of the author, and FILE holds the constants of this one as text (`sharedIn`).
+
 DIR is a folder that check.py has made for this program. `text` in it holds the constants of all modules of the proof as text (as_text.lean writes it), and `imports`
 one line for each module: its name, and what it imports. This program never loads a compiled file of the author, for that could run the author's code. It believes
 nothing in the text: it sends each constant to a new kernel, on top of the library only. A name that the library has always means the library's constant.
@@ -1555,6 +1558,45 @@ def classesIn (new : Std.HashMap Name ConstantInfo) : NameSet := Id.run do
       type := type.bindingBody!
   return found
 
+/-- The front of all names in shared files, and of their modules. -/
+def sharedNs : Name := `OpenDoor.Shared
+
+/-- The definitions of each shared file, by the name of the file. `shared`: what `check` compiled alone, before any other file of the author. So where a definition comes from is read there, and
+never from its name. Refused: a shared file that imports a file of a function; a definition in OpenDoor/Shared/X.lean that is not under OpenDoor.Shared.X; one that says something else among the
+constants of the proof; one under OpenDoor.Shared that no shared file declares; an axiom below anything in such a file, beyond the standard ones. Theorems may have any name: Lean itself
+writes some about the library's definitions into the file that first needs them, and what a statement says never rests on one. -/
+def sharedIn (dir : System.FilePath) (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (shared : List (String × System.FilePath)) : IO (List (String × NameSet)) := do
+  if shared.isEmpty then return []
+  let spoken (n : Name) : Name := (privateToUserName? n).getD n
+  let modules := shared.map fun (x, _) => sharedNs ++ .mkSimple x
+  for (m, names) in ← importsIn (dir / "imports") do
+    if modules.contains m then
+      if let some i := names.find? fun i => i.getRoot == `OpenDoor && !modules.contains i then
+        fail s!"{m} imports {i}. A shared file may import only the library and other shared files"
+  let mut found : List (String × NameSet) := []
+  for (x, file) in shared do
+    let ns := sharedNs ++ .mkSimple x
+    let place := s!"OpenDoor/Shared/{x}.lean"
+    let mut own : NameSet := {}
+    let mut every : List Name := []
+    for (n, ci) in (← constantsIn file).toArray.qsort fun a b => Name.lt a.1 b.1 do
+      if new.contains n then every := n :: every
+      if ci matches .thmInfo _ then continue
+      if ci matches .axiomInfo _ then fail s!"{place} declares {spoken n} without a proof or a value"
+      if ci matches .opaqueInfo _ then fail s!"{place} declares {spoken n} in a form that nobody can open (`opaque` or `partial`). Write an ordinary definition"
+      unless ns.isPrefixOf (spoken n) do fail s!"{place} declares {spoken n}. Everything in this file must stand in the namespace {ns}, so that its name says where it comes from"
+      let some there := new[n]? | fail s!"{spoken n} of {place} is not among the constants of the proof, or the library has a constant of this name"
+      unless sameConstant ci there do fail s!"{spoken n} says something else in the proof than in {place}"
+      own := own.insert n
+    let (_, axioms) ← below env every
+    let extra := axioms.filter fun a => ![``propext, ``Classical.choice, ``Quot.sound].contains a
+    unless extra.isEmpty do fail s!"axioms beyond the standard ones in {place}: {extra.toList}"
+    found := found ++ [(x, own)]
+  for (n, ci) in new.toArray.qsort fun a b => Name.lt a.1 b.1 do
+    if !(ci matches .thmInfo _) && sharedNs.isPrefixOf (spoken n) && !found.any (·.2.contains n) then
+      fail s!"your files declare {spoken n}, and no shared file does. Names under {sharedNs} belong to the files in OpenDoor/Shared alone"
+  return found
+
 /-- The library, the library with every constant of the author sent through a new kernel, and these constants. `dir` holds the text and the list of imports.
 `refusal`: the words for a module that imports another one than `mods` and the library. `alone`: the descriptions that check.py has compiled alone. Last: the functions
 whose description declares `Within`. The text can't say this: if `Within` is missing there, that must not mean that nobody has to prove it. -/
@@ -2129,7 +2171,7 @@ structure ListText where
 
 /-- What the answer says of an author's description beside the statement: the blocks and then the arrays that it names (the kind of `use`: `read`, `update` or `fill`; place and size in words), `deals` for a function that deals with blocks of memory (`.dealing`): the places where a block may stand that it takes back, the alignment of a new one, and its position in `assumed`; the program's variables with whether it may change them, and whether it gives a number in v0.
 `reviewed`: name, description and model are those of the library's reviewed list, and what the model leaves open is free. `chosen`: its model depends on `Choice`. `follows`: the reviewed functions whose free answer this model uses, too. `keeps`: registers that the function leaves alone beyond the calling convention; check.py looks at its code for them. `format`: the bytes of the one format for which a reviewed description of `reviewedForms` stands. `saved`: for those of `reviewedSaved` how many of its arguments stand in saved registers.
-`position`: which entry of `assumed` it is. `calls`: the places of its calls, only if the function stands there several times; then each entry is told by itself, for one can be reviewed and another not. -/
+`shared`, `adds`: see there. `position`: which entry of `assumed` it is. `calls`: the places of its calls, only if the function stands there several times; then each entry is told by itself, for one can be reviewed and another not. -/
 structure DescribedFound where
   who : String
   position : Nat := 0
@@ -2148,6 +2190,10 @@ structure DescribedFound where
   mayEnd : Bool := false
   format : Option (List Nat) := none
   saved : Option Nat := none
+  /-- The shared file from which description and model are taken as they stand, and the names of both (`sharedOnes`). -/
+  shared : Option (String × Name × Name) := none
+  /-- What the header itself says of this function, beside description and model: every other field of its entry. -/
+  adds : List (String × Expr) := []
 
 /-- What the judge has read in the statement for check.py. `rooms`: for each assumed function, in the order of the statement, its name and the stack that the author gives it. `pointers`: the same for each function
 behind a pointer: where its address stands, the stack, whether it may change the library's memory, and its places in the program. `anyChoice`: the claim holds for each choice of the models.
@@ -3140,6 +3186,34 @@ partial def freshParts (env : Kernel.Environment) (mark : Name) (lctx : LocalCon
 def DescribedFound.label (d : DescribedFound) : String :=
   if d.calls.isEmpty then d.who else s!"{d.who} (where it is called at {", ".intercalate (d.calls.map hexadecimal)})"
 
+/-- The model of each entry of `assumed`, `count` of them, as it stands in `models`. -/
+def modelsIn (env : Kernel.Environment) (lctx : LocalContext) (models : Expr) (count : Nat) : List Expr := Id.run do
+  let mut rest := models
+  let mut found := []
+  for _ in List.range count do
+    let pair := match Kernel.whnf (.ofKernelEnv env) lctx rest with
+      | .ok e => e.consumeMData
+      | .error _ => rest
+    let (model, more) := match pair.getAppFnArgs with
+      | (``Prod.mk, #[_, _, m, more]) => (m, more)
+      | _ => (.proj ``Prod 0 pair, .proj ``Prod 1 pair)
+    found := found ++ [bare model]
+    rest := more
+  return found
+
+/-- Which entries of `assumed` take description AND model from one shared file, as they stand: the position, the file, and the names of both. `items` as for `reviewedOnes`, `shared` from `sharedIn`.
+Compared are constants, never a text, and nothing is opened: a description with an argument, one that is changed in place, and a constant of the author that only leads to the shared one are the author's own. -/
+def sharedOnes (env : Kernel.Environment) (choice models : Expr) (items : List (Option String × Expr × Option Expr)) (shared : List (String × NameSet)) : List (Nat × String × Name × Name) :=
+  if shared.isEmpty then [] else
+  let (lctx, value, _) := freshParts env `chosen {} choice
+  let found := (items.zip (modelsIn env lctx (mkApp models value) items.length)).zip (List.range items.length)
+  found.filterMap fun (((who, says, _), model), position) => do
+    guard who.isSome
+    let .const a _ := says.consumeMData | none
+    let .const b _ := model.consumeMData | none
+    let (x, _) ← shared.find? fun (_, names) => names.contains a && names.contains b
+    return (position, x, a, b)
+
 /-- Which of the described functions come from the reviewed list. `items`: one for each entry of `assumed`, in its order: the function's name (none if the author gives no description), the description, and `outside` (none if it can't come from the list at all).
 The answer names each entry by its position, never by the function: a function can stand there several times, once with the library's description and once with the author's.
 Compared are constants of the library, never a text, and no other definition is opened. What the model leaves open is free only if it is the variable of `Choice` itself or one part of a plain product, and if it is a plain product itself, such as a time, then all its parts, one behind the other: then the statement holds for ALL values of that type.
@@ -3150,17 +3224,7 @@ def reviewedOnes (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo
   let (lctx, _, others) := freshParts env `other lctx choice
   let same (a b : Expr) : Bool := (Kernel.isDefEq (.ofKernelEnv env) lctx a b).toOption == some true
   -- The models, one for each entry.
-  let mut rest := mkApp models value
-  let mut found : List (Option String × Expr × Expr × Option Expr) := []
-  for (who, says, outside) in items do
-    let pair := match Kernel.whnf (.ofKernelEnv env) lctx rest with
-      | .ok e => e.consumeMData
-      | .error _ => rest
-    let (model, more) := match pair.getAppFnArgs with
-      | (``Prod.mk, #[_, _, m, more]) => (m, more)
-      | _ => (.proj ``Prod 0 pair, .proj ``Prod 1 pair)
-    found := found ++ [(who, says, bare model, outside)]
-    rest := more
+  let found := (items.zip (modelsIn env lctx (mkApp models value) items.length)).map fun ((who, says, outside), model) => (who, says, model, outside)
   -- What a model of the list leaves open, if it is one.
   let its (name last : String) : Name := list ++ (name ++ last).toName
   let library (n : Name) : Bool := (env.find? n).isSome && !new.contains n
@@ -3215,7 +3279,7 @@ the contract of the same name, and all calls. Each part is compared by the kerne
 What is left is the author's. It can't hide an assumption about the program: `allowed`, `stack` and `value` get only numbers and contents (`Seen`, `Held`), never a state, the load address
 or the guard, and the certificate holds an example that meets them. So they are printed, and no word is searched for in them, but for `Reply.left`, which is not opened yet (`closedReply`). -/
 def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name) (constants : List Bytes) (variables : List VariableOf) (facts : JointFacts)
-    (callees : List Name) (stmt : Expr) (what : Name) : IO (JointFound × (Name → Expr)) := do
+    (callees : List Name) (stmt : Expr) (what : Name) (shared : List (String × NameSet) := []) : IO (JointFound × (Name → Expr)) := do
   if new.contains certifiedJoint then fail s!"your files define {certifiedJoint} themselves. It must be the one of the library"
   unless (env.find? certifiedJoint).isSome do fail s!"this check needs the joint claim: the statement of {what} must be written with {certifiedJoint}, and your files don't import it. It stands in CertiFFI/Card/Entry/CallSafety/JointClaim.lean"
   let e := behindUser env new stmt
@@ -3335,6 +3399,10 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
       fail s!"{here "links"} says that the loader writes base + {hexadecimal pair.2} at {hexadecimal pair.1}. The program file does not say so, or no compared code loads it"
     if places.contains pair.1 then fail s!"{here "links"} names {hexadecimal pair.1} twice"
     places := pair.1 :: places
+  -- Both ways: joint.py says of each entry that the kernel has compared it.
+  for (place, goes) in facts.links do
+    unless places.contains place do
+      fail s!"{here "links"} leaves out ({hexadecimal place}, {hexadecimal goes}). The compared code loads the address that stands there, and the loader writes base + {hexadecimal goes}. Name it, even if no call that the statement covers comes to this load"
   -- Pointers that lead into this file. Only the place is the author's: what begins at the address says the file.
   let begins := facts.codes.map (·.1) ++ constants.map (·.1) ++ variables.map (·.2.1)
   let mut points : List (String × Nat) := []
@@ -3406,6 +3474,9 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
         unless all.contains x do
           fail s!"{here "assumed"} gives {who} the {field} {mine.map hexadecimal}. At {hexadecimal x} the compared code has not {kind} to an address in a register. It has them at {all.map hexadecimal}"
   let items ← listOf env (here "assumed") (header `assumed)
+  -- What an entry says beside description and model: all its other fields, so that a new one can't be forgotten, and of `.dealing` the places.
+  let beside (part : Name → Expr) (says : Expr) : List (String × Expr) :=
+    (assumptionFields.filter (· != `says)).map (fun f => (toString f, part f)) ++ (((ownDescription says).bind (·.2)).toList.map fun places => ("the places in `.dealing`", places))
   -- The functions that are named by their place, one for each entry.
   let starts ← items.filterMapM fun item => do
     let part ← fieldsOf env s!"an entry of {here "assumed"}" (jointNs ++ `Assumption) assumptionFields item
@@ -3452,7 +3523,7 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
       let mut library := true
       unless own do
         let told ← fieldsOf env s!"the description of {who} in {here "assumed"}" (jointNs ++ `Described) describedFields says.appArg!
-        found := found ++ [{ ← describedForms env who (here "assumed") mine told with position := origins.length }]
+        found := found ++ [{ ← describedForms env who (here "assumed") mine told with position := origins.length, adds := beside part says }]
         if ← systemCalls env who (here "assumed") (part `outside) (some told) then system := system ++ [who]
         errnos := errnos ++ [(who, ← errnoOf env who (here "assumed") header told)]
         if let some r := ← takesBack env who (here "assumed") (part `outside) (some told) then takers := takers ++ [(who, r)]
@@ -3515,7 +3586,7 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
       let told ← fieldsOf env what (jointNs ++ `Described) describedFields own
       let word ← errnoOf env far.name (here "assumed") header told
       let deals := (← dealsWith env far.name (here "assumed") (part `outside) may).map fun (places, align) => (places, align, order.length)
-      found := found ++ [{ ← describedForms env far.name (here "assumed") mine told with position := origins.length, calls := ← if entries > 1 then sites `calls else pure [], keeps := ← sites `keeps, deals }]
+      found := found ++ [{ ← describedForms env far.name (here "assumed") mine told with position := origins.length, calls := ← if entries > 1 then sites `calls else pure [], keeps := ← sites `keeps, deals, adds := beside part says }]
       description := some told
       if entries > 1 then
         let (room, outside, library) := (← natOf env (here "assumed") (part `room), part `outside, !sameType env (told `library) (mkConst ``Bool.false))
@@ -3687,6 +3758,8 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   let anyChoice := !sameType env (arg `Choice) (mkConst ``Unit)
   if anyChoice && (pointers.isEmpty && described.isEmpty || !jointOpen.contains `choice) then fail s!"in {what}, the models of the assumed functions must be chosen from `Unit`: contracts of the library have only one"
   let origin := reviewedOnes env new (arg `Choice) (arg `models) origins
+  let common := sharedOnes env (arg `Choice) (arg `models) origins shared
+  found := found.map fun d => { d with shared := (common.find? (·.1 == d.position)).map (·.2) }
   let all := found
   found := ← found.mapM fun d => do
     let some (_, reviewed, chosen, follows, format) := origin.find? (·.1 == d.position) | return d
@@ -3895,7 +3968,12 @@ def judgeJoint (library full : Environment) (env : Kernel.Environment) (new : St
     ("example_name", toJson runs.name.toString), ("shown_by", toJson "certified"), ("definitions", toJson defs), ("meanings", toJson meanings), ("axioms", toJson (axioms.map toString)),
     ("compared", toJson (functions.map fun (n, a) => Json.mkObj [("function", toJson n), ("address", toJson a)])), ("replayed", toJson new.size), ("variables", toJson found.written),
     ("joint", .mkObj [("errno", toJson found.errno), ("errnoOf", toJson found.errnoOf), ("system", toJson found.system), ("vectors", toJson found.vectors), ("one_answer", toJson found.oneAnswer), ("counted", toJson found.counted), ("unlisted", toJson found.unlisted), ("loads", ← places found.loads), ("stores", ← places found.stores), ("begins", toJson found.begins), ("counts", toJson (found.counts.map fun (a, rs) => Json.arr #[toJson a, toJson rs])), ("limits", toJson (found.limits.map fun (a, rs) => Json.arr #[toJson a, toJson rs])), ("codes", toJson (← found.codes.mapM fun (a, long) => return Json.arr #[toJson a, toJson (← shown full long)])), ("anything", toJson found.anything), ("cases", toJson (found.cases.map fun (a, rs) => Json.arr #[toJson a, toJson (rs.map fun (x : Nat × Nat) => [x.1, x.2])])), ("tells", toJson (found.tells.map fun (r, its) => Json.arr #[toJson r, toJson (its.map fun (x : Nat × Nat) => [x.1, x.2])])), ("shifts", toJson (found.shifts.map fun (a, more, n) => Json.arr #[toJson a, toJson more, toJson n])), ("choice", toJson (← choiceText env new full (part `Choice))), ("void", toJson found.void), ("free18", toJson found.free18),
-      ("stack", toJson (← shown full (part `stack))), ("max_stack", toJson (← shown full (part `maxStack))), ("any_choice", toJson found.anyChoice), ("described", toJson (found.described.map fun d => Json.mkObj [("function", toJson d.who), ("calls", toJson d.calls), ("memory", toJson (d.memory.map fun (use, text) => [use, text])), ("deals", (d.deals.map fun (places, align, _) => Json.mkObj [("takes", toJson places), ("align", toJson align)]).getD .null), ("variables", toJson d.vars), ("double", toJson d.float), ("library", toJson d.library), ("reviewed", toJson d.reviewed), ("chosen", toJson d.chosen), ("follows", toJson d.follows), ("format", toJson d.format), ("saved", toJson d.saved), ("keeps", toJson d.keeps), ("may_end", toJson d.mayEnd)])), ("structs", toJson found.structs), ("lists", toJson found.lists), ("lands", toJson found.lands), ("handed", if !found.entries.isEmpty then toJson found.entries else toJson (found.handed.map fun (p, n) => Json.mkObj [("place", toJson p), ("size", toJson n), ("but", toJson (found.buts.filterMap fun (x : String × String × Nat) => if x.1 == p then some x.2 else none))])),
+      ("stack", toJson (← shown full (part `stack))), ("max_stack", toJson (← shown full (part `maxStack))), ("any_choice", toJson found.anyChoice), ("described", toJson (← found.described.mapM fun d => return Json.mkObj [
+      ("shared", ← match d.shared with
+        | none => pure Json.null
+        | some (file, says, model) => pure <| Json.mkObj [("file", toJson file), ("says", toJson (toString says)), ("model", toJson (toString model)),
+          ("adds", toJson (← d.adds.mapM fun (field, e) => return [field, ← shown full e]))]),
+      ("function", toJson d.who), ("calls", toJson d.calls), ("memory", toJson (d.memory.map fun (use, text) => [use, text])), ("deals", (d.deals.map fun (places, align, _) => Json.mkObj [("takes", toJson places), ("align", toJson align)]).getD .null), ("variables", toJson d.vars), ("double", toJson d.float), ("library", toJson d.library), ("reviewed", toJson d.reviewed), ("chosen", toJson d.chosen), ("follows", toJson d.follows), ("format", toJson d.format), ("saved", toJson d.saved), ("keeps", toJson d.keeps), ("may_end", toJson d.mayEnd)])), ("structs", toJson found.structs), ("lists", toJson found.lists), ("lands", toJson found.lands), ("handed", if !found.entries.isEmpty then toJson found.entries else toJson (found.handed.map fun (p, n) => Json.mkObj [("place", toJson p), ("size", toJson n), ("but", toJson (found.buts.filterMap fun (x : String × String × Nat) => if x.1 == p then some x.2 else none))])),
       ("allocators", toJson found.allocators), ("named", toJson found.named), ("contracts", toJson (found.contracts.map fun (who, contract, holder, at_) => Json.mkObj [("function", toJson who), ("contract", toJson contract), ("variable", toJson holder), ("theorem", toJson (gaveName who at_))])), ("holders", toJson (found.holders.map fun (who, holder) => Json.mkObj [("function", toJson who), ("variable", toJson holder)])), ("untold", toJson (found.untold.map fun (use, what) => [use, what])), ("moved", toJson (found.moved.map fun (what, p, n) => [what, p, n])), ("gives", toJson (found.gives.map (·.1))), ("takes", toJson (found.takes.map fun (n, r) => Json.mkObj [("function", toJson n), ("argument", toJson r)])), ("also_takes", toJson (found.alsoTakes.map fun (n, r) => Json.mkObj [("function", toJson n), ("argument", toJson r)])),
       ("points", toJson (found.points.map fun (n, d) => Json.mkObj [("place", toJson n), ("goes", toJson d)])), ("exits", toJson (found.exits.map fun (n, rs) => Json.mkObj [("function", toJson n), ("registers", toJson (rs.map fun (x : Nat × Nat) => [x.1, x.2]))])), ("pointers", toJson (found.pointers.map fun (n, r, l, s) => Json.mkObj [("function", toJson n), ("room", toJson r), ("library", toJson l),
         ("calls", toJson s.calls), ("inner", toJson s.inner), ("jumps", toJson s.jumps)])),
@@ -3903,7 +3981,7 @@ def judgeJoint (library full : Environment) (env : Kernel.Environment) (new : St
 
 unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
     (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) (moved : Bool := false) (constants : List Bytes := []) (described : List Described := []) (alone : List (String × String × System.FilePath) := []) (further : List (String × List String) := [])
-    (guard : Option Nat := none) (guardReads : List String := []) (calleeReaches : List (String × List String) := []) (variables : List VariableOf := []) (joint : Option JointFacts := none) (inParts : Bool := false) : IO Json := do
+    (guard : Option Nat := none) (guardReads : List String := []) (calleeReaches : List (String × List String) := []) (variables : List VariableOf := []) (joint : Option JointFacts := none) (inParts : Bool := false) (shared : List (String × System.FilePath) := []) : IO Json := do
   let ns := `OpenDoor ++ Name.mkSimple name
   let more (n : Name) := (further.filter fun (f, _) => `OpenDoor ++ Name.mkSimple f == n).flatMap fun (_, parts) => parts.map (n ++ Name.mkSimple ·)
   let four (n : Name) := [n, n ++ `Paths, n ++ `Memory] ++ more n ++ [n ++ `Proof, n ++ `Example]
@@ -3913,11 +3991,13 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let mods := (((callees.zip others).flatMap fun (c, o) => if c.2.2.2.2 then four o else two o) ++ four ns).filter fun n =>
     n.getString! != "Memory" || alone.any fun (f, part, _) => part == "Memory" && `OpenDoor ++ Name.mkSimple f ++ `Memory == n
   let mods := (described.flatMap fun (n, _) => [`OpenDoor ++ Name.mkSimple n ++ `Memory, `OpenDoor ++ Name.mkSimple n ++ `Model]) ++ mods
+  let mods := shared.map (fun (x, _) => sharedNs ++ .mkSimple x) ++ mods
   let refusal := fun (m i : Name) =>
     if !described.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory, Proof and further files, and Memory and Model of each function given with --assumed" else
     if callees.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, and its Paths, Memory, Proof and further files" else
       s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory, Proof, Example and further files, and the same of each callee given"
   let (library, env, new, stated) ← load dir mods refusal alone inParts
+  let common ← sharedIn dir env new shared
   let code := ns ++ `code
   if joint.isNone then
     for (used, claim) in [(guard.isSome || !guardReads.isEmpty || !calleeReaches.isEmpty, `CertifiedGuarded), (!variables.isEmpty, `CertifiedVars)] do
@@ -4016,7 +4096,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     if stated.contains ns then fail s!"{ns} stores a position. That is not supported yet with the joint claim"
     let result ← theoremAt (ns ++ `result)
     codesOK env new compared result.type result.name
-    let (found, part) ← jointShape env new code constants variables facts (others.map (· ++ `code)) result.type result.name
+    let (found, part) ← jointShape env new code constants variables facts (others.map (· ++ `code)) result.type result.name common
     let (_, runs, axioms, known) ← checkOne ns
     -- `known`: constants whose axioms `checkOne` has checked. The examples below need only what is new in them.
     let known ← gaveNew env new full ns part found.gives ((found.allocators.filter fun a => (a.getObjValAs? Bool "may_end").toOption == some true).filterMap fun a => (a.getObjValAs? String "function").toOption)
@@ -4366,6 +4446,12 @@ unsafe def main (args : List String) : IO UInt32 := do
       let alone ← alone.mapM fun a => match a.splitOn ":" with
         | _ :: fn :: part :: file => return (fn, part, (":".intercalate file : System.FilePath))
         | _ => fail "a description is --alone:NAME:FILE:PLACE"
+      let (common, more) := more.partition (·.startsWith "--shared:")
+      let shared ← common.mapM fun a => match a.splitOn ":" with
+        | _ :: x :: file => do
+          unless !x.isEmpty && x.all (fun c => c.isAlphanum || c == '_') do fail s!"{x} is no name for a shared file: letters, digits and _ only"
+          return (x, (":".intercalate file : System.FilePath))
+        | _ => fail "a shared file is --shared:NAME:PLACE"
       let (files, more) := more.partition (·.startsWith "files:")
       let further ← files.mapM furtherOf
       let (jointArgs, more) := more.partition (·.startsWith "joint:")
@@ -4375,6 +4461,7 @@ unsafe def main (args : List String) : IO UInt32 := do
           | .ok (facts : JointFacts) => pure (some facts)
           | .error why => fail s!"joint: can't be read: {why}"
         | _ => fail "joint: is given twice"
+      if joint.isNone && !shared.isEmpty then fail "--shared: is only for the joint claim"
       if joint.isSome then
         if let some other := more.find? fun a => ["guard", "library:", "described:", "callee-reaches:"].any (a.startsWith ·) then fail s!"joint: together with {other} is not supported"
       let (guardArgs, more) := more.partition (·.startsWith "guard:")
@@ -4457,7 +4544,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         if guardReads.isEmpty then fail "guard-reads: is required when guard: is used with callees"
         for c in callees do
           unless seenReaches.contains c.1 do fail s!"callee-reaches: is missing for {c.1}"
-      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions followed (!anywhere.isEmpty) constants described alone further guardSlot guardReads calleeReaches variables joint (!inParts.isEmpty)).compress
+      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions followed (!anywhere.isEmpty) constants described alone further guardSlot guardReads calleeReaches variables joint (!inParts.isEmpty) shared).compress
       return 0
     | _ => fail "usage: NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]"
   catch e =>

@@ -211,10 +211,38 @@ class ChoiceTests(Commands):
     def test_check_does_not_take_these_yet(self):
         self.assertIn("a name with `from` for --assumed in a file that is loaded at any address yet. Nothing was checked", self.checked("--function", "top", "--assumed", LEFT)[1])
         self.assertIn('The program has 2 functions "step" at', self.checked("--function", "top", "--assumed", LEFT, "--joint")[1])      # The joint claim takes such a name, but it must say which one.
-        for data, at in ((pair(), TEXT), (program({"f": (ADD, RET)}), PC)):
+        stripped = bytearray(program({"f": (ADD, RET)}))
+        stripped[PAGE + 8 + 24:PAGE + 8 + 48] = bytes(24)                  # The symbol of f.
+        for data, at, why in ((pair(), TEXT, "has a name in the file, step. Give that name"), (program({"f": (ADD, RET)}), PC, "has a name in the file, f. Give that name"),
+                              (multi_program([], extra_chunks=[(TEXT, struct.pack("<2I", ADD, RET))]), TEXT, None), (stripped, PC, None)):
             self.elf.write_bytes(data)
+            choice = f"x at {at:#x} to {at + 8:#x}"
             for more in ((), ("--joint",)):
-                self.assertIn("check doesn't support a range of addresses yet. Nothing was checked", self.checked("--function", f"x at {at:#x} to {at + 8:#x}", *more)[1])
+                if why or not more:
+                    self.assertIn(why or "check supports a range of addresses only with --joint", self.checked("--function", choice, *more)[1])
+            if not why:
+                self.assertEqual(self.checked("--function", f"y at {at + 4:#x} to {at + 8:#x}", "--assumed", f"x at {at:#x} to {at + 4:#x}", "--joint")[0], 1)
+
+    def test_a_range_with_the_joint_claim(self):
+        """The judge gets the place and the words. The answer says that a person chose both ends, and speaks of no name that another file could take over."""
+        stripped = bytearray(program({"f": (ADD, RET)}))
+        stripped[PAGE + 8 + 24:PAGE + 8 + 48] = bytes(24)                  # The symbol of f.
+        moved = multi_program([], extra_chunks=[(TEXT, struct.pack("<2I", ADD, RET)), (TEXT + 16, struct.pack("<3I", 0x94000000 | -4 & 0x3ffffff, ADD, RET))])
+        for data, at in ((moved, TEXT), (stripped, PC)):
+            self.elf.write_bytes(data)
+            choice = f"x at {at:#x} to {at + 8:#x}"
+            self.files(choice)
+            code, said, judge = self.checked("--function", choice, "--joint", answer=ANSWER | {"example_name": "OpenDoor.x.Example.runs", "variables": [], "joint": FOUND | {"rooms": []}})
+            self.assertEqual((code, judge), (0, [("x", at, [ADD, RET])]), said)
+            self.assertIn(f"A person chose the range for x from {at:#x} up to but not including {at + 8:#x} (8 bytes)", said)
+            self.assertNotIn("takes over the name", said)
+            self.assertEqual("If Linux starts another loader, or if the loader takes another library of the same name, a call can run other code" in said, data is moved)
+        self.elf.write_bytes(moved)
+        top, callee = f"top at {TEXT + 16:#x} to {TEXT + 28:#x}", f"x at {TEXT:#x} to {TEXT + 8:#x}"
+        self.files(callee)
+        self.files(top, "--callee", callee)
+        code, said, _ = self.checked("--function", top, "--callee", callee, "--joint", answer=ANSWER | {"example_name": "OpenDoor.top.Example.runs", "variables": [], "joint": FOUND | {"rooms": []}})
+        self.assertEqual((code, said.count("A person chose the range for")), (0, 2), said)
 
     def test_a_second_name_without_a_size(self):
         """Functions written in assembler often have one. It says nothing about the size, so it is no contradiction."""

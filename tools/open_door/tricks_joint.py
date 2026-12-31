@@ -15,6 +15,7 @@ import sys
 from . import check, joint, listing, paths, shifted
 from .tricks_common import ask
 
+LOADS = ("loader_named", "loader_left_out", "loader_other_address")
 RIGHT = {
     "code": "OpenDoor.tally.code", "reaches": "fun base => [OpenDoor.adjust.code base]", "arrays": "[⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩]", "vars": "[⟨\"total\", «total», 8, [number], true⟩]",
     "guard": "some «slot»", "free18": "true", "kept": "18", "answer": ".bits 0 0 64",
@@ -207,6 +208,9 @@ def cases():
         "variable_larger": (stated({"vars": "[⟨\"total\", «total», 16, [number], true⟩]"}), r"the variable total has another size than in the program file"),
         "variable_renamed": (stated({"vars": "[⟨\"sum\", «total», 8, [number], true⟩]"}), r"has another name than total"),
         "place_of_the_loader": (stated({"links": "[(«slot-16», 0x920)]"}), r"says that the loader writes base \+ 0x920 at «slot-16»\. The program file does not say so"),
+        "loader_named": (stated({"links": "[(«slot-16», 0x920)]"}), "^accepted: "),
+        "loader_left_out": (stated(), r"`links` in the header of \S+ leaves out \(«slot-16», 0x920\)\. The compared code loads the address that stands there"),
+        "loader_other_address": (stated({"links": "[(«slot-16», 0x924)]"}), r"says that the loader writes base \+ 0x924 at «slot-16»\. The program file does not say so"),
         "strlen_left_out": (stated(assumed="([] : List Assumption)", count=0, models="fun _ => ()"), r"`assumed` in the header of \S+ leaves out strlen"),
         "strlen_twice": (stated(assumed="[far_NAME, far_NAME]", count=2), r"has two entries for strlen\. A function with a contract of the library can stand there only once"),
         "other_contract": (stated(strlen={"says": ".library .strcmp"}), r"another contract than that of strlen"),
@@ -307,8 +311,8 @@ def main():
     if status:
         raise SystemExit(f"NOT TRIED: the file with the statements does not compile:\n{said[:4000]}")
 
-    def answers_of(module, names):
-        """{name: what judge.lean says} for the statements `names` of the compiled `module`."""
+    def answers_of(module, names, links=links):
+        """{name: what judge.lean says} for the statements `names` of the compiled `module`. `links`: the places of the loader that the tool has found in the code."""
         status, said = ask(command, folder, "--joint-forms", ["OpenDoor.tally", "OpenDoor.adjust", module], "OpenDoor.tally.code", ",".join(f"OpenDoor.{fn}.code" for fn in order),
                            joint.facts(slot=slot, signs=False, links=links, functions=functions, moved=moved, codes=codes), f"variable:{variable.name}:{variable.at}:{variable.size}:rw", *(f"{module}.{name}" for name in names))
         try:
@@ -316,7 +320,12 @@ def main():
         except (ValueError, TypeError, IndexError):
             raise SystemExit("NOT TRIED: the judging program broke off:\n" + said[-3000:])
 
+    # As if the code loaded an address that the loader writes, two slots before that of the guard: a header must name each such place.
+    loads = {name: tried.pop(name) for name in LOADS if name in tried}
     answers = answers_of("OpenDoor.trials", tried)
+    if loads:
+        answers |= answers_of("OpenDoor.trials", loads, {slot - 16: 0x920})
+        tried |= loads
     if moved and not assumed:
         for name, (body, wanted) in ALONE.items():
             source = folder / "OpenDoor" / f"{name}.lean"

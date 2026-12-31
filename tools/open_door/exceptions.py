@@ -36,6 +36,8 @@ class Bytes:
     def __init__(self, loads, data, at):
         self.loads, self.data, self.at = loads, data, at
 
+    missing = "no bytes of the file at {:#x}"
+
     def take(self, size):
         for start, length, place, _ in self.loads:
             if start <= self.at and self.at + size <= start + length:
@@ -43,7 +45,7 @@ class Bytes:
                 if len(raw) == size:
                     self.at += size
                     return raw
-        raise ValueError(f"no bytes of the file at {self.at:#x}")
+        raise ValueError(self.missing.format(self.at))
 
     def number(self, form):
         return struct.unpack("<" + form, self.take(struct.calcsize("<" + form)))[0]
@@ -101,9 +103,9 @@ def _nothing(data, why):
 
 
 def _common(read, at):
-    """What a common entry (CIE) says: (form of addresses, form of the pointer to the exception table or None)."""
+    """What a common entry (CIE) says: (form of addresses, form of the pointer to the exception table or None, its rules as bytes, whether its entries say how long their own marks are)."""
     one = read(at)
-    if one.number("I") in (0, 0xFFFFFFFF) or one.number("I"):
+    if (size := one.number("I")) in (0, 0xFFFFFFFF) or one.number("I"):
         raise ValueError(f"no common entry at {at:#x}")
     version, marks = one.number("B"), b""
     while (byte := one.take(1)) != b"\0":
@@ -112,8 +114,10 @@ def _common(read, at):
         raise ValueError(f"a common entry of a form that is not known at {at:#x}")
     one.leb(), one.leb(True), one.number("B") if version == 1 else one.leb()
     code, table = 0, None
+    rules = one.at
     if marks:
-        one.leb()
+        extra = one.leb()
+        rules = one.at + extra
     for mark in marks[1:].decode("latin-1"):
         if mark == "R":
             code = one.number("B")
@@ -124,11 +128,12 @@ def _common(read, at):
             one.pointer(how & 0x7F, 0)
         elif mark not in "SBG":             # S: a signal frame. B: the return address is signed with key B. G: the stack is tagged.
             raise ValueError(f"a common entry with the mark {mark!r}")
-    return code, None if table == 0xFF else table
+    return code, None if table == 0xFF else table, read(rules).take(at + 4 + size - rules), bool(marks)
 
 
-def _entries(data, start, stop):
-    """[(first address of the piece of code, its end, address of its exception table or 0)] for the pieces that have a byte from `start` up to `stop`. The entries of all others are not read."""
+def _entries(data, start, stop, rules=None):
+    """[(first address of the piece of code, its end, address of its exception table or 0)] for the pieces that have a byte from `start` up to `stop`. The entries of all others are not read.
+    `rules`: a dictionary for {first address: the rules for the caller's registers at the first instruction, as bytes of the common entry and of this one}."""
     loads, head = _start(data)
     if head is None:
         return _nothing(data, "the file has no header for the unwind table (.eh_frame_hdr)")
@@ -148,20 +153,65 @@ def _entries(data, start, stop):
         if first >= stop or behind <= start:
             continue
         one = read(at)
-        if one.number("I") in (0, 0xFFFFFFFF):
+        if (room := one.number("I")) in (0, 0xFFFFFFFF):
             raise ValueError(f"an entry of a form that is not known at {at:#x}")
         here = one.at
         common = here - one.number("I")
         if common not in commons:
             commons[common] = _common(read, common)
-        code, side = commons[common]
+        code, side, shared, marked = commons[common]
         if one.pointer(code, head) != first:
             raise ValueError(f"the sorted list and the entry at {at:#x} name different code")
         size = one.pointer(code & 15)
+        if rules is not None:
+            own = read(one.at)
+            if marked:
+                extra = own.leb()
+                own.at += extra
+            rules[first] = shared, own.take(at + 4 + room - own.at)
         if side is not None:                    # Else there is no exception table, and what follows doesn't matter.
             one.leb()
         out.append((first, first + size, one.pointer(side, head) if side is not None else 0))
     return out
+
+
+def _fresh(rules):
+    """Whether the registers of the caller stand, by these rules, as they do at the first instruction of a function: its stack pointer is the caller's, and nothing is saved yet."""
+    frame = None
+    for raw in rules:
+        one = Bytes([(0, len(raw), 0, 0)], raw, 0)
+        one.missing = "a rule of an entry is cut off"
+        while one.at < len(raw):
+            rule = one.number("B")
+            if rule >> 6 == 1 or rule in (2, 3, 4):
+                if rule & 63 if rule >> 6 else one.number({2: "B", 3: "H", 4: "I"}[rule]):        # From here on the rules speak of a later instruction. An advance by 0 is none.
+                    break
+                continue
+            if rule >> 6 == 2 or rule in (0x05, 0x09, 0x0F, 0x10, 0x11, 0x14, 0x15, 0x16, 0x2C, 0x2D):       # A register is saved, or the return address is signed, or a formula says where.
+                return False
+            if rule == 0x0C:
+                frame = one.leb(), one.leb()
+            elif rule == 0x0D:
+                frame = one.leb(), frame and frame[1]
+            elif rule == 0x0E:
+                frame = frame and frame[0], one.leb()
+            elif rule in (0x06, 0x07, 0x08):
+                one.leb()
+            elif rule not in (0, 0x0A, 0x0B) and rule >> 6 != 3:
+                raise ValueError(f"a rule of the unwind table that is not known: {rule:#x}")
+    return frame == (31, 0)
+
+
+def pieces(data, start, stop):
+    """[(first address, end, whether a function can begin there)] for the entries of the unwind table that have a byte from `start` up to `stop`. None if the file names no such table.
+    A part that the compiler moved away has an entry of its own, too. If it begins with a frame, the entry shows that no function begins there."""
+    try:
+        if _start(data)[1] is None:
+            return None
+        rules = {}
+        return [(first, end, _fresh(rules[first])) for first, end, _ in _entries(data, start, stop, rules) if first < end and start < end]
+    except (struct.error, IndexError, OverflowError) as problem:
+        raise ValueError(str(problem)) from None
 
 
 def _goes_on(data, start, table, call):

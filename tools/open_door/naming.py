@@ -42,11 +42,25 @@ class Span(Named):
     """A range the author chose. Other declared starts are possible tail-call destinations."""
     def __new__(cls, own, start, end):
         self = super().__new__(cls, own, None, at=start)
-        self.end, self.starts = end, frozenset()
+        # `starts`: where a jump out may go besides. `described`: has the command an option for a function that is only described? `found`: what the unwind table says, see ranges.confirmed.
+        # `marks`: names of the file in the range that don't say where a function begins and ends, as (address, name). `same`: those with exactly these ends that `choose` can't take, as (name, is it a function).
+        self.end, self.starts, self.described, self.found, self.marks, self.same = end, frozenset(), False, None, (), ()
         return self
 
     def notice(self):
-        return f"A person chose the range for {self} from {self.at:#x} up to but not including {self.end:#x} ({self.end - self.at} bytes). No source file was used."
+        said = "" if self.found is None else (
+            ("" if self.same else " No name in the file confirms it.") + " The file's unwind table has an entry with the same start and end. Such an entry can also belong to a part of a function." if self.found is True else
+            f" The file's unwind table doesn't confirm the start or the end: {self.found}." if self.same else f" Nothing in the file confirms the start or the end: {self.found}.")
+        said += "".join(f" The file has the name {shown(text)} with the same start and end, but {'only in its table of exported names' if function else 'not as that of a function'}, so this command can't take it."
+                        for text, function in self.same[:SHOWN])
+        said += "" if self.found is None else " Nothing here says which function of the source this is."
+        if self.marks:
+            said += " Names that don't tell where a function begins and ends stand in this range: " + ", ".join(f"{shown(text)} at {at:#x}" for at, text in self.marks[:SHOWN]) + (f" and {len(self.marks) - SHOWN} more" if len(self.marks) > SHOWN else "") + ". They can be functions of their own or marks inside of one."
+        return f"A person chose the range for {self} from {self.at:#x} up to but not including {self.end:#x} ({self.end - self.at} bytes). No source file was used.{said}"
+
+
+def unread(why, at):
+    return f"The file's unwind table can't be read ({why}), so nothing shows whether a function begins at {at:#x}, to which the code jumps. " if why else ""
 
 
 class Entry(str):
@@ -56,8 +70,10 @@ class Entry(str):
         self.at = self.target = at
         return self
 
+    unread = None          # Why the unwind table could not be asked about a jump to this address, see `File.called`.
+
     def notice(self):
-        return f"A person chose the name {self} and the address {self.at:#x}. No symbol table confirms this choice. Its code was not compared. This check can't tell whether it is one of the functions that it refuses by name, such as setjmp."
+        return unread(self.unread, self.target) + f"A person chose the name {self} and the address {self.at:#x}. No symbol table confirms this choice. Its code was not compared. This check can't tell whether it is one of the functions that it refuses by name, such as setjmp. The file doesn't say whether this function follows the usual rules for calls."
 
 
 class Alias(Named):
@@ -67,8 +83,10 @@ class Alias(Named):
         self.target = found.address
         return self
 
+    unread = None
+
     def notice(self):
-        return f'A person chose the name {self} for the function "{self.symbol}" at {self.target:#x} in the symbol table. Its behaviour is assumed.'
+        return unread(self.unread, self.target) + f'A person chose the name {self} for the function "{self.symbol}" at {self.target:#x} in the symbol table. Its behaviour is assumed.'
 
 
 def by_address(name):
@@ -338,9 +356,10 @@ def choose(data, name, flag="--function"):
     return some[0]
 
 
-def take(data, function, callees=(), assumed=()):
+def take(data, function, callees=(), assumed=(), described=None):
     """The names behind --function, --callee and --assumed, and {address: name} for those with `from`. Stops at a name that can't be
-    read, that doesn't choose exactly one function, or that chooses one that another name has already chosen."""
+    read, that doesn't choose exactly one function, or that chooses one that another name has already chosen.
+    `described`: what `descriptions` gave, None for a command that takes no such function. A jump out of a range may go to such an address, as it may to another range."""
     asked = [("--function", function), *(("--callee", c) for c in callees), *(("--assumed", c) for c in assumed)]
     asked = [(flag, parse(text, flag)) for flag, text in asked]
     names = [name for _, name in asked]
@@ -351,7 +370,7 @@ def take(data, function, callees=(), assumed=()):
         found = {}                                        # Without `from` the older messages follow.
     manual = [n for n in names if isinstance(n, Span)]
     for n in manual:
-        n.starts = frozenset(m.at for m in manual if m is not n)
+        n.starts, n.described = frozenset(m.at for m in manual if m is not n) | {d.target for d in described or () if by_address(d)}, described is not None
     book, places = {}, {}
     for flag, name in asked:
         if isinstance(name, Named):

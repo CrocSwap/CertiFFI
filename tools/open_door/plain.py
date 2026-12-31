@@ -756,6 +756,8 @@ def main(argv=None):
     with tempfile.TemporaryDirectory() as tmp:
         cmd = [sys.executable, "-B", "-m", paths.__name__, *args]
         cmd += ["--out", tmp]
+        if not help_only and isinstance(paths.naming.parse(opts.function, "--function"), paths.naming.Span):
+            paths.naming.take(opts.elf.read_bytes(), opts.function)          # Its message names what this command can do, that of `paths` more.
         result = subprocess.run(cmd, stdout=None if help_only else subprocess.DEVNULL)
         if result.returncode:
             raise SystemExit(result.returncode)

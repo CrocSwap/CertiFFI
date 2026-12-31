@@ -13,6 +13,11 @@ each other, and each is treated like Proof.lean: the same refused words, compile
 letters, digits and _ only. Paths, Memory and Model import none of them. A file that nobody imports is named as NOT CHECKED. The judging
 program still reads the whole proof in one run.
 
+With --joint, descriptions of called functions can stand once for several statements, in files DIR/OpenDoor/Shared/X.lean. Proof, Example and further files may
+import them; nothing else is needed. A shared file imports only the library and other shared files, holds only definitions and theorems, and declares only names
+under OpenDoor.Shared.X. These files are compiled first, in a folder in which nothing else of the author stands. The answer names each with its sum, and says
+which descriptions of the header are taken from them as they stand.
+
 The exit code is 0 if the proof is accepted, 4 if it is accepted, but its statement rests on an assumption (CONDITIONAL),
 1 if it is refused or something went wrong, and 2 for wrong options. The last line says the same for scripts:
 VERDICT: checked, VERDICT: conditional or VERDICT: refused. VERDICT: not judged, also with code 1, means that Lean or
@@ -128,6 +133,7 @@ PARTS = ("Paths", "Proof", "Example")
 COMPILED = (".olean", ".olean.server", ".olean.private", ".ir", ".ir.sig")       # What Lean can write for one file.
 # No further file of the author has one of these names, also not with other capitals: on some computers that is the same file.
 RESERVED = ("Paths", "Memory", "Model", "Proof", "Example")
+SHARED = "Shared"        # The folder of the descriptions that several statements use, beside those of the functions.
 MOST_BYTES = 16384      # Of all constants together. The judge gets them on its command line, where Linux allows 128 KiB for one argument.
 # A list of attributes in which nothing but these stands, also no comment and no text in quotes.
 ATTRIBUTE = (r"[ \t\r\n]*(?:(?:local|scoped)[ \t\r\n]+)?-?(?:simp|instance|default_instance|reducible|semireducible|irreducible|inline|noinline|always_inline|"
@@ -415,6 +421,51 @@ def further(folder, name, files):
     return [file.stem for file in files if file.parent == folder / "OpenDoor" / name and file.stem not in RESERVED]
 
 
+def shared_name(module):
+    """X for `OpenDoor.Shared.X`, else None. X can be anything here."""
+    front = f"OpenDoor.{SHARED}."
+    return module.removeprefix(front) if module.startswith(front) else None
+
+
+def shared_files(folder, files, functions):
+    """The files OpenDoor/Shared/X.lean that `files` import, also through each other, each behind what it imports. `functions`: those of this check. If one of them has the
+    name `Shared`, the folder is its own, and there are no shared files."""
+    if SHARED in functions:
+        return []
+    base, done, way = folder / "OpenDoor" / SHARED, [], []
+
+    def visit(name, by):
+        place, file = by.relative_to(folder), base / f"{name}.lean"
+        if file in done:
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+            raise SystemExit(f"NOT CHECKED: {place} imports OpenDoor.{SHARED}.{name}. The name of a shared file has letters, digits and _ only")
+        if name in way:
+            raise SystemExit(f"NOT CHECKED: these shared files import each other in a circle: {' -> '.join([*way[way.index(name):], name])}. Nothing was compiled")
+        if same := next((x for x in (*RESERVED, *(f.stem for f in done), *way) if x.lower() == name.lower()), None):
+            raise SystemExit(f"NOT CHECKED: {place} imports OpenDoor.{SHARED}.{name}. " + (f"{same} is a file of a function, so no shared file can have this name" if same in RESERVED else f"That differs from {same} only in capitals") + ". Choose another name")
+        if not file.is_file():
+            raise SystemExit(f"ERROR: missing: {file.relative_to(folder)}, which {place} imports")
+        text = file.read_text(encoding="utf-8")
+        if word := refused(text) or refused("\n".join(x for x in text.split("\n") if x not in WRITTEN), IN_HELPERS):
+            raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} contains `{word}`. A shared file may hold only definitions and theorems: every statement that imports it must read it in the same way. "
+                             "This check refuses the word, also in a comment. If it is a name of your own, rename it.")
+        way.append(name)
+        for module in imports(text):
+            other = shared_name(module)
+            if other is not None:
+                visit(other, file)
+            elif module.split(".")[0] == "OpenDoor":
+                raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {module}. A shared file may import only the library and other shared files, or it could mean something else in another check")
+        way.pop()
+        done.append(file)
+    for file in files:
+        for module in imports(file.read_text(encoding="utf-8")):
+            if (name := shared_name(module)) is not None:
+                visit(name, file)
+    return done
+
+
 def unread(folder, name, files):
     """The Lean files in the folder of this function that are not among `files`."""
     return [str(file.relative_to(folder)) for file in sorted((folder / "OpenDoor" / name).rglob("*.lean")) if file not in files]
@@ -508,6 +559,8 @@ def only_own(command, folder, files, whole=()):
         for name in names:
             # A part in «» can hold a dot or a slash: `OpenDoor.«f.0»` and `OpenDoor.f.«0»` are two files.
             parts = tuple(a or b for a, b in re.findall(r"«([^»]*)»|([^.«»]+)", name))
+            if parts not in own and parts[:2] == ("OpenDoor", SHARED) and parts[:2] not in own:
+                raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name}. Shared descriptions go only with --joint, and only into Proof, Example, further files and other shared files. Nothing was compiled")
             if parts not in own and (parts[:1] in ((), ("OpenDoor",)) or "«" in name or folder.joinpath(*parts[:-1], parts[-1] + ".olean").exists()):
                 raise SystemExit(f"NOT CHECKED: {file.relative_to(folder)} imports {name}, which is not one of the files of this check. Nothing was compiled")
             described_by = file.stem == "Model" and file.parent.name in whole and parts == ("OpenDoor", file.parent.name, "Memory")
@@ -1259,12 +1312,14 @@ def moved_lines(data, name, address, slot=None, joint=False):
     if not shifted.movable(data):
         return []
     loader = shifted.File(data).loader
-    called = f'"{naming.shown(name.symbol)}"' if isinstance(name, naming.Named) else name          # Another file can only take over the name in the program, not your own one.
+    # Another file can only take over the name in the program, not your own one. A range has none there, but for those that `ranges.choose` lets through: without a type or without a length.
+    called = [f'"{naming.shown(text)}"' for text in (*(text for text, _ in name.same), *(text for at, text in name.marks if at == name.at))] if isinstance(name, naming.Span) else [f'"{naming.shown(name.symbol)}"' if isinstance(name, naming.Named) else name]
+    taken = f", or if another file takes over the name {' or '.join(called)}" if called else ""
     return [f"FOR EVERY LOAD ADDRESS. Linux chooses where this file lies. The statement holds for every distance `base` that is a multiple of 4096 and below 2^54; "
             f"Linux places programs far below that. {address:#x} is the address in the file, and in memory it is base + {address:#x}.",
             f"TRUSTED FOR THIS, not proved: {shifted.TRUST}",
             (f"The file names the loader {loader}." if loader else "The file names no loader. A library is loaded by the loader of the program that uses it, and in a static program the start code of the program itself does this work.")
-            + f" If Linux starts another loader, if the loader takes another library of the same name, or if another file takes over the name {called}, a call can run other code, and this result is not about it.",
+            + f" If Linux starts another loader{',' if taken else ', or'} if the loader takes another library of the same name{taken}, a call can run other code, and this result is not about it.",
             *(["Example.can_hold shows that the conditions can hold for ONE load address, 0x10000000, which this script chose. It is an example, not a proof for all."]
               if slot is None and not joint else [])]
 
@@ -1297,7 +1352,7 @@ def how_it_ended(status):
     return f"with exit status {status}" + (f", which often stands for signal {status - 128}" if 128 < status < 160 else "")
 
 
-def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}, slot=None, guard_reads=(), callee_reaches={}, places=(), joint=None, imports_of=None, cores=1):
+def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}, slot=None, guard_reads=(), callee_reaches={}, places=(), joint=None, imports_of=None, cores=1, shared=()):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:"
@@ -1320,7 +1375,9 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
     more += ["in-parts"] if cores > 1 else []
     more += [f"--alone:{fn}:{part}:{file}" for (fn, part), file in alone.items()]
     more += [f"files:{fn}:{','.join(names)}" for fn, names in added.items() if names]
-    modules = [f"OpenDoor.{f}.{part}" for f in modelled for part in ("Memory", "Model")]
+    more += [f"--shared:{name}:{file}" for name, file in shared]
+    modules = [f"OpenDoor.{SHARED}.{name}" for name, _ in shared]
+    modules += [f"OpenDoor.{f}.{part}" for f in modelled for part in ("Memory", "Model")]
     for fn, whole in (*((c, p) for c, *_, p in callees), (name, True)):
         memory = (folder / "OpenDoor" / fn / "Memory.olean").is_file()
         if memory and whole and (fn, "Memory") not in alone:
@@ -1357,7 +1414,29 @@ def compile_file(command, folder, file):
             " with the same options." if writer else ""))
 
 
-def compile_all(command, folder, files, memories, modelled, own):
+def compile_shared(command, folder, files, own):
+    """Compile the shared files, before any other file of the author, in a folder in which only they stand. So nothing in the files of this function can change how Lean reads them. Then the
+    compiled files go to `folder`, where the others import them. Returns the name of each and the place of a text of its constants, for the judging program."""
+    place, texts = own / "shared", []
+    for file in files:
+        copy = place / file.relative_to(folder)
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes(file.read_bytes())
+    for file in files:
+        copy = place / file.relative_to(folder)
+        compile_file(command, place, copy)
+        text = place / f"{file.stem}.text"
+        as_text(command, place, [f"OpenDoor.{SHARED}.{file.stem}"], text)
+        texts.append((file.stem, text))
+    for file in files:
+        for end in COMPILED:
+            made = (place / file.relative_to(folder)).with_suffix(end)
+            if made.is_file():
+                file.with_suffix(end).write_bytes(made.read_bytes())
+    return texts
+
+
+def compile_all(command, folder, files, memories, modelled, own, shared=()):
     """Compile all files. Behind the listings, and before Lean reads any other file of the author, each description of a memory is compiled alone, those of
     called functions first. For an assumed function a stand-in with the type of its model follows. While this happens the compiled files must stand where
     Lean looks for these modules. A text of each goes to the folder `own`, and the compiled files are deleted. Returns the places of the texts, for the judging program."""
@@ -1386,7 +1465,7 @@ def compile_all(command, folder, files, memories, modelled, own):
         for end in COMPILED:
             (folder / "OpenDoor" / fn / f"{part}{end}").unlink(missing_ok=True)
     for file in files:
-        if file not in listings:
+        if file not in listings and file not in shared:
             compile_file(command, folder, file)
     return alone
 
@@ -1395,9 +1474,9 @@ IN_PARTS = ("\nIN PARTS: Lean's kernel checks the theorems of this proof at the 
             "in place of Lean's own.")
 
 
-def judged(opts, folder, files, name, address, words, widths, callees, memories, modelled={}, **more):
+def judged(opts, folder, files, name, address, words, widths, callees, memories, modelled={}, shared=(), **more):
     """The part of a check in which Lean runs. Each way through `check` comes here, also the one of joint.py: nothing else starts Lean on files of the author, so none can forget the seal.
-    `more`: for `judge`."""
+    `shared`: those of `files` that stand in OpenDoor/Shared, each behind what it imports. `more`: for `judge`."""
     given_dir = opts.dir.resolve()
     if found := strangers(given_dir):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
@@ -1413,8 +1492,10 @@ def judged(opts, folder, files, name, address, words, widths, callees, memories,
             copy.parent.mkdir(parents=True, exist_ok=True)
             copy.write_bytes(file.read_bytes())
         imports_of = only_own(command, work, copies, tuple(modelled))
-        alone = compile_all(command, work, copies, memories, modelled, own)
-        return judge(command, work, name, address, words, widths, callees, modelled=modelled, alone=alone, imports_of=imports_of, **more, cores=opts.cores)
+        common = [work / file.relative_to(folder) for file in shared]
+        texts = compile_shared(command, work, common, own)
+        alone = compile_all(command, work, copies, memories, modelled, own, common)
+        return judge(command, work, name, address, words, widths, callees, modelled=modelled, alone=alone, imports_of=imports_of, **more, cores=opts.cores, shared=texts)
 
 
 def main():
@@ -1473,14 +1554,18 @@ def checked(opts, place):
     opts.elf.write_bytes(data)
     folder.mkdir()
     chosen = naming.descriptions(data, opts.assumed) if opts.joint else opts.assumed          # `NAME at 0xADDRESS`, `NAME from "SYMBOL"`: only the joint claim has room for them.
-    name, opts.callee, plain, book = naming.take(data, opts.function, opts.callee, [n for n in chosen if not naming.by_address(n)])
+    name, opts.callee, plain, book = naming.take(data, opts.function, opts.callee, [n for n in chosen if not naming.by_address(n)], [n for n in chosen if naming.by_address(n)])
     plain = iter(plain)
     opts.assumed = [n if naming.by_address(n) else next(plain) for n in chosen]
     for one in (name, *opts.callee, *opts.assumed):
+        if isinstance(one, naming.Span):
+            if opts.joint and one not in opts.assumed:
+                continue
+            raise SystemExit(f"ERROR: {naming.spelled(one)}: check supports a range of addresses only with --joint, for --function and --callee. Nothing was checked.")
         # Without --joint a name with `from` for --assumed stays closed there: what those answers say of such a function rests on its name in the program file.
-        if isinstance(one, naming.Span) or isinstance(one, naming.Named) and not naming.by_address(one) and one in opts.assumed and shifted.movable(data):
-            raise SystemExit(f"ERROR: {naming.spelled(one)}: check doesn't support " + ("a range of addresses" if isinstance(one, naming.Span) else "a name with `from` for --assumed in a file that is loaded at any address") + " yet. Nothing was checked.")
-    kept(given_dir, folder, dict.fromkeys([name, *opts.callee, *opts.assumed]))
+        if isinstance(one, naming.Named) and not naming.by_address(one) and one in opts.assumed and shifted.movable(data):
+            raise SystemExit(f"ERROR: {naming.spelled(one)}: check doesn't support a name with `from` for --assumed in a file that is loaded at any address yet. Nothing was checked.")
+    kept(given_dir, folder, dict.fromkeys([name, *opts.callee, *opts.assumed, SHARED]))
     from tools.open_door import joint
     if opts.joint or shifted.movable(data) and "anywhere" in joint.opened() and joint.needed(opts):
         return joint.answer(opts, folder, data, name, book)

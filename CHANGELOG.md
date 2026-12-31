@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+- **Repaired: `check --joint` could print a comparison that it had not made.** If the code loads an address that the
+  loader writes, the header has to name it in `links`. If it didn't, `check` accepted the proof all the same and
+  printed under `PLACES OF THE LOADER` that the kernel had compared this address. The proved statement was right. This
+  could happen only if the statement covers no call that comes to this load. Now `check` refuses such a header and
+  says what to add.
+- **`paths` and `check --joint` no longer refuse the address of a record that the loader fills.** Rust functions that
+  check an index need this. When the index is out of range, such a function hands over the address of a record with
+  file name, line and column, and the loader writes a part of that record. The tools refused this address. Now they
+  take it and print `ADDRESS ALONE`. Give the function that reports the error with `--exit`: the statement ends there
+  and says nothing about what it does. We tried it on two small functions of our own.
+- **A function that loads the address of a constant table from a place that the loader fills now needs only
+  `--constant`.** Until now `paths` and `check --joint` took such a load only if some `--variable` was given, too, and
+  the message didn't say so.
+- **`check --joint` takes a function without a name,** given by its first address and the address just past its end,
+  also if it calls another library. The range is compared with the names left in the file and with its unwind table. A
+  range that they contradict is refused.
+  - **Changed:** a jump to a function that you only describe is refused if the unwind table shows that a part of
+    another function stands there. This can also refuse a function with a name that was accepted before.
+- **`memory` takes a byte table that gcc reaches through the address of another table.** If a table of bytes stands
+  behind one of wider entries, gcc often computes only one address for both. `memory` refused such a load ("names
+  nothing at this address"); now it takes it, at a fixed address and in a file that Linux loads at any address. It
+  still refuses the load if the index stands first in the addition, as in `add x1, x1, x2` with the table in `x2`.
+- **New: `cuts` and `join`, for functions with several loops.** `cuts` reads the listing and proposes a line of `--cut`
+  options for `paths` and `memory`. `join` reads the `Memory.lean` that `memory` wrote, and writes the frame of the
+  proof: you fill in a model, for each cut a condition and a number that gets smaller, and one small goal for each way.
+  The goals speak of lists and numbers, not of machine code. So far it is for functions at a fixed address that return
+  one number of 64 bits; for others it says what it can't do yet. Both only help with the writing: `check` judges the
+  result as before. See [loops-in-pieces.md](docs/by-hand/loops-in-pieces.md).
+- **`check --joint`: a description of a called function can stand once for a whole project.** Until now each proof needed
+  its own copy, and nothing said when two copies differed. Now put it into `OpenDoor/Shared/NAME.lean` and import it from
+  each proof; there is no new option. The answer names the file, its sha256 and that of each shared file it imports, and
+  what only this statement says. If two answers show the same names for description and model, the same sums and the same
+  library, they use the same words. The description is still the author's own, and nobody has reviewed it. See
+  [One description for several proofs](docs/by-hand/joint-claim.md#one-description-for-several-proofs).
+  - The new command `shared` lists which proofs import which shared file, and what their statements say differently beside it.
+  - If a proof uses a shared file, no other file of the proof may declare a name under `OpenDoor.Shared`.
+  - A description with an argument counts as the author's own, not as shared.
 - **The processor model is now v13: SVE loads and `LDNP` no longer have more ordering than Arm guarantees**, as we
   read its manual (IsaWitness v0.34).
   - **Who is affected:** you have a theorem about a program with several threads, and the program or a library in it

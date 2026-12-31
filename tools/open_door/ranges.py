@@ -5,7 +5,10 @@ from pathlib import Path
 import struct
 from types import SimpleNamespace
 
-from . import naming, shifted
+from . import exceptions, naming, shifted, stack_guard
+
+
+IRELATIVE = 1032
 
 
 def refuse(message):
@@ -35,17 +38,58 @@ def section_names(data, heads):
     return [strings[h[0]:strings.index(b"\0", h[0])].decode("ascii", "replace") for h in heads]
 
 
+def imported(data):
+    """The names that a file for any address wants from other libraries."""
+    if not shifted.movable(data):
+        return frozenset()
+    try:
+        file = shifted.File(data)
+        return {stack_guard.symbol(file, number) for number in {n for _, _, n, _ in file.relocations if n}}
+    except (ValueError, KeyError, IndexError, struct.error) as why:
+        refuse(why)
+
+
+def confirmed(data, name, found, choosers):
+    """True if the unwind table has an entry with exactly these ends, else the reason why nothing confirms them. Stops if a name that is left in the file, or the table, contradicts them."""
+    start, end = name.at, name.end
+    rows = [(symbol, f.address, f.size) for some in (found, choosers) for symbol, group in some.items() for f in group if symbol and f.section]
+    for symbol, at, _ in rows:
+        if start < at < end:
+            refuse(f"{naming.shown(symbol)} begins at {at:#x}, inside the range {start:#x} to {end:#x}")
+    if here := sorted(symbol for symbol, at, size in rows if at == start and size):       # A name without a length, as in assembly, can't be given itself.
+        refuse(f"the function at {start:#x} has a name in the file, {naming.shown(here[0])}. Give that name in place of the range")
+    if any(symbol == name for symbol, _, _ in rows) or str(name) in imported(data):
+        refuse(f"the program has another function {name}. Choose a name of your own for the range {start:#x} to {end:#x}")
+    try:
+        pieces = exceptions.pieces(data, start, end)
+    except ValueError as why:
+        return f"its unwind table can't be read ({why})"
+    if pieces is None:
+        return "it has no unwind table that this script can find"
+    if not pieces:
+        return "its unwind table has no entry there"
+    if len(pieces) > 1 or pieces[0][:2] != (start, end):
+        refuse(f"the unwind table of the file contradicts the range {start:#x} to {end:#x}. It has {'entries' if len(pieces) > 1 else 'an entry'} for "
+               + ", ".join(f"{a:#x} to {b:#x}" for a, b, _ in pieces[:naming.SHOWN]))
+    if not pieces[0][2]:
+        refuse(f"no function begins at {start:#x}: by the unwind table of the file a stack frame stands there already. It is a part of a function that the compiler moved away")
+    return True
+
+
 def choose(data, name):
     """First reader. Check every instruction, including places not reached on a path from the first."""
     start, end = name.at, name.end
     if (start | end) % 4 or start >= end:
         refuse("the start and end must be multiples of 4, with the end after the start")
     try:
+        name.marks = name.same = ()
         found, choosers = naming.table(data)
         off, = struct.unpack_from("<Q", data, 40)
         width, count = struct.unpack_from("<HH", data, 58)
         heads = [struct.unpack_from("<IIQQQQIIQQ", data, off + i * width) for i in range(count)]
         sections = section_names(data, heads)
+        names = list(naming.definitions(SimpleNamespace(sections=heads, data=data)))
+        chosen = {goes for h in heads if h[1] == 4 and h[9] == 24 for _, info, goes in struct.iter_unpack("<QQq", data[h[4]:h[4] + h[5]]) if info & 0xffffffff == IRELATIVE}
         choices = [(i, h) for i, h in enumerate(heads) if h[1] == 1 and h[2] & 7 == 6
                    and h[3] <= start < end <= h[3] + h[5]]
         if len(choices) != 1:
@@ -60,6 +104,20 @@ def choose(data, name):
             tables, segments = linked._tables(data)
     except (IndexError, ValueError, struct.error) as why:
         refuse(f"cannot read the range of {name}: {why}")
+    # `found` and `choosers` have the names of one table only: a file can name a function in the table for other files alone, and `choose` can't take that name. A name without a type can be a function in
+    # assembly, or a mark inside of one; `$x` and the like say only that code begins. At the start every other name counts, too: another file could take it over.
+    known = {(text, f.address, f.size) for some in (found, choosers) for text, group in some.items() for f in group if f.size or f.address != start}
+    for text, at, size, kind in sorted({(text, at, size, kind) for text, kind, at, size, _ in names if text and text[0] != "$" and (text, at, size) not in known}, key=lambda x: (x[1:], x[0])):
+        if kind == naming.CHOOSER and start <= at < end:
+            refuse(f"the range contains a chooser (GNU_IFUNC), {naming.shown(text)} at {at:#x}")
+        if kind not in (0, naming.FUNCTION) and at != start:
+            continue
+        if size and at < end and start < at + size and (at, at + size) != (start, end):
+            refuse(f"the file has the name {naming.shown(text)} for {at:#x} to {at + size:#x}. That contradicts the range {start:#x} to {end:#x}")
+        if (at, at + size) == (start, end):
+            name.same += (text, kind == naming.FUNCTION),
+        elif start <= at < end:
+            name.marks += (at, text),
     entries, picks = {}, {}
     for group, entries_at in ((found, entries), (choosers, picks)):
         for symbol, rows in group.items():
@@ -73,10 +131,13 @@ def choose(data, name):
                     if f.address < edge < f.address + f.size:
                         refuse(f"{edge:#x} lies inside {naming.shown(symbol)} at {f.address:#x} ({f.size} bytes)")
 
-    def safe(at, where):
+    def safe(at, where, out=False):
+        """`out`: a way out of the range. In a file for any address it may be a plain stub, never a chooser. Whether that function may be called is for the reader of the calls,
+        `shifted.File.called`, as for a function with a name. True for such a stub."""
         if file:
             try:
-                file.guard(at, where)
+                if file.guard(at, where, None if out else ()):
+                    return True
             except ValueError as why:
                 refuse(why)
         else:
@@ -84,13 +145,16 @@ def choose(data, name):
             if picked:
                 from ..walk_gen.safety import flags
                 refuse(flags.ifunc(naming.shown(sorted(picked)[0])))
+            if at in chosen:
+                refuse(f"{where} the code at {at:#x}, a function chosen by the loader (GNU_IFUNC)")
             if any(label in shifted.STUBS and h[3] <= at < h[3] + h[5] for h, label in zip(heads, sections)):
                 refuse(f"{where} a linker stub (@plt) at {at:#x}")
         if any(n.endswith("@plt") for n in entries.get(at, ())):
             refuse(f"{where} a linker stub (@plt) at {at:#x}")
+        return False
 
     safe(start, "the range begins at")
-    if any(start <= pc < end for pc in picks):
+    if any(start <= pc < end for pc in (*picks, *chosen)):
         refuse("the range contains a chooser (GNU_IFUNC)")
     if start in entries:
         naming.extent(found, start)
@@ -98,23 +162,27 @@ def choose(data, name):
             refuse(f"the range at {start:#x} has a different size from the named function")
     if sections[index] in shifted.STUBS:
         refuse("the range contains a linker stub (@plt)")
+    name.found = confirmed(data, name, found, choosers)
     for i, (word,) in enumerate(struct.iter_unpack("<I", data[pos:pos + end - start])):
         pc = start + 4 * i
         kind, to = destination(word, pc)
         leaves = word & 0xfffffc1f in (0xd65f0000, 0xd61f0000) or word in (0xd65f0bff, 0xd65f0fff)
         if kind and not start <= to < end:
             where = f"instruction {i} of {name} calls" if kind == "call" else f"instruction {i} of {name} jumps to"
-            safe(to, where)
+            stub = safe(to, where, True)
             naming.extent(found, to)
             if kind != "call":
-                if to not in entries and to not in name.starts:
-                    refuse(f"{where} {to:#x}, which is not the start of another function")
+                if not stub and to not in entries and to not in name.starts:
+                    refuse(f"{where} {to:#x}, which is not the start of another function in the table of names. "
+                           + (f"This command doesn't support that. If a function begins there, `listing` and `paths` take it with --assumed 'NAME at {to:#x}'" if not name.described else
+                              f"If a function begins there, give --assumed 'NAME at {to:#x}' or --callee 'NAME at {to:#x} to 0xEND'"))
                 leaves = kind == "jump"
             elif pc + 4 == end:
                 # This classifies a boundary only. No proof gets an assumption about the call.
                 leaves = any(n in ("abort", "__stack_chk_fail", "__assert_fail", "_exit", "_Exit", "exit")
                              and len(found[n]) == 1 for n in entries.get(to, ()))
-        if pc + 4 == end and not leaves:
+        # Compilers also end a function with a jump back into it. Without a name only the unwind table can say that this is the end.
+        if pc + 4 == end and not leaves and name.found is not True:
             refuse(f"the instruction before {end:#x} does not leave the function")
     return naming.Found(index, start, end - start, ())
 

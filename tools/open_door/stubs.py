@@ -37,6 +37,7 @@ class Inside:
     name: str
     at: int                     # Its code or, for a chooser (GNU_IFUNC), the linker's stub.
     chosen: bool
+    unread: str | None = None   # Why the unwind table could not be asked whether a function begins there, for a jump. See `shifted.File.begins`.
     slot = None
 
 

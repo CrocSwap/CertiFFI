@@ -21,12 +21,14 @@ memory (tab : roArray U64 @ x0 length 3) (idx : U64 @ x1)
 MADD = [0x9b021063, 0xf8637800, RET]
 
 
-def emit(source, words, size=0):
+def emit(source, words, size=0, *, tables=None):
     with tempfile.TemporaryDirectory() as d:
         elf = pathlib.Path(d) / "f.elf"
         elf.write_bytes(program({"f": words}))
         writer = memory.Writer("f", memory.read(source), source, memory.RULES)
-        if size:
+        if tables is not None:
+            writer.bytes = tables
+        elif size:
             writer.bytes = {"jumps": (PC + 0x200, bytes(size))}
         return writer.text(memory_ways.maker(elf, "f", []))
 
@@ -61,6 +63,53 @@ class Tables(unittest.TestCase):
         self.assertNotIn("(in4 :", text)
         self.assertIn("(in4 :", emit(source + "1023", words, 1023))                     # The last row is too short.
         self.assertRegex(emit(source + "1024", words[:3] + words[4:], 1024), r"\(in\d+ :")   # Any row.
+
+    def pair(self, offset=32, gap=0, x_bound=16, y_bound=16):
+        source = ("memory (x : U64 @ x0) (y : U64 @ x1) returns U64 @ x0 "
+                  "constants wide : U16 length 16, small : U8 length 16 "
+                  f"requires x.toNat < {x_bound} ∧ y.toNat < {y_bound}")
+        # x2 = wide, x1 = x2 + y, ldrh [x2, x0, lsl #1], ldrb [x1, #offset].
+        words = [0x90000002, 0x91080042, 0x8b010041, 0x78607842,
+                 0x39400020 + (offset << 10), 0x8b000040, RET]
+        return emit(source, words, tables={"wide": (PC + 0x200, bytes(32)),
+                                           "small": (PC + 0x220 + gap, bytes(16))})
+
+    def test_byte_after_wider_table(self):
+        text = self.pair()
+        self.assertIn("= wideAt x0.toNat", text)
+        self.assertIn("= smallAt x1.toNat", text)
+        self.assertIn("load_wide c.call", text)
+        self.assertIn("load_small c.call", text)
+
+    def test_masked_byte_after_wider_table(self):
+        source = ("memory (x : U64 @ x0) returns U64 @ x0 "
+                  "constants small : U8 length 16, wide : U16 length 16")
+        # The AND result in x2 is added to wide before LDRB supplies the 32.
+        words = [0x92400c02, 0x90000001, 0x91080021, 0xd3441c00, 0x8b020022,
+                 0x78607821, 0x39408040, 0x8b000020, RET]
+        text = emit(source, words, tables={"wide": (PC + 0x200, bytes(32)),
+                                           "small": (PC + 0x220, bytes(16))})
+        self.assertIn("(in6 : (x0 &&& 15#64).toNat < 16)", text)
+        self.assertRegex(text, r"load_small c.call .* addr6 in6")
+
+    def test_byte_in_gap(self):
+        with self.assertRaisesRegex(memory_ways.Gap, "names nothing at this address"):
+            self.pair(gap=1)
+
+    def test_byte_past_end(self):
+        # As for a single table, a dynamic index needs a proof at the actual length.
+        self.assertIn("(in4 : x1.toNat < 16)", self.pair(y_bound=17))
+        self.assertIn("(in4 : 1 + x1.toNat < 16)", self.pair(offset=33))
+        with self.assertRaisesRegex(memory_ways.Gap, "names nothing at this address"):
+            self.pair(offset=48)
+
+    def test_first_index_cannot_enter_second_table(self):
+        # wide[16] would start at small[0]. Its proof must still use wide's bound.
+        text = self.pair(x_bound=17)
+        self.assertIn("(in3 : x0.toNat < 16)", text)
+        self.assertRegex(text, r"load_wide c.call .* addr3 in3")
+        with self.assertRaisesRegex(memory_ways.Gap, "names nothing at this address"):
+            self.pair(offset=31)  # y=1 could reach small, but the fixed part cannot.
 
     def test_only_the_selected_target(self):
         source = PICK + " requires idx.toNat < 3"

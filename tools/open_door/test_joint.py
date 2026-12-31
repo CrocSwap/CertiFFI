@@ -38,7 +38,7 @@ def setUpModule():
 
 
 READ_OPENED = joint.opened
-TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None}
+TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None, "shared": None}
 FOUND = {"holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "also_takes": [], "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
 ANSWER = {"claim": joint.CLAIM, "statement": "S", "example": "E", "example_name": "OpenDoor.f.Example.runs", "definitions": [], "meanings": [], "axioms": ["propext"], "may_leave_out": {}, "variables": [True]}
 OPTIONS = ("--library", "strlen", "--callee", "g", "--variable", "count")
@@ -813,7 +813,7 @@ class Joint(unittest.TestCase):
         with mock.patch.object(joint, "CONTRACTS", {}):                                          # The call goes to a stub: its code stands in another file.
             said, _ = self.asked("--joint", "--callee", "g", "--assumed", "strlen", "--variable", "count", found=strlen)
         self.assertIn("NOT CHECKED: the statement assumes that strlen leaves x9 unchanged (`keeps`). A plain look at strlen speaks against it or can't tell: its code does not stand in this file under this name: the call goes to a stub, or the code is chosen when the program starts.", said)
-        for one in [{k: v for k, v in TOLD.items() if k != left_out} for left_out in ("keeps", "format", "saved")] + [TOLD | {"saved": 3}]:          # `saved` is only for a reviewed function with a `va_list`.
+        for one in [{k: v for k, v in TOLD.items() if k != left_out} for left_out in ("keeps", "format", "saved", "shared")] + [TOLD | {"saved": 3}, TOLD | {"shared": {"file": "Debug", "says": "a", "model": "b", "adds": [["room", "512"]]}}]:          # `saved` is only for a reviewed function with a `va_list`.
             self.assertIn("did not answer for everything", self.asked(*options, found={"rooms": rooms, "described": [one]})[0])
         with self.assertRaisesRegex(SystemExit, "it is not given with --assumed and called by its name"):         # Behind a pointer or a variable. The judge refuses it, too.
             joint.kept_lines([TOLD | {"function": "the function whose address stands in x1", "keeps": [2]}], [], {}, b"")
@@ -1646,6 +1646,10 @@ class FixedAddresses(unittest.TestCase):
             self.assertIn("neither in the function nor in strlen:", text)
         # A function that the author described is named there, too: it need not be one of a library.
         two = [dict(name=n, contract=c, start=G + at, calls=[F], inner=[], jumps=[]) for n, c, at in (("strlen", "strlen", 0), ("adjust", "", 64))]
+        # The jump could not be compared with the unwind table. A call of the same function doesn't take that sentence away.
+        one, calls = dict(name="adjust", contract="", start=G, calls=[F], inner=[], jumps=[F + 4]), {("f", 1): stubs.Inside("adjust", G, False, "rule 0x13"), ("f", 0): stubs.Inside("adjust", G, False)}
+        self.assertIn(f"  The file's unwind table can't be read (rule 0x13), so nothing shows whether a function begins at {G:#x}, to which the code jumps. At this address the program file has",
+                      "\n".join(joint.far_lines([one], [{"function": "adjust", "room": 0}], calls, {"f": (F, [0, 0, RET])})))
         text = "\n".join(joint.far_lines(two, [{"function": n, "room": 0} for n in ("strlen", "adjust")], {("f", i): stubs.Inside(x["name"], x["start"], False) for i, x in enumerate(two)}, {"f": (F, [0, RET])}))
         self.assertIn("neither in the function nor in strlen or adjust: no interrupt", text)
 
