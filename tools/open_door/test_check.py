@@ -180,6 +180,20 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual([x for x in done.stdout.splitlines() if x][-1], last)
                 self.assertIn("\n  | VERDICT: checked\n", done.stdout)
 
+    def test_parts_only_if_asked_for(self):
+        """Without --cores the judging program gets the same command as ever; with it both words that switch the parts on."""
+        def asked(**more):
+            with mock.patch.object(check, "strangers", lambda *a: []), mock.patch.object(check, "for_judge", lambda *a: None), \
+                    mock.patch.object(check, "run", return_value=(0, '{"name": "f"}')) as run:
+                check.judge(["lean"], self.dir, "f", 0, [], [], **more)
+            return run.call_args.args
+        for one in asked(), asked(cores=1):
+            self.assertEqual(one[0], ["lean", "--run"])
+            self.assertNotIn("in-parts", one)
+        four = asked(cores=4)
+        self.assertEqual(four[0], ["lean", "-j4", "--run"])
+        self.assertEqual(four[-1], "in-parts")
+
     def test_an_end_without_an_answer_is_no_refusal(self):
         """The judging program, or Lean with a file of the author, ends before it has said anything about the proof."""
         def judged(program):

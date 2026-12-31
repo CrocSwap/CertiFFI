@@ -61,7 +61,7 @@ BUILDS = {
     "read_code.elf": "gcc -O2 -fno-stack-protector -static -no-pie -D_FORTIFY_SOURCE=2 -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 read_code.c -o read_code.elf",
     "pick_next.so": "gcc -O2 -mgeneral-regs-only -mbranch-protection=standard -fPIC -shared -Wl,-z,now pick_next.c -o pick_next.so",
     "steps.elf": "gcc -O2 -static -no-pie -mbranch-protection=none steps.c -o steps.elf"}
-# folder below examples/: (program, options for listing, paths and memory, options for check, called functions with files of their own, each with its options for paths, how check ends; None: the page has no check)
+# folder below examples/, the function is its last part: (program, options for listing, paths and memory, options for check, called functions with files of their own, each with its options for paths, how check ends; None: the page has no check)
 RUNS = {
     **{n: ("examples.elf", "", "", (), "checked") for n in ("total", "sum_ab", "set_b", "draw")}, **{n: ("hand.elf", "", "", (), "checked") for n in ("ahead", "touch")},
     "mark": ("memory.elf", "", "", (), "checked"), "read32": ("memory.elf", "--any-address 0", "--any-address 0", (), "checked"), "sum": ("array.elf", "", "", (), "checked"),
@@ -88,6 +88,8 @@ RUNS = {
     "ask": ("keep.so", "", "--joint", (), "conditional"), "swap_at": ("swap_at.so", "", "--joint", (), "checked"), "resize": ("resize.elf", "--cut 10 --cut 15 --cut 25", "--joint", (), "conditional"),
     "read6": ("read6.so", "--any-address 0 --any-address 1", "--joint --any-address 0 --any-address 1", (), "checked"), "clear2": ("clear2.so", "--any-address 0", "--joint --any-address 0", (), "checked"), "view_at": ("view_at.so", "", "--joint", (), "checked"), "take4": ("take4.so", "--any-address 0 --any-address 1 --any-address 2", "--joint --any-address 0 --any-address 1 --any-address 2", (), "checked"), "cell": ("cell.so", "--variable do_malloc", "--joint --variable do_malloc", (), "conditional"), "fill4": ("fill4.elf", "", "--result none", (), "checked"), "publish": ("publish.elf", "", "", (), "checked"),
     "pick_next": ("pick_next.so", "--callee twice --constant table --variable last", "--joint --callee twice --constant table --variable last", ("twice",), "checked"),
+    "short/touch": ("hand.elf", "", "", (), "checked"), "short/sum": ("array.elf", "--cut 6", "", (), "checked"),
+    "short/pick": ("nums.elf", "--constant tab", "--constant tab", (), "checked"), "short/hexdigit": ("hexdigit.so", "--constant hextab", "--constant hextab", (), "checked"),
     "digits": ("digits.elf", "--cut 4 --cut 16", "", (), None), "bytefar": ("bytefar.elf", "--never __stack_chk_fail --cut 10 --cut 18 --cut 30", "", (), None)}
 # Files that are only compiled. name: (files or folders below docs/by-hand, functions of steps.elf with their cuts, examples whose files they import)
 PAGES = {
@@ -187,21 +189,25 @@ class Run:
             if not more or len(cuts) > 200:
                 raise Red(f"paths of {function} failed")
             cuts += ["--cut", *more[1].split()]
+        while "--constant" in given:                    # `memory` reads the tables in its own description.
+            at = given.index("--constant")
+            del given[at:at + 2]
         if memory and self.tool(log, "memory", *base, *given, *cuts, "--memory", memory, "--out", work)[0]:
             raise Red(f"memory of {function} failed")
 
     def example(self, name, work, log):
         elf, options, _, callees, _ = RUNS[name]
+        function = pathlib.PurePath(name).name
         for fn, _, cuts in (c.partition(' ') for c in callees):         # Its files come from its own row, if it has one.
             if fn in RUNS:
                 self.example(fn, work, log)
             else:
                 self.written(work, log, self.program(elf), fn, cuts)
-        memory = EXAMPLES / name / f"{name}.mem"
-        self.written(work, log, self.program(elf), name, options, memory if memory.exists() else None)
-        (work / "OpenDoor" / name).mkdir(parents=True, exist_ok=True)
+        memory = EXAMPLES / name / f"{function}.mem"
+        self.written(work, log, self.program(elf), function, options, memory if memory.exists() else None)
+        (work / "OpenDoor" / function).mkdir(parents=True, exist_ok=True)
         for f in (EXAMPLES / name).glob("*.lean"):
-            shutil.copy(f, work / "OpenDoor" / name)
+            shutil.copy(f, work / "OpenDoor" / function)
 
     def compile(self, work, log, wrap):
         """Compile all files of the folder. Returns the first that Lean refuses."""
@@ -213,13 +219,14 @@ class Run:
 
     def one(self, name, wrap):
         work, log = self.out / name, self.out / f"{name}.log"
-        work.mkdir()
+        work.mkdir(parents=True)
         ran, note = [], ""
         try:
             if name in RUNS:
                 elf, _, options, _, end = RUNS[name]
                 self.example(name, work, log)
-                ran = [(f, work / "OpenDoor" / name / f.name) for f in sorted((EXAMPLES / name).glob("*.lean"))]
+                function = pathlib.PurePath(name).name
+                ran = [(f, work / "OpenDoor" / function / f.name) for f in sorted((EXAMPLES / name).glob("*.lean"))]
                 digest, letter = hashlib.sha256(self.program(elf).read_bytes()).hexdigest(), EXAMPLES / name / "letter.md"
                 note = f"{elf} {digest[:16]}" + (", as in the letter" if letter.exists() and digest in letter.read_text(encoding="utf-8") else ", no letter")
                 if letter.exists() and digest not in letter.read_text(encoding="utf-8"):
@@ -240,7 +247,7 @@ class Run:
             sums = [(f, hashlib.sha256(copy.read_bytes()).hexdigest()) for f, copy in ran]
             left, bad = set(), None
             if name in RUNS and self.whole and end:
-                status, said = self.tool(log, "check", "--elf", self.program(elf), "--function", name, "--dir", work, *shlex.split(options), wrap=wrap)
+                status, said = self.tool(log, "check", "--elf", self.program(elf), "--function", function, "--dir", work, *shlex.split(options), wrap=wrap)
                 how, good = f"check {options}: exit {status}", status == {"checked": 0, "conditional": 4}[end] and f"VERDICT: {end}" in said
                 # `check` reads only what Proof and Example import. It names the other files, and they are compiled here.
                 left = set(re.findall(r"^NOT CHECKED, because neither Proof nor Example of \S+ imports it: (.+)$", said, re.MULTILINE))

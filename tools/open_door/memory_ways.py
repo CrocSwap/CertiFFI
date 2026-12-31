@@ -159,7 +159,7 @@ def pointer(text):
     if m := re.fullmatch(r"\(itemAt s (\w+)Array (.*)\)", text, re.S):
         x = m[2]
         return "pos", m[1], x[1:-1] if bracketed(x) else x
-    if m := re.fullmatch(r"\((\w+)At (.*)\)", text, re.S):
+    if m := re.fullmatch(r"\((\w+)At (?:base )?(.*)\)", text, re.S):
         x = m[2]
         return "pos", m[1] + "'", x[1:-1] if bracketed(x) else x
     if m := re.fullmatch(r"\(below s \d+ \+ BitVec\.ofNat 64 (\d+)\)", text):
@@ -372,15 +372,21 @@ class Way:
         return f"({a}Array s)" if a[-1] != "'" and self.w.writer.thing(a).var else f"{a}Array"
 
     def pos(self, a, x, back=0):
+        if self.m.anywhere and a.endswith("'"):
+            return f"({a[:-1]}At base {atom(x)})"
         return position(a, x, back, var=(a[-1] != "'" and self.w.writer.thing(a).var))
+
+    @property
+    def table_base(self):
+        return "base" if self.m.anywhere else "0"
 
     def item(self, a):
         """How the rules for addresses begin, and what they get first."""
-        return ("entryAt", f"0 {a[:-1]}_ {self.w.writer.thing(a).size}") if a[-1] == "'" else ("itemAt", f"s {self.array_expr(a)}")
+        return ("entryAt", f"{self.table_base} {a[:-1]}_ {self.w.writer.thing(a).size}") if a[-1] == "'" else ("itemAt", f"s {self.array_expr(a)}")
 
     def number(self, text):
         """The address as a number, if it stands in the program file and depends on nothing."""
-        if m := re.fullmatch(r"(\d+)#64", text):
+        if m := re.fullmatch(r"\(base \+ (\d+)#64\)" if self.m.anywhere else r"(\d+)#64", text):
             return int(m[1])
         at = pointer(text)
         if at and at[1][-1] == "'" and at[2].isdigit():
@@ -596,6 +602,31 @@ class Way:
         if (at and at[0] == "stack") or "below s " in text:
             raise self.gap(word, "the address of a local variable on the stack cannot be stored in memory or returned")
 
+    def moved_address(self, i, word, row, snap, g):
+        """Use the instruction's file PC. Only the comparison of two file offsets is closed."""
+        low, high, rd = row.fields
+        pc = self.w.pc + 4 * word
+        if row.tag == "adrp":
+            dest = self.w.program_page(word, row)
+            rule = "adrp_moved c.page"
+        else:
+            delta = high << 2 | low
+            dest = pc + delta - (delta >> 20 << 21)
+            rule = "adr_moved (base := base)"
+        found = self.in_table(dest) if row.tag == "adr" else None
+        text = self.pos(found[0], str(found[1])) if found else f"(base + {dest}#64)"
+        fields = f"⟨{low}, {high}, {rd}⟩"
+        return [f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {text} := by",
+                f"  rw [path{self.index}.after{word}, show site img {word} = base + {pc}#64 from pc_moved (addr := {self.w.pc}) (i := {word}) (t := listing) rfl]",
+                f"  apply congrArg (fun z => {g(i)}.setIfInBounds {rd} z)",
+                f"  exact ({rule} {g(i)} {fields} {pc} {snap(i)}.sp (dist := {dest}) (by decide +kernel)).trans (by {self.file_offset()})"
+                if found else f"  exact {rule} {g(i)} {fields} {pc} {snap(i)}.sp (by decide +kernel)"], rd, text
+
+    def file_offset(self):
+        """Cancel the common base before deciding equality of two table addresses."""
+        names = ", ".join(t.name + "At" for t in self.m.constants)
+        return f"simp only [{names}, entryAt, Constant.start, BitVec.add_assoc] <;> exact congrArg (base + ·) (by decide +kernel)"
+
     def copies_sp(self, i, word, row, values, snap, g):
         """`mov x29, sp` (dead): nobody needs its value. Live `add/sub rd, sp, #imm`: stack place. `sub/add sp`: moves sp. None for all else."""
         if self.w.stack and (by := adjusts_sp(row)) is not None:
@@ -605,19 +636,33 @@ class Way:
                       f"(IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl).trans (FrameSlots.{'lower' if by < 0 else 'move'} {sp} (by decide +kernel))",
                       f"have write{i} : {g(i + 1)} = {g(i)} := by rw [path{self.index}.after{word}]"]
             return lines, None, None
+        if self.m.anywhere and self.m.constants and row.tag in ("adr", "adrp"):
+            return self.moved_address(i, word, row, snap, g)
         if (self.m.constants or self.m.variables) and row.tag == "adrp":
             rd = row.fields[2]
             page = self.w.program_page(word, row)
             return [f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {page}#64 := congrArg (fun z => {g(i)}.setIfInBounds {rd} z)",
                     f"  (page_address _ ⟨{', '.join(map(str, row.fields))}⟩ (site image {word}) _ (by decide +kernel))"], rd, f"{page}#64"
-        if (self.m.constants or self.m.variables) and row.tag == "addImm" and row.fields[0] and not row.fields[4] and 31 not in row.fields[1:3] and (
+        if (self.m.constants or self.m.variables) and row.tag == "addImm" and row.fields[0] and (self.m.anywhere or not row.fields[4]) and 31 not in row.fields[1:3] and (
                 start := self.number(values.get(row.fields[2], ""))) is not None:
             # A compiler also builds the address of a table or variable from that of another one.
-            _, rd, rn, low, _ = row.fields
+            _, rd, rn, low, shift = row.fields
+            low <<= 12 * shift
             found = self.in_table(start + low)
             if not found and self.m.variables:
                 from tools.open_door import memory_variables
                 return memory_variables.add_imm_for_var(self, i, word, rd, rn, low, start, values, g)
+            if self.m.anywhere:
+                text = self.pos(found[0], str(found[1])) if found else f"(base + {start + low}#64)"
+                lines = [f"have page{word} : {g(i)}[{rn}] = {values[rn]} := {self.read(i, rn)}",
+                         f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {text} := by",
+                         f"  rw [path{self.index}.after{word}]",
+                         f"  apply congrArg (fun z => {g(i)}.setIfInBounds {rd} z)",
+                         f"  rw [IsaWitness.Release.Export.KitL1.addSubImmU_val64 _ _ _ rfl]",
+                         f"  change {g(i)}[{rn}] + {low}#64 = _",
+                         f"  rw [page{word}]",
+                         f"  {self.file_offset()}"]
+                return lines, rd, text
             text = position(found[0], str(found[1])) if found else f"{start + low}#64"
             return [f"have page{word} : {g(i)}[{rn}] = {values[rn]} := {self.read(i, rn)}",
                     f"have write{i} : {g(i + 1)} = {g(i)}.setIfInBounds {rd} {text} := congrArg (fun z => {g(i)}.setIfInBounds {rd} z)",
@@ -1012,17 +1057,19 @@ class Way:
                 else:
                     how = f"base{word}"
             elif far:
-                how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (by decide +kernel)"
+                eq = self.file_offset() if self.m.anywhere else "decide +kernel"
+                how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (by {eq})"
             else:
                 other = (a[-1] == "'" and (off < 0 or off >= len(self.w.writer.bytes[thing.name][1]))
                          and self.in_table(self.w.writer.bytes[thing.name][0] + off))
                 if other and self.w.writer.thing(other[0]).size == size:
                     src = thing.name
+                    eq = self.file_offset() if self.m.anywhere else "decide +kernel"
                     a, thing = other[0], self.w.writer.thing(other[0])
                     if other[1] == 0:
-                        how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (entryAt_shift_table 0 {src}_ {thing.name}_ {size} {atom(x)} (BitVec.ofInt 64 ({off})) (by decide +kernel))"
+                        how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (entryAt_shift_table {self.table_base} {src}_ {thing.name}_ {size} {atom(x)} (BitVec.ofInt 64 ({off})) (by {eq}))"
                     else:
-                        how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (entryAt_other 0 {src}_ {thing.name}_ {size} {atom(x)} {other[1]} (BitVec.ofInt 64 ({off})) (by decide +kernel))"
+                        how = f"(congrArg (fun z => z + BitVec.ofInt 64 ({off})) base{word}).trans (entryAt_other {self.table_base} {src}_ {thing.name}_ {size} {atom(x)} {other[1]} (BitVec.ofInt 64 ({off})) (by {eq}))"
                         x = plus(x, other[1])
                 else:
                     if off % size:
@@ -1111,6 +1158,8 @@ class Way:
             if fill_found is not None:
                 call += " " + " ".join(f"{idx} rfl" for idx, _ in fill_found)
             sign_bits = (64 if size == 4 or row.fields[0] == 0 else 32) if row.tag in loop_memory.SIGNED else 0
+            if self.m.anywhere and thing in self.m.constants:
+                call = "c.page c.lowBase " + call
             lines.append(f"have acc{word} := load_{rule} {call}")
             raws, nice, proofs = [], [], []
             for j, rt in enumerate(lanes):
@@ -1608,6 +1657,8 @@ class Way:
             proof = f"({before}).trans ({proof})"
         if i == "0":
             row = f"{a[:-1]}At" if a[-1] == "'" else f"(itemAt s {self.array_expr(a)})"
+            if self.m.anywhere and a.endswith("'"):
+                row = f"({row} base)"
             proof = f"({proof}).trans (congrArg {row} (Nat.zero_add _))"
         return self.pos(a, text if i == "0" else f"{i} + {text}"), proof
 
@@ -3876,13 +3927,13 @@ def assumed_calls(elf, function, out, assumes):
     return fn, sites, whole
 
 
-def _load_fns(elf, names, other=None, never=frozenset()):
+def _load_fns(elf, names, other=None, never=frozenset(), tables=()):
     """`other`: reads the instructions that the usual reader does not know (vectors.decode). `never`: the addresses of functions whose calls are left out."""
     from tools.open_door import listing, ranges, shifted
     from walk_gen.safety import linked
     if not shifted.movable(elf.read_bytes()):
         return ranges.load_image(linked, elf, list(names), never, by_hand=True, other=other, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
-    loaded = {f: listing.read(elf, f, selected=names) for f in names}
+    loaded = {f: listing.read(elf, f, tables, selected=names) for f in names}
     found = {f: (pc, 4 * len(ws), None) for f, (_, pc, ws, _) in loaded.items()}
     words = {f: tuple(ws) for f, (_, _, ws, _) in loaded.items()}
     entries = {}
@@ -3903,7 +3954,7 @@ def never_alone(never, assumes, movable):
                          + ("" if assumes else f". {BY_HAND}"))
 
 
-def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, anywhere=False, never=()):
+def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, anywhere=False, never=(), tables=()):
     """For memory.py: section 6 of the file, from its writer. `calls`: the functions that the description names. Their own descriptions stand in
     the heads of their Memory.lean in the folder `out`. `never`: as for paths, the ways to a call of such a function are left out."""
     from tools.open_door import memory, shifted
@@ -3928,7 +3979,7 @@ def maker(elf, function, cuts, out=None, calls=(), assumes=(), signed=False, any
         return assumed
     if not calls:
         try:
-            fn = _load_fns(elf, [function], never=away)[function]
+            fn = _load_fns(elf, [function], never=away, tables=tables)[function]
         except Gap as e:
             raise SystemExit(f"ERROR: {e}\nIf {function} calls a function of this program that has a proof of its own: write `stack N calls NAME` behind `returns`")
         has_sign = any(r.tag in ("paciasp", "autiasp") for r in fn.rows)

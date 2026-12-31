@@ -134,7 +134,6 @@ TRICKS = {
     "an own class" + BRACKETS: ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\n", "Function.const _ val Pick.n")}, "@OpenDoor.put.Pick.n OpenDoor.put.mine", None),
     "an own class in a function of the library" + BRACKETS: ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\n", "Function.const _ val (inferInstance : Pick)")}, "@inferInstance OpenDoor.put.Pick OpenDoor.put.mine", None),
     "a number in curly brackets": ({"Proof": PROOF.format("def limit {k : Nat} : BitVec 32 := BitVec.ofNat 32 k\n", "Function.const _ val (limit (k := 7))")}, "@OpenDoor.put.limit 7", None),
-    # A number that is too large for its type is another number.
     # Lean puts a proof of `NeZero` with the author's name into such a number. It is an ordinary one and is printed short.
     "ordinary numbers of a type with an end": ({"Proof": PROOF.format("def rows : List Nat := [1, 2]\ndef zeroth (x : Fin 8 → BitVec 32) (y : Fin (rows.length + 1) → BitVec 32) : BitVec 32 := x 0 + y 2\n",
                                                                        "Function.const _ val (zeroth (fun _ => 0) fun _ => 0)")}, ("x (0 : Fin 8)", "y (2 : Fin ("), None),
@@ -144,6 +143,7 @@ TRICKS = {
                                                                            "Function.const _ val (zeroth fun _ => 0)")}, "@OfNat.ofNat (Fin 8) 5 (@OpenDoor.put.low 8 ", None),
     "an own number chosen out of a proof": ({"Proof": PROOF.format("theorem some_seven : Nonempty (OfNat (BitVec 32) 7) := ⟨⟨0#32⟩⟩\n", "Function.const _ val (@OfNat.ofNat (BitVec 32) 7 (Classical.choice some_seven))")},
                                             "@OfNat.ofNat (BitVec 32) 7 (Classical.choice OpenDoor.put.some_seven)", None),
+    # A number that is too large for its type is another number.
     "nine in three bits": ({"Proof": PROOF.format("", "Function.const _ val (BitVec.setWidth 32 (9 : BitVec 3))")}, "BitVec.setWidth 32 (9 : BitVec 3)", None),
     "nine in three bits by a cast": ({"Proof": PROOF.format("", "Function.const _ val (BitVec.setWidth 32 (Nat.cast (R := BitVec 3) 9))")}, "BitVec.setWidth 32 (@Nat.cast (BitVec 3)", None),
     # The type of a variable is a limit, too.

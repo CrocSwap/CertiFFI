@@ -64,12 +64,12 @@ CASES |= {
 # something differs. A limit of memory would be no trial: Lean's interpreter ends at it long before the kernel does.
 # `replay_...`: the same for the author's own proof, which Lean's `Replay` sends through the new kernel: a copy of Lean's file, with these limits.
 # `replay_wrong`: an answer, and one of these sentences stands in it, but not as the last line. That stays an ordinary refusal.
-ALL, AGAIN = "addDeclCore 0 0 (.thmDecl", "try env.replay new"
+ALL, AGAIN = "addDeclCore 0 0 (.thmDecl", "else env.replay new"
 TIRED = {"time": (ALL, "addDeclCore 1 0 (.thmDecl", "NO ANSWER: Lean's kernel ran out of time at the question OpenDoorCode"),
          "depth": (ALL, "addDeclCore 0 1 (.thmDecl", "NO ANSWER: Lean's kernel ran out of depth"),
-         "replay_time": (AGAIN, "try env.tiredReplay new", "NO ANSWER: Lean's kernel ran out of time when it checked the proof again (while replaying declaration 'OpenDoor.w."),
-         "replay_depth": (AGAIN, "try env.tiredReplay new", "NO ANSWER: Lean's kernel ran out of depth (deep recursion) when it checked the proof again (while replaying declaration 'OpenDoor.w."),
-         "replay_wrong": (AGAIN, """try throw <| .userError "while replaying declaration 'x':\\n(kernel) deterministic timeout\\n(kernel) declaration type mismatch\"""",
+         "replay_time": (AGAIN, "else env.tiredReplay new", "NO ANSWER: Lean's kernel ran out of time when it checked the proof again (while replaying declaration 'OpenDoor.w."),
+         "replay_depth": (AGAIN, "else env.tiredReplay new", "NO ANSWER: Lean's kernel ran out of depth (deep recursion) when it checked the proof again (while replaying declaration 'OpenDoor.w."),
+         "replay_wrong": (AGAIN, """else throw <| .userError "while replaying declaration 'x':\\n(kernel) deterministic timeout\\n(kernel) declaration type mismatch\"""",
                           "refused: while replaying declaration 'x':\n(kernel) deterministic timeout\n(kernel) declaration type mismatch")}
 
 

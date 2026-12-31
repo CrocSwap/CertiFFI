@@ -45,7 +45,7 @@ set_option maxHeartbeats 600000
 
 variable {H : Header} {start own : Own} {a : Assumption} {v t s : State} {h : History}
 variable {k : Nat} {b : Blocks} {base p : BitVec 64} {E : Env} {how : How}
-variable {rel : History → State → State → Dealt → Prop}
+variable {rel : History → State → State → Dealt → Prop} {spared : BitVec 64 → Prop}
 
 def kind (H : Header) (k : Nat) : Outside :=
   match H.assumed[k]? with
@@ -56,29 +56,32 @@ def amount (v : State) : Outside → Nat
   | .system (.gives z al) | .system (.moves _ z al) => max 1 (z.of v)
   | _ => 0
 
-/- Even an impossible history must leave errno available. -/
+/- Even an impossible history must leave errno available, and the bytes in `spared`: the places of the loader's table that a first call fills. -/
 open Classical in
-def measure (H : Header) (start : Own) : History → Nat
+def measure (H : Header) (start : Own) (spared : BitVec 64 → Prop) : History → Nat
   | [] => 0
   | c :: _ =>
     let m := amount c.first (kind H c.number)
-    if (arg 64 c.back 0).toNat + m ≤ 2^55 ∧ (∀ q, Claim.bytes (arg 64 c.back 0) m q → ¬ Claim.bytes start.errno 4 q) then m else 0
+    if (arg 64 c.back 0).toNat + m ≤ 2^55 ∧ (∀ q, Claim.bytes (arg 64 c.back 0) m q → ¬ Claim.bytes start.errno 4 q ∧ ¬ spared q) then m else 0
 
 def initial (start : Own) : Heap := ⟨start.bytes [], start.given []⟩
 
-def owner (H : Header) (start : Own) (comes : History → State → State → Dealt → Prop) : Own :=
-  { (initial start).owner (measure H start) (kind H) start.errno [] comes with whole := start.whole }
+/-- A new block shows no byte of `spared`. NULL is no block. -/
+def Clear (spared : BitVec 64 → Prop) (v t : State) (o : Outside) : Prop := arg 64 t 0 ≠ 0 → ∀ q, Claim.bytes (arg 64 t 0) (amount v o) q → ¬ spared q
+
+def owner (H : Header) (start : Own) (spared : BitVec 64 → Prop) (comes : History → State → State → Dealt → Prop) : Own :=
+  { (initial start).owner (measure H start spared) (kind H) start.errno [] comes with whole := start.whole }
 
 def pool (own : Own) (h : History) : Heap := ⟨own.bytes h, own.given h⟩
 
 theorem step {r : Dealt} (hit : H.assumed[k]? = some a) (eq : a.outside = .system b)
-    (ok : (pool (owner H start rel) h).Allowed start.errno ⟨k,v,t,r⟩
-      (amount v (.system b)) (.system b)) :
-    (owner H start rel).GoesOn h ⟨k,v,t,r⟩ a.outside := by
+    (ok : (pool (owner H start spared rel) h).Allowed start.errno ⟨k,v,t,r⟩
+      (amount v (.system b)) (.system b)) (clear : Clear spared v t (.system b)) :
+    (owner H start spared rel).GoesOn h ⟨k,v,t,r⟩ a.outside := by
   let c : Call := ⟨k,v,t,r⟩
   have e : kind H c.number = .system b := by simp [c, kind, hit, eq]
-  have use : (pool (owner H start rel) h).Allowed start.errno c
-      (measure H start (c :: h)) (kind H c.number) := by
+  have use : (pool (owner H start spared rel) h).Allowed start.errno c
+      (measure H start spared (c :: h)) (kind H c.number) := by
     rw [measure, e]
     simp only [c]
     split
@@ -87,19 +90,19 @@ theorem step {r : Dealt} (hit : H.assumed[k]? = some a) (eq : a.outside = .syste
       cases b with
       | none | takes => trivial
       | told => exact ok
-      | gives z => exact fun ne => False.elim (bad ⟨(ok ne).size.2.2,(ok ne).notErrno⟩)
+      | gives z => exact fun ne => False.elim (bad ⟨(ok ne).size.2.2,fun q x => ⟨(ok ne).notErrno q x,clear ne q x⟩⟩)
       | moves r z =>
         simp only [Heap.Allowed] at ok ⊢
         split at ok <;> rename_i cond
         · rw [ite_eq_left cond]; exact ok
-        · exact False.elim (bad ⟨ok.1.size.2.2,ok.1.notErrno⟩)
+        · exact False.elim (bad ⟨ok.1.size.2.2,fun q x => ⟨ok.1.notErrno q x,clear cond q x⟩⟩)
   rw [eq, ← e]
-  have go := Heap.goesOn (start := initial start) (kind := kind H) (measure := measure H start)
+  have go := Heap.goesOn (start := initial start) (kind := kind H) (measure := measure H start spared)
     (bs := []) (comes := rel) (h := h) (c := c) (errno := start.errno) use
   rw [e] at go ⊢
   have move {al : Align} {L : BitVec 64 → Prop} {G : BitVec 64 → Nat → Prop} {r : BitVec 64} {n m : Nat}
-      (new : ((initial start).owner (measure H start) (kind H) start.errno [] rel).New
-        (c :: h) L G t r n m al) : (owner H start rel).New (c :: h) L G t r n m al :=
+      (new : ((initial start).owner (measure H start spared) (kind H) start.errno [] rel).New
+        (c :: h) L G t r n m al) : (owner H start spared rel).New (c :: h) L G t r n m al :=
     ⟨new.some, new.size, new.aligned, new.outOf, new.notErrno, new.bytes, new.given, new.usable⟩
   cases b with
   | told =>
@@ -110,13 +113,13 @@ theorem step {r : Dealt} (hit : H.assumed[k]? = some a) (eq : a.outside = .syste
   | moves => exact go.imp id fun ⟨⟨m, new⟩, copy⟩ => ⟨⟨m, move new⟩, copy⟩
 
 theorem quiet {r : Dealt} (hit : H.assumed[k]? = some a) (eq : a.outside = .quiet) :
-    (owner H start rel).GoesOn h ⟨k, v, t, r⟩ .quiet := by
+    (owner H start spared rel).GoesOn h ⟨k, v, t, r⟩ .quiet := by
   have e : kind H k = .quiet := by simp [kind, hit, eq]
-  change (owner H start rel).Same h _
+  change (owner H start spared rel).Same h _
   simp only [Own.Same, owner, Heap.owner, Heap.after.eq_2, e, Heap.next, iff_self, implies_true, and_self]
 
-theorem steady (off : H.allocates = false) : (owner H start rel).Steady := by
-  have fixed (h : History) : (initial start).after (measure H start) (kind H) h = initial start := by
+theorem steady (off : H.allocates = false) : (owner H start spared rel).Steady := by
+  have fixed (h : History) : (initial start).after (measure H start spared) (kind H) h = initial start := by
     induction h with
     | nil => rfl
     | cons c h ih =>
@@ -135,15 +138,15 @@ theorem steady (off : H.allocates = false) : (owner H start rel).Steady := by
   simp only [Own.Same, owner, Heap.owner, fixed, iff_self, implies_true, and_self]
 
 theorem errno {q : BitVec 64} (init : start.bytes [] q) (inE : Claim.bytes start.errno 4 q) :
-    (owner H start rel).bytes h q := by
-  change ((initial start).after (measure H start) (kind H) h).bytes q
+    (owner H start spared rel).bytes h q := by
+  change ((initial start).after (measure H start spared) (kind H) h).bytes q
   induction h with
   | nil => exact init
   | cons c h ih =>
-    have away : ¬ Claim.bytes (arg 64 c.back 0) (measure H start (c :: h)) q := by
+    have away : ¬ Claim.bytes (arg 64 c.back 0) (measure H start spared (c :: h)) q := by
       rw [measure]
       split
-      · next no => exact fun x => no.2 q x inE
+      · next no => exact fun x => (no.2 q x).1 inE
       · rintro ⟨i, hi, _⟩; omega
     rw [Heap.after]
     cases kind H c.number with
@@ -156,8 +159,31 @@ theorem errno {q : BitVec 64} (init : start.bytes [] q) (inE : Claim.bytes start
       | gives => rw [Heap.next]; split; exact ih; exact ⟨ih, away⟩
       | moves => rw [Heap.next]; split; exact ih; exact ⟨Or.inl ih, away⟩
 
-theorem noNull (tidy : start.Tidy []) (m : Nat) : ¬ (owner H start rel).given h 0 m := by
-  change ¬ ((initial start).after (measure H start) (kind H) h).given 0 m
+/-- What is kept stays the library's in every history. -/
+theorem kept {q : BitVec 64} (init : start.bytes [] q) (inK : spared q) :
+    (owner H start spared rel).bytes h q := by
+  change ((initial start).after (measure H start spared) (kind H) h).bytes q
+  induction h with
+  | nil => exact init
+  | cons c h ih =>
+    have away : ¬ Claim.bytes (arg 64 c.back 0) (measure H start spared (c :: h)) q := by
+      rw [measure]
+      split
+      · next no => exact fun x => (no.2 q x).2 inK
+      · rintro ⟨i, hi, _⟩; omega
+    rw [Heap.after]
+    cases kind H c.number with
+    | quiet => exact ih
+    | system b =>
+      cases b with
+      | none => exact ih
+      | told => exact Or.inl ih
+      | takes => rw [Heap.next]; split; exact ih; exact Or.inl ih
+      | gives => rw [Heap.next]; split; exact ih; exact ⟨ih, away⟩
+      | moves => rw [Heap.next]; split; exact ih; exact ⟨Or.inl ih, away⟩
+
+theorem noNull (tidy : start.Tidy []) (m : Nat) : ¬ (owner H start spared rel).given h 0 m := by
+  change ¬ ((initial start).after (measure H start spared) (kind H) h).given 0 m
   induction h with
   | nil => exact fun x => (tidy.pos 0 m x).1 rfl
   | cons c h ih =>
@@ -180,24 +206,24 @@ theorem noNull (tidy : start.Tidy []) (m : Nat) : ¬ (owner H start rel).given h
 
 theorem regular (tidy : start.Tidy []) (err : ∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i))
     (low : Bounded H start) (mem : a ∈ H.assumed) (told : a.outside.isTold = true)
-    {m : Nat} (g : (owner H start rel).given h p m) :
+    {m : Nat} (g : (owner H start spared rel).given h p m) :
     1 ≤ m ∧ (start.whole p → p.toNat + m ≤ 2^55) ∧
     ∀ q, Claim.bytes p m q → ¬ Claim.bytes start.errno 4 q := by
-  change ((initial start).after (measure H start) (kind H) h).given p m at g
+  change ((initial start).after (measure H start spared) (kind H) h).given p m at g
   induction h with
   | nil =>
     refine ⟨(tidy.pos _ _ g).2,low a mem told _ _ g,?_⟩
     rintro q x ⟨i,hi,rfl⟩
     exact tidy.out _ _ g _ x (err i hi)
   | cons c h ih =>
-    have fresh : p = arg 64 c.back 0 ∧ m = measure H start (c :: h) ∧ 1 ≤ measure H start (c :: h) →
+    have fresh : p = arg 64 c.back 0 ∧ m = measure H start spared (c :: h) ∧ 1 ≤ measure H start spared (c :: h) →
         1 ≤ m ∧ (start.whole p → p.toNat + m ≤ 2^55) ∧
         ∀ q, Claim.bytes p m q → ¬ Claim.bytes start.errno 4 q := by
       rintro ⟨rfl,rfl,pos⟩
       rw [measure] at pos ⊢
       split at pos <;> rename_i cond
       · rw [ite_eq_left cond]
-        exact ⟨pos,fun _ => cond.1,cond.2⟩
+        exact ⟨pos,fun _ => cond.1,fun q x => (cond.2 q x).1⟩
       · omega
     rw [Heap.after] at g
     generalize kind H c.number = o at g
@@ -213,7 +239,7 @@ theorem regular (tidy : start.Tidy []) (err : ∀ i < 4, start.bytes [] (start.e
 
 theorem protect (tidy : start.Tidy []) (err : ∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i))
     (low : Bounded H start) (mem : a ∈ H.assumed) (told : a.outside.isTold = true) :
-    PossibleReturn.Protected (owner H start rel) h := by
+    PossibleReturn.Protected (owner H start spared rel) h := by
   rintro p due q ⟨m,g,x⟩
   rcases due with rfl | ⟨n,gn,whole⟩
   · exact (noNull tidy m g).elim
@@ -227,8 +253,8 @@ theorem protect (tidy : start.Tidy []) (err : ∀ i < 4, start.bytes [] (start.e
 abbrev empty : History → State → State → Dealt → Prop := fun _ _ _ _ => False
 
 theorem contract (a : Assumption) (x : a.says.Model) (us : Caller) (base : BitVec 64)
-    (H : Header) (start : Own) (rel : History → State → State → Dealt → Prop) (h : History) :
-    a.contract x us base (owner H start rel) h = a.contract x us base (owner H start empty) h := by
+    (H : Header) (start : Own) (spared : BitVec 64 → Prop) (rel : History → State → State → Dealt → Prop) (h : History) :
+    a.contract x us base (owner H start spared rel) h = a.contract x us base (owner H start spared empty) h := by
   obtain ⟨_, _, _, _, _, _, o, w⟩ := a
   cases w with
   | library f => cases f <;> cases o with | quiet => rfl | system b => cases b <;> rfl
@@ -236,11 +262,11 @@ theorem contract (a : Assumption) (x : a.says.Model) (us : Caller) (base : BitVe
 
 theorem transfer {signs : Bool} {how : How} {c : Library.Contract} {E : Env} {room : Nat}
     (eq : a.outside = .system b)
-    (kept : Kept a.outside signs how c E room v t (owner H start empty) h) :
-    Kept a.outside signs how c E room v t (owner H start rel) h := by
+    (kept : Kept a.outside signs how c E room v t (owner H start spared empty) h) :
+    Kept a.outside signs how c E room v t (owner H start spared rel) h := by
   rw [eq] at kept ⊢
-  have move : BackSystem c E room v t (owner H start empty) h (.system b) →
-      BackSystem c E room v t (owner H start rel) h (.system b) :=
+  have move : BackSystem c E room v t (owner H start spared empty) h (.system b) →
+      BackSystem c E room v t (owner H start spared rel) h (.system b) :=
     fun u => ⟨u.stays, u.sp, u.saved, u.float, u.same, u.gives⟩
   cases how with
   | last => exact move kept
@@ -248,8 +274,8 @@ theorem transfer {signs : Bool} {how : How} {c : Library.Contract} {E : Env} {ro
 
 /-- Require the return to meet every applicable promise at this program counter. -/
 def back (H : Header) (models : Models H.assumed) (base : BitVec 64)
-    (start : Own) (E : Env) (s : State) (h : History) (v t : State) (r : Dealt) : Prop :=
-  let own := owner H start empty
+    (start : Own) (spared : BitVec 64 → Prop) (E : Env) (s : State) (h : History) (v t : State) (r : Dealt) : Prop :=
+  let own := owner H start spared empty
   ∀ k a x, Picks H.assumed models k a x → ∀ b, a.outside = .system b →
     v.regs._PC = a.entry.start base s → a.CalledFrom base v → ∀ how,
     Owed E s a.entry how (a.entry.start base s) a.room v →
@@ -257,7 +283,7 @@ def back (H : Header) (models : Models H.assumed) (base : BitVec 64)
     Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧
       (pool own h).Allowed own.errno ⟨k,v,t,r⟩ (amount v (.system b)) (.system b)
 
-      ∧ a.says.Fits base own h v t r x
+      ∧ a.says.Fits base own h v t r x ∧ Clear spared v t (.system b)
 
 theorem defaultOK {r : Dealt} (ok : PossibleReturn.ReplyOK v t b)
     (recd : PossibleReturn.RecordOK own h v t r b)
@@ -372,18 +398,18 @@ theorem accepts {models : Models H.assumed} {x : a.says.Model} {P : State → Pr
     (eq : a.outside = .system b) (there : a.entry.start base s ≠ 0#64)
     (owed : Owed E s a.entry how (a.entry.start base s) a.room v)
     (get : ∀ how', Owed E s a.entry how' (a.entry.start base s) a.room v →
-      let raw := owner H start empty
+      let raw := owner H start spared empty
       ∃ t r, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
         Kept a.outside H.signs how' (a.contract x H.caller base raw h) E a.room v t raw h ∧
         (pool raw h).Allowed raw.errno ⟨k,v,t,r⟩ (amount v (.system b)) (.system b) ∧
-        a.says.Fits base raw h v t r x ∧
+        a.says.Fits base raw h v t r x ∧ Clear spared v t (.system b) ∧
         ValidRecord b r ∧ P t) :
-    ∃ t r, Returns a.outside E v t r (owner H start (back H models base start E s)) h ∧ P t := by
-  let raw := owner H start empty
+    ∃ t r, Returns a.outside E v t r (owner H start spared (back H models base start spared E s)) h ∧ P t := by
+  let raw := owner H start spared empty
   have sys : a.outside ≠ .quiet := by simp [eq]
   have can : ∃ t r, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
       ((pool raw h).Allowed raw.errno ⟨k,v,t,r⟩ (amount v (.system b)) (.system b) ∧
-        a.says.Fits base raw h v t r x ∧
+        a.says.Fits base raw h v t r x ∧ Clear spared v t (.system b) ∧
         ValidRecord b r ∧ P t) ∧
       ∀ how', Owed E s a.entry how' (a.entry.start base s) a.room v →
         Kept a.outside H.signs how' (a.contract x H.caller base raw h) E a.room v t raw h := by
@@ -395,7 +421,7 @@ theorem accepts {models : Models H.assumed} {x : a.says.Model} {P : State → Pr
         fun how' o => Classical.byContradiction fun ne => call ⟨how', ne, o⟩
       obtain ⟨t, r, ret, kept, ok⟩ := get how owed
       exact ⟨t, r, ret, ok, fun how' o => by rw [last how' o, ← last how owed]; exact kept⟩
-  obtain ⟨t, r, ret, ⟨ok, fit, valid, goal⟩, kept⟩ := can
+  obtain ⟨t, r, ret, ⟨ok, fit, clear, valid, goal⟩, kept⟩ := can
   refine ⟨t, r, ?_, goal⟩
   rw [eq]
   refine ⟨ret, ?_, by cases b <;> exact valid⟩
@@ -405,7 +431,7 @@ theorem accepts {models : Models H.assumed} {x : a.says.Model} {P : State → Pr
   cases pick.same other
   have eb := Outside.system.inj (eq.symm.trans eq')
   subst b'
-  exact ⟨kept how' o, ok, fit⟩
+  exact ⟨kept how' o, ok, fit, clear⟩
 
 theorem fill {L : BitVec 64 → Prop} {e : BitVec 64} {n : Nat}
     (f : Fitting E L e v p n al)
@@ -579,6 +605,24 @@ def Provides (H : Header) (models : Models H.assumed) (base : BitVec 64) (own : 
       ∀ p, (a.says.mayEnd = false ∧ p = 0#64 ∧ GivesPointer b ∨ Request own h E v p b) →
         ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p
 
+/-- `Provides`, but only for blocks that show no byte of `spared`. -/
+def ProvidesKept (H : Header) (models : Models H.assumed) (base : BitVec 64) (own : Own) (spared : BitVec 64 → Prop)
+    (E : Env) (s : State) : Prop :=
+  ∀ k a x, Picks H.assumed models k a x → a.entry.start base s ≠ 0#64 →
+    ∀ how h v, a.CalledFrom base v → Owed E s a.entry how (a.entry.start base s) a.room v →
+    (a.contract x H.caller base own h).Owes a.room E v →
+    ∀ b, a.outside = .system b →
+      (∀ t r, Returns a.outside E v t r own h → own.GoesOn h ⟨k,v,t,r⟩ a.outside) ∧
+      (a.says.mayEnd = false → ∃ t r, Returns a.outside E v t r own h ∧ PossibleReturn.ReplyOK v t b) ∧
+      ∀ p, (a.says.mayEnd = false ∧ p = 0#64 ∧ GivesPointer b ∨ Request own h E v p b ∧ ∀ q, Claim.bytes p (amount v (.system b)) q → ¬ spared q) →
+        ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p
+
+theorem ProvidesKept.none {H : Header} {models : Models H.assumed} {base : BitVec 64} {own : Own} {E : Env} {s : State}
+    (all : ProvidesKept H models base own (fun _ => False) E s) : Provides H models base own E s := by
+  intro k a x pick there how h v from_ owed owes b eq
+  obtain ⟨go, null, fit⟩ := all k a x pick there how h v from_ owed owes b eq
+  exact ⟨go, null, fun p req => fit p (req.imp id fun f => ⟨f, fun _ _ => id⟩)⟩
+
 end Giving
 
 /-- The return guarantee needs fitting only at nonzero addresses.
@@ -591,20 +635,29 @@ def OwnGives' : Prop := ∀ (H : Header) (models : Models H.assumed) (base : Bit
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
       Giving.Provides H models base own E s
 
+/-- The same, and the bytes of `spared` stay the library's in every history. -/
+def OwnGivesKept' : Prop := ∀ (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (spared : BitVec 64 → Prop) (E : Env) (s : State), (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → Placed base → E.Safe →
+  (∀ a ∈ H.assumed, a.outside ≠ .quiet → a.entry.start base s ≠ 0#64 → (∃ i, E.code (a.entry.start base s) i) ∧ (a.entry.pointer = true → Through.Apart (a.entry.start base s) (H.code base :: H.reaches base))) →
+  Bounded H start → H.Distinct base s → (H.allocates = true → start.Tidy []) → (∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i)) →
+    ∃ own : Own, own.errno = start.errno ∧ (∀ q, own.whole q ↔ start.whole q) ∧ (∀ q, own.bytes [] q ↔ start.bytes [] q) ∧ (∀ p m, own.given [] p m ↔ start.given [] p m) ∧ (H.allocates = false → own.Steady) ∧
+      (∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t r, own.GoesOn h ⟨k, v, t, r⟩ .quiet) ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
+      (∀ q, start.bytes [] q → spared q → ∀ h, own.bytes h q) ∧ Giving.ProvidesKept H models base own spared E s
+
 namespace Giving
 
-theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGives' := by
-  intro H models base start E s sound fair _ safe code bound distinct tidy err
-  let rel := back H models base start E s
-  let own := owner H start rel
-  let raw := owner H start empty
-  have returns : Provides H models base own E s := by
+theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGivesKept' := by
+  intro H models base start spared E s sound fair _ safe code bound distinct tidy err
+  let rel := back H models base start spared E s
+  let own := owner H start spared rel
+  let raw := owner H start spared empty
+  have returns : ProvidesKept H models base own spared E s := by
     intro k a x pick there how h v from_ owed owes b eq
     have mem := List.mem_of_getElem? pick.get
     rw [show a.contract x H.caller base own h = a.contract x H.caller base raw h from
-      contract a x H.caller base H start rel h] at owes
+      contract a x H.caller base H start spared rel h] at owes
     have fallback (stays : a.says.mayEnd = false) : ∃ t r, Returns a.outside E v t r own h ∧ PossibleReturn.ReplyOK v t b := by
-      apply accepts (start := start) (h := h) sound distinct pick from_ eq there owed
+      apply accepts (start := start) (spared := spared) (h := h) sound distinct pick from_ eq there owed
       intro how' o
       obtain ⟨t, r, ret, kept, ok, fit, recd⟩ := PossibleReturn.one_record (own := raw) (h := h)
         PossibleReturn.plans H a x base how' mem (sound a mem) (fair.pick pick) safe eq
@@ -616,14 +669,21 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
         refine List.any_eq_true.mpr ⟨a,mem,?_⟩
         rw [eq]
         cases b <;> first | rfl | cases told
-      exact ⟨t,r,ret,kept,defaultOK ok recd valid,fit,by cases b <;> first | trivial | exact recd,ok⟩
+      have clear : Clear spared v t (.system b) := by
+        intro ne q x
+        cases b with
+        | gives => exact absurd ok ne
+        | moves => exact absurd ok.1 ne
+        | none | takes | told => obtain ⟨i,hi,_⟩ := x; exact absurd hi (Nat.not_lt_zero i)
+      exact ⟨t,r,ret,kept,defaultOK ok recd valid,fit,clear,by cases b <;> first | trivial | exact recd,ok⟩
     refine ⟨?_, fallback, ?_⟩
     · intro t r ret
       rw [eq] at ret
       have came : rel h v t r := ret.2.1
-      exact step pick.get eq (came k a x pick b eq owed.pc from_ how owed owes).2.1
+      have all := came k a x pick b eq owed.pc from_ how owed owes
+      exact step pick.get eq all.2.1 all.2.2.2
     · intro p request
-      rcases request with ⟨stays, zero, pointer⟩ | req
+      rcases request with ⟨stays, zero, pointer⟩ | ⟨req, away⟩
       · subst p
         obtain ⟨t, r, ret, ok⟩ := fallback stays
         refine ⟨t, r, ret, ?_⟩
@@ -637,14 +697,14 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
         cases b with
         | gives | moves => rfl
         | none | takes | told => exact False.elim req
-      apply accepts (start := start) (h := h) sound distinct pick from_ eq there owed
+      apply accepts (start := start) (spared := spared) (h := h) sound distinct pick from_ eq there owed
       intro how' o
       have req' : Request raw h E v p b := by cases b <;> exact req
       obtain ⟨t,ret,kept,ok,fit,first⟩ := success (k := k) (own := raw) (h := h) offers H a x base how' (sound a mem) safe eq
         (noNull (tidy on)) req' o
-      exact ⟨t,.none,ret,kept,ok,fit,by cases b <;> first | rfl | trivial,first⟩
+      exact ⟨t,.none,ret,kept,ok,fit,fun _ => by rw [first]; exact away,by cases b <;> first | rfl | trivial,first⟩
   refine ⟨own, rfl, fun _ => .rfl, fun _ => .rfl, fun _ _ => .rfl, fun off => steady off,
-    fun _ _ hit eq _ _ _ _ => quiet hit eq, fun touch => .of_picks _ _ _ ?_, returns⟩
+    fun _ _ hit eq _ _ _ _ => quiet hit eq, fun touch => .of_picks _ _ _ ?_, fun q init inK h => kept init inK, returns⟩
   intro k a x pick sys there
   have mem := List.mem_of_getElem? pick.get
   obtain ⟨b, eq⟩ : ∃ b, a.outside = .system b := by
@@ -657,7 +717,7 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
   obtain ⟨go, some, _⟩ := returns k a x pick there how h v from_ owed owes b eq
   rw [Nat.zero_add]
   have ce : a.contract x H.caller base own h = a.contract x H.caller base raw h :=
-    contract a x H.caller base H start rel h
+    contract a x H.caller base H start spared rel h
   rw [ce] at owes ⊢
   refine ⟨Answers.of (fun stays => (some stays).imp fun _ => .imp fun _ => And.left) ?_, ?_⟩
   · intro u z ru
@@ -668,7 +728,7 @@ theorem together (offers : ∀ f : Known, f.sound = true → Offers f) : OwnGive
     refine ⟨go u z ru,?_⟩
     rw [eq] at ru
     have came : rel h v u z := ru.2.1
-    have fit := (came k a x pick b eq owed.pc from_ how owed owes).2.2
+    have fit := (came k a x pick b eq owed.pc from_ how owed owes).2.2.1
     obtain ⟨_,_,_,_,_,_,_,w⟩ := a
     cases w <;> exact fit
 
@@ -688,11 +748,34 @@ theorem result (all : OwnGives') : OwnGives := by
 
 end Giving
 
-theorem own_gives' : OwnGives' := Giving.together (Giving.plans Giving.calloc Giving.realloc)
+theorem own_gives_kept' : OwnGivesKept' := Giving.together (Giving.plans Giving.calloc Giving.realloc)
+
+theorem own_gives' : OwnGives' := by
+  intro H models base start E s sound fair placed safe code bound distinct tidy err
+  obtain ⟨own, e, w, l, g, fixed, quiet, holds, _, returns⟩ := own_gives_kept' H models base start (fun _ => False) E s sound fair placed safe code bound distinct tidy err
+  exact ⟨own, e, w, l, g, fixed, quiet, holds, returns.none⟩
 
 theorem own_gives : OwnGives := Giving.result own_gives'
 
 
+
+/-- For malloc and calloc, with bytes `spared` of the library that no call hands out: they stay the library's in every history. A block fits if it shows none of them. -/
+theorem own_gives_kept (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (spared : BitVec 64 → Prop) (E : Env) (s : State) (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true)
+    (fair : Each (fun a m => a.says.Fair m) H.assumed models) (placed : Placed base) (safe : E.Safe)
+    (code : ∀ a ∈ H.assumed, a.outside ≠ .quiet → a.entry.start base s ≠ 0#64 → (∃ i, E.code (a.entry.start base s) i) ∧ (a.entry.pointer = true → Through.Apart (a.entry.start base s) (H.code base :: H.reaches base)))
+    (bound : Bounded H start) (distinct : H.Distinct base s) (tidy : H.allocates = true → start.Tidy []) (err : ∀ i < 4, start.bytes [] (start.errno + BitVec.ofNat 64 i)) :
+    ∃ own : Own, own.errno = start.errno ∧ (∀ q, own.whole q ↔ start.whole q) ∧ (∀ q, own.bytes [] q ↔ start.bytes [] q) ∧ (∀ p m, own.given [] p m ↔ start.given [] p m) ∧
+      (∀ q, start.bytes [] q → spared q → ∀ h, own.bytes h q) ∧
+      (∀ k a, H.assumed[k]? = some a → a.outside = .quiet → ∀ h v t r, own.GoesOn h ⟨k, v, t, r⟩ .quiet) ∧
+      (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
+      ∀ k a x, Picks H.assumed models k a x → a.entry.start base s ≠ 0#64 → ∀ how h v, Owed E s a.entry how (a.entry.start base s) a.room v → (a.contract x H.caller base own h).Owes a.room E v →
+        ∀ z al, a.outside = .system (.gives z al) → (match a.says.mayEnd with | false => ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64 | true => True) ∧
+          ∀ p, Fitting E (own.bytes h) own.errno v p (z.of v) al → (∀ q, Claim.bytes p (max 1 (z.of v)) q → ¬ spared q) → ∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = p := by
+  obtain ⟨own, e, w, l, g, _, quiet, holds, stays, returns⟩ := own_gives_kept' H models base start spared E s sound fair placed safe code bound distinct tidy err
+  refine ⟨own, e, w, l, g, stays, quiet, holds, ?_⟩
+  intro k a x pick there how h v owed owes z al eq
+  have give := returns k a x pick there how h v (.of_blocks (.inl (by rw [eq]; rfl))) owed owes _ eq
+  exact ⟨by have some := give.2.1; split <;> first | trivial | exact some ‹_›, fun p f away => give.2.2 p (.inr ⟨f, away⟩)⟩
 
 /-- The same witness records each successful malloc or calloc as a new block. -/
 theorem own_gives_new : ∀ (H : Header) (models : Models H.assumed) (base : BitVec 64) (start : Own) (E : Env) (s : State), (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → Placed base → E.Safe →

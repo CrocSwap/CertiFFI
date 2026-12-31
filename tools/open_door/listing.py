@@ -80,8 +80,9 @@ def in_memory(data, sections, segments, name, at, stub):
     loader.check(data, name, at, words)
 
 
-def read(path, name, asked=(), never=(), places=(), selected=(), exits=()):
-    """The digest of the file, the address of the function, its words, and the names at other addresses. `never`, `exits`: see shifted.alone. `places`: variables, by name. `selected`: the called functions that the caller names."""
+def read(path, name, asked=(), never=(), places=(), selected=(), exits=(), skipped=None):
+    """The digest of the file, the address of the function, its words, and the names at other addresses. `never`, `exits`: see shifted.alone. `places`: variables, by name. `selected`: the called functions that the caller names.
+    `skipped`: optional set. It gets the calls to which no way leads, see shifted.File.skipped."""
     linked._ident(name)
     data = Path(path).read_bytes()
     if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
@@ -92,6 +93,8 @@ def read(path, name, asked=(), never=(), places=(), selected=(), exits=()):
         calls = [n for n in selected if n != name] if any(isinstance(n, naming.Span) for n in selected) else None      # A range has no name in the file, so the reader has to be told of it.
         file.signed = file.late = True            # A listing judges nothing.
         at, words = file.function(name, calls, given, None, never, {} if places else None, exits=exits)
+        if skipped is not None:
+            skipped |= file.skipped
         return sha256(data).hexdigest(), at, words, file.entries() | stubs.names(file, at, words) | stack_guard.names(file, at, words)
     sections, segments = tables(data)
     names = {}
@@ -777,7 +780,12 @@ def main(argv=None):
         fits = "possible if" if form["must_check"] else form["fits"]
         print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
-    _, at, words, _ = read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit)
+    skipped = set()
+    _, at, words, known = read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit, skipped)
+    if skipped := {i for fn, i in skipped if fn == args.function}:
+        from . import paths
+        bare, to = shifted.strays(words), {i: stack_guard.target(at, i, words[i] | 1 << 31) for i in skipped}
+        print("\n".join(paths.stray_lines({(args.function, i): (" or ".join(sorted(known.get(to[i], ()))) or hex(to[i]), to[i], i in bare) for i in skipped}, (*args.never, *args.exit))))
     rows, _ = rows_of(args.function, words)
     for line in alignment.warnings(rows, any_address(rows, args.any_address), ANY_ADDRESS):
         print(line)

@@ -211,12 +211,13 @@ the comparison.
 - **No system calls.** The code of both functions has no instruction that makes a system call. We prove this in
   [SystemCalls.lean](../CertiFFI/Programs/Signer/Function/Card/SystemCalls.lean).
 - **It does not cover several threads.** The conditions ask for a single one. The library also contains theorems about
-  several threads, but no claim on this page uses them, and we don't offer them as results here. For programs with
-  certain instructions, among them every compare-and-swap, such as `CAS` or `CASA`, because it can fail, and vector
-  loads of the SVE kind, they may not hold on a real processor, because our Arm model assumes more ordering there than
-  Arm guarantees (see [What you still have to trust](TRUST.md)). The same is true for theorems about several threads
-  that contain steps of Linux, if several threads, or Linux and another thread, use the same memory at the same time.
-  That comes from our own steps for Linux. Both are known defects. The first is repaired in part, the second not yet.
+  several threads, but no claim on this page uses them, and we don't offer them as results here. The one that replays
+  the steps in the recorded order covers hardly any program with a lock. For programs with certain instructions, among
+  them every compare-and-swap, such as `CAS` or `CASA`, because it can fail, these theorems may not hold on a real
+  processor, because our Arm model assumes more ordering there than Arm guarantees (see [What you still have to
+  trust](TRUST.md)). The same is true for theorems about several threads that contain steps of Linux, if several
+  threads, or Linux and another thread, use the same memory at the same time. That comes from our own steps for Linux.
+  Both are known defects. The first is repaired in part, the second not yet.
 - **The output is 65 bytes long.** On success, the first 64 are the signature: r and then s, 32 bytes each, highest byte
   first. This is not the DER form. The last one is the recovery byte, a number from 0 to 3. Some formats expect 27 more.
   We have not proved that this byte leads back to the right public key, and the function's own final check does not look

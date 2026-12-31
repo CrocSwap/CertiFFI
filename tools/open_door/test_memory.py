@@ -96,6 +96,7 @@ class MemoryTests(unittest.TestCase):
         for mark in ("-- /-! ## 3. -/", "-- -/ import Lean /-", "-- -/", "-- /-"):
             self.refused(LOG + COUNT + PUT + mark, "holds /- or -/")
         self.refused(LOG + "memory (l : rwStruct Log @ x9) returns void", "not an argument")
+        self.refused(LOG + "memory (d : rwArray U32 @ x0 length i + n) (i : U32 @ x1) (n : U32 @ x2) returns void", "such as a start plus a count, the joint claim may fit")
 
     def test_requires_is_a_closed_list(self):
         base = LOG + COUNT + PUT
@@ -151,7 +152,11 @@ class MemoryTests(unittest.TestCase):
         self.assertTrue(mems, "no .mem description found")
         for mem in mems:
             with self.subTest(mem=mem.name):
-                text(mem.read_text(encoding="utf-8"))           # must not raise
+                source = mem.read_text(encoding="utf-8")
+                writer = memory.Writer("f", memory.read(source), source, "R")
+                # The bytes of a constant table come from the program file, which is not here: zeros in their place.
+                writer.bytes = {t.name: (4096 * (i + 1), bytes(t.size * t.count)) for i, t in enumerate(writer.m.constants)}
+                writer.text()                                   # must not raise
 
     def test_an_array_behind_a_struct_that_may_be_null(self):
         from types import SimpleNamespace

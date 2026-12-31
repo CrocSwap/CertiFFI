@@ -278,6 +278,16 @@ ordered), data-race freedom of the user-thread events and an hb-compatible step 
 such realisation, every cycle of every user thread runs Sail's `__TopLevel` from the chained
 sequential memory `memAt`.
 
+This covers hardly any program with a lock. The premise `hdrf` has two parts, and a lock can break both.
+* No data race. This also counts the accesses to the lock itself. So it fails in general if a thread waits for the
+  lock: the waiter reads the held lock before the owner releases it, and neither access happens before the other.
+* The step order agrees with happens-before in every allowed execution. This can fail even if nobody waits. If two
+  threads take the lock one after the other and the values don't show who was first, an execution with the other
+  order is allowed, too. There the release goes backwards in step order.
+
+`ConformsRunMTA` in this version doesn't allow for a failed compare-and-swap that writes back the value that it has
+read. Arm allows that, as we read its manual.
+
 The conclusion is per cycle and about memory: `SeqRunMemB` leaves each cycle's start state `s0`
 free, so it does not say that a thread's next cycle starts from its previous cycle's registers.
 That is the separate obligation `MemModelRunMT.ThreadRegContinuity`, which `ExecutesRun` must

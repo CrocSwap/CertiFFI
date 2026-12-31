@@ -23,7 +23,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Fifty-three complete examples are in [examples](examples). Each has a proof and an example state, and all but `fill`, `zero_count` and `digits` have a letter. Lean has checked all of them. The results of `put`, `fill`, `text_size`, `priced`, `soft`, `copy_text`, `more`, `resize`, `node_new`, `node_must`, `cell`, `drop_pair`, `enlarge`, `session_end`, `read_code`, `keep` and `ask` are CONDITIONAL.
+Fifty-seven complete examples are in [examples](examples). Four of them, in [examples/short](examples/short), prove a function a second time, with the command `memory` and in far fewer lines, see [memory.md](memory.md#the-same-function-by-hand-and-with-memory). Each of the fifty-seven has a proof and an example state, and all but `fill`, `zero_count` and `digits` have a letter. Lean has checked all of them. The results of `put`, `fill`, `text_size`, `priced`, `soft`, `copy_text`, `more`, `resize`, `node_new`, `node_must`, `cell`, `drop_pair`, `enlarge`, `session_end`, `read_code`, `keep` and `ask` are CONDITIONAL.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -34,16 +34,16 @@ Fifty-three complete examples are in [examples](examples). Each has a proof and 
 | [mark](examples/mark) | `p->a = v; p->c = w;` | two stores |
 | [read32](examples/read32) | `memcpy(&v, p, 4); return v;` | a load at any address, and bytes joined to one number |
 | [ahead](examples/ahead) | `return q->len + q->slot->pos;` | a pointer that is itself read from memory |
-| [touch](examples/touch) | `q->seen += 1; if (q->slot) { q->slot->err = 3; return q->slot->pos; } return 0;` | the same with stores, and a pointer that may be NULL |
-| [sum](examples/sum) | `for (i = 0; i < l->count; i++) r += l->item[i];` | an array behind a pointer, with a loop |
+| [touch](examples/touch) | `q->seen += 1; if (q->slot) { q->slot->err = 3; return q->slot->pos; } return 0;` | the same with stores, and a pointer that may be NULL. With `memory`: [short/touch](examples/short/touch) |
+| [sum](examples/sum) | `for (i = 0; i < l->count; i++) r += l->item[i];` | an array behind a pointer, with a loop. With `memory`: [short/sum](examples/short/sum) |
 | [log_add](examples/log_add) | `for (i = 0; i < l->cap; i++) l->buf[i] += v;` | an array behind a pointer that is written, with the command `memory` |
 | [one](examples/one) | saves `x19`, keeps a local number, restores both | the function's own stack |
-| [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file, checked with `--constant tab` |
+| [pick](examples/pick) | `return tab[x & 15];` | a constant table in the program file, checked with `--constant tab`. With `memory`: [short/pick](examples/short/pick) |
 | [bytesum](examples/bytesum) | one loop writes 8 bytes into an array on the stack, a second one adds them | a function that checks the stack guard of the compiler |
 | [digits](examples/digits) | `do { t[n++] = '0' + (x & 7); x >>= 3; } while (…); while (n > 0) out[k++] = t[--n];` ([digits.c](examples/digits.c)) | an array on the function's own stack at a computed place, see [local-arrays.md](local-arrays.md) |
 | [room](examples/room) | `return n + (n >> 3) + 13;`, compiled with branch protection ([signed.c](examples/signed.c)) | `paciasp` and `autiasp`, a stack frame, and a statement with two more conditions. Read [Branch protection](../MATRIX.md#branch-protection) first |
 | [unset](examples/unset) | `return t->id == -1;` ([unset.c](examples/unset.c)) | a program that Linux loads at any address, see [any-address.md](any-address.md), and a pointer in a function that signs its return address |
-| [hexdigit](examples/hexdigit) | `return hextab[x & 15];` ([hexdigit.c](examples/hexdigit.c)) | a constant table in a shared library, which Linux loads at any address, see [any-address.md](any-address.md#a-table-of-the-file) |
+| [hexdigit](examples/hexdigit) | `return hextab[x & 15];` ([hexdigit.c](examples/hexdigit.c)) | a constant table in a shared library, which Linux loads at any address, see [any-address.md](any-address.md#a-table-of-the-file). With `memory`: [short/hexdigit](examples/short/hexdigit) |
 | [publish](examples/publish) | `p->data = v; p->ready = 1;`, the second store with release order ([publish.c](examples/publish.c)) | an instruction that `paths` keeps apart (STLR), and what the theorem does not say about other threads, see [single-steps.md](single-steps.md#9-rare-instructions-that-stand-alone) |
 | [copy4](examples/copy4) | `*to = *from;` for a struct of 32 bytes | a copy through vector registers, see [vector-registers.md](vector-registers.md) |
 | [clear8](examples/clear8) | `*p = (struct eight){0};` for a struct of 64 bytes ([clear.c](examples/clear.c)) | a struct that is cleared through a vector register, see [vector-registers.md](vector-registers.md) |
@@ -658,6 +658,8 @@ If the function, or one that it calls, uses vector registers, `check` also asks 
 
 The check command needs 6.5 to 8 GB of memory, even for small functions, which is more than compiling needs. On one slow core it took 2.5 minutes for a function with one way through it and 5.5 minutes for one with four. If it stops for lack of memory, it has neither accepted nor refused your proof.
 
+For a long proof you can add `--cores 4`: then Lean's kernel checks the theorems of the proof at the same time, on up to four cores. For a function of 1,000 instructions without a branch, the whole command took 9.4 minutes instead of 13.1, one run each. It needed 14.6 GB of memory both times. Your files are still compiled on one core, so a shorter proof gains less. More cores can need more memory. With this option `check` prints a line that begins with `IN PARTS`: our own code in `judge.lean` then makes sure that each theorem is checked, in place of Lean's own.
+
 The command first asks `lake` whether the whole library is built and up to date, and stops if it is not. In that case build it again, see [Building](../BUILDING.md#building). If you can't use `lake` there, add `--lean COMMAND`, a command that runs `lean` with the library and with `work` on its search path. The command then can't know whether the library is up to date, and says so.
 
 Without `--joint`: with `--callee` every function, also a leaf, needs one of the nine claims `Scalar`, `Calls`, `ArrayCalls`, `Memory.Works`, `Memory.WorksSigned`, `Memory.Chained`, `Memory.Certified`, `Memory.WorksVector` and `Memory.CertifiedVector`, for example `Calls ... f [] ...`, without premises. Take `Memory.WorksSigned` for a function that signs its return address, and for one that reaches such a function. The caller's list must be written out and name every function that it reaches, except those that you give with `--never`. `Frame`, `Guarded` or a statement that begins with `∀` is refused. With `--joint` the called function needs no claim of its own: `check` compares its code, and your proof goes through it, see [joint-claim.md](joint-claim.md).
@@ -705,6 +707,8 @@ Only the theorem `result` counts. A block that it does not use says nothing abou
 **Look for conditions at the end of the statement, too:** a `→`, an `if`, a `match`, or an "or". `can_hold` doesn't cover them. If no call meets such a condition, the theorem says nothing behind it, and the command accepts it all the same.
 
 **Do you have an older result?** Run the check again before you rely on it. Two things are often needed. If `check` or Lean refuses a file that `listing`, `paths` or `memory` wrote, it may come from an older version: run the same command again with the same options, for `paths` each `--cut`, for `memory` also `--elf`, but without `--example`. `paths` writes `Paths.lean` anew: if you had used `states`, run it again afterwards and see chapter 12. If you have changed the file by hand, keep a copy first. And if `can_hold` is missing, the check prints the theorem that you have to add. Before `can_hold`, the check also accepted theorems whose conditions no call can meet.
+
+**Never hand in a statement that Lean hasn't compiled.** If its proof is still open, compile it with `sorry` as the proof, with the command in chapter 5. It must end with no error, only with the warning about `sorry`. Then say in the first sentence of the letter that nothing is proved yet.
 
 Write the letter from [the letter of draw](examples/draw/letter.md). It must have these nine points. Most of them were missing or wrong in letters of earlier agents.
 

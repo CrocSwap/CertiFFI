@@ -1,2 +1,2 @@
 profile	program	extends	osw_release	lock_sha
-v1-signer	signer-v2	linux-gb10-elevated	v0.33	5fbaa1ae5a94a7ef0ab7762d6559850e3924a85c865d62f62579f80f23cf5376
+v1-signer	signer-v2	linux-gb10-elevated	v0.34	5fbaa1ae5a94a7ef0ab7762d6559850e3924a85c865d62f62579f80f23cf5376

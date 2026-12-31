@@ -350,6 +350,11 @@ class File:
         """What `called` asks for at every call: names of functions, of choosers, addresses of stubs with a name."""
         return self.entries(), self.choosers(), {at for name, at, _, _ in self.names() if name.endswith("@plt")}
 
+    @functools.cached_property
+    def skipped(self):
+        """{(function, number)}: the calls that `alone` would refuse, if a way through the code led to them."""
+        return set()
+
     def section_at(self, address):
         for name, head in zip(self.section_names(), self.sections):
             if head[1] == 1 and head[2] & 4 and head[3] <= address < head[3] + head[5]:
@@ -617,6 +622,34 @@ def left_out(words, stops):
     return out
 
 
+def strays(words, stops=frozenset()):
+    """The instructions to which no way through the code leads from the first one. A way ends at `stops`: calls behind which nothing is claimed. This looks at the code alone, never at a
+    table of the file. None are known (the empty set) if a way comes to a jump through a register or to a branch whose form is not known here, for it could lead anywhere."""
+    count, seen, todo = len(words), set(), [0]
+    while todo:
+        i = todo.pop()
+        if i in seen or not 0 <= i < count:
+            continue
+        seen.add(i)
+        if i in stops:
+            continue
+        word = words[i]
+        far = lambda bits, low: i + ((word >> low & (1 << bits) - 1 ^ 1 << bits - 1) - (1 << bits - 1))
+        if word >> 26 == 0b000101:                                                      # B
+            todo.append(far(26, 0))
+        elif word & 0xff000000 == 0x54000000 or word & 0x7e000000 == 0x34000000:        # B.cond, CBZ, CBNZ
+            todo += [i + 1, far(19, 5)]
+        elif word & 0x7e000000 == 0x36000000:                                           # TBZ, TBNZ
+            todo += [i + 1, far(14, 5)]
+        elif word in (0xD65F03C0, 0xD65F0BFF, 0xD65F0FFF):                              # RET, RETAA, RETAB
+            pass
+        elif not _control(word) or word >> 26 == 0b100101 or word >> 24 == 0xD4 or word & 0xFFFFFC1F == 0xD63F0000:        # No branch, BL, SVC and its kind, BLR
+            todo.append(i + 1)
+        else:
+            return frozenset()
+    return frozenset(range(count)) - seen
+
+
 def signed_adr(word):
     """The distance in ADR, and in pages in ADRP."""
     return (((word >> 5 & (1 << 19) - 1) << 2 | word >> 29 & 3) ^ 1 << 20) - (1 << 20)
@@ -640,6 +673,9 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
     into = lambda some: {i for i, word in enumerate(words) if some and file is not None and (to := goes(i, word)) is not None and {stubs.name(file, to), *file.known[0].get(to, ())} & set(some)}
     stops, ends = into(never), into(exits)
     lost = left_out(words, stops) if stops else frozenset()
+    # `registers`: not for the older claims. The caller must tell the reader of each call in `skipped`, see paths.reached.
+    guards = {i for i, word in enumerate(words) if (to := stack_guard.target(at, i, word)) is not None and stack_guard.fails(file, to)} if file is not None else set()
+    beyond = strays(words, stops | ends | guards) if registers and file is not None else frozenset()
     for i, word in enumerate(words):
         if ranges and word in SIGNING_WORDS and not (file is not None and file.signed):
             need(False, f"instruction {i} of {name} signs or checks its return address ({SIGNING_WORDS[word]}). "
@@ -650,9 +686,18 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
         tail = leaves(i, word)
         plain = (word >> 26 == 0b100101 or tail) and file is not None and not (ranges and callees is not None and not callees and not library)
         if plain:
-            other = file.called(name, at, i, len(words), goes(i, word), callees, path, library, tail)
+            try:
+                other = file.called(name, at, i, len(words), goes(i, word), callees, path, library, tail)
+            except ValueError:
+                if i not in beyond:
+                    raise
+                file.skipped.add((name, i))
+                continue
             if not isinstance(other, (stubs.Stub, stubs.Inside)) and other not in called:
                 called.append(other)
+        if not plain and i in beyond and (tail or word >> 26 == 0b100101):
+            file.skipped.add((name, i))
+            continue
         call = not plain and word >> 26 == 0b100101 or word & 0xfe000000 == 0xd6000000 and word >> 21 & 0b11 != 0b10
         call = call and not (registers and through_register(word))
         jump = not plain and tail

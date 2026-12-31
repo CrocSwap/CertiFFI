@@ -2,13 +2,62 @@
 
 ## Unreleased
 
+- **The processor model is now v13: SVE loads and `LDNP` no longer have more ordering than Arm guarantees**, as we
+  read its manual (IsaWitness v0.34).
+  - **Who is affected:** you have a theorem about a program with several threads, and the program or a library in it
+    contains SVE or SME loads or stores, `LDNP`, `LDNT1`, or ordinary vector loads in streaming mode. The C library on
+    our GB10 contains SVE loads. With an older version such a theorem did not cover the program on a real chip.
+  - **What to do:** check the proof again with this version. A proof that used the extra ordering now fails, and
+    rightly so. The theorem `coherence_rr_ext` in IsaWitness, about two reads of one place, now asks that neither read
+    comes from an SVE load, an SME load or an ordinary vector load in streaming mode, and that the later write doesn't
+    come from an SVE or SME store.
+  - **Still wrong:** a compare-and-swap that fails and a few more cases. A program that contains one of these
+    instructions counts as affected. See
+    [Known defect](https://github.com/CrocSwap/IsaWitness/blob/064b14e366a03d9fbb12078fea59bc7260644889/docs/TRUST-BASE.md#known-defect-more-ordering-than-arm-guarantees).
+  - The recorded run of the signing program was replayed with model v13, with the same result as before, and the
+    evidence of all four claims about this program now names the new replay. The replay doesn't test the changes.
+- **Locks are hardly covered, and we hadn't said so.** The theorem that replays the steps in the recorded order
+  (`seqAArch64_memory_of_run_weak`) has a condition with two parts. First, no data race between the recorded accesses.
+  This also counts accesses to the lock itself, which is not the usual meaning, so it fails in general if a thread
+  waits for a lock. Second, the order that the lock enforces must agree with the recorded order. This can fail even if
+  nobody waits: if two threads take a lock one after the other and the values don't show who was first, Arm's rules
+  allow both orders. If you use this theorem for a program with a lock, look at both parts.
+- **New option `check --cores N`: a long proof is checked faster.** Lean's kernel then checks the theorems of the proof
+  at the same time, on up to N cores. For a function of 1,000 instructions the whole command took 565 seconds with four
+  cores instead of 788, one run each. More cores can need more memory. What you trust changes a little: our own code in
+  `judge.lean` makes sure that each theorem is checked, in place of Lean's own, and `check` prints a line that says so.
+  Without the option nothing changes. See chapter 11 of `docs/by-hand/README.md`.
+- **`check --joint` says more about C++ exceptions.** An assumed function has always had to come back to its caller,
+  unless its description says that it may end the program. Now `check` says in plain words what that means: no C++
+  exception leaves it. If a compared function would go on in a `catch` block or a cleanup after an exception, `check`
+  names the place and says that the result doesn't cover this. A function that throws, by its name, such as
+  `__cxa_throw`, is now refused with `--assumed`; until now `check` accepted it. Give it with `--never` or `--exit`. The
+  claim is the same as before.
+  - **What to do:** if you have a result about C++ code with assumed functions, look whether one of them can throw. The
+    result never covered such a call.
+- **A call that is never reached no longer stops `paths` and `check --joint`.** g++ writes such calls in a `catch` block
+  and in a cleanup after an exception. No way through the code of the function leads there; only the C++ runtime jumps
+  there. Until now `paths` refused such functions. Now `paths` and the check skip these calls in a file that can be
+  loaded at any address, and print `NOT REACHED` with each one that they skip. `listing` prints it only with some of
+  them. The result says nothing about what happens there. A call to which some way leads must be named as before. So
+  must every call of a function in which some way leads to a jump through a register. The older claims still refuse such
+  calls.
+- **The command `memory` takes a constant table also in a file that Linux loads at any address:** write `anywhere` behind
+  the tables. It is for functions that don't sign their return address and call no other function; for the rest use the
+  joint claim. The new module `MemoryMasks` has seven small theorems for masks and rotations, such as
+  `masked_lt` for the index in `table[x & 15]`. The claim itself and `check` stay as they are.
+- **Four examples of the handbook stand there a second time, with `memory`:** `touch`, `sum`, `pick` and `hexdigit`, in
+  `docs/by-hand/examples/short`. The new section "The same function by hand and with `memory`" in `docs/by-hand/memory.md`
+  compares the lines and says what the short form does not promise.
 - **`check --joint` takes files that are linked without `-z now`,** for calls of functions in other libraries. The first
   call of such a function runs code of the loader, the part of glibc that joins a program with its libraries. That code
   is assumed to do what the handbook says, for glibc 2.39-0ubuntu8.9; nobody has proved it. The new field `slots` names
   the places in the loader's table that a first call fills. They stay open for writing while the program runs; it is
-  assumed that nothing but the loader writes to them. Still refused there: `malloc`, `calloc`, `realloc` and helpers of
-  your own that hand out or move blocks. Files linked with `-z now` are checked as before. Finished proofs stay as they
-  are, unless you proved a theorem of your own about the start states of any header. See "The loader at a first call" in
+  assumed that nothing but the loader writes to them. For `malloc` and `calloc` it is assumed that they never hand out
+  memory that holds a byte of these places; nobody has checked that. Still refused there: `realloc` and helpers of your
+  own that hand out or move blocks. Files linked with `-z now` are checked as before. Finished proofs stay as they are,
+  unless you proved a theorem of your own about the start states of any header. If your proof uses a theorem of
+  `JointClaimOwnGives.lean` by its name, look at its new arguments. See "The loader at a first call" in
   `docs/by-hand/joint-claim.md`.
 - **New command `steps`: each path of the code as ONE step.** It reads what `paths` and `plain` wrote and makes a file
   `Steps.lean`. There each path has one theorem that speaks only of the start and of the values that were read, no longer
@@ -58,10 +107,9 @@
   only release (such as `LDADDA` and `LDADDL`), some that throw the value away, and `LDIAPP`.
   - **Who is affected:** you have a theorem about a program with several threads, and the program or a library in it
     contains one of these instructions. With an older version such a theorem did not cover the program on a real chip.
-    Read the list in the older version's own `docs/TRUST-BASE.md` in IsaWitness, and beside it the items on SVE loads,
-    streaming mode and `LDNP` in today's [Known
-    defect](https://github.com/CrocSwap/IsaWitness/blob/main/docs/TRUST-BASE.md#known-defect-more-ordering-than-arm-guarantees):
-    the older lists do not name all of it.
+    Read two lists in IsaWitness: the one in the older version's own `docs/TRUST-BASE.md`, and
+    [the one of v0.33](https://github.com/CrocSwap/IsaWitness/blob/v0.33/docs/TRUST-BASE.md#known-defect-more-ordering-than-arm-guarantees).
+    The older lists do not name all of it.
   - **What to do:** check the proof again with this version. A proof that used the extra ordering now fails, and
     rightly so.
   - **A load barrier after an atomic instruction** (`DMB ISHLD`, `DSB ISHLD`) no longer orders the read of that
@@ -70,9 +118,6 @@
     needs this ordering. We have not proved such a program.
   - **One thread that is alone in using its memory:** such a theorem doesn't rest on this ordering, unless the memory
     is mapped in two ways, see "Known defect".
-  - **Still wrong:** a compare-and-swap that fails, SVE loads and a few more cases. A program that contains one of
-    these instructions counts as affected. See [Known
-    defect](https://github.com/CrocSwap/IsaWitness/blob/main/docs/TRUST-BASE.md#known-defect-more-ordering-than-arm-guarantees).
   - The recorded run of the signing program was replayed with model v12 and today's runtime, with the same result as
     before, and the evidence of all four claims about this program now names the new replay. The replay doesn't test
     the changes. Up to now this evidence named a replay from before the runtime changed in IsaWitness v0.32, and we
@@ -153,7 +198,9 @@
   library. For a finished proof without exits, or with exits at fixed addresses, the claim says the same as before. For
   any address the example must show in addition that no exit is the return address and that none lies in memory that the
   statement names. Still refused there: exits together with `malloc`, `calloc`, `realloc` or `free` of the C library. If
-  a proof of your own takes `exits` out of `Example` by hand, one step can change: write `.stands` behind it.
+  a proof of your own takes `exits` out of `Example` by hand, one step can change: write `.stands` behind it. If it
+  builds `Example` by hand from a `Header.Ready`, here called `r`, for a file that Linux can load at any address, Lean
+  now refuses `r.exits` there: write `nofun` instead. Such a proof has no exits, for until now `check` refused them.
 - **`check --joint` warns of a pointer that may lead to an exit.** Your statement ends at a function (`--exit`), and a
   function behind a pointer is assumed to come back. If the pointer leads to that same exit, and the function there
   doesn't come back, the assumption is false, and the result says nothing about such a call. Until now `check` said only

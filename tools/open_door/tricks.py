@@ -73,7 +73,8 @@ TRICKS = {
 }
 
 
-def attempt(opts, trick, address, words, widths):
+def attempt(opts, trick, address, words, widths, **options):
+    """`options`: for `check.judge`."""
     part, change, reason = TRICKS[trick]
     folder = opts.work.resolve() / trick.replace(" ", "-")
     shutil.copytree(opts.dir / "OpenDoor", folder / "OpenDoor")
@@ -124,7 +125,7 @@ def attempt(opts, trick, address, words, widths):
     if trick == "wrong alignment":
         widths = [2 * w for w in widths]
     try:
-        tricks_common.judge(command, folder, NAME, address, words, widths)
+        tricks_common.judge(command, folder, NAME, address, words, widths, **options)
     except SystemExit as why:
         return ("ok, refused: " if reason and reason in str(why) else "WRONG REASON: ") + str(why)[:300]
     return "ok, accepted" if reason is None else "BAD: ACCEPTED"

@@ -1649,6 +1649,22 @@ class FixedAddresses(unittest.TestCase):
         text = "\n".join(joint.far_lines(two, [{"function": n, "room": 0} for n in ("strlen", "adjust")], {("f", i): stubs.Inside(x["name"], x["start"], False) for i, x in enumerate(two)}, {"f": (F, [0, RET])}))
         self.assertIn("neither in the function nor in strlen or adjust: no interrupt", text)
 
+    def test_new_memory_beside_a_slot(self):
+        """The judge names every function that hands out blocks, also one behind a variable. It has no stub, so its name can't come from there."""
+        def said(gives, late=True):
+            return "\n".join(joint.far_lines([dict(name="strlen", contract="strlen", start=G, calls=[F], inner=[], jumps=[])], [{"function": "strlen", "room": 976}],
+                                             {("f", 0): stubs.Stub("strlen", G, 0x5010, "GLIBC_2.17", "libc.so.6", late)}, {"f": (F, [0, RET])}, gives=gives))
+        behind = "the function in allocate"
+        self.assertIn(f"ASSUMED: {behind} never hands out memory that holds a byte of the slot. Nobody has checked that.", said([behind]))
+        self.assertIn(f"ASSUMED: malloc and {behind} never hand out memory that holds a byte of the slot. Nobody has checked that.", said(["malloc", behind]))
+        self.assertNotIn("hand out memory", said([]).replace("hands out", "hand out"))
+        self.assertNotIn("holds a byte of the slot", said([behind], late=False))
+
+    def test_the_theorem_on_new_memory_beside_a_slot(self):
+        """`own_gives` says nothing of the places that the loader fills."""
+        for late, theorem in ((False, "own_gives"), (True, "own_gives_kept")):
+            self.assertIn(f"The library's theorem `{theorem}` says that both answers are possible there, NULL and the new block.", "\n".join(joint.fresh_lines(["malloc"], None, {"malloc": 1}, late=late)))
+
     def test_the_whole_command(self):
         with tempfile.TemporaryDirectory() as folder:
             case, elf = Path(folder).resolve(), Path(folder).resolve() / "p.elf"
@@ -1891,6 +1907,16 @@ class Exits(unittest.TestCase):
                 self.assertNotIn("If this pointer leads to", said)
         self.assertIn("--exit strlen: the loader looks for strlen only when it is called for the first time", self.moved(file(self.LAST(LEN_STUB), now=False), "--exit", "strlen")[1])
         self.assertIn("--exit h: no jump to it and no call of it in f", self.moved(file((ADD, RET)), "--exit", "h")[1])
+
+    def test_a_call_that_no_way_reaches(self):
+        """f returns or jumps to g, an exit. Behind that stands a call of strlen, as in a `catch` block of g++."""
+        cbz, last = lambda over: 0xB4 << 24 | over << 5, 0x14000000 | (G - F - 8) // 4
+        words = (cbz(2), RET, last, bl(F + 12, LEN_STUB), RET)
+        code, said, facts = self.moved(file(words), "--exit", "g", told=(("g", [[0, 64]]),))
+        self.assertEqual((code, facts and facts["far"]), (0, []), said)
+        self.assertIn("NOT REACHED: f has a call of strlen at instruction 3. No way through the code leads there from the first instruction. Nothing here speaks of what happens there.", said)
+        self.assertNotIn("LEFT OUT", said)
+        self.assertIn("a call of strlen", self.moved(file((cbz(2), cbz(2), *words[2:])), "--exit", "g")[1])         # One way leads there.
 
     def test_a_stub_of_another_function(self):
         """The symbol table names `g` at the stub, but the loader fills its slot for strlen."""

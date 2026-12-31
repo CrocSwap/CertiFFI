@@ -1,0 +1,3 @@
+struct Slot size 24 align 8 [pos : U64 @ 0, cap : U64 @ 8, kind : U32 @ 16, err : U32 @ 20]
+struct Queue size 24 align 8 [len : U64 @ 0, slot : U64 @ 8, seen : U64 @ 16]
+memory (q : rwStruct Queue @ x0) (sl : rwStruct Slot @ q.slot or null) returns U64 @ x0

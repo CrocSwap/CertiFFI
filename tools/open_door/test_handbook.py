@@ -102,6 +102,28 @@ class Ends(unittest.TestCase):
             self.assertTrue((work / "OpenDoor/copy4/Proof.lean").exists() and (work / "OpenDoor/copy4_ok/Proof.lean").exists())
             self.assertFalse((work / "OpenDoor/twice").exists())
 
+    def test_a_folder_below_short_is_the_function_of_its_last_part(self):
+        """Its description reaches `memory` without --constant, which `memory` doesn't know, and `check` gets the name of the function."""
+        with tempfile.TemporaryDirectory() as new:
+            out, asked = pathlib.Path(new), []
+            (out / "programs").mkdir()
+            program = out / "programs/nums.elf"
+            program.write_bytes(b"program")
+            examples = out / "tree/docs/by-hand/examples"
+            (examples / "short/pick").mkdir(parents=True)
+            for name, text in (("Proof.lean", "module\n"), ("pick.mem", "memory"), ("letter.md", hashlib.sha256(b"program").hexdigest())):
+                (examples / "short/pick" / name).write_text(text)
+            run = handbook.Run(out, True, "lean", [])
+            with mock.patch.multiple(handbook, EXAMPLES=examples, HAND=examples.parent, ROOT=out / "tree"), mock.patch("builtins.print"), \
+                    mock.patch.object(run, "tool", lambda log, tool, *a, wrap=(): (asked.append((tool, [str(x) for x in a])), (0, "VERDICT: checked\n"))[1]):
+                run.one("short/pick", ())
+            self.assertTrue((out / "short/pick/OpenDoor/pick/Proof.lean").exists())
+        self.assertEqual([tool for tool, _ in asked], ["listing", "paths", "memory", "check"])
+        self.assertEqual(["--constant" in a for _, a in asked], [True, True, False, True])
+        self.assertTrue(all(a[a.index("--function") + 1] == "pick" for _, a in asked))
+        self.assertIn(str(examples / "short/pick/pick.mem"), asked[2][1])
+        self.assertTrue(run.lines[0].startswith("ok  examples/short/pick/Proof.lean"))
+
     def test_what_listing_gets(self):
         for options, want in (("--cut 4 --cut 16", []), ("--library __errno_location --assumed step", []), ("--constant tab=0x56c:6 --cut 3", ["--constant", "tab=0x56c:6"]),
                               ("--any-address 0", ["--any-address", "0"]), ("--never __stack_chk_fail --cut 10", [])):

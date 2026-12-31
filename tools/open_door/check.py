@@ -173,7 +173,7 @@ HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JUDGE = pathlib.Path(__file__).resolve().with_name("judge.lean")
 sys.path.insert(0, str(ROOT))
-from tools.open_door import constants, listing, more_forms, naming, sealed, shifted, stack_guard, states, stubs, variables, vectors  # noqa: E402
+from tools.open_door import constants, exceptions, listing, more_forms, naming, sealed, shifted, stack_guard, states, stubs, variables, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
@@ -866,7 +866,7 @@ def described_lines(elf, name, found):
         f, sites = x["function"], [(at - x["start"]) // 4 for at in x["sites"]]
         out += [f"ASSUMED, NOT PROVED: {f} at {x['address']:#x} does what OpenDoor.{f}.model says, in each call that {name} makes (instruction{'s' if len(sites) > 1 else ''} {', '.join(map(str, sites))}):",
                 *("  " + line for line in x["model"].splitlines()),
-                f"  Assumed as well: {f} comes back. It makes no system call. It keeps the registers that every function has to keep. Outside its own stack it changes only what its description "
+                f"  Assumed as well: {f} comes back (so no C++ exception leaves it). It makes no system call. It keeps the registers that every function has to keep. Outside its own stack it changes only what its description "
                 f"lets it write, so nothing like `errno` or a counter of its own. Padding between the fields stays as it was. Its answer depends only on the arguments that its description names, and on the described contents. "
                 f"It changes at most {x['stack']} bytes below the stack pointer. Many real functions break this, and no proof here notices.",
                 f"  A PLAIN LOOK AT THE CODE of {f}, and of what it calls. This is a remark, not a check:",
@@ -1297,7 +1297,7 @@ def how_it_ended(status):
     return f"with exit status {status}" + (f", which often stands for signal {status - 128}" if 128 < status < 160 else "")
 
 
-def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}, slot=None, guard_reads=(), callee_reaches={}, places=(), joint=None, imports_of=None):
+def judge(command, folder, name, address, words, widths, callees=(), library={}, followed={}, moved=False, given=(), modelled={}, alone={}, added={}, slot=None, guard_reads=(), callee_reaches={}, places=(), joint=None, imports_of=None, cores=1):
     if found := strangers(folder):
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     more = [f"{c}:{a}:{','.join(map(str, ws))}:{','.join(map(str, xs))}:"
@@ -1317,6 +1317,7 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
     more += [f"constant:{c.at}:{','.join(map(str, c.raw))}" for c in given]
     more += [f"variable:{v.name}:{v.at}:{v.size}:{'rw' if v.can_write else 'ro'}" for v in places]
     more += [joint] if joint else []
+    more += ["in-parts"] if cores > 1 else []
     more += [f"--alone:{fn}:{part}:{file}" for (fn, part), file in alone.items()]
     more += [f"files:{fn}:{','.join(names)}" for fn, names in added.items() if names]
     modules = [f"OpenDoor.{f}.{part}" for f in modelled for part in ("Memory", "Model")]
@@ -1328,7 +1329,7 @@ def judge(command, folder, name, address, words, widths, callees=(), library={},
         modules += [f"OpenDoor.{fn}", *(f"OpenDoor.{fn}.{part}" for part in parts)]
     with tempfile.TemporaryDirectory() as place:
         for_judge(command, folder, modules, pathlib.Path(place), imports_of)
-        status, text = run([*(command.outside() if isinstance(command, Lean) else command), "--run"], ROOT, JUDGE, name, place, str(address),
+        status, text = run([*(command.outside() if isinstance(command, Lean) else command), *([f"-j{cores}"] if cores > 1 else []), "--run"], ROOT, JUDGE, name, place, str(address),
                            ",".join(map(str, words)), ",".join(map(str, widths)), *more)
     try:
         result = json.loads(text.strip().splitlines()[-1])
@@ -1390,6 +1391,10 @@ def compile_all(command, folder, files, memories, modelled, own):
     return alone
 
 
+IN_PARTS = ("\nIN PARTS: Lean's kernel checks the theorems of this proof at the same time, on up to {} cores (--cores). Our own code in judge.lean makes sure that each one is checked, "
+            "in place of Lean's own.")
+
+
 def judged(opts, folder, files, name, address, words, widths, callees, memories, modelled={}, **more):
     """The part of a check in which Lean runs. Each way through `check` comes here, also the one of joint.py: nothing else starts Lean on files of the author, so none can forget the seal.
     `more`: for `judge`."""
@@ -1398,6 +1403,8 @@ def judged(opts, folder, files, name, address, words, widths, callees, memories,
         raise SystemExit(f"NOT CHECKED: {found[0]} is a compiled file outside OpenDoor/. Remove it")
     command = Lean(*(asked(opts.lean.split(), given_dir) if opts.lean else lean_command(folder, files)), not opts.not_sealed, opts.most_minutes, opts.most_memory)
     print(OPEN if opts.not_sealed else CLOSED, flush=True)
+    if opts.cores > 1:
+        print(IN_PARTS.format(opts.cores), flush=True)
     with tempfile.TemporaryDirectory() as new:
         # Lean sees only this copy of the files that are checked. So nothing that an earlier run left behind counts, and DIR stays as it is.
         work, own = pathlib.Path(new).resolve() / "proof", pathlib.Path(new).resolve() / "alone"
@@ -1407,7 +1414,7 @@ def judged(opts, folder, files, name, address, words, widths, callees, memories,
             copy.write_bytes(file.read_bytes())
         imports_of = only_own(command, work, copies, tuple(modelled))
         alone = compile_all(command, work, copies, memories, modelled, own)
-        return judge(command, work, name, address, words, widths, callees, modelled=modelled, alone=alone, imports_of=imports_of, **more)
+        return judge(command, work, name, address, words, widths, callees, modelled=modelled, alone=alone, imports_of=imports_of, **more, cores=opts.cores)
 
 
 def main():
@@ -1436,6 +1443,7 @@ def main():
     parser.add_argument("--not-sealed", action="store_true", help="run the code in these files with all your rights; only for files that you trust")
     parser.add_argument("--most-minutes", type=int, default=60, metavar="N", help="in the seal, stop Lean after this time for one file; 60 if not given")
     parser.add_argument("--most-memory", type=int, default=12000, metavar="MB", help="in the seal, the memory that Lean can take for one file; 12000 if not given")
+    parser.add_argument("--cores", type=int, default=1, choices=range(1, 65), metavar="N", help="let Lean's kernel check the theorems of the proof at the same time, on up to N cores; 1 if not given. More cores can need more memory")
     opts = parser.parse_args()
     with tempfile.TemporaryDirectory() as new:
         return checked(opts, pathlib.Path(new).resolve())
@@ -1726,6 +1734,10 @@ def checked(opts, place):
             print(line if fn == name else line.replace("The code takes", f"The code of {fn} takes", 1))
     if unknown:
         print("\n".join(unknown))
+    if conditional or gone:                         # Else only compared code runs, and the statement says that it comes back.
+        compared = {fn: (at, ws) for fn, at, ws, *_ in [(name, address, words), *callees]}
+        for line in exceptions.lines(data, compared, {compared[fn][0] + 4 * i: other for (fn, i), other in ((k, v if isinstance(v, str) else v[0]) for k, v in gone.items()) if fn in compared}.get):
+            print(line)
     if chosen:
         print("\n".join(chosen))
     if opts.any_address:

@@ -519,7 +519,8 @@ def read(text):
             signs[name] = s[1][0] == "I"
             continue
         else:
-            stop(f"not an argument: ({body})\n  It looks like: (l : rwStruct Log @ x0), (c : roStruct Count @ l.full or null), (d : rwArray U64 @ l.buf length l.cap), (v : U64 @ x1)")
+            stop(f"not an argument: ({body})\n  It looks like: (l : rwStruct Log @ x0), (c : roStruct Count @ l.full or null), (d : rwArray U64 @ l.buf length l.cap), (v : U64 @ x1)"
+                 + ("\n  If the length is something else, such as a start plus a count, the joint claim may fit: see `.given` in docs/by-hand/joint-claim.md." if re.match(r"r[ow]Array .* length ", what) else ""))
         place = s[3]
         if "[" in place:
             if indexed:
@@ -642,6 +643,13 @@ def read(text):
         stop("`variables` together with `endAt` is not supported yet")
     all_things = {**things, **{t.name: t for t in variables_}} if variables_ else things
     requires = clean_requires(m[11], all_things, numbers) if m[11] else None
+    if constants and anywhere:
+        for feature, present in (("signed", signed), ("calls", calls), ("assumes", assumes),
+                                 ("position", position), ("variables", variables_)):
+            if present:
+                stop(f"`constants` with `anywhere` does not support `{feature}`")
+        if any(t.name == "base" for t in constants):
+            stop("constants: the name base is taken: with `anywhere` it is the load address. Choose another one, and say behind = what the program file calls it: constants other = base : ...")
     if constants and (assumes or position):
         stop("`constants` together with `assumes` or `position` is not supported yet")
     if any(t.fill for t in structs) and assumes:
@@ -652,7 +660,7 @@ def read(text):
         stop("`calls` and `assumes` in one function are not supported together yet")
     if variables_ and (signed or anywhere):
         stop(f"`variables` together with `{'signed' if signed else 'anywhere'}` is not supported yet")
-    if (signed or anywhere) and (assumes or constants):
+    if (signed and (assumes or constants)) or (anywhere and assumes):
         stop(f"`{'signed' if signed else 'anywhere'}` together with `assumes` or `constants` is not supported yet")
     if (signed or anywhere) and (written := [f"{s}.{f}" for s, f in position if things[s].writes]):
         stop(f"`{'signed' if signed else 'anywhere'}` together with `position` for a field that the function may write ({', '.join(written)}) is not supported yet: "
@@ -820,6 +828,7 @@ def compared(name, text, assumes=None):
             writer.uses_items = items
             return ""
         w.rows, w.jumps, w.amounts, w.locals = rows, jumps, amounts, local
+        w.masks = m.anywhere and m.constants and " &&& " in text.partition(THEN)[2]
         return w
 
     def writer(vector=False):
@@ -1072,6 +1081,7 @@ class Writer:
             ways.prepare(self)
         self.part_rules = {}
         ways_out = ways(self) if ways else None
+        rules_start = len(self.out)
         mv.emit_objects(self) if mv else self.objects()
         mv.emit_call(self) if mv else self.call()
         for t in self.all:
@@ -1098,6 +1108,13 @@ class Writer:
         more += [SIGNED_LOCAL] if ways and m.signed and getattr(ways, 'locals', False) else []
         more += [SIGNED_ANYWHERE] if ways and m.calls and m.anywhere else []
         more += [TABLES] if m.constants else []
+        if m.constants and m.anywhere:
+            more.append("CertiFFI.Card.Entry.CallSafety.AnywhereConstants")
+            if ways and (" &&& " in ways_out or getattr(ways, "masks", False)):
+                more.append("CertiFFI.Card.Entry.CallSafety.MemoryMasks")
+            # Only the proof rules depend on the runtime location of the tables.
+            # Keep the model, preconditions and the entire claim above them untouched.
+            self.out[rules_start:] = [self.at_base(line) for line in self.out[rules_start:]]
         more += [TABLE_CALLS] if (m.constants and m.calls) else []
         more += [mv.VARS] if mv else []
         more += [AMOUNTS] if needs_amounts(m) or getattr(ways, "amounts", False) else []
@@ -1261,8 +1278,10 @@ class Writer:
             self.list = "[" + ", ".join(f"{c}_" for c in m.assumes) + "]"
             self.statement = f"WorksWith {self.list} 0 [] code [{reaches}] blocks arrays [] [] true 18 ({answer}) [] allowed (fun _ _ _ => {m.stack}) none (value model)"
         if m.constants:
-            self.statement = (f"WorksWith [] 0#64 [{', '.join(t.name + '_' for t in m.constants)}] code [{reaches}] blocks arrays [] [] false 18 ({answer}) [] allowed "
-                              f"(fun _ _ _ => {m.stack}) none (value model)")
+            base = "base" if m.anywhere else "0#64"
+            work = f"WorksWith [] {base} [{', '.join(t.name + '_' for t in m.constants)}]"
+            self.statement = (f"Claim.Anywhere fun base => {work} (code base) " if m.anywhere else f"{work} code ") + (
+                f"[{reaches}] blocks arrays [] [] false 18 ({answer}) [] allowed (fun _ _ _ => {m.stack}) none (value model)")
         self.put("/-- **The statement.** `model` gets the memory and the numbers" + (f" {', '.join(n for n, *_ in m.numbers)}" if m.numbers else "") + " and gives " +
                  " and ".join(x for x in ("the result" if ret else "", "the memory afterwards" if gives else "") if x) + ". -/",
                  f"def Claim (model : {self.model}) : Prop :=",
@@ -1306,6 +1325,14 @@ class Writer:
     def back(self, t, f, x):
         a = self.m.position.get((t.name, f))
         return f"({x} - {a}0).toNat / {self.thing(a).size}" if a else x
+
+    @staticmethod
+    def at_base(line):
+        """Thread the load address through the object lists and their predicates in sections 3–6."""
+        names = r"(objects|fillObjects|touched|Here|FillHere|Call)"
+        line = re.sub(rf"^(def|abbrev|structure) {names} \(", r"\1 \2 (base : BitVec 64) (", line)
+        line = re.sub(rf"\b{names} (?=s\b|E s\b)", r"\1 base ", line)
+        return line.replace("constantObj 0 ", "constantObj base ").replace("constantAreas 0 tables", "constantAreas base tables").replace("FileData s 0 tables", "FileData s base tables")
 
     def objects(self):
         m = self.m
@@ -1372,6 +1399,8 @@ class Writer:
             self.put(f"  room : StackGiven {m.stack} E s")
         if m.constants:
             self.put("  /-- The bytes of the program file stand in memory. -/", "  file : FileData s 0 tables")
+        if m.constants and m.anywhere:
+            self.put("variable {base : BitVec 64}")
         self.put("variable {E : Env} {s : State} {m0 m : Mem} {V : Bytes}")
         if memory_until.present(m.arrays):
             self.put(memory_until.FACTS)
@@ -1781,13 +1810,19 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
         k = len(self.m.structs) + len(self.m.arrays) + 1 + i
         fimp = f" {self.fill_implicit()}" if self.fills else ""
         now_t = self.here()
+        param, base, arg, alignment = "", "0", "", "(by decide +kernel)"
+        page = ""
+        if self.m.anywhere:
+            param, base, arg = "(base : BitVec 64) ", "base", "base "
+            page = "(page' : base.toNat % 4096 = 0) (low' : base.toNat < 2^54) "       # no table can have a name with a prime
+            alignment = "(Constant.start_mod page' low' (by decide +kernel) (by decide) (by decide +kernel))"
         self.put("", f"/-! ### `{t.name}`, in the program file: loads. The question about the program is `i < {t.count}`. -/",
                  f"/-- The address of entry `i`. -/",
-                 f"abbrev {t.name}At (i : Nat) : BitVec 64 := entryAt 0 {t.name}_ {t.size} i",
-                 f"theorem load_{t.name} (call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = {t.name}At i) (hi : i < {t.count}) :",
+                 f"abbrev {t.name}At {param}(i : Nat) : BitVec 64 := entryAt {base} {t.name}_ {t.size} i",
+                 f"theorem load_{t.name} {page}(call : Call E s m0){fimp} (now : {now_t}) {{p : BitVec 64}} {{i : Nat}} (at_ : p = {t.name}At {arg}i) (hi : i < {t.count}) :",
                  f"    SpanAt (InAreas (touched s m0)) p {t.size} {t.size} ∧ ReadOK s V p {t.size} ({t.name} i) :=",
                  f"  now.loadConstant (c := {t.name}_) call.file (List.mem_of_getElem? (i := {i}) rfl) (List.mem_of_getElem? (i := {k}) rfl) (n := {t.count})",
-                 "    (by decide +kernel) (by decide +kernel) at_ hi")
+                 f"    (by decide +kernel) {alignment} at_ hi")
 
     def array_steps(self, t):
         n, k, z = t.name, self.at[t.name], t.size
@@ -2144,14 +2179,18 @@ theorem load_{tab}_selected (call : Call E s m0) (now : Here s m0 m V)
                  f"  constructor <;> funext x ys <;> simp only [{', '.join(['value', 'allowed', 'view', 'back', *(a + 'Start' for a in self.starts), *(f'a{r}_{b}' for r, b in used)])}]")
 
 
+def table_options(tables):
+    """The --constant arguments that listing needs for PC-relative addresses."""
+    return [f"{t.name}={t.source:#x}:{t.size * t.count}" if isinstance(t.source, int) else t.source for t in tables]
+
+
 def from_file(elf, function, constants_, calls=()):
     """{name: (address, bytes)}: the constants of the description, read from the program file with the reader of `check`."""
     if not constants_:
         return {}
-    from tools.open_door import check, constants, shifted
+    from tools.open_door import check, constants, listing, shifted
     data = elf.read_bytes()
-    if shifted.movable(data):
-        stop("`constants` is not supported yet for a file that Linux loads at any address")
+
     try:
         file, wanted = constants.opened(data), []
         for t in constants_:
@@ -2159,7 +2198,11 @@ def from_file(elf, function, constants_, calls=()):
             if size != t.size * t.count:
                 stop(f"{t.name} has {size} bytes in the program file, and {t.count} entries of {t.size} bytes are {t.size * t.count}")
             wanted.append((t.name, at, size))
-        codes = [(f, *check.function(data, f)) for f in (function, *calls)]
+        if shifted.movable(data):
+            _, pc, words, _ = listing.read(elf, function, table_options(constants_))
+            codes = [(function, pc, words)]
+        else:
+            codes = [(f, *check.function(data, f)) for f in (function, *calls)]
         return {c.name: (c.at, tuple(c.raw)) for c in constants.read(data, wanted, [(f, a, len(w)) for f, a, w in codes])}
     except ValueError as why:
         stop(f"constants: {why}")
@@ -2213,7 +2256,8 @@ def example(opts, source, description, vector=False):
     if not writer.m.assumes:
         from tools.open_door import memory_ways
         order, _, gone = paths.reached(opts.elf, opts.function, writer.m.calls, opts.never) if writer.m.calls or opts.never else ([], {}, {})
-        image = memory_ways._load_fns(opts.elf, [*order, opts.function], vectors.decode if vector else None, frozenset(a for _, a in gone.values()) if opts.never else frozenset())
+        image = memory_ways._load_fns(opts.elf, [*order, opts.function], vectors.decode if vector else None, frozenset(a for _, a in gone.values()) if opts.never else frozenset(),
+                                      tables=table_options(description.constants) if description.anywhere else ())
         fn = image[opts.function]
     target = opts.out / "OpenDoor" / opts.function / "Example.lean"
     if slot := writer.m.indexed:
@@ -2227,7 +2271,7 @@ def example(opts, source, description, vector=False):
         # `check` asks that the conditions can hold for some slot, so the choice stands inside the statement.
         text = text.replace("theorem Example.can_hold : ¬ ∀ (plan", "theorem Example.can_hold : ¬ ∀ [Selection] (plan", 1)
     target.write_text(text, encoding="utf-8")
-    if writer.m.assumes or writer.m.constants or writer.m.variables:
+    if writer.m.assumes or (writer.m.constants and not writer.m.anywhere) or writer.m.variables:
         print(f"wrote {target}\nIt holds `result`, the certificate, and expects your `model` and `theorem works : {writer.statement}` in Proof.lean, in the namespace OpenDoor.{opts.function}.")
         return
     param = " [Selection]" if slot else ""
@@ -2326,10 +2370,15 @@ def main():
         description.calls[:] = calls
         from tools.open_door import memory_ways, shifted
         movable = shifted.movable(data)
+        tables = table_options(description.constants) if movable else []
+        if description.constants and (movable != description.anywhere):
+            stop("this file has no fixed address: write `anywhere` behind the tables" if movable else "this file has fixed addresses: take `anywhere` away behind the tables")
+        if tables and opts.any_address:
+            stop("a table with `anywhere` can't be used together with --any-address")
         memory_ways.never_alone(opts.never, description.assumes, movable)
         named_in_file(data, description, opts.function)
         try:
-            report, _ = listing.describe(opts.elf, opts.function, selected=calls)
+            report, _ = listing.describe(opts.elf, opts.function, asked=tables, selected=calls)
             if memory_until.present(description.arrays):
                 memory_until.instructions(report, stop)
             for fn in calls:
@@ -2347,7 +2396,13 @@ def main():
             print(line)
         spans = calls if any(isinstance(c, naming.Span) for c in calls) else None
         no_vectors(opts.elf, calls, spans)
-        vector = bool(uses_vectors(opts.elf, opts.function, spans))
+        if tables:
+            rows, _ = listing.rows_of(opts.function, listing.read(opts.elf, opts.function, tables)[2])
+            if any(listing.is_vector(row) for row in rows):
+                stop("`constants` with `anywhere` can't be used in a function that uses vector registers yet")
+            vector = False
+        else:
+            vector = bool(uses_vectors(opts.elf, opts.function, spans))
     else:
         if opts.callee:
             parser.error("--callee needs --elf")
@@ -2360,7 +2415,7 @@ def main():
         return
     ways = None
     if opts.elf and not opts.assumed:
-        opts.cut, more_cuts = cut_long.ask(opts.function, listing.read(opts.elf, opts.function, selected=calls)[2], opts.cut, opts.only_my_cuts)
+        opts.cut, more_cuts = cut_long.ask(opts.function, listing.read(opts.elf, opts.function, tables, selected=calls)[2], opts.cut, opts.only_my_cuts)
         if more_cuts:
             print(more_cuts)
     if description.variables:
@@ -2383,7 +2438,7 @@ def main():
         ways = memory_vectors.maker(opts.elf, opts.function, opts.cut)
     elif opts.elf:
         from tools.open_door import memory_ways
-        ways = memory_ways.maker(opts.elf, opts.function, opts.cut, opts.out, description.calls, description.assumes, signed=description.signed, anywhere=description.anywhere, never=opts.never)
+        ways = memory_ways.maker(opts.elf, opts.function, opts.cut, opts.out, description.calls, description.assumes, signed=description.signed, anywhere=description.anywhere, never=opts.never, tables=tables)
     try:
         writer = Writer(opts.function, description, source, opts.rules)
         writer.vector = opts.elf is not None and vector
@@ -2415,7 +2470,7 @@ def main():
     if description.indexed:
         print(f"wrote {target}\nProve it for every slot:\n  theorem result [Selection] : {writer.statement} := ...")
         return
-    if description.constants:
+    if description.constants and not description.anywhere:
         asked = " ".join(f"--constant {t.name if t.source == t.name else f'{t.name}={writer.bytes[t.name][0]:#x}:{t.size * t.count}'}" for t in description.constants)
         callees = "".join(" " + naming.option("--callee", c) for c in description.calls)
         print(f"wrote {target}\nIt holds the statement `Claim` and rules for its proof. The statement itself is not proved yet.\n"

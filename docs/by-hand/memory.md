@@ -42,6 +42,8 @@ memory (l : roStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) (v : U64 @
 | `requires m.l.cap ≠ 0#32` at the very end | one more condition on the call, in the words of the model |
 | `(self : U64 @ x0)` beside `(l : … @ x0)` | the address itself as a number, if the function stores it or gives it back |
 
+**The length is none of these,** for example a start plus a count? Use [the joint claim](joint-claim.md) with `.given` as the length, as in the example [swap_at](examples/swap_at). The statement then holds for an array of any length, and you say in `allowed` which elements must exist. This works for arrays that the function reads or changes, not for an `outArray`. Don't leave out calls that were asked for only because their length can't be written here.
+
 In `requires` you may use only `m` with its parts (`m.l.cap`, `m.d.length`), a number that is an argument, by its name (`0 ≤ n.toInt` for `(n : I32 @ x2)`), `toNat` and `toInt`, for an argument with
 `or null` also `isSome` and `isNone`, numbers such as `5`, `0x10` and `0#32`, `∀` and `∃` with a type or a bound
 (`∀ i < m.l.cap, …`), the signs `∧ ∨ ¬ → ↔ = ≠ < > ≤ ≥ + - * / %` and round brackets. Conditions on single
@@ -195,8 +197,8 @@ memory (c : rwStruct Meter @ x0) (v : U64 @ x1) returns U64 @ x0
 If a word is missing, or stands there without need, the command says so. A `requires` comes behind both. In your proof nothing changes: neither the ways nor the model mention the signing or the load address. Give each called function to `paths` and `check` with `--callee`. Read [any-address.md](any-address.md) too, and name in your letter [the two conditions](../MATRIX.md#branch-protection) that signing adds.
 
 **Refused for now:**
-- with either word: `assumes`, `constants`, a field with `position` that the function may write, and a called function that calls others itself or reads a table,
-- with `signed`: `outStruct`, `outArray` and `or null`, also in a called function; an array whose length is an argument of 32 bits, an argument or a field with a sign, or a multiple of an argument; a value of less than 64 bits on the function's own stack; and a loop in a function that signs but has no stack of its own. Give an argument that is a length as `U64`, if the function reads all 64 bits.
+- with either word: `assumes`, a field with `position` that the function may write, and a called function that calls others itself or reads a table,
+- with `signed`: `constants`, `outStruct`, `outArray` and `or null`, also in a called function; an array whose length is an argument of 32 bits, an argument or a field with a sign, or a multiple of an argument; a value of less than 64 bits on the function's own stack; and a loop in a function that signs but has no stack of its own. Give an argument that is a length as `U64`, if the function reads all 64 bits.
 
 ## A table of the program file
 
@@ -213,7 +215,11 @@ memory (box : rwStruct Meter @ x0) (n : U32 @ x1) returns U32 @ x0 constants pri
 
 **If the function calls others,** name in its description every table that it or a called function reads, each once, also a table that only a called function reads: `… stack 32 calls price_of constants price : U16 length 4`. The order may differ from that in the called function. `check` needs all tables and all called functions: `--callee price_of --constant price`.
 
-`memory` refuses `constants` together with `assumes` or `position`, and in a file that Linux loads at any address. If the function itself jumps to another one at its end, neither it nor a function behind `calls` may have `constants`. It also refuses two tables that share bytes, a table whose address is no multiple of the entry size, entries that the code reads with another size, two at once (`ldp`) or with a sign (`ldrsw`, `ldrsh`, `ldrsb`), and a table whose address is a value or stands in a comparison. All tables together may have at most 16,384 bytes.
+`memory` refuses `constants` together with `assumes` or `position`. If the function itself jumps to another one at its end, neither it nor a function behind `calls` may have `constants`. It also refuses two tables that share bytes, a table whose address is no multiple of the entry size, entries that the code reads with another size, two at once (`ldp`) or with a sign (`ldrsw`, `ldrsh`, `ldrsb`), and a table whose address is a value or stands in a comparison. gcc often reaches two `static` tables of one source file through one address. `memory` reads that, except for a table of bytes that lies behind a table with wider entries: then it says that the memory line names nothing at this address. If you compile the file yourself, `-fno-section-anchors` gives each table its own address. All tables together may have at most 16,384 bytes.
+
+**In a file that Linux loads at any address** write `anywhere` behind the tables, once: `memory (x : U32 @ x0) returns U32 @ x0 constants hextab : U8 length 16 anywhere`. Give `listing`, `paths` and `check` each table with `--constant`. There `memory` also refuses `signed`, `calls`, `variables`, vector registers and `--any-address` together with a table.
+
+**An index with a mask.** For `table[x & 15]` a way asks for `(x &&& 15#64).toNat < 16`. `masked_lt x _ 4 rfl` proves it; 4 says how many bits of the mask are 1. If the way shows the value in a wider register, take `maskedWidth_lt`. These theorems turn such an index into ordinary arithmetic: `masked` (`% 2^k`), `shifted` (`/ 2^s % 2^k`), `rotLow` (the same behind a rotation, if the field lies in one piece) and `lowInput` (an argument of 32 bits in a register of 64). They stand in `CertiFFI.Card.Entry.CallSafety.Lift`, module `CertiFFI.Card.Entry.CallSafety.MemoryMasks`. `Memory.lean` imports the module if the function reads a table at any address through a mask; otherwise import it in `Proof.lean`.
 
 ## Variables of the program
 
@@ -327,6 +333,26 @@ Use `theorem result [Selection]` and `prove_at fun c ix => …`. Give `ix` to th
 
 - **`List.set` past the end does nothing, without a word**, and `m.d[i]?.getD 0` gives 0 there. The ways ask you whether the *function* stays inside. For each index in the *model's own* text ask yourself whether it is `< length`, and say in the letter what happens if not.
 - **If the function stores a position,** `Memory.lean` has a second statement, `Within`. The claim alone counts positions modulo 2^64, so it would also accept one that is 2^61 elements too far. Prove `theorem position : Within model := within fun call => …` beside `result`. `check` refuses the proof without it. Write both for the same model, and the printed statement as it is: `check` refuses any other one here. One more condition on the call goes into the description, with `requires`.
+
+## The same function by hand and with `memory`
+
+Four functions are proved twice in the examples. Start with the short form.
+
+| Function | By hand | With `memory` | Lines of `Proof.lean`: by hand, with `memory` |
+|---|---|---|---|
+| `touch`: two structs, a pointer that may be NULL | [touch](examples/touch) | [short/touch](examples/short/touch) | 196, 17 |
+| `sum`: a loop over an array | [sum](examples/sum) | [short/sum](examples/short/sum) | 214, 30 |
+| `pick`: a table in the program file | [pick](examples/pick) | [short/pick](examples/short/pick) | 177, 10 |
+| `hexdigit`: a table in a file that Linux loads at any address | [hexdigit](examples/hexdigit) | [short/hexdigit](examples/short/hexdigit) | 116, 19 |
+
+The lines are counted without comments and empty lines. The description adds one to three. The command writes `Memory.lean` and `Example.lean`.
+
+Both forms ask the same of the caller. **The short form doesn't promise two things that the long one does:**
+
+- **The number of instructions.** By hand, the theorem for `touch` says 6 or 9, for `sum` 4 or 4n + 7, for `pick` and `hexdigit` 5. The short theorem says only that there is a run to the return address.
+- **All the registers that stay as they were.** The short theorem says it of x18 to x30 and the stack pointer. By hand it holds from x3 on for `touch`, from x4 on for `sum`, and from x2 on for `pick` and `hexdigit`. A caller compiled from C expects nothing of x1 to x17. A caller written in assembly may.
+
+Write the long form if the person needs one of the two, and say in the letter of the short one what is missing. Lean has not compared the two models of a function with each other.
 
 ## What to tell the person, besides chapter 11
 

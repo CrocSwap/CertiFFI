@@ -112,10 +112,134 @@ def askKernel (env : Kernel.Environment) (name : Name) (type value : Expr) (why 
     | some what => noAnswer what s!"at the question {name}"
     | none => fail why
 
-/-- Sends all constants of the author through the new kernel. Lean tells only in words why that failed. The kernel gave up if the LAST LINE is one of its own sentences for that,
+/-- What the walk of `replayInParts` has done so far. `skipped`: theorems that the library has already. `parts`: the checks that have been started; each gives back the name of its theorem. -/
+structure InParts where
+  env : Kernel.Environment
+  remaining : NameSet
+  pending : NameSet := {}
+  constructors : NameSet := {}
+  recursors : NameSet := {}
+  skipped : NameSet := {}
+  parts : Array (Task (Except IO.Error Name)) := #[]
+
+/-- What all parts share: the author's constants, the reason of the first failure, and the sign that stops the kernel in all of them. -/
+structure Shared where
+  new : Std.HashMap Name ConstantInfo
+  first : IO.Promise IO.Error
+  stop : IO.CancelToken
+
+abbrev InPartsM := ReaderT Shared <| StateRefT InParts IO
+
+/-- After any failure: stops all parts and names the reason. It is the one that came first: every later one may be only a check that was stopped. -/
+def Shared.fail {α : Type} (shared : Shared) (e : IO.Error) : IO α := do
+  shared.stop.set
+  if ← IO.hasFinished shared.first.result? then
+    if let some first := shared.first.result?.get then throw first
+  throw e
+
+/-- The kernel's answer to one declaration, with the words that `replay` has for a no. -/
+def askedInPart (shared : Shared) (env : Kernel.Environment) (name : Name) (d : Declaration) : IO Kernel.Environment := do
+  match env.addDeclCore 0 0 d (some shared.stop) with
+  | .ok more => return more
+  | .error e => fail s!"while replaying declaration '{name}':\n{← (e.toMessageData {}).toString}"
+
+def addNow (name : Name) (d : Declaration) : InPartsM Unit := do
+  let env ← askedInPart (← read) (← get).env name d
+  modify fun s => { s with env }
+
+/-- The kernel looks at the statement now. It checks the proof in a part of its own, with the environment as it is now: nothing that comes later can help the theorem, and it can't help itself.
+Then the theorem goes into the environment, its proof not yet checked. -/
+def addTheorem (info : TheoremVal) : InPartsM Unit := do
+  let shared ← read
+  let env := (← get).env
+  -- As in `replay`: what the library has already, word for word.
+  if let some (.thmInfo info') := env.find? info.name then
+    if info.name == info'.name && info.type == info'.type && info.levelParams == info'.levelParams && info.all == info'.all then
+      modify fun s => { s with skipped := s.skipped.insert info.name }
+      return
+  discard <| askedInPart shared env info.name (.axiomDecl { name := info.name, levelParams := info.levelParams, type := info.type, isUnsafe := false })
+  let part ← IO.asTask do
+    try
+      discard <| askedInPart shared env info.name (.thmDecl info)
+      return info.name
+    catch e =>
+      -- First the reason, then the sign. So a part that was stopped is never the reason.
+      shared.first.resolve e
+      shared.stop.set
+      throw e
+  match env.addDeclWithoutChecking (.thmDecl info) with
+  | .ok env => modify fun s => { s with env, parts := s.parts.push part }
+  | .error e => fail s!"while replaying declaration '{info.name}':\n{← (e.toMessageData {}).toString}"
+
+mutual
+/-- `replayConstant` of Lean's `replay`, with `addTheorem` for a theorem. -/
+partial def walkConstant (name : Name) : InPartsM Unit := do
+  unless (← get).remaining.contains name do return
+  modify fun s => { s with remaining := s.remaining.erase name, pending := s.pending.insert name }
+  let new := (← read).new
+  let known (n : Name) : InPartsM ConstantInfo := match new[n]? with
+    | some ci => return ci
+    | none => fail s!"while replaying declaration '{name}':\n{n} is missing"
+  let ci ← known name
+  walkConstants ci.getUsedConstantsAsSet
+  -- An inductive type of the same block may have taken care of it.
+  unless (← get).pending.contains name do return
+  match ci with
+  | .defnInfo info => addNow name (.defnDecl info)
+  | .thmInfo info => addTheorem info
+  | .axiomInfo info => addNow name (.axiomDecl info)
+  | .opaqueInfo info => addNow name (.opaqueDecl info)
+  | .inductInfo info =>
+    for n in info.all do modify fun s => { s with remaining := s.remaining.erase n, pending := s.pending.erase n }
+    let types ← info.all.mapM fun n => do
+      let .inductInfo one ← known n | fail s!"while replaying declaration '{name}':\n{n} is no inductive type"
+      return (one, ← one.ctors.mapM known)
+    for (_, ctors) in types do
+      for ctor in ctors do walkConstants ctor.getUsedConstantsAsSet
+    addNow name (.inductDecl info.levelParams info.numParams
+      (types.map fun (one, ctors) => { name := one.name, type := one.type, ctors := ctors.map fun c => { name := c.name, type := c.type } }) false)
+  | .ctorInfo info => modify fun s => { s with constructors := s.constructors.insert info.name }
+  | .recInfo info => modify fun s => { s with recursors := s.recursors.insert info.name }
+  | .quotInfo _ =>
+    walkConstant `Eq
+    addNow name .quotDecl
+  modify fun s => { s with pending := s.pending.erase name }
+
+partial def walkConstants (names : NameSet) : InPartsM Unit := do
+  for n in names do walkConstant n
+end
+
+/-- `env.replay new`, but the kernel checks the proofs of the theorems in parts, on as many cores as Lean may use (`-j`). The order and the environment for each question are the same as there.
+A yes waits for every part, and `new` itself says which theorems must have one. After the first no, nobody waits for the others. -/
+def replayInParts (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) : IO Kernel.Environment := do
+  let shared : Shared := { new, first := ← IO.Promise.new, stop := ← IO.CancelToken.new }
+  let mut remaining : NameSet := {}
+  for (n, ci) in new.toList do
+    unless ci.isUnsafe || ci.isPartial do remaining := remaining.insert n
+  let (_, s) ← try ((for n in remaining do walkConstant n : InPartsM Unit).run shared).run { env, remaining } catch e => shared.fail e
+  let all ← IO.mapTasks (fun answers => answers.mapM IO.ofExcept) s.parts.toList
+  let failure : Task (Option IO.Error) := all.map fun | .ok _ => none | .error e => some e
+  if let some e ← IO.waitAny [shared.first.result?, failure] then shared.fail e
+  let checked ← match all.get with
+    | .ok names => pure (names.foldl (·.insert ·) ({} : NameSet))
+    | .error e => shared.fail e
+  for (n, ci) in new.toList do
+    if ci matches .thmInfo _ then
+      unless checked.contains n || s.skipped.contains n do fail s!"while replaying declaration '{n}':\nnobody has checked its proof"
+  for n in s.constructors do
+    match s.env.find? n, new[n]? with
+    | some (.ctorInfo a), some (.ctorInfo b) => unless a == b do fail s!"Invalid constructor {n}"
+    | _, _ => fail s!"No such constructor {n}"
+  for n in s.recursors do
+    match s.env.find? n, new[n]? with
+    | some (.recInfo a), some (.recInfo b) => unless a == b do fail s!"Invalid recursor {n}"
+    | _, _ => fail s!"No such recursor {n}"
+  return s.env
+
+/-- Sends all constants of the author through the new kernel, `inParts` only if check.py was asked for it. Lean tells only in words why that failed. The kernel gave up if the LAST LINE is one of its own sentences for that,
 whole and alone: names and terms of the author can stand before it. The line in front of it names the declaration. Every other failure is passed on as it is. -/
-def checkAgain (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) : IO Kernel.Environment := do
-  try env.replay new
+def checkAgain (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (inParts : Bool := false) : IO Kernel.Environment := do
+  try if inParts then replayInParts env new else env.replay new
   catch e =>
     let last :: before := (e.toString.splitOn "\n").reverse | throw e
     for stop in [Kernel.Exception.excessiveMemory, .deterministicTimeout, .deepRecursion, .interrupted] do
@@ -1434,7 +1558,7 @@ def classesIn (new : Std.HashMap Name ConstantInfo) : NameSet := Id.run do
 /-- The library, the library with every constant of the author sent through a new kernel, and these constants. `dir` holds the text and the list of imports.
 `refusal`: the words for a module that imports another one than `mods` and the library. `alone`: the descriptions that check.py has compiled alone. Last: the functions
 whose description declares `Within`. The text can't say this: if `Within` is missing there, that must not mean that nobody has to prove it. -/
-unsafe def load (dir : System.FilePath) (mods : List Name) (refusal : Name → Name → String) (alone : List (String × String × System.FilePath) := []) :
+unsafe def load (dir : System.FilePath) (mods : List Name) (refusal : Name → Name → String) (alone : List (String × String × System.FilePath) := []) (inParts : Bool := false) :
     IO (Environment × Kernel.Environment × Std.HashMap Name ConstantInfo × List Name) := do
   let mut imports : Array Import := #[{ module := `CertiFFI.Card.Entry.CallSafety.Claim }, { module := `CertiFFI.Card.Entry.CallSafety.LayoutPlan }]
   let given ← importsIn (dir / "imports")
@@ -1457,7 +1581,7 @@ unsafe def load (dir : System.FilePath) (mods : List Name) (refusal : Name → N
     sameDescription wanted new fn part
     let ns := `OpenDoor ++ .mkSimple fn
     if part == "Memory" && wanted.contains (ns ++ `Within) then stated := ns :: stated
-  let replayed ← checkAgain library.toKernelEnv new
+  let replayed ← checkAgain library.toKernelEnv new inParts
   -- `ownMeanings` and `shown` must know the classes of the author, too. Nothing else of theirs gets into this environment.
   let known := (classesIn new).foldl (fun env c => classExtension.addEntry env { name := c, outParams := #[], outLevelParams := #[] }) library
   return (known, replayed, new, stated)
@@ -2710,28 +2834,29 @@ def handedShown (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo)
 
 /-- THE EXAMPLE FOR NEW MEMORY, and for a function that moves a block (`movers`; `Header.ExampleMoves` in JointClaimMoves.lean, and `both_moves` there says what follows from it). The certificate's own example would hold, too, with an allocator that always answers NULL, or if the function never came to it. So for malloc and calloc the author proves one theorem more, `Header.ExampleGives` in JointClaimGives.lean, and for realloc `Header.ExampleMoves`:
 in one call that meets all conditions the function comes to its call of the allocator, and there a block of the size asked for fits. THE STATEMENT IS WRITTEN HERE, out of the parts of the certificate, so it can't speak of another header, another condition, another function or another load address: `load` is the certificate's own word.
-`at_`: the position in `assumed`. `claim`: `Header.ExampleMoves` and `Header.ExampleTold` have the same arguments. -/
+`at_`: the position in `assumed`. `claim`: `Header.ExampleMoves` and `Header.ExampleTold` have the same arguments, and so has `Header.ExampleGivesBeside`, which stands in for `ExampleGives` if the loader fills a place at a first call (`late` in `gaveNew`). -/
 def givesStatement (part : Name → Expr) (at_ : Nat) (claim : Name := jointNs ++ `Header.ExampleGives) : Expr :=
   let body := mkAppN (mkConst claim) #[part `H, mkRawNatLit at_, .app (part `models) (.bvar 0), part `allowed, part `stack, part `handed, part `load]
   mkApp2 (mkConst ``Exists [1]) (part `Choice) (.lam `c (part `Choice) body .default)
-def gaveNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (givers : List (String × Nat)) (ends : List String) (movers : List String) (known : NameSet) : IO NameSet := do
+def gaveNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (givers : List (String × Nat)) (ends : List String) (movers : List String) (late : Bool) (known : NameSet) : IO NameSet := do
   let mut known := known
   for (who, at_) in givers do
     let moves := movers.contains who
     let n := ns ++ `Example ++ .mkSimple (gaveName who at_ moves)
-    let claim := jointNs ++ (if moves then `Header.ExampleMoves else `Header.ExampleGives)
+    let last := if moves then `Header.ExampleMoves else if late then `Header.ExampleGivesBeside else `Header.ExampleGives
+    let claim := jointNs ++ last
     if moves then
       for needed in [claim, jointNs ++ `both_moves] do
         unless (env.find? needed).isSome && !new.contains needed do
           fail s!"the statement assumes that {who} can make a block larger or smaller, and nothing shows that a call comes there with a block. Import CertiFFI.Card.Entry.CallSafety.JointClaimMoves in Example.lean and prove {n}, see `Header.ExampleMoves` there"
     unless (env.find? claim).isSome && !new.contains claim do
-      fail s!"the statement assumes that {who} can hand out a new block, and nothing shows that a call comes there. Import CertiFFI.Card.Entry.CallSafety.JointClaimGives in Example.lean and prove {n}, see `Header.ExampleGives` there"
+      fail s!"the statement assumes that {who} can hand out a new block, and nothing shows that a call comes there. Import CertiFFI.Card.Entry.CallSafety.JointClaimGives in Example.lean and prove {n}, see `{last}` there"
     let want := givesStatement part at_ claim
     let text ← pasted full want
     let some (.thmInfo v) := (if new.contains n then env.find? n else none)
       | if moves then fail s!"{n} is missing, or it is not a theorem. The certificate would hold, too, if {who} always answered NULL, if the function never called it, or if it called it only with NULL as the block. Show one call in which it passes a real block and in which a block of the new size fits. The old block may come from the caller or from a call before. Add this to Example.lean:\n  theorem Example.{gaveName who at_ moves} : {text} := ..."
         fail s!"{n} is missing, or it is not a theorem. The certificate would hold, too, if {who} always {if ends.contains who then "ended the program" else "answered NULL"} or if the function never called it. Show that a new block is possible. In that call only functions without system calls may have come back before, so this check can't take a function that always calls another one with system calls first, for example another allocator. Add this to Example.lean:\n  theorem Example.{gaveName who at_} : {text} := ..."
-    unless sameType env v.type want do fail s!"{n} must have this type, with the header, the conditions, the stack and the blocks of the certificate, and {who} at position {at_} of `assumed`: {text}"
+    unless sameType env v.type want do fail s!"{n} must have this type, with the header, the conditions, the stack and the blocks of the certificate, and {who} at position {at_} of `assumed`: {text}{if late && !moves then "\nThis file is not linked with -z now, so the theorem must speak of `slots`, too: the new block must not hold a byte of a place that the loader fills. `Header.ExampleGives` says nothing of that. Use `Header.ExampleGivesBeside`: see docs/by-hand/joint-claim.md." else ""}"
     let (seen, axioms) ← below env [n] known
     let extra := axioms.filter fun a => !standard.contains a
     unless extra.isEmpty do fail s!"axioms beyond the standard ones in {n}: {extra.toList}"
@@ -3242,12 +3367,19 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   for place in slots do
     unless late.contains place do
       fail s!"{here "slots"} names {hexadecimal place}. No assumed function that the compared code calls has a slot there that the loader fills at the first call. {if late.isEmpty then "This code has no such slot: leave `slots` out" else s!"Such slots are at {late.map hexadecimal}"}"
-  -- CT2 m2771 (c): the four facts about new blocks are proved only without slots. A user should read why.
+  -- The facts about an answer with a new block are proved with slots for `.gives` only, and the answer names malloc and calloc alone. So an allocator that is not the C library is refused here, too (CT2 m2787).
   unless late.isEmpty do
-    let kind := jointNs ++ `Assumption
-    let handsOut := mkApp3 (mkConst ``List.any [.zero]) (mkConst kind) (header `assumed) (.lam `a (mkConst kind) (.app (mkConst (jointNs ++ `Outside.handsOutAny)) (.app (mkConst (kind ++ `outside)) (.bvar 0))) .default)
-    unless sameType env handsOut (mkConst ``Bool.false) do
-      fail s!"this file is not linked with -z now, and {here "assumed"} names a function that hands out or moves blocks of memory, such as malloc or realloc. The two are not supported together yet. Link the file with -z now"
+    for entry in ← listOf env (here "assumed") (header `assumed) do
+      let kind ← headOf env s!"`outside` in {here "assumed"}" (.app (mkConst (jointNs ++ `Assumption ++ `outside)) entry)
+      if kind.isAppOfArity (jointNs ++ `Outside.system) 1 then
+        let blocks ← headOf env s!"`outside` in {here "assumed"}" kind.appArg!
+        let says ← headOf env s!"`says` in {here "assumed"}" (.app (mkConst (jointNs ++ `Assumption ++ `says)) entry)
+        let ofC ← if says.isAppOfArity (jointNs ++ `Says.library) 1 then do
+            let name ← headOf env s!"`says` in {here "assumed"}" says.appArg!
+            pure (name.isConstOf (jointNs ++ `Known.malloc) || name.isConstOf (jointNs ++ `Known.calloc))
+          else pure false
+        if [`moves, `told].any (fun n => blocks.getAppFn.isConstOf (jointNs ++ `Blocks ++ n)) || (blocks.getAppFn.isConstOf (jointNs ++ `Blocks.gives) && !ofC) then
+          fail s!"this file is not linked with -z now, and {here "assumed"} names a function that hands out or moves blocks of memory and is neither malloc nor calloc of the C library. The two are not supported together yet. Link the file with -z now"
   for far in facts.far do
     if let some place := far.late then
       unless slots.contains place do
@@ -3771,7 +3903,7 @@ def judgeJoint (library full : Environment) (env : Kernel.Environment) (new : St
 
 unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words widths : List Nat)
     (callees : List Callee) (library' : List Assumption := []) (followed : List Followed := []) (moved : Bool := false) (constants : List Bytes := []) (described : List Described := []) (alone : List (String × String × System.FilePath) := []) (further : List (String × List String) := [])
-    (guard : Option Nat := none) (guardReads : List String := []) (calleeReaches : List (String × List String) := []) (variables : List VariableOf := []) (joint : Option JointFacts := none) : IO Json := do
+    (guard : Option Nat := none) (guardReads : List String := []) (calleeReaches : List (String × List String) := []) (variables : List VariableOf := []) (joint : Option JointFacts := none) (inParts : Bool := false) : IO Json := do
   let ns := `OpenDoor ++ Name.mkSimple name
   let more (n : Name) := (further.filter fun (f, _) => `OpenDoor ++ Name.mkSimple f == n).flatMap fun (_, parts) => parts.map (n ++ Name.mkSimple ·)
   let four (n : Name) := [n, n ++ `Paths, n ++ `Memory] ++ more n ++ [n ++ `Proof, n ++ `Example]
@@ -3785,7 +3917,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     if !described.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory, Proof and further files, and Memory and Model of each function given with --assumed" else
     if callees.isEmpty then s!"{m} imports {i}. Allowed are the library, {ns}, and its Paths, Memory, Proof and further files" else
       s!"{m} imports {i}. Allowed are the library, {ns}, its Paths, Memory, Proof, Example and further files, and the same of each callee given"
-  let (library, env, new, stated) ← load dir mods refusal alone
+  let (library, env, new, stated) ← load dir mods refusal alone inParts
   let code := ns ++ `code
   if joint.isNone then
     for (used, claim) in [(guard.isSome || !guardReads.isEmpty || !calleeReaches.isEmpty, `CertifiedGuarded), (!variables.isEmpty, `CertifiedVars)] do
@@ -3888,7 +4020,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     let (_, runs, axioms, known) ← checkOne ns
     -- `known`: constants whose axioms `checkOne` has checked. The examples below need only what is new in them.
     let known ← gaveNew env new full ns part found.gives ((found.allocators.filter fun a => (a.getObjValAs? Bool "may_end").toOption == some true).filterMap fun a => (a.getObjValAs? String "function").toOption)
-      ((found.allocators.filterMap fun a => (movesBlock a).bind fun _ => (a.getObjValAs? String "function").toOption) ++ (facts.far.filter (·.contract == "realloc")).map (·.name)) known
+      ((found.allocators.filterMap fun a => (movesBlock a).bind fun _ => (a.getObjValAs? String "function").toOption) ++ (facts.far.filter (·.contract == "realloc")).map (·.name)) (facts.far.any (·.late.isSome)) known
     let known ← dealtNew env new full ns part found.described known
     handedShown env new full ns part found.shown known
     return ← judgeJoint library full env new ((name, address) :: callees.map fun c => (c.1, c.2.1)) compared found part result runs axioms
@@ -4229,6 +4361,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     | name :: dir :: address :: words :: widths :: more =>
       let list (s : String) := (s.splitOn ",").map (·.toNat!)
       let (anywhere, more) := more.partition (· == "anywhere")
+      let (inParts, more) := more.partition (· == "in-parts")
       let (alone, more) := more.partition (·.startsWith "--alone:")
       let alone ← alone.mapM fun a => match a.splitOn ":" with
         | _ :: fn :: part :: file => return (fn, part, (":".intercalate file : System.FilePath))
@@ -4324,7 +4457,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         if guardReads.isEmpty then fail "guard-reads: is required when guard: is used with callees"
         for c in callees do
           unless seenReaches.contains c.1 do fail s!"callee-reaches: is missing for {c.1}"
-      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions followed (!anywhere.isEmpty) constants described alone further guardSlot guardReads calleeReaches variables joint).compress
+      IO.println (← judge name dir address.toNat! (list words) (list widths) callees assumptions followed (!anywhere.isEmpty) constants described alone further guardSlot guardReads calleeReaches variables joint (!inParts.isEmpty)).compress
       return 0
     | _ => fail "usage: NAME DIR ADDRESS WORD,... WIDTH,... [CALLEE:ADDRESS:WORD,...:WIDTH,...:KIND ...]"
   catch e =>

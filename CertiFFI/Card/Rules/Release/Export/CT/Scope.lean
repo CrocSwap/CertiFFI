@@ -29,8 +29,14 @@ theorem covered_noSve {es : List Event} (h : Covered es) : NoSveDataEventsV2 es 
   intro e he
   have seen : slot e ≠ none := fun hn => h (List.mem_map.mpr ⟨e, he, hn⟩)
   cases e with
-  | memRead _ _ _ k _ => cases k <;> first | exact (seen rfl).elim | exact True.intro
-  | memWrite _ _ _ k _ _ => cases k <;> first | exact (seen rfl).elim | exact True.intro
+  | memRead _ _ _ k _ =>
+    cases k with
+    | AK_arch a => cases a <;> first | exact (seen rfl).elim | exact True.intro
+    | _ => first | exact (seen rfl).elim | exact True.intro
+  | memWrite _ _ _ k _ _ =>
+    cases k with
+    | AK_arch a => cases a <;> first | exact (seen rfl).elim | exact True.intro
+    | _ => first | exact (seen rfl).elim | exact True.intro
   | _ => exact True.intro
 
 /-- Both streaming flags are excluded for every instruction including the terminal RET. -/

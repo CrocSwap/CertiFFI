@@ -37,6 +37,7 @@ set_option autoImplicit false
 def loud : Described := {{ library := true, inputs := [⟨0, 0, 64, []⟩], answer := .bits 0 0 64, allowed := fun _ _ => True }}
 def calm : Described := {{ inputs := [⟨0, 0, 64, []⟩], answer := .bits 0 0 64, allowed := fun _ _ => True }}
 """
+NOT_YET_END = r"The two are not supported together yet\. Link the file with -z now"
 NOT_YET = r"this file is not linked with -z now, and .* blocks of memory.*The two are not supported together yet\. Link the file with -z now"
 DEALS = {"strlen": ".system .none", "told": ".system .none", "free": ".system (.takes 0)", "malloc": ".system (.gives (.reg 0))", "realloc": ".system (.moves 0 (.reg 1))"}
 
@@ -72,7 +73,9 @@ def cases(own, far):
         "told_quiet_and_calm": (*stated(told={"says": ".described calm", "outside": ".quiet"}), first["told"] + r", and that code may make a system call"),
         **{f"told_keeps_x{r}": (*stated(told={"keeps": f"[{r}]"}), first["told"] + rf", and that code changes x{r}\.") for r in range(10, 16)},
         "told_keeps_x9": (*stated(told={"keeps": "[9]"}), r"^accepted: "),
-        "new_memory": (*stated("fresh"), NOT_YET),
+        "new_memory": (*stated("fresh"), r"^accepted: "),
+        "new_memory_of_our_own": (*stated("fresh", malloc={"outside": ".system (.gives (.reg 0) (.every 8))", "says": ".library (.allocator (.gives (.reg 0) (.every 8)) false)"}), r"neither malloc nor calloc of the C library.*" + NOT_YET_END),
+        "new_memory_told": (*stated("fresh", malloc={"outside": ".system (.told [] 8)"}), r"neither malloc nor calloc of the C library.*" + NOT_YET_END),
         "all_bound": (*stated(header={"slots": None}, strlen={"outside": ".quiet"}), rf"`slots` in the header of \S+ must name {all_[0]:#x}"),
         "moved_memory": (*stated("moved"), NOT_YET),
     }

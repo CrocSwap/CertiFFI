@@ -1,0 +1,1 @@
+memory (c : U32 @ x0) returns U32 @ x0 constants tab : U32 length 16

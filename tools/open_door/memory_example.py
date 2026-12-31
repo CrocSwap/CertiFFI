@@ -163,16 +163,25 @@ theorem Example.runs : {claim} := result"""
 
 
 
+def table_locations(w):
+    shift = EXAMPLE_BASE if w.m.anywhere else 0
+    return {n: (shift + a, raw) for n, (a, raw) in w.bytes.items()}
+
+
 def file_proof(w, fn, code, named):
     """Prove `FileData` with one page-table walk per page and a symbolic byte proof when constants do not overlap."""
     consts = w.m.constants
     if not consts:
         return ""
     code_spans = [(pc, pc + 4 * len(ws)) for pc, ws in code]
-    byte_order = list(w.bytes.items())
+    locations = table_locations(w)
+    byte_order = list(locations.items())
     spans = code_spans + [(at_, at_ + len(raw)) for _, (at_, raw) in byte_order]
     ordered = sorted(spans)
     disjoint = all(s1 <= s2 for (_, s1), (s2, _) in zip(ordered, ordered[1:])) and all(t.name in w.bytes for t in consts)
+    if not disjoint and w.m.anywhere:
+        from tools.open_door.memory import stop
+        stop("--example: the code and a table overlap in the program file")
     if not disjoint:
         return f"""
 /-- The bytes of the program file stand in this state. -/
@@ -187,14 +196,19 @@ theorem file_ : FileData start 0#64 {named} := Platform.Linked.fileData (d := ar
     have hj' : j < {len(raw)} := hlen ▸ hj
     have hat : {t.name}_.at_ = {at_} := rfl
     rw [hat]
-    change page ({at_} + j) = _
+    change page ({locations[t.name][0]} + j) = _
     unfold page
     rw [{step}, Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj, Option.getD_some]""")
     split = " | ".join(["rfl"] * len(consts))
+    base, pages = "0#64", f"fileDataPages (d := args) mapping {fn.pc}#64 {named} rfl (by decide +kernel)"
+    if w.m.anywhere:
+        base = f"{EXAMPLE_BASE:#x}#64"
+        pages = (f"fileDataPages_at (d := args) mapping {EXAMPLE_BASE + fn.pc}#64 {base} {named} "
+                 "rfl (by decide +kernel) (by decide) (by decide +kernel)")
     return f"""
 /-- The bytes of the program file stand in this state. -/
-theorem file_ : FileData start 0#64 {named} := by
-  refine Platform.Linked.fileDataPages (d := args) mapping {fn.pc}#64 {named} rfl (by decide +kernel) ?_
+theorem file_ : FileData start {base} {named} := by
+  refine Platform.Linked.{pages} ?_
   intro c hc j hj
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with {split}
@@ -221,11 +235,17 @@ def write(w, fn, asked, model="model", others=()):
     if assumes:
         kind = f"SatisfiableWith {w.list} 0 [] code"
     consts, extra = w.m.constants, []
+    locations = table_locations(w)
+    if anywhere and consts:
+        if len(consts) > 16:
+            stop("--example: the example can hold at most 16 tables")
+        if entry_pc + 4 * len(fn.words) > base_data:
+            stop("--example: the code must end below the addresses that the example uses for its data. Write Example.lean by hand")
     if consts:
         named = "[" + ", ".join(f"{t.name}_" for t in consts) + "]"
         kind = f"SatisfiableWith [] 0#64 {named} code"
-        extra = sorted({4096 * p for at_, raw in w.bytes.values() for p in range(at_ // 4096, (at_ + len(raw) - 1) // 4096 + 1)})
-        for n, (at_, raw) in w.bytes.items():
+        extra = sorted({4096 * p for at_, raw in locations.values() for p in range(at_ // 4096, (at_ + len(raw) - 1) // 4096 + 1)})
+        for n, (at_, raw) in locations.items():
             if at_ < STOP + 4 or at_ + len(raw) > START:
                 stop(f"--example: {n} stands at {at_:#x}. The example call is supported for constants from {STOP + 4:#x} to {START:#x}: write Example.lean by hand")
     large = call or total > 4096
@@ -259,7 +279,7 @@ def write(w, fn, asked, model="model", others=()):
     plan_ref = "allPlan" if others else (f"(accessPlan {EXAMPLE_BASE:#x})" if anywhere else "accessPlan")
     long = long_code.applies(len(fn.words), signed, others)
     programs = long_code.branch(entry_pc, len(fn.words)) if long else " else\n  ".join(f"if {pc} ≤ i ∧ i < {pc + 4 * len(ws)} then wordByte [{', '.join(f'{x:#010x}' for x in ws)}] (i - {pc})" for pc, ws in code)
-    programs += "".join(f" else\n  if {at_} ≤ i ∧ i < {at_ + len(raw)} then {n}_.bytes[i - {at_}]?.getD 0" for n, (at_, raw) in w.bytes.items())
+    programs += "".join(f" else\n  if {at_} ≤ i ∧ i < {at_ + len(raw)} then {n}_.bytes[i - {at_}]?.getD 0" for n, (at_, raw) in locations.items())
     if large:       # Field by field.
         spots = [(at[t.name] + o + b*i, b, values[t.name, f] % (1 << 8 * b)) for t in w.all if t.struct
                  for f, b, o in t.struct.fields for i in range(t.struct.counts.get(f, 1))]
@@ -357,7 +377,7 @@ public import CertiFFI.Card.Entry.CallSafety.KnownCall
 public import CertiFFI.Card.Entry.CallSafety.PlatformStack
 public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 {'public import CertiFFI.Card.Walk.Pac.Machine' + chr(10) if signed else ''}{'public import CertiFFI.Card.Entry.CallSafety.AssumedExample' + chr(10) if assumes else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformConstants' + chr(10) if consts else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if use_pages else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformWords' + chr(10) if long else ''}
-/-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim{". With --any-address this gives a run, without Certified" if getattr(w, "loose", ()) else ", and the whole record of the library"}.
+/-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim{". With --any-address this gives a run, without Certified" if getattr(w, "loose", ()) else ", including SmallWith" if anywhere and consts else ", and the whole record of the library"}.
 Without such a call a claim can be true and empty. -/
 @[expose] public noncomputable section
 namespace OpenDoor.{w.name}
@@ -562,41 +582,49 @@ open Example""")
         ret_ans = f"Answer.bits {m.returns[1]} 0 {m.returns[0]}" if m.returns else "Answer.void"
         can_sign_ty, can_sign_arg = ("Claim.CanSign s → ", "⟨signing, ordinary⟩ ") if signed else ("", "")
         allowed_arg = f"(allowed_ {' '.join(f'number{r}' for r in known)})"
-        cond_ty, cond_arg = (f"Small blocks arrays allowed (fun _ _ _ => {N}) s xs ys", "small_") if anywhere else ("allowed s xs ys", allowed_arg)
+        small, extra_areas, file_ty, file_arg = "Small", "", "", ""
+        small_proof = "⟨ok, ?_⟩"
+        if anywhere and consts:
+            small = f"SmallWith {named} {code_ref}"
+            small_proof = "⟨ok, by decide, ?_⟩"
+            extra_areas = f" ++ constantAreas {shift:#x} {named}"
+            file_ty = f"(∀ a ∈ ([] : List Assumed), a.Holds {shift:#x} E s) → FileData s {shift:#x} {named} → "
+            file_arg = "nofun file_ "
+        cond_ty, cond_arg = (f"{small} blocks arrays allowed (fun _ _ _ => {N}) s xs ys", "small_") if anywhere else ("allowed s xs ys", allowed_arg)
         stack_arg = "(fun _ => room_)" if call else "(fun h => absurd rfl h)"
         base_args = f"{EXAMPLE_BASE:#x} (by decide) (by decide) " if anywhere else ""
         small_defs = f"""
 theorem small_of {{s : State}} (ok : allowed s structs_ arrays_)
     (there : areas s blocks structs_ ++ arrayAreas s arrays arrays_ =
       [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}]) :
-    Small blocks arrays allowed (fun _ _ _ => {N}) s structs_ arrays_ := by
-  refine ⟨ok, ?_⟩; rw [there]; dsimp only; decide
-theorem small_ : Small blocks arrays allowed (fun _ _ _ => {N}) start structs_ arrays_ :=
+    {small} blocks arrays allowed (fun _ _ _ => {N}) s structs_ arrays_ := by
+  refine {small_proof}; rw [there]; dsimp only; decide
+theorem small_ : {small} blocks arrays allowed (fun _ _ _ => {N}) start structs_ arrays_ :=
   small_of {allowed_arg} (areas_ {there_})""" if anywhere else ""
         out.append(f"""theorem apart_of {{s : State}} (sp : s.regs.SP_EL0 = {sp}#64)
     (there : areas s blocks structs_ ++ arrayAreas s arrays arrays_ =
       [{', '.join(f'⟨{str(wr).lower()}, BitVec.ofNat 64 {a}, {z}⟩' for wr, _, a, z, _ in area)}]) :
-    ApartAll [] (⟨true, below s {N}, {N}⟩ :: (areas s blocks structs_ ++ arrayAreas s arrays arrays_)) := by
+    ApartAll [] (⟨true, below s {N}, {N}⟩ :: (areas s blocks structs_ ++ arrayAreas s arrays arrays_{extra_areas})) := by
   {apart}
-theorem apart_ : ApartAll [] (⟨true, below start {N}, {N}⟩ :: (areas start blocks structs_ ++ arrayAreas start arrays arrays_)) :=
+theorem apart_ : ApartAll [] (⟨true, below start {N}, {N}⟩ :: (areas start blocks structs_ ++ arrayAreas start arrays arrays_{extra_areas})) :=
   apart_of stackPointer (areas_ {there_}){small_defs}
 /-- ALL CONDITIONS CAN HOLD TOGETHER: the call of this example meets them. The type is that of `result` with `False` in the place of what
 it says about the end, and then `¬`. -/
-theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called {code_ref} [{reach}] plan E s <| {can_sign_ty}(∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) →
+theorem Example.can_hold : ¬ ∀ (plan : AccessPlan) (E : Env) (s : State), Claim.Called {code_ref} [{reach}] plan E s <| {can_sign_ty}{file_ty}(∀ w ∈ ([] : List RegBits), w.ok s.regs.gpr) →
     ∀ xs, All E s blocks xs → ∀ ys, Supply E s arrays ys → {cond_ty} →
-    (({N} : Nat) ≠ 0 → StackGiven {N} E s) → ApartAll [] (⟨true, below s {N}, {N}⟩ :: (areas s blocks xs ++ arrayAreas s arrays ys)) →
+    (({N} : Nat) ≠ 0 → StackGiven {N} E s) → ApartAll [] (⟨true, below s {N}, {N}⟩ :: (areas s blocks xs ++ arrayAreas s arrays ys{extra_areas})) →
     E.ret.toNat < 2^55 → s.regs.gpr[30] = E.ret → False :=
-  fun bad => bad {plan_ref} machine start placed safe ({plat}.det checked) entered {can_sign_arg}(fun _ h => nomatch h) structs_ {all_} arrays_ {supply} {cond_arg} {stack_arg} apart_ stopLow link
+  fun bad => bad {plan_ref} machine start placed safe ({plat}.det checked) entered {can_sign_arg}{file_arg}(fun _ h => nomatch h) structs_ {all_} arrays_ {supply} {cond_arg} {stack_arg} apart_ stopLow link
 /-- The result is written out: no condition is left. -/
 theorem Example.runs : ∃ k t, Run machine k start t ∧
-    Recorded {plan_ref} machine (InAreas (⟨true, below start {N}, {N}⟩ :: (areas start blocks structs_ ++ arrayAreas start arrays arrays_))) k start t ∧
+    Recorded {plan_ref} machine (InAreas (⟨true, below start {N}, {N}⟩ :: (areas start blocks structs_ ++ arrayAreas start arrays arrays_{extra_areas}))) k start t ∧
     t.regs._PC = stopPC ∧ ∃ g V, atState start g start.regs.SP_EL0 none V t ∧ KeptAbi false 18 start g ∧
       ({ret_ans}).Holds start g (value {model} start structs_ arrays_).1 (lengths arrays arrays_) ∧
-      OthersUnchanged start (⟨true, below start {N}, {N}⟩ :: (areas start blocks structs_ ++ arrayAreas start arrays arrays_)) V ∧
+      OthersUnchanged start (⟨true, below start {N}, {N}⟩ :: (areas start blocks structs_ ++ arrayAreas start arrays arrays_{extra_areas})) V ∧
       BlocksAfter start V blocks structs_ (value {model} start structs_ arrays_).2.1 ∧
       ArraysAfter start V arrays arrays_ (value {model} start structs_ arrays_).2.2 := by
   obtain ⟨k, t, path, log, stop, g, V, there, kept, ans, _, others, ba, aa⟩ :=
-    result {base_args}{plan_ref} machine start placed safe ({plat}.det checked) entered {can_sign_arg}(fun _ h => nomatch h) structs_ {all_} arrays_ {supply}
+    result {base_args}{plan_ref} machine start placed safe ({plat}.det checked) entered {can_sign_arg}{file_arg}(fun _ h => nomatch h) structs_ {all_} arrays_ {supply}
       {allowed_arg} {stack_arg} apart_ stopLow link
   exact ⟨k, t, path, log, stop, g, V, there, kept, ans, others, ba, aa⟩
 end OpenDoor.{w.name}
