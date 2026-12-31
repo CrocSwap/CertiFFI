@@ -39,7 +39,7 @@ FULL = "CertiFFI.Card.Entry.CallSafety.Claim.arg"
 OTHER = "does not say what the description says"
 CHECKED = "CHECKED, NOT A PASS"
 BRACKETS = ", with other brackets in the text"
-POINTED = "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.put.mine. The text above does not show where. Read these"
+POINTED = "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.put.mine. The text above may not show where. Read these"
 
 
 def register(new, helper, proof=lambda text: text):
@@ -59,6 +59,33 @@ def two_files(own, name, extra="private "):
     proof = plain(PROOF.format(f"{own}def {name} : BitVec 32 := 9\n", f"Function.const _ (Function.const _ val {name}) first"))
     return {"Extra": f"import OpenDoor.put.Memory\nnamespace OpenDoor.put\n{extra}def step : BitVec 32 := 7\ndef first : BitVec 32 := step\nend OpenDoor.put\n",
             "Proof": proof.replace("import OpenDoor.put.Memory\n", "import OpenDoor.put.Memory\nimport OpenDoor.put.Extra\n"), "Example": plain}
+
+
+SIGNS = ("twist", "bend", "fold")
+
+
+def two_signs():
+    """Proof.lean and Example.lean with private sums of their own that have the same names, one row in the statement and one in the example. Lean's table for printing keeps one of each two names."""
+    def used(value):
+        for name in SIGNS:
+            value = f"(@HAdd.hAdd (BitVec 32) (BitVec 32) (BitVec 32) {name} {value} 0#32)"
+        return value
+    own = "".join(f"@[reducible] private def {name} : HAdd (BitVec 32) (BitVec 32) (BitVec 32) := ⟨fun a _ => a⟩\n" for name in SIGNS)
+    plain = two_files("", "step")["Example"]
+    def example(text):
+        text = changed(plain(text), [("theorem Example.runs :", "theorem Example.whole :")])
+        at = text.rindex("end OpenDoor.put")
+        return text[:at] + own + f"theorem Example.runs : (∃ p : Prop, p) ∧ {used('0#32')} = 0#32 := ⟨⟨_, result⟩, rfl⟩\n" + text[at:]
+    return {"Proof": lambda _: changed(plain(PROOF.format(own, "val")), [("(value model)", f"(value (Function.const (BitVec 32) model {used('0#32')}))")]), "Example": example}
+
+
+def in_both(own, value, other, equation):
+    """The definition `own` and its `value`, a `BitVec 32`, in the statement; the definition `other` and the `equation`, true by `rfl`, in the example."""
+    def example(text):
+        text = changed(text, [("theorem Example.runs :", "theorem Example.whole :")])
+        at = text.rindex("end OpenDoor.put")
+        return text[:at] + f"@[reducible] def {other}\ntheorem Example.runs : (∃ p : Prop, p) ∧ {equation} := ⟨⟨_, result⟩, rfl⟩\n" + text[at:]
+    return {"Proof": lambda _: changed(PROOF.format(f"@[reducible] def {own}\n", "val"), [("(value model)", f"(value (Function.const (BitVec 32) model ({value})))")]), "Example": example}
 
 
 def full(text):
@@ -108,6 +135,15 @@ TRICKS = {
     "an own class in a function of the library" + BRACKETS: ({"Proof": PROOF.format("class Pick where n : BitVec 32\ninstance mine : Pick := ⟨7⟩\n", "Function.const _ val (inferInstance : Pick)")}, "@inferInstance OpenDoor.put.Pick OpenDoor.put.mine", None),
     "a number in curly brackets": ({"Proof": PROOF.format("def limit {k : Nat} : BitVec 32 := BitVec.ofNat 32 k\n", "Function.const _ val (limit (k := 7))")}, "@OpenDoor.put.limit 7", None),
     # A number that is too large for its type is another number.
+    # Lean puts a proof of `NeZero` with the author's name into such a number. It is an ordinary one and is printed short.
+    "ordinary numbers of a type with an end": ({"Proof": PROOF.format("def rows : List Nat := [1, 2]\ndef zeroth (x : Fin 8 → BitVec 32) (y : Fin (rows.length + 1) → BitVec 32) : BitVec 32 := x 0 + y 2\n",
+                                                                       "Function.const _ val (zeroth (fun _ => 0) fun _ => 0)")}, ("x (0 : Fin 8)", "y (2 : Fin ("), None),
+    "an own number of a type with an end": ({"Proof": PROOF.format("def fifth : OfNat (Fin 8) 5 := ⟨0⟩\ndef zeroth (x : Fin 8 → BitVec 32) : BitVec 32 := x (@OfNat.ofNat (Fin 8) 5 fifth)\n",
+                                                                    "Function.const _ val (zeroth fun _ => 0)")}, "@OfNat.ofNat (Fin 8) 5 OpenDoor.put.fifth", None),
+    "an own number that needs such a proof, too": ({"Proof": PROOF.format("def low (n : Nat) [NeZero n] (i : Nat) : OfNat (Fin n) i := ⟨0⟩\ndef zeroth (x : Fin 8 → BitVec 32) : BitVec 32 := x (@OfNat.ofNat (Fin 8) 5 (low 8 5))\n",
+                                                                           "Function.const _ val (zeroth fun _ => 0)")}, "@OfNat.ofNat (Fin 8) 5 (@OpenDoor.put.low 8 ", None),
+    "an own number chosen out of a proof": ({"Proof": PROOF.format("theorem some_seven : Nonempty (OfNat (BitVec 32) 7) := ⟨⟨0#32⟩⟩\n", "Function.const _ val (@OfNat.ofNat (BitVec 32) 7 (Classical.choice some_seven))")},
+                                            "@OfNat.ofNat (BitVec 32) 7 (Classical.choice OpenDoor.put.some_seven)", None),
     "nine in three bits": ({"Proof": PROOF.format("", "Function.const _ val (BitVec.setWidth 32 (9 : BitVec 3))")}, "BitVec.setWidth 32 (9 : BitVec 3)", None),
     "nine in three bits by a cast": ({"Proof": PROOF.format("", "Function.const _ val (BitVec.setWidth 32 (Nat.cast (R := BitVec 3) 9))")}, "BitVec.setWidth 32 (@Nat.cast (BitVec 3)", None),
     # The type of a variable is a limit, too.
@@ -126,6 +162,13 @@ TRICKS = {
     # Each use must say which of the two it is: with its file, and not only with the cross that Lean puts behind a private name.
     "two private names that are alike": (two_files("private ", "step"), ("def OpenDoor.put.first : BitVec 32 :=\n  _private.OpenDoor.put.Extra.0.OpenDoor.put.step\n", "val _private.OpenDoor.put.Proof.0.OpenDoor.put.step) OpenDoor.put.first)"), None),
     "a private name and a public one that are alike": (two_files("", "step"), ("def OpenDoor.put.first : BitVec 32 :=\n  _private.OpenDoor.put.Extra.0.OpenDoor.put.step\n", "val OpenDoor.put.step) OpenDoor.put.first)"), None),
+    # Each own sum is printed with its name, in the statement and in the example. The warning alone would not say where they stand.
+    "own sums with names that are alike": (two_signs(), tuple(f"@HAdd.hAdd (BitVec 32) (BitVec 32) (BitVec 32) _private.OpenDoor.put.{file}.0.OpenDoor.put.{name}" for file in ("Proof", "Example") for name in SIGNS), None),
+    "own numbers in the statement and in the example": (in_both("seven : OfNat (BitVec 32) 7 := ⟨0#32⟩", "@OfNat.ofNat (BitVec 32) 7 seven", "eight : OfNat Nat 8 := ⟨0⟩", "@OfNat.ofNat Nat 8 eight = 0"),
+                                                        ("@OfNat.ofNat (BitVec 32) 7 OpenDoor.put.seven", "@OfNat.ofNat Nat 8 OpenDoor.put.eight"), None),
+    # Between Nat and Int, too, where Lean prints only an arrow.
+    "own casts in the statement and in the example": (in_both("less : NatCast Int := ⟨fun _ => 0⟩", "BitVec.ofInt 32 (@Nat.cast Int less 9)", "none_ : IntCast Int := ⟨fun _ => 0⟩", "@Int.cast Int none_ 5 = 0"),
+                                                      ("@Nat.cast Int OpenDoor.put.less 9", "@Int.cast Int OpenDoor.put.none_ 5"), None),
     # The second statement belongs to the description, too.
     "another Within": ("ring_clear", OTHER, None),
 }
@@ -357,8 +400,9 @@ def attempt(opts, trick):
             (folder / f"OpenDoor/put/{stem}.lean").write_text(changes[stem], encoding="utf-8")
         said = whole(opts, folder, words, OTHER_BRACKETS if trick.endswith(BRACKETS) else "")
         wanted = (wanted,) if isinstance(wanted, str) else wanted
-        right = CHECKED in said if wanted[0].startswith((CHECKED, "ATTENTION", "@", "BitVec.", "∃", "{", "def ")) else "NOT CHECKED: " in said
-        if any(part not in said for part in wanted) or not right or "ATTENTION: The author" in said and wanted == (CHECKED,):
+        right = CHECKED in said if wanted[0].startswith((CHECKED, "ATTENTION", "@", "x (", "BitVec.", "∃", "{", "def ")) else "NOT CHECKED: " in said
+        flat = " ".join(said.split())        # Where Lean breaks a line does not matter.
+        if any(part not in said and part not in flat for part in wanted) or not right or "ATTENTION: The author" in said and wanted == (CHECKED,):
             return f"BAD {'with' if words else 'without'} the word list: {said[-1500:]}"
     return "ok"
 

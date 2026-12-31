@@ -59,6 +59,7 @@ BUILDS = {
     "more.elf": "gcc -O2 -static -no-pie -fno-optimize-sibling-calls -mbranch-protection=none -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 more.c -o more.elf",
     "wipe.elf": "gcc -O2 -static -no-pie -D_FORTIFY_SOURCE=2 -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 wipe.c -o wipe.elf",
     "read_code.elf": "gcc -O2 -fno-stack-protector -static -no-pie -D_FORTIFY_SOURCE=2 -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 read_code.c -o read_code.elf",
+    "pick_next.so": "gcc -O2 -mgeneral-regs-only -mbranch-protection=standard -fPIC -shared -Wl,-z,now pick_next.c -o pick_next.so",
     "steps.elf": "gcc -O2 -static -no-pie -mbranch-protection=none steps.c -o steps.elf"}
 # folder below examples/: (program, options for listing, paths and memory, options for check, called functions with files of their own, each with its options for paths, how check ends; None: the page has no check)
 RUNS = {
@@ -86,6 +87,7 @@ RUNS = {
     "combine": ("libswitch.so", "--constant tab=0x56c:6", "--joint --constant tab=0x56c:6", (), "checked"), "keep": ("keep.so", "", "--joint", (), "conditional"),
     "ask": ("keep.so", "", "--joint", (), "conditional"), "swap_at": ("swap_at.so", "", "--joint", (), "checked"), "resize": ("resize.elf", "--cut 10 --cut 15 --cut 25", "--joint", (), "conditional"),
     "read6": ("read6.so", "--any-address 0 --any-address 1", "--joint --any-address 0 --any-address 1", (), "checked"), "clear2": ("clear2.so", "--any-address 0", "--joint --any-address 0", (), "checked"), "view_at": ("view_at.so", "", "--joint", (), "checked"), "take4": ("take4.so", "--any-address 0 --any-address 1 --any-address 2", "--joint --any-address 0 --any-address 1 --any-address 2", (), "checked"), "cell": ("cell.so", "--variable do_malloc", "--joint --variable do_malloc", (), "conditional"), "fill4": ("fill4.elf", "", "--result none", (), "checked"), "publish": ("publish.elf", "", "", (), "checked"),
+    "pick_next": ("pick_next.so", "--callee twice --constant table --variable last", "--joint --callee twice --constant table --variable last", ("twice",), "checked"),
     "digits": ("digits.elf", "--cut 4 --cut 16", "", (), None), "bytefar": ("bytefar.elf", "--never __stack_chk_fail --cut 10 --cut 18 --cut 30", "", (), None)}
 # Files that are only compiled. name: (files or folders below docs/by-hand, functions of steps.elf with their cuts, examples whose files they import)
 PAGES = {

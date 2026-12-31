@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Variables of a program with fixed addresses (`-static -no-pie`), read from its symbol table with the standard library alone.
+"""Variables of a program, read with the standard library alone.
+In a movable file an unnamed writable variable can be given by address and size.
 
-A variable is one symbol of type OBJECT with a size, in .data or .bss, or in .rodata if it is only read. A variable that is written must lie in a segment that can be
+A named variable is one symbol of type OBJECT with a size, in .data or .bss, or in .rodata if it is only read. A variable that is written must lie in a segment that can be
 written, and share no 64 KiB page with another segment or with memory that the program closes after its start (RELRO). What is not clear is refused, with a sentence that says why:
-thread-local variables (`errno`: they stand at no fixed address), slots of the loader (.got), symbols without a size, files that Linux loads at any address.
+thread-local variables (`errno`: they stand at no fixed address), slots of the loader (.got), symbols without a size.
 """
 from dataclasses import dataclass
 import re
 import struct
 
-from tools.open_door import shifted
+from tools.open_door import naming, shifted
 from tools.open_door.constants import END, PAGE
 from tools.open_door.shifted import DYNAMIC, INTERP, LOAD, R, RELRO, W, X, need, table
 
@@ -41,6 +42,7 @@ class Variable:
     flags: int
     can_write: bool
     written: bool | None = None
+    manual: bool = False
 
 
 def rights(flags):
@@ -148,11 +150,20 @@ class MovedFile(StaticFile):
         self.data, self.sections, self.loads, self.closed = file.data, file.sections, file.loads, file.closed
         self.section_names = file.section_names()
         self.symtabs = [s for s in file.sections if s[1] == SHT_SYMTAB]
-        need(self.symtabs, "the file has no symbol table (.symtab)")
+        self.written = file.written
         self.copied = {at for at, kind, _, _ in file.relocations if kind == shifted.COPY}
 
     def symbol(self, name, address=None):
-        at, size, section = super().symbol(name, address)
+        if self.symtabs:
+            at, size, section = super().symbol(name, address)
+        else:
+            # A stripped file may still export this object.
+            hits = {(at, size, i) for n, typ, at, size, i in naming.definitions(self)
+                    if n == name and typ == STT_OBJECT and size and 0 < i < len(self.sections)
+                    and (address is None or at == address)}
+            need(hits, f"the file has no symbol table (.symtab) and no matching variable {name} in .dynsym")
+            need(len(hits) == 1, f"the file has several variables named {name}. Say which one: {name}=ADDRESS")
+            (at, size, section), = hits
         need(not any(at <= place < at + size for place in self.copied),
              f"{name} is a variable of another library: the loader makes a copy of it in this file, and the library uses the copy, too. This is not supported yet")
         return at, size, section
@@ -173,11 +184,31 @@ def _on_its_pages(file, at, size):
             if load[0] // PAGE <= (at + size - 1) // PAGE and (load[0] + max(load[2], 1) - 1) // PAGE >= at // PAGE]
 
 
-def one(file, name, written=None, address=None):
+def location(file, name, at, size):
+    """A manually named variable must occupy unclaimed writable bytes in one section."""
+    need(isinstance(file, MovedFile), f"{name}: NAME=ADDRESS:BYTES is only for a file loaded at any address")
+    need(at is not None and at > 0 and size > 0 and at + size <= END, f"{name}: give a positive address and size ending at or below 2^54")
+    need(not _overlaps_relro(file, at, size), f"{name} at {at:#x} lies in or shares a page with RELRO")
+    sections = [i for i, h in enumerate(file.sections) if h[2] & SHF_ALLOC and at < h[3] + h[5] and h[3] < at + size and h[5]]
+    need(len(sections) == 1 and file.section_names[sections[0]] in (".data", ".bss"),
+         f"{name} ({at:#x}, {size} bytes) must lie inside one .data or .bss section")
+    for start, length in file.written:
+        need(at + size <= start or start + length <= at,
+             f"{name} overlaps {length} bytes written by the loader at {start:#x}")
+    for symbol, kind, start, length, index in naming.definitions(file):
+        if symbol and not (kind == STT_NOTYPE and symbol.startswith("$")) and index < SHN_LORESERVE and at < start + max(1, length) and start < at + size:
+            raise ValueError(f"{name} overlaps the symbol {naming.shown(symbol)} at {start:#x}. Give the variable by name")
+    return sections[0]
+
+
+def one(file, name, written=None, address=None, length=None):
     """Inspect one variable `name` in `file`.
     `written`: True (must be writable), False (read-only access), or None (read-only or writable,
     recording `can_write` for kernel comparison against the statement)."""
-    at, size, shndx = file.symbol(name, address)
+    if length is None:
+        at, size, shndx = file.symbol(name, address)
+    else:
+        at, size, shndx = address, length, location(file, name, address, length)
     need(at > 0, f"{name} begins at address 0")
     need(at + size <= END, f"{name} ends above 2^54")
     if size in (1, 2, 4, 8):
@@ -224,7 +255,7 @@ def one(file, name, written=None, address=None):
         and not shared
     )
 
-    if written is True:
+    if written is True or length is not None:
         need(not is_rodata, f"{name} lies in {sec_name}, which is read-only and cannot be written")
         need(not (is_relro_sec or in_relro),
              f"{name} lies in or shares a {PAGE}-byte page with RELRO ({sec_name}), which cannot be written")
@@ -237,18 +268,20 @@ def one(file, name, written=None, address=None):
              f"{name} lies in section {sec_name}, not in .data, .bss or .rodata")
 
     return Variable(name=name, at=at, size=size, section=sec_name, flags=flags,
-               can_write=can_write, written=written)
+               can_write=can_write, written=written, manual=length is not None)
 
 
 def read(data, wanted, codes=()):
     """Read variables `wanted` from ELF `data`.
-    `wanted`: `(name, written, address)` each; `written` is None if nobody has said it, `address` is None if the name is enough.
+    `wanted`: `(name, written, address)` each, with a fourth item for a manual byte count; `written` is None if nobody has said it, `address` is None if the name is enough.
     `codes`: iterable of `(func_name, address, instruction_count)` to check disjointness from code."""
     file = MovedFile(shifted.File(data)) if shifted.movable(data) else StaticFile(data)
     out = []
     for item in wanted:
         new = one(file, *item)
         for old in out:
+            if new.manual or old.manual:
+                need(new.name != old.name, f"{new.name} is named twice")
             need((old.name, old.at) != (new.name, new.at), f"{new.name} is named twice")
             need(old.at + old.size <= new.at or new.at + new.size <= old.at,
                  f"{old.name} ({old.at:#x}, {old.size} bytes) and {new.name} ({new.at:#x}, {new.size} bytes) overlap")
@@ -260,9 +293,12 @@ def read(data, wanted, codes=()):
 
 
 def asked(text):
-    """NAME or NAME=ADDRESS, as `check --variable` gets it."""
+    """NAME, NAME=ADDRESS or NAME=ADDRESS:BYTES. Only the last one supplies an extent."""
+    manual = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.$]*)=(0x[0-9a-fA-F]{1,16}|[0-9]{1,20}):([0-9]{1,20})", text, re.A)
+    if manual:
+        return manual[1], None, int(manual[2], 16 if manual[2].startswith("0x") else 10), int(manual[3])
     form = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.$]*)(?:=(0x[0-9a-fA-F]+|0|[1-9][0-9]*))?", text, re.A)
-    need(form, f"{text}: write NAME, or NAME=ADDRESS if the file has several of that name")
+    need(form, f"{text}: write NAME, NAME=ADDRESS if the file has several of that name, or NAME=ADDRESS:BYTES if unnamed")
     return form[1], None, int(form[2], 0) if form[2] else None
 
 
@@ -270,7 +306,10 @@ def lines(found, written):
     """What `check` says about the variables. `written`: for each one whether the statement says that it may change (judge.lean has read it there)."""
     if not found:
         return []
-    return ["VARIABLES OF THE PROGRAM. This script read name, address and size from the symbol table, and the kernel compared them with the statement:",
+    notices = [f"  A person chose the name {v.name}, the address {v.at:#x} and the size ({v.size} bytes). No symbol table confirms this choice." for v in found if v.manual]
+    return ["VARIABLES OF THE PROGRAM. The kernel compared the names, addresses and sizes with the statement." if notices else
+            "VARIABLES OF THE PROGRAM. This script read name, address and size from the symbol table, and the kernel compared them with the statement:",
+            *notices,
             *(f"  {v.name} at {v.at:#x}, {v.size} byte{'s' if v.size != 1 else ''}, {v.section}, {'may change' if w else 'only read'}" for v, w in zip(found, written, strict=True)),
             "The statement holds for every content of them that its own condition on the call (`allowed`) permits. It does not show the following. Say it in your answer:",
             "- It holds only if nothing else changes them during the call: no other thread, no signal handler, no device. A run that is interrupted is not covered;",

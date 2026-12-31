@@ -16,7 +16,7 @@ from tools.open_door import constants, fpcr, kept, listing, naming, shifted, sta
 
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim.Joint.CertifiedJoint"
 # Every field of judge.lean's answer that is read below. If one is missing, an assumption could be missing in the answer without a word: so nothing is read with `get`, and `check` ends with NOT CHECKED.
-ASKED = {"allocators", "any_choice", "anything", "begins", "cases", "choice", "codes", "contracts", "counts", "limits", "free18", "shifts", "tells", "void", "counted", "described", "errno", "errnoOf", "exits", "gives", "handed", "holders", "lands", "lists", "loads",
+ASKED = {"allocators", "also_takes", "any_choice", "anything", "begins", "cases", "choice", "codes", "contracts", "counts", "limits", "free18", "shifts", "tells", "void", "counted", "described", "errno", "errnoOf", "exits", "gives", "handed", "holders", "lands", "lists", "loads",
          "named", "one_answer", "pointers", "points", "rooms", "stores", "structs", "system", "takes", "unlisted", "untold", "moved", "vectors"}
 CONTRACTS = {"strlen": "strlen", "strcmp": "strcmp", "strchr": "strchr", "memcmp": "memcmp", "memmove": "memmove", "memcpy": "memcpy", "memset": "memset",
              "__errno_location": "errnoLocation", "free": "free", "malloc": "malloc", "calloc": "calloc", "realloc": "realloc"}             # The function as the loader looks for it, and its name in `Known`.
@@ -50,13 +50,21 @@ def bare(name):
     return name.removesuffix("64")
 
 
-def refuse_unfit(assumed):
-    """Refuse --assumed for a function whose name says that no description fits it."""
+# `operator delete(void *)` and the one with a size, as g++ names them. Only these, only by this name in the file, and only as functions that take one block back.
+DELETE = {"_ZdlPv": "operator delete(void *)", "_ZdlPvm": "operator delete(void *, unsigned long)"}
+# How g++ begins the name of each `operator new` and `operator delete` outside a class: also with [], a size, an alignment or `nothrow`.
+NEW_AND_DELETE = ("Znwm", "Znam", "ZdlPv", "ZdaPv")
+
+
+def refuse_unfit(assumed, delete=False):
+    """Refuse --assumed for a function whose name says that no description fits it. `delete`: these are the names as the program file has them, so those in DELETE may pass; `delete_lines` says what is asked of them."""
     for name in assumed:
+        if delete and type(name) is str and name in DELETE:
+            continue
         if bare(name) == "errno_location":
             raise SystemExit(f"ERROR: --assumed {name}: give --library __errno_location. The library has a contract for it, and only that contract says where `errno` lies")
         for why, then, names in UNFIT:
-            if bare(name) in names:
+            if bare(name) in names or "Znwm" in names and bare(name).startswith(NEW_AND_DELETE):
                 raise SystemExit(f"ERROR: --assumed {name}: {why}, so a description would assume something false. {then}. Only the name was looked at, not the code. "
                                  "If it is a function of your own that does something else, give it another name")
 
@@ -188,7 +196,18 @@ def needed(opts):
         return "--library" if opts.library else "--variable"
     if other := [n for n in opts.never if n != stack_guard.FAIL]:
         return f"--never {other[0]}"
-    return "--constant together with --callee" if opts.constant and opts.callee else ""
+    if opts.constant and opts.callee:
+        return "--constant together with --callee"
+    return "--constant for a function that signs its return address" if opts.constant and signed(opts) else ""
+
+
+def signed(opts):
+    """Does the function itself sign or check its return address? What is wrong with the file or the name, the reader of the code says."""
+    try:
+        _, words = shifted.File(pathlib.Path(opts.elf).read_bytes()).read_one(opts.function)
+    except ValueError:
+        return False
+    return any(word in shifted.SIGNING_WORDS for word in words)
 
 
 def far(codes, outside, described=(), loose=()):
@@ -214,7 +233,7 @@ def far(codes, outside, described=(), loose=()):
                                          "The claim names each such place only once, so this is not supported")
                     for kind in ["calls"] if word >> 31 else ways[fn]:
                         sites[kind].append(start + 4 * i)
-        out.append(dict(name=stub.name, contract="" if stub.name in described else CONTRACTS[stub.name], start=at, **sites))
+        out.append(dict(name=stub.name, contract="" if stub.name in described else CONTRACTS[stub.name], start=at, **sites, **({"late": stub.slot} if getattr(stub, "late", False) else {})))
     return out
 
 
@@ -1041,13 +1060,34 @@ def entry_lines(x, who, structs, lists=(), contract=True, beside={}):
             NO_SIZE]
 
 
-def handed_lines(handed, takes, named=False, contract=False, structs=(), lists=(), ends=False, dealers=(), quits=(), moves=False, one_answer=True):
+def delete_lines(assumed, takers):
+    """What stands in the answer about `delete` of C++. `takers`: {function: its argument} for those that take one block back. Everything else that a description could say of it would be false."""
+    out = []
+    for name in assumed:
+        if type(name) is not str or name not in DELETE:
+            continue
+        if takers.get(name) != 0:
+            raise SystemExit(f"NOT CHECKED: {name} is {DELETE[name]}, which takes back the block in x0. Describe it with `outside := .system (.takes 0)`, `says := .described ..` and `library := true`")
+        out += [f"{name} is {DELETE[name]} of C++, by its name. ASSUMED, and nobody has checked it: each block that goes to it came from a plain `new`, not from `new[]` and not from `new` with an alignment of its own"
+                + (", and x1 is the size that was asked for there" if name == "_ZdlPvm" else "") + ". If the program or another file replaces `new` or `delete`, look there."]
+    return out
+
+
+def mixed_up(takers):
+    """What `check` can't see if `delete` stands beside another function that takes blocks back. The claim has one heap; in C++ it is a fault to give a block from `new` to `free`."""
+    ours, other = [x for x in takers if x in DELETE], [x for x in takers if x not in DELETE]
+    if not ours or not other:
+        return ""
+    return f" This check can't tell whether a block from `new` goes to {' or '.join(other)}, or a block that isn't from `new` to {' or '.join(ours)}. In C++ both are faults."
+
+
+def handed_lines(handed, takes, named=False, contract=False, structs=(), lists=(), ends=False, dealers=(), quits=(), moves=False, one_answer=True, also=()):
     """What stands in the answer about blocks that the caller hands over and that are given back. `handed`: where the pointers stand, and the sizes. `takes`: the function that takes blocks back, and its argument.
-    `named`: it stands at a fixed place, so the claim asks for no example that really calls it. `contract`: the library says what it does, not the author. `structs`: the arrays of structs of the header. `ends`: it may end the program. `dealers`: the functions of `dealing_lines` that take blocks back; `quits`: those among them that may end the program. `moves`: no function takes blocks back, and `takes` is the one that makes them larger or smaller."""
+    `named`: it stands at a fixed place, so the claim asks for no example that really calls it. `contract`: the library says what it does, not the author. `structs`: the arrays of structs of the header. `ends`: it may end the program. `dealers`: the functions of `dealing_lines` that take blocks back; `quits`: those among them that may end the program. `moves`: no function takes blocks back, and `takes` is the one that makes them larger or smaller. `also`: a second function that takes blocks back, as `takes`."""
     from tools.open_door import check
     if not handed:
         return []
-    whos = [*([takes["function"]] if takes else []), *dealers]
+    whos = [*([takes["function"]] if takes else []), *(x["function"] for x in also), *dealers]
     who, belong = check.listed(whos), "belongs" if len(whos) == 1 else "belong"
     out = ["BLOCKS THAT THE CALLER HANDS OVER, and that may be given back. CONDITIONS ON THE CALLER; this check can't see where a pointer comes from:"]
     own = [x for x in handed if x.get("kind", "at") != "at"]        # Entries of `handedFrom` that are no plain pointer
@@ -1073,14 +1113,33 @@ def handed_lines(handed, takes, named=False, contract=False, structs=(), lists=(
             f"WHAT IS GONE: {in_each(one_answer)}at the end exactly the blocks are gone that `gone` {'names there' if not one_answer else 'in the statement names (in `value`)'}. Every other block that the caller handed over is still the caller's.",
             "  NOT SAID: anything about the bytes of a block that is gone. Whoever still has a pointer into it must not use it.",
             *(["ASSUMED, NOT PROVED: " + (f"if {takes['function']} comes back, it has taken back" if ends else f"{takes['function']} comes back, and it takes back") + f" exactly the block to which its argument x{takes['argument']} points. With NULL it takes nothing."] if takes and not moves else []),
+            *(f"ASSUMED, NOT PROVED: " + (f"if {x['function']} comes back, it has taken back" if x["function"] in quits else f"{x['function']} comes back, and it takes back") + f" exactly the block to which its argument x{x['argument']} points. With NULL it takes nothing." for x in also),
             *([f"{takes['function'][0].upper() + takes['function'][1:] if takes['function'].startswith('the ') else takes['function']} gets such a block in its argument x{takes['argument']}. What is assumed of it stands above."] if moves else []),
             *("ASSUMED, NOT PROVED: " + (f"if {x} comes back, it has taken back" if x in quits else f"{x} comes back, and it takes back") + " what its model says, see BLOCKS OF MEMORY above." for x in dealers),
-            "  What the allocator notes for itself, also beside its blocks, counts as its own memory: it may change, and the statement says nothing about it. All other memory of the program stays as its " + ("contract" if contract and not dealers else "contract or description" if contract else "description") + " says. "
+            "  What the allocator notes for itself, also beside its blocks, counts as its own memory: it may change, and the statement says nothing about it. All other memory of the program stays as its " + ("contract" if contract and not dealers and not also else "contract or description" if contract else "description") + " says. "
             "Points 1 and 5 above are not said of the block that it takes back. "
             "If the function writes a log or a counter elsewhere, this result does not cover it.",
-            *([f"  The certificate shows no call in which {takes['function']} really gets a block, only that the conditions can hold together."] if named and not moves else []),
+            *([f"  The certificate shows no call in which {' or '.join([takes['function'], *(x['function'] for x in also)])} really gets a block, only that the conditions can hold together."] if named and not moves else []),
             *(["  For each of the entries above that is not just one pointer, the certificate shows one call in which there is such a block. It does not show that the function gives it back in that call, nor what other calls look like."] if own else [])]
     return out
+
+
+LOADER = "2.39-0ubuntu8.9"          # The one glibc whose loader has been read. LOADER_ROOM: as `loaderRoom` in judge.lean.
+LOADER_ROOM = 976
+
+
+def late_lines(late):
+    """`late`: the stubs whose slot the loader fills at the first call."""
+    if not late:
+        return []
+    names, slots = [s.name for s in late], sorted({s.slot for s in late})
+    return [f"ASSUMED, NOT PROVED: GLIBC'S LOADER. This file is not linked with -z now. When it calls {' or '.join(names)} for the first time, the loader's own code runs before that function. Nobody has proved that code. ASSUMED: it does what the handbook says under "
+            f"\"The loader at a first call\". Two AI agents have read this version of the loader (glibc {LOADER}); no person has, and nobody has read another version for this.",
+            f"  The loader may change {'the slot' if len(slots) == 1 else 'the slots'} {', '.join(f'{x:#x}' for x in slots)}, memory of its own, and up to {LOADER_ROOM} bytes below the stack pointer, and it may make a system call. {'The slot counts' if len(slots) == 1 else 'The slots count'} as memory of the library: no memory that this statement describes may share a byte with {'it' if len(slots) == 1 else 'them'}.",
+            f"  {'The slot stays' if len(slots) == 1 else 'The slots stay'} open for writing while the program runs. ASSUMED: nothing but the loader ever writes to {'it' if len(slots) == 1 else 'them'}.",
+            f"  This is true only if the library with {' or '.join(names)} was there when the program started and was not loaded later with dlopen, and has it as an ordinary function; if no LD_AUDIT, LD_PROFILE or LD_DEBUG is set; if no other thread loads or unloads a library during the call, and no signal handler runs. "
+            "If the library chooses one of several versions of the function (IFUNC), only glibc's own choosers for strlen, memcpy, memset and memchr have been read.",
+            f"  If another file takes over such a name (LD_PRELOAD), other code runs, and this result is not about it."]
 
 
 def far_lines(functions, rooms, outside, codes, system=(), signs=False, unseen=(), tells=(), reviewed=(), own=(), here=(), allocators={}, named=(), several={}, ends=(), deals=()):
@@ -1099,19 +1158,22 @@ def far_lines(functions, rooms, outside, codes, system=(), signs=False, unseen=(
                 f"{known_of(x['name'], False, several.get(x['name'], ()))} Memory that it does not name must stay as it is." + (" But see OWN MEMORY." if x["name"] in own else ""),
                 *(["  That it makes no system call was read in the machine code of glibc 2.39 (Ubuntu 2.39-0ubuntu8.9). For another library or version somebody has to look again."] if x["contract"] in READ else []),
                 *(["  That it makes no system call is part of the reviewed description, and somebody has looked for it in the machine code of glibc 2.39 (Ubuntu 2.39-0ubuntu8.9). Nobody has proved it. For another library or version somebody has to look again."] if x["name"] in unseen and x["name"] in reviewed and x["name"] in NO_CALLS_READ else
-                  [f"  Nobody has looked whether {x['name']} makes system calls. If it does, this result is not about your program" + (": describe it with `outside := .system .none`." if not x["contract"] else ".")] if x["name"] in unseen else []),
+                  ["  " + (f"Nobody has looked whether {x['name']} makes system calls. If it does, " if one.slot is not None or one.chosen or isinstance(one.name, naming.Entry) else
+                                                                    f"The search for system calls in {x['name']} could not follow every call or jump. If {x['name']} makes one, ") + "this result is not about your program" + (": describe it with `outside := .system .none`." if not x["contract"] else ".")] if x["name"] in unseen else []),
                 f"  Bytes below the stack pointer that it may change: {room[x['name']]}. The author chose this number. A small number assumes more."]
         out += [*(["  Which system call it makes depends on its first argument. If that is one that ends the program, starts a thread or a process, or changes which memory the program has, this assumption is false."] if not x["contract"] and bare(x["name"]) == "syscall" else []),
                 f"  Called at {', '.join(places)}. The kernel has compared these places and the address {x['start']:#x} with the statement. These are all calls of it in the compared code.",
                 *several_lines(several.get(x["name"]), where),
                 (f"  At this address stands a stub: a few instructions of the linker that jump to the address in the slot {one.slot:#x}. The file names there: {one}. The assumption covers stub and function together." if one.slot is not None else
                  "  At this address stands the linker's stub of an IFUNC with this name: the program picks the code when it starts. The name comes from the symbol table of this file. Nobody has compared it with the code. The assumption covers the stub and whatever code is picked." if one.chosen else
+                 "  " + one.name.notice() if naming.by_address(one.name) else
                  f"  Its code stands in this file at {x['start']:#x}; two readers have read it there for this description. It is still assumed, not proved, and the kernel has not compared it." if x["name"] in reviewed and x["name"] in here else
                  "  At this address the program file has a function with this name. The name comes from the symbol table of this file. Nobody has compared it with the code.")]
     if still := [x["name"] for x in functions if x["name"] not in system]:
         out += ["A CONDITION OF EACH CALL: nothing interrupts it, neither in the function nor in " + " or ".join(still) + ": no interrupt, no page fault, no signal. Their code must be in memory already, too.",
                 "If one of these is false in a call of the function, the result says nothing about that call."]
-    if any(s.slot is not None for s in stub.values()):
+    out += late_lines([s for s in stub.values() if getattr(s, "late", False)])
+    if any(s.slot is not None and not getattr(s, "late", False) for s in stub.values()):
         out += ["TRUSTED FOR THIS, not proved: before the program starts, the loader finds each of these functions in the library that the file names, and writes its address into the slot. The file asks for that (-z now), "
                 "and the slot is closed for writing then. If another file takes over such a name (LD_PRELOAD), other code runs, and this result is not about it."]
     return out
@@ -1127,6 +1189,8 @@ def kept_lines(described, functions, shown, data):
         try:
             if who not in program or program[who]["contract"]:
                 raise ValueError("it is not given with --assumed and called by its name")
+            if isinstance(shown[who].name, naming.Entry):
+                raise ValueError("a person chose its address, and nobody knows where its code ends")
             if shown[who].slot is not None or shown[who].chosen:
                 raise ValueError("its code does not stand in this file under this name: the call goes to a stub, or the code is chosen when the program starts")
             out += kept.lines(x, entry_name(x), *kept.look(data, program[who]["name"], program[who]["start"], x["keeps"]))
@@ -1161,12 +1225,20 @@ def again_lines(again):
             for fn, i, to, tail in again]
 
 
+def at_first(outside):
+    """In the first line of the answer: the functions whose first call runs the loader."""
+    late = sorted({s.name for s in outside.values() if getattr(s, "late", False)})
+    return f" ASSUMED ALSO: glibc's loader ({LOADER}), at the first call of: {', '.join(late)}." if late else ""
+
+
 def answer(opts, folder, data, name, book):
     """The rest of `check` for the joint claim. Returns the exit code."""
     from tools.open_door import check, paths
     if opts.assumed and "assumed.described" not in opened():
         raise SystemExit("ERROR: --assumed is not supported together with the joint claim. For a function of the C library give --library")
-    refuse_unfit(opts.assumed)
+    opts.assumed = naming.descriptions(data, opts.assumed)
+    refuse_unfit(opts.assumed, delete=True)
+    by_address = [n for n in opts.assumed if naming.by_address(n)]
     if both := {str(x) for x in opts.assumed} & {name, *map(str, (*opts.callee, *opts.library, *opts.never))}:
         raise SystemExit(f"ERROR: {min(both)} is given with --assumed and once more")
     moved = shifted.movable(data)
@@ -1185,7 +1257,7 @@ def answer(opts, folder, data, name, book):
     loose = loose_loads(opts.any_address, name, order)
     try:
         file = shifted.File(data) if moved else constants.Fixed(data)
-        file.assumed, file.again = (*opts.assumed, *(n for n in opts.library if moved and n in stubs.OWN)), True
+        file.assumed, file.again, file.signed, file.late = (*opts.assumed, *(n for n in opts.library if moved and n in stubs.OWN)), True, True, True
         spans = [(fn, at, len(words)) for fn in (*order, name) for at, words in [file.read_one(fn) if moved else check.function(data, fn)]]
         given, places = check.constants_of(data, opts.constant, spans), check.variables_of(data, opts.variable, spans)
         ranges = listing.ranges_of(data, opts.constant, opts.variable, spans)
@@ -1211,7 +1283,7 @@ def answer(opts, folder, data, name, book):
     for x in functions:
         print(f"ASSUMED, NOT PROVED: what {x['name']} does.", flush=True)
     files, memories, texts, proved = [], {}, {}, {}
-    more = {k: v for k, v in dict(never=opts.never, places=opts.variable, exits=opts.exit if moved else ()).items() if v}
+    more = {k: v for k, v in dict(never=opts.never, places=opts.variable, exits=opts.exit if moved else (), selected=tuple(by_address)).items() if v}
     for fn in (*order, name):
         # The proof of `result` runs through the code of each called function, so such a function needs no theorem of its own. If it brings one, it must be whole.
         alone_ = fn != name and not any((folder / "OpenDoor" / fn / f"{part}.lean").is_file() for part in ("Proof", "Example"))
@@ -1257,7 +1329,8 @@ def answer(opts, folder, data, name, book):
     refuse_other_names(loose, found["loads"], found["stores"])
     system, unseen, shown = found["system"], [], {s.name: s for s in outside.values()}
     dealers = [x for x in found["described"] if x.get("deals")]
-    if {x["function"] for x in dealers} - ({*system} & {*opts.assumed}) or dealers and (allocators or found["exits"]) or found["handed"] and not (found["takes"] or any(x["deals"]["takes"] for x in dealers)):
+    if {x["function"] for x in dealers} - ({*system} & {*opts.assumed}) or dealers and (allocators or found["exits"]) or found["handed"] and not (found["takes"] or any(x["deals"]["takes"] for x in dealers)) or \
+            found["also_takes"] and (dealers or allocators or found["gives"] or not found["takes"] or not found["handed"] or not {x["function"] for x in (found["takes"], *found["also_takes"])} <= {x["name"] for x in functions if x["contract"] == "free"} | {*opts.assumed}):
         raise SystemExit("NOT CHECKED: the judging program names a function that deals with blocks of memory, and what it says of it does not fit together")
     if not {*system} <= {*opts.assumed, *(x["function"] for x in found["pointers"]), *(x["name"] for x in functions if x["contract"] in BLOCKS)}:
         raise SystemExit("NOT CHECKED: the judging program names a function with system calls that nobody described")
@@ -1273,7 +1346,7 @@ def answer(opts, folder, data, name, book):
                              "Many such functions set `errno`. Write `library := true`")
     keeping_more = kept_lines(found["described"], functions, shown, data)
     for one in (x["name"] for x in functions if (not x["contract"] or moved and shown[x["name"]].slot is None) and x["name"] not in system):
-        at, whole = seen_calls(opts.elf, one, moved) if shown[one].slot is None and not shown[one].chosen else ([], False)
+        at, whole = seen_calls(opts.elf, one, moved) if shown[one].slot is None and not shown[one].chosen and not isinstance(one, naming.Entry) else ([], False)
         if at:
             raise SystemExit(f"NOT CHECKED: the statement assumes that {one} makes no system call, but a plain look at its code finds one: {', '.join(at[:3])}. That is refused also if no covered call comes to that place." + (" Describe it with `outside := .system .none` and `library := true`" if one in opts.assumed else ""))
         if not whole:
@@ -1296,13 +1369,18 @@ def answer(opts, folder, data, name, book):
     leaves = check.leave_out_lines(result.get("may_leave_out") or {}, joint=True, errno=found["errno"])
     only, conditions = own_code(found["points"], found["lands"], codes, (*given, *places), moved, system)
     assumed, sure = [x["name"] for x in functions] + [x["function"] for x in found["pointers"]], sure_ends(found)
-    print((f"\nCHECKED, CONDITIONAL on {check.listed(assumed)}, NOT A PASS{by_author([*found['described'], *allocators.values()])}{check.nobody_proved(assumed)}" if assumed else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.") + only + exit_verdict(found["exits"], sure) + leaves)
+    print((f"\nCHECKED, CONDITIONAL on {check.listed(assumed)}, NOT A PASS{by_author([*found['described'], *allocators.values()])}{check.nobody_proved(assumed)}{at_first(outside)}" if assumed else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.") + only + exit_verdict(found["exits"], sure) + leaves)
     for line in end_lines(found["described"], allocators, found["unlisted"], bool(found["exits"])):
         print(line)
     for line in contract_lines(contracts.values()):
         print(line)
     for line in allocator_lines(allocators, found["takes"]):
         print(line)
+    for line in delete_lines(opts.assumed, {x["function"]: x["argument"] for x in (*filter(None, [found["takes"]]), *found["also_takes"])} if not (found["takes"] or {}).get("function") in allocators else {}):
+        print(line)
+    if found["also_takes"]:
+        takers = [x["function"] for x in (found["takes"], *found["also_takes"])]
+        print(f"ASSUMED: {check.listed(takers)} take back blocks of one and the same heap. Nobody has checked that.{mixed_up(takers)}")
     for who, quits in ((x["function"], x["may_end"]) for x in dealers):
         print(f"{who[0].upper() + who[1:] if who.startswith('the ') else who} HANDS OUT OR TAKES BACK BLOCKS OF MEMORY by the author's own description{'' if quits else ', and comes back from every such call'}: that is the author's word and a premise of this result. Say it in the first lines of your answer.")
     named = [*found["named"], *(f"the variable {v.name}, {v.size} bytes" for v in places), *(f"the constant {c.name}, {len(c.raw)} bytes" for c in given), *(f"the place of the loader at base + {at:#x}, 8 bytes" for at in sorted(links)),
@@ -1325,13 +1403,15 @@ def answer(opts, folder, data, name, book):
     if found["exits"]:
         from_loader = file if moved else constants.Fixed(data) if constants.with_loader(data) else None
         print("\n".join(exit_lines(found["exits"], away, leaving, codes, lambda at: stubs.at(from_loader, at) if from_loader and stubs.name(from_loader, at) else None, found["one_answer"], assumed, system, found["errno"], found["handed"], ends, found["gives"], sure, not {*assumed} <= {*found["unlisted"]}, found["any_choice"], moved, [x["function"] for x in found["pointers"] if x["function"] not in ends], name, [x for x in allocators if "moves" in allocators[x]])))
-    print("\n".join([*described_lines(found["described"], [*system, *(x["function"] for x in found["pointers"]), *(told if found["errno"] else ())], name, locale_names(data), found["any_choice"]), *pointer_lines(found["pointers"], codes, found["any_choice"], system, signs, tells, found["lands"], allocators, named, contracts, ends, found["choice"], [x["name"] for x in functions], holders), *printf_lines([x["name"] for x in functions], locale_names(data, REGISTER)), *last_jump_lines(functions, found["pointers"], ends), *errno_lines(found["errno"], told, [*(x["name"] for x in functions if x["contract"]), *contracts]), *together_lines(system, [x for x in assumed if x not in system]), *struct_lines(found["structs"]), *list_lines(found["lists"], bool(result.get("may_leave_out", {}).get("allowed")), any(x.get("kind") == "node" for x in found["handed"] or ()), found["counted"]), *fresh_lines(found["gives"], found["takes"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, allocators, contracts, leaves=bool(found["exits"]), one_answer=found["one_answer"]), *dealing_lines(dealers, name, found["handed"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, found["gives"], found["takes"], one_answer=found["one_answer"]), *handed_lines(found["handed"], found["takes"], (found["takes"] or {}).get("function") in {x["name"] for x in functions}, (found["takes"] or {}).get("function") in {*contracts, *(x["name"] for x in functions if x["contract"])}, found["structs"], found["lists"], (found["takes"] or {}).get("function") in ends, [x["function"] for x in dealers if x["deals"]["takes"]], ends, "moves" in allocators.get((found["takes"] or {}).get("function"), {}) or (found["takes"] or {}).get("function") in {x["name"] for x in functions if x["contract"] == "realloc"}, one_answer=found["one_answer"])]))
+    print("\n".join([*described_lines(found["described"], [*system, *(x["function"] for x in found["pointers"]), *(told if found["errno"] else ())], name, locale_names(data), found["any_choice"]), *pointer_lines(found["pointers"], codes, found["any_choice"], system, signs, tells, found["lands"], allocators, named, contracts, ends, found["choice"], [x["name"] for x in functions], holders), *printf_lines([x["name"] for x in functions], locale_names(data, REGISTER)), *last_jump_lines(functions, found["pointers"], ends), *errno_lines(found["errno"], told, [*(x["name"] for x in functions if x["contract"]), *contracts]), *together_lines(system, [x for x in assumed if x not in system]), *struct_lines(found["structs"]), *list_lines(found["lists"], bool(result.get("may_leave_out", {}).get("allowed")), any(x.get("kind") == "node" for x in found["handed"] or ()), found["counted"]), *fresh_lines(found["gives"], found["takes"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, allocators, contracts, leaves=bool(found["exits"]), one_answer=found["one_answer"]), *dealing_lines(dealers, name, found["handed"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, found["gives"], found["takes"], one_answer=found["one_answer"]), *handed_lines(found["handed"], found["takes"], (found["takes"] or {}).get("function") in {x["name"] for x in functions}, (found["takes"] or {}).get("function") in {*contracts, *(x["name"] for x in functions if x["contract"])}, found["structs"], found["lists"], (found["takes"] or {}).get("function") in ends, [x["function"] for x in dealers if x["deals"]["takes"]], ends, "moves" in allocators.get((found["takes"] or {}).get("function"), {}) or (found["takes"] or {}).get("function") in {x["name"] for x in functions if x["contract"] == "realloc"}, one_answer=found["one_answer"], also=found["also_takes"])]))
     for x in found["rooms"]:
-        if shown[x["function"]].slot is None and moved:
+        if isinstance(shown[x["function"]].name, naming.Entry):
+            print(f"The code of {x['function']} stands in this file. This check has not looked at it, for nobody knows where it ends.")
+        elif shown[x["function"]].slot is None and moved:
             looked = x["function"] not in system
             print(f"The code of {x['function']} stands in this file. " + ("This check has only searched it, and what it calls, for a system call." if looked else "This check has not looked at it."))
         elif shown[x["function"]].slot is None and not shown[x["function"]].chosen:
-            print("\n".join([f"A PLAIN LOOK at the code of {x['function']}, which proves nothing:", *("    " + line for line in check.look(opts.elf, x["function"], x["room"], x["function"] in system, own_memory=x["function"] in own_memory(keeping)))]))
+            print("\n".join([f"A PLAIN LOOK at the code of {x['function']}, which proves nothing:", *("    " + line for line in check.look(opts.elf, shown[x["function"]].name, x["room"], x["function"] in system, own_memory=x["function"] in own_memory(keeping)))]))
     print(f"Nobody has compared the statement with the request.\nThe statement applies {CLAIM} of the library. It holds only under the conditions of that claim. Read \"What a pass means and assumes\" in docs/MATRIX.md.\n"
           f"THE FILE: this result is about {opts.elf.name if opts.elf.name.isprintable() else ascii(opts.elf.name)} with sha256 {hashlib.sha256(data).hexdigest()}, not about another copy, such as an installed one. The kernel has compared the code of these functions with it:")
     for fn, (at, words) in codes.items():

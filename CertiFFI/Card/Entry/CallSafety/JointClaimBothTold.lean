@@ -278,7 +278,7 @@ end BothToldProof
 /-- `BothTold`, as stated in `JointClaimTold.lean`. -/
 theorem both_told : BothTold := by
   classical
-  intro H load k models allowed stack handed sound fair ex
+  intro H load k models allowed stack handed sound fair ex bound
   obtain ⟨base, plan, E, s, own, hid, m_held, ready, a, x, how, h, v, may, align,
     ⟨pick, nz, ⟨d_off, md, u_pre, passed, here, go, stays⟩, owed, owes⟩, ans, out_eq, canDeal⟩ := ex
   have mem : a ∈ H.assumed := List.mem_of_getElem? pick.get
@@ -464,7 +464,7 @@ theorem both_told : BothTold := by
       · refine .inl fun emp => hne ?_
         exact List.map_eq_nil_iff.mp emp
       · exact .inr ⟨hgne, ng⟩
-    exact ⟨base, plan, E, s, own', hid, m_held, ready.move he' hw'_eq hb'_0 hg'_0, holds',
+    exact ⟨base, plan, E, s, own', hid, m_held, ready.move he' hw'_eq hb'_0 hg'_0 (by unfold Header.fills; rw [bound]; trivial), holds',
       a, x, how, h, v, comes', ans', by split <;> first | trivial | exact ans_none ‹_›, ⟨t₂, r₂, ret₂', nonempty'⟩⟩
 
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint

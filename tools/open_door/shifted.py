@@ -130,7 +130,9 @@ class File:
     def changed(self, segments):
         """Refuse unless each entry of the relocation tables, found as the loader finds them, lies in a segment without code."""
         self.again = False                  # May a function call itself, also through others? Only the joint claim has room for that.
+        self.signed = False                 # May a function that signs its return address use --constant or --variable? Only the joint claim has room for that.
         self.assumed = ()                   # Functions of this file that the joint claim assumes by a description. Their code is not read.
+        self.late = False                   # May the loader fill the slot of a called function at the first call? Only the joint claim has room for that.
         self.relocations, self.written, self.tags = [], [], {}    # (place, kind, symbol, addend); (start, size) of all that the loader writes.
         self.jump_slots, self.irelative = set(), {}      # The places with the address of a function of another file, and {place: chooser}.
         found = [s for s in segments if s[0] == DYNAMIC]
@@ -322,7 +324,9 @@ class File:
         place = f". The address is {target:#x}" + (", in " + " or ".join(f"`{name}` ({size} bytes)" for name, _, size in named) if named else "")
         if flags & W or any(start <= target < start + room for start, room in self.closed):
             option = f"--variable {named[0][0]}" if len(named) == 1 else "--variable with one of these names"
-            return f"{place}, in memory that is written" + (f". If it is a variable, give {option}" if joint and named else "")
+            if not named and inside[0][0] in (".data", ".bss"):
+                option = f"--variable NAME={target:#x}:BYTES, with its number of bytes"
+            return f"{place}, in memory that is written" + (f". If it is a variable, give {option}" if joint and (named or inside[0][0] in (".data", ".bss")) else "")
         option = f"--constant {named[0][0]}" if len(named) == 1 else f"--constant NAME={target:#x}:BYTES, with its number of bytes" if not named else "--constant with one of these names"
         never = ". If only calls that your claim leaves out need it, such as the text of an error message, name what they call with --never" if joint else ""
         return f"{place}. If it is a table or text that is only read, give {option}{never}"
@@ -400,14 +404,19 @@ class File:
                 stub = stubs.at(self, target)
             except ValueError as why:
                 raise ValueError(f"{begin} a function of another library: {why}") from None
-            need(library is None or stub.name in library, f"{begin} {stub}, which was not given with --library. Give --library {stub.name} to allow this call")
+            need(library is None or any(stub.name == n for n in library if not naming.by_address(n)), f"{begin} {stub}, which was not given with --library. Give --library {stub.name} to allow this call")
             need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
             return stub
         entries = self.known[0]
         names = sorted(entries.get(target, ()))
         if not names:
             names = [n for n in callees or () if isinstance(n, naming.Span) and n.at == target]
-        need(names, f"{begin} {target:#x}, an address without a function name in this file. {end}")
+        manual = [n for n in self.assumed if naming.by_address(n) and n.target == target]
+        need(names or manual, f"{begin} {target:#x}, an address without a function name in this file. "
+             f"To assume its behaviour in the joint claim, give --assumed 'NAME at {target:#x}'")
+        if manual:
+            need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
+            return stubs.Inside(manual[0], target, False)
         naming.extent(naming.table(self.data)[0], target)
         again = [n for n in path if self.resolve(n)[0] == target]
         back = target == at or bool(again)
@@ -417,7 +426,7 @@ class File:
             return (again or [name])[0]
         if callees is None:
             return names[0]
-        if assumed := [n for n in names if n in self.assumed]:
+        if assumed := [n for n in self.assumed if not naming.by_address(n) and n in names]:
             return stubs.Inside(assumed[0], target, False)
         given = [n for n in callees if (self.resolve(n)[0] == target if isinstance(n, naming.Named) else n in names)]
         if not given:
@@ -498,13 +507,16 @@ def function(data, name, ranges=(), callees=()):
 
 
 def _adrp_use(word, rd):
-    """If `word` is 64-bit `ADD Xm, Xrd, #imm` or an unsigned-offset load from `[Xrd, #off]`, return (kind, off, width).
+    """If `word` is 64-bit `ADD Xm, Xrd, #imm` or an unsigned-offset load or store at `[Xrd, #off]`, return (kind, off, width).
+    A store of the address itself is none: then the address is a value, and nobody follows it.
     A load into a vector register has a kind of its own: it may read a named constant, not the stack guard and no address from the loader."""
     if (word & 0xff800000) == 0x91000000 and ((word >> 5) & 31) == rd and (word & 31) < 31:
         off = ((word >> 10) & 0xfff) << (12 if (word >> 22) & 1 else 0)
         return "add", off, 1
     if (word & 0x3f000000) == 0x39000000 and ((word >> 5) & 31) == rd:
         size, opc = (word >> 30) & 3, (word >> 22) & 3
+        if opc == 0 and word & 31 != rd:
+            return "store", ((word >> 10) & 0xfff) << size, 1 << size
         if opc == 1 or (opc == 2 and size < 3) or (opc == 3 and size < 2):
             return "load", ((word >> 10) & 0xfff) << size, 1 << size
     if (word & 0x3f400000) == 0x3d400000 and ((word >> 5) & 31) == rd:       # LDR of B, H, S, D or Q, unsigned offset
@@ -524,7 +536,8 @@ NUMBER_FORMS = ((0x1f000000, 0x10000000, (0,)),             # ADR, ADRP
                 (0x1f200000, 0x0b000000, (0, 5, 16)),       # ADD, SUB with a shifted register, also CMP and NEG
                 (0x3b000000, 0x39000000, (0, 5)),           # load or store, unsigned offset
                 (0x3b200000, 0x38000000, (0, 5)),           # load or store, signed offset, also with writeback
-                (0x3a000000, 0x28000000, (0, 5, 10)))       # load or store of a pair
+                (0x3a000000, 0x28000000, (0, 5, 10)),       # load or store of a pair
+                (0x9ff80c00, 0x0f000400, ()))               # MOVI and its like: a number into a vector register, no general register
 
 
 # Instructions that use a register which stands in none of the four places: CASP and RCWCASP (the second of each pair), LD64B, ST64B and their like (eight in a row),
@@ -535,9 +548,11 @@ MORE_REGS = ((0xbfa07c00, 0x08207c00), (0xbf20fc00, 0x19200c00), (0xfffffc00, 0x
 
 def _has_reg(word, rd):
     """Whether a register field of `word` equals `rd`: of the forms above only the fields that hold a register, of every other word
-    all four places where one can stand (bits 0-4, 5-9, 10-14, 16-20). For the instructions in MORE_REGS always yes, and for a hint other than NOP
-    (PACIA1716, AUTIASP, XPACLRI and their like name no register) yes for x16, x17 and x30. So it may say yes too often; no too often only for an instruction that MORE_REGS lacks."""
-    if any(word & mask == value for mask, value in MORE_REGS) or word & 0xfffff01f == 0xd503201f != word and rd in (16, 17, 30):
+    all four places where one can stand (bits 0-4, 5-9, 10-14, 16-20). For the instructions in MORE_REGS always yes. A hint (NOP, BTI, PACIA1716, AUTIASP,
+    XPACLRI and their like) has no such place: yes for x16, x17 and x30, which some of them use, and no for every other register. So it may say yes too often; no too often only for an instruction that MORE_REGS lacks."""
+    if word & 0xfffff01f == 0xd503201f:
+        return word != 0xd503201f and rd in (16, 17, 30)
+    if any(word & mask == value for mask, value in MORE_REGS):
         return True
     fields = next((at for mask, value, at in NUMBER_FORMS if word & mask == value), (0, 5, 10, 16))
     return any((word >> at) & 31 == rd for at in fields)
@@ -548,12 +563,18 @@ def _control(word):
     return (word & 0x1c000000) == 0x14000000 and (word & 0xff000000) != 0xd5000000
 
 
+WINDOW = 16         # So far behind an ADRP its use is looked for.
+
+
 def _find_adrp_use(words, i, rd):
-    """From `ADRP x{rd}` or `ADR x{rd}` at `i`, scan up to 8 instructions for the first instruction with `rd` in a register field.
-    Stop at a branch, call, return, end of function, or after 8 instructions. That instruction must be an accepted ADD or load."""
+    """From `ADRP x{rd}` or `ADR x{rd}` at `i`, scan up to WINDOW instructions for the first instruction with `rd` in a register field.
+    Stop at a branch, return or end of function, and at a call. Only for x19 to x28 the scan goes on behind a plain call (BL): the called function must give them back. In every other
+    register something else may stand then, x0 for example holds its result. The instruction found must be an accepted ADD, load or store."""
     if rd >= 31:
         return None
-    for other in words[i + 1:i + 9]:
+    for other in words[i + 1:i + 1 + WINDOW]:
+        if other >> 26 == 0b100101 and 19 <= rd <= 28:
+            continue
         if _control(other):
             return None
         if _has_reg(other, rd):
@@ -620,11 +641,10 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
     stops, ends = into(never), into(exits)
     lost = left_out(words, stops) if stops else frozenset()
     for i, word in enumerate(words):
-        if ranges and word in SIGNING_WORDS:
+        if ranges and word in SIGNING_WORDS and not (file is not None and file.signed):
             need(False, f"instruction {i} of {name} signs or checks its return address ({SIGNING_WORDS[word]}). "
-                        "A function that signs its return address can't have --constant yet (Memory.WorksWith has no CanSign premise, "
-                        "and Memory.WorksSigned has no constants). Build without pointer authentication (-mbranch-protection=none) "
-                        "if you can change the build; otherwise this function is not supported yet")
+                        "Only the joint claim (CertifiedJoint) has room for that together with --constant: give --joint, with `signs := true` in the header. "
+                        "Or build without pointer authentication (-mbranch-protection=none), if you can change the build")
         if i in stops or i in ends or file is not None and (to := stack_guard.target(at, i, word)) is not None and stack_guard.fails(file, to):
             continue
         tail = leaves(i, word)
@@ -658,8 +678,8 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
                 page = ((at + 4 * i) & ~0xfff) + (disp << 12)
                 use = _find_adrp_use(words, i, rd)
                 need(use is not None,
-                     f"instruction {i} of {name} takes a page address (ADRP) without a matching ADD or unsigned-offset load from x{rd} within 8 instructions "
-                     f"(before any other mention of x{rd}, branch, call or return). "
+                     f"instruction {i} of {name} takes a page address (ADRP) without a matching ADD, or load or store with an unsigned offset, at x{rd} within {WINDOW} instructions "
+                     f"(before any other mention of x{rd}, branch or return, and before a call unless it is one of x19 to x28). "
                      "For a file that is loaded at any address this is not supported yet")
                 kind, off, width = use
                 target = page + off
@@ -670,7 +690,7 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
                 else:
                     if not any(s <= target and target + width <= s + n for s, n in ranges):
                         why = file.describe_target(target, width, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
-                        need(False, _join_why(f"instruction {i} of {name} (ADRP + load) reads {width} bytes at {target:#x}", why))
+                        need(False, _join_why(f"instruction {i} of {name} (ADRP + {kind}) {'writes' if kind == 'store' else 'reads'} {width} bytes at {target:#x}", why))
             pc_rel = False
         for found, what in ((pc_rel, "takes an address in the program file (ADR or ADRP)"),
                             (word & 0x3b000000 == 0x18000000, "loads from a place beside the code"),

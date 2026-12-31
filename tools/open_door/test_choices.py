@@ -209,8 +209,8 @@ class ChoiceTests(Commands):
                 self.assertIn("Two parts of this tool chose different functions", self.checked("--function", LEFT, *more)[1])
 
     def test_check_does_not_take_these_yet(self):
-        for more in ((), ("--joint",)):
-            self.assertIn("a name with `from` for --assumed in a file that is loaded at any address yet. Nothing was checked", self.checked("--function", "top", "--assumed", LEFT, *more)[1])
+        self.assertIn("a name with `from` for --assumed in a file that is loaded at any address yet. Nothing was checked", self.checked("--function", "top", "--assumed", LEFT)[1])
+        self.assertIn('The program has 2 functions "step" at', self.checked("--function", "top", "--assumed", LEFT, "--joint")[1])      # The joint claim takes such a name, but it must say which one.
         for data, at in ((pair(), TEXT), (program({"f": (ADD, RET)}), PC)):
             self.elf.write_bytes(data)
             for more in ((), ("--joint",)):

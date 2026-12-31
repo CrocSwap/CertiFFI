@@ -160,8 +160,10 @@ def pair_step(row, data):
         if not wide:
             lo, hi = f"({lo}.setWidth 64)", f"({hi}.setWidth 64)"
         changed = {"g": f"(s.g.setIfInBounds {low} {lo}).setIfInBounds {high} {hi}"}
-        if tag == "ldpPost":
+        if tag == "ldpPost" and n == 31:
             changed["sp"] = displaced(base, wb)
+        elif tag == "ldpPost":
+            changed["g"] = f"({changed['g']}).setIfInBounds {n} {displaced(base, wb)}"
     else:
         pair = f"KitStp.stpLE{'' if wide else 'W'} {reg(low, wide)} {reg(high, wide)}"
         changed = {"V": f"patch s.V {address} {size*2} (fun j => ({pair}).extractLsb' (8*j) 8)"}

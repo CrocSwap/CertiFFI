@@ -125,6 +125,8 @@ def _whole_slot(file, name, i, use, start, first):
     if kind == "add":
         raise ValueError(f"instruction {i} of {name} takes the address of the stack guard slot ({guard_slot:#x}) with {first} + ADD; "
                          f"only an 8-byte load ({first} + LDR) is supported")
+    if kind == "store":
+        raise ValueError(f"instruction {i} of {name} writes into the stack guard slot ({guard_slot:#x})")
     if target != guard_slot or width != 8:
         raise ValueError(f"instruction {i} of {name} loads {width} bytes at {target:#x} from the stack guard slot ({guard_slot:#x}); "
                          "an 8-byte load of the whole slot is required")
@@ -152,7 +154,7 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
     if ranges:
         if kind == "add" and any(s <= target < s + n for s, n in ranges):
             return False
-        if kind in ("load", "vector load") and any(s <= target and target + width <= s + n for s, n in ranges):
+        if kind in ("load", "vector load", "store") and any(s <= target and target + width <= s + n for s, n in ranges):
             return False
     hits = _overlapping_relocs(file, target, width)
     if not hits:

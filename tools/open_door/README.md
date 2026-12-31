@@ -46,6 +46,18 @@ theorem increment (img : Image) (t : StateSnap) (d : BitVec 64) :
   rw [after13_g, after12_g]
 ```
 
+## Each path as one step
+
+```sh
+python3 -B -m tools.open_door.steps --function mix10 --out work
+```
+
+This reads `Paths.lean` and `Plain.lean` and writes `Steps.lean`. `pathK.step` has the
+conditions and the result of `pathK.body`, written with the start and the loaded values only.
+You need not trust this command: Lean checks each step. It stops at an expression that it
+doesn't know, names the instruction, and goes on with the next path. `test_steps.py` runs
+without Lean. See chapter 5 of [the handbook](../../docs/by-hand/README.md).
+
 ## Limits
 
 The counts cover distinct words with an `afterN` in a generated path.

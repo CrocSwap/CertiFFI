@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+- **`check --joint` takes files that are linked without `-z now`,** for calls of functions in other libraries. The first
+  call of such a function runs code of the loader, the part of glibc that joins a program with its libraries. That code
+  is assumed to do what the handbook says, for glibc 2.39-0ubuntu8.9; nobody has proved it. The new field `slots` names
+  the places in the loader's table that a first call fills. They stay open for writing while the program runs; it is
+  assumed that nothing but the loader writes to them. Still refused there: `malloc`, `calloc`, `realloc` and helpers of
+  your own that hand out or move blocks. Files linked with `-z now` are checked as before. Finished proofs stay as they
+  are, unless you proved a theorem of your own about the start states of any header. See "The loader at a first call" in
+  `docs/by-hand/joint-claim.md`.
+- **New command `steps`: each path of the code as ONE step.** It reads what `paths` and `plain` wrote and makes a file
+  `Steps.lean`. There each path has one theorem that speaks only of the start and of the values that were read, no longer
+  of the states in between. Lean checks it like every other file. Use it in the proof, not in the statement. The command does
+  not know every instruction; then it says for which path it wrote nothing, and why. See chapter 5 of `docs/by-hand/README.md`.
+- **Repaired: `plain` wrote a wrong line for a pair load that moves its base register afterwards** (`ldp x1, x2, [x0], #16`),
+  if the base is not the stack pointer: it gave the new address to the stack pointer. Lean refused such a file, so nothing
+  false could be proved with it.
+- **A function that signs its return address can have constants and variables.** Almost every function of an Ubuntu
+  package signs. In a file that Linux can load at any address, `listing`, `paths` and `check` refused such a function
+  as soon as you gave `--constant` or `--variable`. The joint claim always had room for it, so they take it now with
+  `--joint` and `signs := true`. The older claims still refuse it.
+- **A called function without a name can be described by its address.** In a stripped file most functions and variables
+  have no name. For the joint claim give `--assumed 'helper at 0x5a0'` to `listing`, `paths` and `check`. For a symbol
+  that is no name in C, such as `part.0` from gcc, give `--assumed 'part_0 from "part.0"'`. What such a function does is
+  assumed: the result is conditional, and `check` says that a person chose the name or the address. It can't tell
+  whether the function at an address is one that it refuses by name, such as `setjmp`. The name that you choose can't be
+  one that the file gives to something else, nor that of a C library function that CertiFFI describes.
+  - A variable without a name can be given by its address, too, but only in a file that Linux can load at any address:
+    `--variable limit=ADDRESS:4`, with its number of bytes.
+- **`check --joint` takes a function that gives blocks back through two functions,** such as `free` and a `release` of
+  your own, if you say that both belong to one heap (`oneHeap := true`). Nobody checks that, and `check` says so.
+  - Plain `delete` of C++ can be described, too, by its name in the file: `_ZdlPv`, or `_ZdlPvm`, which gets the size in
+    x1: say in `allowed` which size it must be. Still refused: `new` and every other `delete`, if they don't belong to a
+    class. A class's own `new` or `delete` counts as a function of the program.
+  - **Repaired:** `new` and `delete` with an alignment or with `nothrow` could be described until now. Such a result was
+    always called conditional. Now `check` refuses it.
+- **`check --joint` takes a called function that fills a table whose length stands in memory,** as in
+  `int fill_names(struct names *l)` with the number in `l->n`. The number must lie in a block that the description names
+  as only read and that is never NULL. Then it is the same after the call. Otherwise `check` still refuses the
+  description.
+- **A store straight into a variable (`adrp`, then `str`) is no longer refused** in a file that Linux can load at any
+  address. gcc writes `last = x;` like this. Until now only a load or an `add` could follow the `adrp`.
+- **`check` could print an author's own sign or number like the ordinary one.** An author can give `+`, `7` or another
+  sign or number a meaning of their own. `check` warns of it below the statement and names it. The printed statement and
+  example mark such a place. Until now two cases were not marked there:
+  - A number of the author's own was printed like the ordinary number.
+  - A sign was printed like the ordinary one in a rare case: it was `private`, and another file of the same proof had a
+    private name that was the same.
+  - **What was not affected:** what `check` accepts and refuses, and what a theorem says.
+  - **What to do:** if an older version warned you with "The author has given signs or numbers a meaning of their own",
+    run `check` again with this version and read the statement again.
+  - `check` still says under ATTENTION that the text may not show where, for we can't promise that it marks every
+    place.
 - **The processor model is now v12: the memory ordering of atomic instructions is repaired in part** (IsaWitness
   v0.33). Our model gave some instructions more ordering than Arm guarantees: atomic instructions with only acquire or
   only release (such as `LDADDA` and `LDADDL`), some that throw the value away, and `LDIAPP`.

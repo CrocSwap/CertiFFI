@@ -45,11 +45,11 @@ An `adrp`, mostly with an `add` after it, builds an address in the program file.
 - that the theorem speaks only of calls for which these bytes are in memory and can be read when the function starts, and that nobody may change them during the call;
 - that all these addresses hold for this program file only. After a new link they can change.
 
-**The way without `--constant`.** `check --constant` refuses
+**The way without `--constant`.** Without `--joint`, `check --constant` refuses
 - in a file that Linux loads at any address (type `DYN`): a function that calls others or signs its return address, more than 16 tables, and `--never`;
 - a function whose proof uses `--assumed` or `--library`, or `--callee` and `--never` at once;
 - more than 16,384 bytes in all;
-- any claim other than `CertifiedWith`, or for type `DYN` `Claim.Anywhere` with `WorksWith`. So a function that signs its return address (`paciasp`) can't have a table there yet, and neither can a claim of your own.
+- any claim other than `CertifiedWith`, or for type `DYN` `Claim.Anywhere` with `WorksWith`. So a claim of your own can't have a table there yet. For a function that signs its return address (`paciasp`) take the [joint claim](joint-claim.md), with `--joint`.
 
 For a file with fixed addresses you can then make the table a premise of a statement of your own (chapter 4), directly behind `Claim.Called f [] plan E s <|` and the other premises:
 `Table.InputAt s 0x10000270#64 4 16 4 tab` : address, bytes per entry, number of entries, alignment, and `tab : List (BitVec 32)` with the entries. **The number of entries is the size from `readelf -sW` divided by the bytes per entry, never more.** Behind the table other bytes stand in the file. A longer list agrees with the file, too, and would hide that the code reads out of bounds.

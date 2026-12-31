@@ -291,6 +291,39 @@ class ConstantAddresses(unittest.TestCase):
         self.assertEqual(shifted.function(program(words), "f"), (TEXT, list(words)))
 
 
+    def test_the_joint_claim_has_room_for_signing_beside_named_places(self):
+        words = (PACIASP, adrp(1, 0), ldr_uoff(0, 0, 1, 0x800), RET)
+        for allowed in (False, True):
+            file = shifted.File(program(words))
+            file.signed = allowed
+            with self.subTest(allowed=allowed):
+                if allowed:
+                    self.assertEqual(file.function("f", (), [(TEXT + 0x800, 8)]), (TEXT, list(words)))
+                else:
+                    with self.assertRaisesRegex(ValueError, "give --joint"):
+                        file.function("f", (), [(TEXT + 0x800, 8)])
+
+    def test_what_may_stand_between_an_address_and_its_use(self):
+        """gcc ends a signed function that jumps into another one with AUTIASP between ADRP and ADD. Its bits 16 to 20 are 3, but it names no x3."""
+        autiasp, movi, call = 0xD50323BF, 0x4F000400, 0x94000000
+        use = lambda rd: shifted._find_adrp_use((adrp(rd, 0), between, add_imm(rd, rd, 0x800), RET), 0, rd)
+        for between, free in ((autiasp, (0, 3, 13, 29)), (movi, (0, 1, 8)), (call, (19, 28))):
+            for rd in free:
+                with self.subTest(between=hex(between), rd=rd):
+                    self.assertEqual(use(rd), ("add", 0x800, 1))
+        # AUTIA1716 writes x17 and reads x16, XPACLRI and AUTIASP write x30. Behind BL only x19 to x28 are what they were: x0 is the result. FMOV x0, d1 and UMOV w0, v1.s[0] write x0. BLR and RET end the scan.
+        for between, rd in ((0xD503219F, 17), (0xD503219F, 16), (0xD50320FF, 30), (autiasp, 30), (call, 0), (call, 1), (call, 18), (call, 29), (call, 30), (0x9E660020, 0), (0x0E043C20, 0), (0xD63F0120, 2), (RET, 2)):
+            with self.subTest(between=hex(between), rd=rd):
+                self.assertIsNone(use(rd))
+
+    def test_a_store_straight_into_a_named_place(self):
+        store = lambda size, value, base, off: size << 30 | 0x39000000 | off >> size << 10 | base << 5 | value
+        self.accepted((adrp(8, 0), store(2, 0, 8, 0x800), RET))
+        self.accepted((adrp(8, 0), store(3, 31, 8, 0x800), RET))
+        self.refused(r"\(ADRP \+ store\) writes 4 bytes at 0x1808", (adrp(8, 0), store(2, 0, 8, 0x808), RET))
+        # The page address itself is stored: then it is a value, and nobody follows it.
+        self.refused("takes a page address", (adrp(8, 0), store(3, 8, 8, 0x800), RET))
+
     def test_the_refusal_says_which_option_names_the_address(self):
         """Read-only data and code stand in one segment here, as the linker of Ubuntu lays them: the section decides. A size comes from a symbol or not at all."""
         begin = "instruction 0 of f takes an address in the program file (ADR or ADRP). For a file that is loaded at any address "
@@ -369,9 +402,9 @@ class ConstantAddresses(unittest.TestCase):
         # One and three instructions between ADRP x8 and its ADD / load use: accepted.
         self.accepted((adrp(8, 0), other, add_imm(8, 8, 0x800), RET))
         self.accepted((adrp(8, 0), other, other, other, ldr_uoff(1, 0, 8, 0x800), RET))
-        # Boundary of 8 instructions scanned: 7 between (8th after ADRP) accepted; 8 between (9th after ADRP) refused.
-        self.accepted((adrp(8, 0), *(other,) * 7, add_imm(8, 8, 0x800), RET))
-        self.refused("takes a page address", (adrp(8, 0), *(other,) * 8, add_imm(8, 8, 0x800), RET))
+        # The window: the last place in it accepted, the next one refused.
+        self.accepted((adrp(8, 0), *(other,) * (shifted.WINDOW - 1), add_imm(8, 8, 0x800), RET))
+        self.refused("takes a page address", (adrp(8, 0), *(other,) * shifted.WINDOW, add_imm(8, 8, 0x800), RET))
         # x8 overwritten between ADRP and use: refused.
         self.refused("takes a page address", (adrp(8, 0), add_imm(8, 2, 0), add_imm(8, 8, 0x800), RET))
         self.refused("takes a page address", (adrp(8, 0), ldr_uoff(3, 8, 2, 0), add_imm(8, 8, 0x800), RET))
@@ -383,7 +416,7 @@ class ConstantAddresses(unittest.TestCase):
         str_val = 0xF9000000 | (2 << 5) | 8          # str x8, [x2]
         str_base = 0xF9000000 | (8 << 5) | 2         # str x2, [x8]
         self.refused("takes a page address", (adrp(8, 0), str_val, add_imm(8, 8, 0x800), RET))
-        self.refused("takes a page address", (adrp(8, 0), str_base, add_imm(8, 8, 0x800), RET))
+        self.refused(r"\(ADRP \+ store\) writes 8 bytes at 0x1000", (adrp(8, 0), str_base, add_imm(8, 8, 0x800), RET))
         # No use at all (hits RET or end of function): refused.
         self.refused("takes a page address", (adrp(8, 0), RET))
         self.refused("takes a page address", (adrp(8, 0), other, RET))

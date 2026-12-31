@@ -720,7 +720,7 @@ class CheckTests(unittest.TestCase):
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
                  or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")
                  or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 53)
+        self.assertEqual(len(found), 54)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):
@@ -1515,7 +1515,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertIn(f"--alone:f:Memory:{own}/OpenDoor/f/Memory.text", judged)
 
     def test_the_answer_points_at_meanings_of_the_author(self):
-        line = "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.f.a, OpenDoor.f.b. The text above does not show where. " \
+        line = "ATTENTION: The author has given signs or numbers a meaning of their own: OpenDoor.f.a, OpenDoor.f.b. The text above may not show where. " \
                "Read these definitions before you trust the statement."
         said, _ = self.judged({"f": (ADD, RET)}, "f", [], {**self.ANSWER, "meanings": ["OpenDoor.f.a", "OpenDoor.f.b"]})
         self.assertIn(line, said)

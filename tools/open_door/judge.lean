@@ -233,11 +233,12 @@ def sameCode (env : Kernel.Environment) (code : Name) (address : Nat) (words wid
   discard <| askKernel env `OpenDoorCode (every (equal (mkConst ``Bool) rows yes)) rowsProof s!"an instruction in {code} is not the one that its word stands for"
 
 /-- Whether `e`, which stands for an instance, has something of the author's in it: an instance of theirs, or one that is put together in place. Not `Decidable`, where all instances say the same,
-and not the class in which the library keeps the start of an example. -/
-def ownInstance (env : Environment) (e : Expr) : Bool := e.getUsedConstants.any fun m =>
+and not the class in which the library keeps the start of an example. `number`: `e` gives a number its value. Then `NeZero` doesn't count either: Lean puts a small proof of `NeZero 8` into
+an ordinary `(0 : Fin 8)`, and in a definition of the author's it has the author's name. Two proofs can't give two values. Other propositions count: out of an own `Nonempty` a value can be chosen. -/
+def ownInstance (env : Environment) (e : Expr) (number : Bool := false) : Bool := e.getUsedConstants.any fun m =>
   -- Each type of the author's counts, class or not. So this does not depend on the brackets in the text (`classesIn`).
-  let counts (c : Name) : Bool := (isClass env c || (env.getModuleIdxFor? c).isNone) && c != ``Decidable && c != `CertiFFI.Card.Rules.Release.Export.SynCore.Input
-  match env.find? m with
+  let counts (c : Name) : Bool := (isClass env c || (env.getModuleIdxFor? c).isNone) && c != ``Decidable && c != `CertiFFI.Card.Rules.Release.Export.SynCore.Input && !(number && c == ``NeZero)
+  match env.toKernelEnv.find? m with      -- See `withHidden`.
   | some (.ctorInfo v) => counts v.induct
   | some ci => (env.getModuleIdxFor? m).isNone && ci.type.getForallBody.getAppFn.constName?.any counts
   | none => false
@@ -245,10 +246,14 @@ def ownInstance (env : Environment) (e : Expr) : Bool := e.getUsedConstants.any 
 /-- `e` with marks, so that Lean prints what it leaves out otherwise, for a number can stand there:
 the arguments in {} and [] of the author's constants, and of the library's if an instance of the author's is among them (`ownInstance`);
 the type of a number, if it isn't `Nat` or `Int`: `(9 : BitVec 3)` is 1, and Lean prints 9;
-the type of the variable behind `∃` and in `{x // p x}`: `∃ k : Fin 8, n = k` says that n is below 8, and Lean prints `∃ k, n = ↑k`. -/
+all of a number that gets its value from an instance of the author's;
+the type of the variable behind `∃` and in `{x // p x}`: `∃ k : Fin 8, n = k` says that n is below 8, and Lean prints `∃ k, n = ↑k`.
+Names are looked up in the kernel's environment: if two files have a private one with the same short name, Lean's own table for printing has only one of them. -/
 def withHidden (env : Environment) (e : Expr) : CoreM Expr := Core.transform e (post := fun e => do
   let .const c _ := e.getAppFn | return .done e
   if [``OfNat.ofNat, ``Nat.cast, ``Int.cast].contains c && e.getAppNumArgs ≥ 3 then
+    -- An instance of the author's gives the number another value, also in `Nat`.
+    if ownInstance env e.getAppArgs[if c == ``OfNat.ofNat then 2 else 1]! (number := true) then return .done (.mdata (KVMap.empty.setBool `pp.explicit true) e)
     let t := e.getAppArgs[0]!
     if t.isConstOf ``Nat || t.isConstOf ``Int then return .done e
     return .done (.mdata (KVMap.empty.setBool (if c == ``OfNat.ofNat then `pp.numericTypes else `pp.explicit) true) e)
@@ -257,7 +262,7 @@ def withHidden (env : Environment) (e : Expr) : CoreM Expr := Core.transform e (
   let rec hidden (own : Bool) : Expr → List Expr → Bool
     | .forallE _ _ b i, args => (if own then !i.isExplicit else i.isInstImplicit && args.head?.any (ownInstance env)) || hidden own b args.tail
     | _, _ => false
-  return .done (if (env.find? c).any (hidden (env.getModuleIdxFor? c).isNone ·.type e.getAppArgs.toList) then .mdata (KVMap.empty.setBool `pp.explicit true) e else e))
+  return .done (if (env.toKernelEnv.find? c).any (hidden (env.getModuleIdxFor? c).isNone ·.type e.getAppArgs.toList) then .mdata (KVMap.empty.setBool `pp.explicit true) e else e))
 
 /-- `hide`: as Lean prints it, without the arguments in {} and [] of the author's constants. A private name is printed whole, with its file: two files may use one name, and a public one may be the same. -/
 def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) (inside : Name := .anonymous) (hide : Bool := false) : IO String := do
@@ -1917,6 +1922,8 @@ structure Far where
   calls : List Nat
   inner : List Nat
   jumps : List Nat
+  /-- The slot of its stub, if the loader fills it only at the first call (a file linked without -z now). -/
+  late : Option Nat := none
   deriving Lean.FromJson
 
 /-- Places in the program: calls, jumps with which a called function ends, and jumps with which the function itself ends. -/
@@ -2053,6 +2060,8 @@ structure JointFound where
   entries : List Json
   shown : List (Nat × Expr)
   takes : Option (String × Nat)
+  /-- A second function that takes blocks back (see `twoTake`). -/
+  alsoTakes : List (String × Nat)
   gives : List (String × Nat)
   allocators : List Json
   named : List String
@@ -2083,7 +2092,7 @@ of the caller that the function changes. `arrays.more`, `assumed.more`: more tha
 `arrays.before`, `.after`, `.stored`, `.belowSP`: an array that does not start where a register points; `arrays.plus`: one that begins at a pointer plus a number from memory, only for an array of the header (`arrayForms`), and joint.py says what it means (`JointFound.moved`); `arrays.wide`: elements of more than one byte; `arrays.stop`: another end than the byte 0; `arrays.limit`: a greatest length. `length.given`: the caller chooses the length, and the function isn't told it. Only for an array of the header that is read or updated (`arrayForms`), and joint.py says what it means (`JointFound.untold`).
 `assumed.dealing`: a function whose description says which blocks of memory it hands out and takes back (`.dealing`, `.system (.told ..)`). It is open together with `described.oneHeap`: with a second function that deals with blocks, each one that the author describes must say that all belong to one allocator. `dealtNew` asks for one more theorem for each.
 `described.vars`: variables of the program that the called function reads or changes, each one also in the header's `vars` (`describedVariables`).
-`described.arrays`: in the forms that are open for the arrays of the header (`arrayForms` checks both). `use.X`: what a described function does with a block or an array; closed: `.scratch`, for then nothing says what is left there. `changed.X`: a kind of length for an array that it changes. Closed: `.upTo` and `.stored`, whose length stands in memory, where the function itself might overwrite it; `.endAt`, which hangs on another pointer; `.given` and `.anywhere`. `counted.X`: where the number behind `.computed` stands, for an array that it changes; closed for the same reason: `.stored`. `described.float`: a double in v0.
+`described.arrays`: in the forms that are open for the arrays of the header (`arrayForms` checks both). `use.X`: what a described function does with a block or an array; closed: `.scratch`, for then nothing says what is left there. `changed.X`: a kind of length for an array that it changes. Closed: `.upTo` and `.stored`, whose length stands in memory, where the function itself might overwrite it (`.stored` is open if the count lies in a block that it only reads, see `countStays`); `.endAt`, which hangs on another pointer; `.given` and `.anywhere`. `counted.X`: where the number behind `.computed` stands, for an array that it changes; closed for the same reason, with the same exception: `.stored`. `described.float`: a double in v0.
 `assumed.twice`: two or more entries for one function that is named by its place, described, and only called (`Assumption.onlyCalled`): the place of a call tells which description counts.
 `known.X`: a contract of the library. `structs.more`: more than one array of structs; `structs.X`: a way to count them, texts behind their fields, an array of which nothing is said afterwards, or buffers behind their fields. The last ones not beside blocks of the heap, see `jointShape`.
 `lists`: ONE list linked by pointers (`listText`), with a link that points to the start of the next node, beside no new blocks. Closed: `lists.more`, and the header's `nodes` (a node as a result).
@@ -2094,7 +2103,7 @@ OPEN ON PURPOSE without a name here: a model may read the plain numbers in x0 to
 `moves.exits`: exits beside an allocator of the program's own that moves a block. `handed.exits`: exits beside a block of the caller that such a function gets, see `jointShape`; with a function that takes blocks back they stay closed. Both stay closed for `realloc` of the C library.
 Whoever opens a name adds the trials for it (tricks_open.py has one for each closed name). -/
 def jointOpen : List Name :=
-  [`fixed, `anywhere, `code, `reaches, `signs, `data, `links, `points, `lands, `vars, `guard, `assumed, `exits, `blocks, `arrays, `written, `nullable, `coded, `unalignedLoads, `unalignedStores, `inputs, `meet, `free18, `kept, `answer, `results, `vectors, `listed, `structs, `lists, `handed, `handed.unless, `handed.computed, `handed.array, `handed.each, `handed.node, `gives, `gives.listed, `gives.exits, `gives.own, `gives.moves, `moves.exits, `handed.exits, `gives.exits.anywhere,
+  [`fixed, `anywhere, `code, `reaches, `signs, `data, `links, `points, `lands, `slots, `vars, `guard, `assumed, `exits, `blocks, `arrays, `written, `nullable, `coded, `unalignedLoads, `unalignedStores, `inputs, `meet, `free18, `kept, `answer, `results, `vectors, `listed, `structs, `lists, `handed, `handed.unless, `handed.computed, `handed.array, `handed.each, `handed.node, `gives, `gives.listed, `gives.exits, `gives.own, `gives.moves, `moves.exits, `handed.exits, `gives.exits.anywhere,
    `structs.more, `structs.is, `structs.endsAt, `structs.until, `structs.texts, `structs.gone, `structs.buffers, `errno, `described.errno,
    `arrays.before, `arrays.after, `arrays.stored, `arrays.belowSP, `arrays.plus, `arrays.wide, `arrays.stop, `arrays.limit, `arrays.more, `length.fixed, `length.reg, `length.endAt, `length.sum, `length.stored, `length.computed, `length.upTo, `length.given, `length.asMany, `length.anywhere,
    `answer.void, `answer.bits, `answer.wide, `answer.input, `answer.elementAt, `answer.found, `answer.both, `answer.either,
@@ -2104,8 +2113,12 @@ def jointOpen : List Name :=
 
 /-- The fields of `Header` that say what the author claims, or on which condition. They are printed with the statement, and nobody can compare them with the file. -/
 def jointAuthor : List Name := [`blocks, `arrays, `nullable, `coded, `inputs, `meet, `free18, `kept, `answer, `results, `vectors, `listed, `structs, `lists, `errno]
+/-- So many bytes below the stack pointer glibc's loader may change at the first call of a function (2.39-0ubuntu8.9; handbook, "The loader at a first call"). -/
+def loaderRoom : Nat := 976
+/-- Registers that it changes besides x16, x17 and x18, which no entry can keep. -/
+def loaderChanges : List Nat := [10, 11, 12, 13, 14, 15]
 /-- The fields that `jointShape` compares with the program file. -/
-def jointCompared : List Name := [`code, `reaches, `signs, `data, `links, `points, `lands, `vars, `guard, `assumed, `exits, `unalignedLoads, `unalignedStores]
+def jointCompared : List Name := [`code, `reaches, `signs, `data, `links, `points, `lands, `slots, `vars, `guard, `assumed, `exits, `unalignedLoads, `unalignedStores]
 /-- Parts of the claim that this check does not know yet. Opening them needs more than a name in `jointOpen`. -/
 def jointUnknown : List Name := [`nodes]
 def assumptionFields : List Name := [`entry, `room, `calls, `jumps, `inner, `keeps, `outside, `says]
@@ -2208,8 +2221,9 @@ def ownDescription (says : Expr) : Option (Expr × Option Expr) :=
 OPEN: `.takes`, for functions that take back a block of the caller (`takesBack`), and `.gives` for malloc and calloc with the contract of the library. For these two `own_exists` is not enough: it shows the assumptions together only with an allocator that never gives a block. So `gaveNew` asks for a theorem more.
 `.moves` for realloc with the contract of the library: `gaveNew` asks for the example with a real old block. For an allocator of the program's own `ownAllocator` looks at it.
 `.told`, for a function whose description says what it does with blocks, is open if `assumed.dealing` is; `dealsWith` looks at it.
+`late`: the function stands behind a slot that the loader fills at the first call. Then `.system .none` is open for the contracts of the library, too, and `own_exists` in JointClaimOwnAll.lean shows that they can hold together.
 CLOSED: `.moves` and `.gives` for a function that the author describes. -/
-def systemCalls (env : Kernel.Environment) (who field : String) (outside : Expr) (description : Option (Name → Expr)) (contract : String := "") : IO Bool := do
+def systemCalls (env : Kernel.Environment) (who field : String) (outside : Expr) (description : Option (Name → Expr)) (contract : String := "") (late : Bool := false) : IO Bool := do
   let what := s!"`outside` of {who} in {field}"
   let must := match contract with
     | "malloc" => s!"{what} must be `.system (.gives (.reg 0))`: the contract of {who} hands out a new block, of as many bytes as x0 says"
@@ -2253,6 +2267,8 @@ def systemCalls (env : Kernel.Environment) (who field : String) (outside : Expr)
   if asked then
     unless gives do fail must
     return true
+  -- Behind a slot that glibc's loader fills at the first call: the loader's code may make a system call, and the contract lets the library's memory, and so the slot, change. That such assumptions can hold together: `own_exists`, for all contracts of the list.
+  if late && description.isNone && !contract.isEmpty && blocks.isConstOf (jointNs ++ `Blocks.none) then return true
   let some told := description | fail s!"{what} must be `.quiet`: a contract of the library is only for functions without system calls"
   unless sameType env (told `library) (mkConst ``Bool.true) do
     fail s!"the description of {who} in {field} must say `library := true`: the function may make system calls, so it may change memory of the C library, for example `errno`"
@@ -2632,7 +2648,7 @@ def handedEntries (env : Kernel.Environment) (what : Name) (header list : Expr) 
 
 /-- The blocks that the caller hands over: for each one, where the pointer stands, and the number of bytes. `handed` is a premise and may be any function in Lean, so only `handedAt`, `handedUnless` and `handedFrom` of the library are accepted, which say in words what it is
 (`handedAt_eq` in JointHanded.lean: the block at the address that stands there). Its header must be this one, so that nobody has to think about another. (With other blocks Lean refuses it already, by its type.)
-ONLY ONE FUNCTION MAY TAKE BLOCKS BACK, beside one that moves a block (`.allocator (.moves ..)`, or realloc), which `jointShape` looks at. The claim has one table of the blocks that are given out (`Own.given`), for all allocators together. With two of them the statement would let a block of the one go back to the other, and nothing in it would show that. -/
+ONLY ONE FUNCTION MAY TAKE BLOCKS BACK (for two whose author says that they belong together see `twoTake` in `jointShape`), beside one that moves a block (`.allocator (.moves ..)`, or realloc), which `jointShape` looks at. The claim has one table of the blocks that are given out (`Own.given`), for all allocators together. With two of them the statement would let a block of the one go back to the other, and nothing in it would show that. -/
 def handedPlaces (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (what : Name) (header blocks handed nothing : Expr) (takers : List (String × Nat)) : IO HandedFound := do
   if let a :: b :: _ := takers then fail s!"in {what}, {a.1} and {b.1} both take blocks back. The statement has only one list of blocks for all allocators, so it can't say which block came from which. Only one such function is supported"
   let e := behindUser env new handed
@@ -2882,6 +2898,21 @@ def describedBlock (env : Kernel.Environment) (what : String) (item : Expr) : IO
   let rest := if use == "read" || spans == [(0, size)] then "" else if loose then ", and the bytes of it that are not named may hold anything afterwards" else ", and the bytes of it that are not named stay as they are"
   return (use, named ++ null ++ rest ++ ranges)
 
+/-- Does the count of a length lie in a block of this description that the function only reads, and that is never NULL? Then it is the same number before and after the call, so it can say how long an array is that the function changes.
+`length`: `.stored PLACE OFFSET SIZE`, or `.computed` around such an amount. False for every other length. -/
+def countStays (env : Kernel.Environment) (what : String) (blocks : List Expr) (length : Expr) : IO Bool := do
+  let length ← headOf env what length
+  let count ← if length.isAppOfArity (claimNs ++ `Memory.Length.stored) 3 then pure length.getAppArgs
+    else if length.isAppOfArity (claimNs ++ `Memory.Length.computed) 4 then
+      let amount ← headOf env what length.getAppArgs[0]!
+      pure (if amount.isAppOfArity (claimNs ++ `Memory.Amount.stored) 4 then amount.getAppArgs else #[])
+    else pure #[]
+  let (some place, some offset, some size) := (count[0]?, count[1]?, count[2]?) | return false
+  let last := (← natOf env what offset) + (← natOf env what size)
+  blocks.anyM fun item => do
+    let part ← fieldsOf env s!"an entry of {what}" (claimNs ++ `Memory.Block) [`place, `size, `align, `parts, `use, `null, `loose] item
+    return (← usedAs env what (part `use)) == "read" && !(← boolOf env s!"`null` in {what}" (part `null)) && last ≤ (← natOf env what (part `size)) && sameType env (part `place) place
+
 /-- The author's description of an assumed function, at a known address or behind a pointer. `mine`: the variables of the header. Refused: a field that is not open, a `use` or a length of a changed array that is not open, an array in a form that is closed for the header, and a number in v0
 that is no double. That a description can't contradict itself is proved once for all (`never_contradicts_quiet`, `never_contradicts`), for each that passes `Assumption.sound` and is `Fair`; the certificate has a field for each. -/
 def describedForms (env : Kernel.Environment) (who field : String) (mine : List (String × Expr)) (told : Name → Expr) : IO DescribedFound := do
@@ -2890,11 +2921,12 @@ def describedForms (env : Kernel.Environment) (who field : String) (mine : List 
   let rows := s!"`arrays` in {what}"
   let arrays ← listOf env rows (told `arrays)
   arrayForms env rows arrays
-  let memory ← (← listOf env s!"`blocks` in {what}" (told `blocks)).mapM fun item => describedBlock env s!"`blocks` in {what}" item
+  let blocks ← listOf env s!"`blocks` in {what}" (told `blocks)
+  let memory ← blocks.mapM fun item => describedBlock env s!"`blocks` in {what}" item
   let memory := memory ++ (← arrays.mapM fun item => do
     let part ← fieldsOf env s!"an entry of {rows}" (claimNs ++ `Memory.ArrayArg) [`size, `place, `length, `use] item
     let use ← usedAs env rows (part `use)
-    unless use == "read" do
+    unless use == "read" || (← countStays env s!"`blocks` in {what}" blocks (part `length)) do
       closedKind env s!"the length of an array that the function may change, in {rows}," `changed (part `length)
       let length ← headOf env rows (part `length)
       if length.isAppOfArity (claimNs ++ `Memory.Length.computed) 4 then closedKind env s!"the count of an array that the function may change, in {rows}," `counted length.getAppArgs[0]!
@@ -3202,6 +3234,24 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   for start in facts.loose do
     unless lands.contains start do
       fail s!"{here "lands"} must name {hexadecimal start}: a function given with --callee begins there, and no call or jump to its name reaches it. Only a jump through a register can lead there. If none does, leave the option out"
+  -- The slots that the loader fills at a first call: exactly those of the assumed functions of this file.
+  let slots ← (← listOf env (here "slots") (header `slots)).mapM (natOf env (here "slots"))
+  let late := (facts.far.filterMap (·.late)).eraseDups
+  unless late.isEmpty || jointOpen.contains `slots do fail s!"{here "slots"}: a file that is not linked with -z now is not opened yet: this check doesn't support that part of the claim"
+  unless slots.eraseDups.length == slots.length do fail s!"{here "slots"} names a place twice"
+  for place in slots do
+    unless late.contains place do
+      fail s!"{here "slots"} names {hexadecimal place}. No assumed function that the compared code calls has a slot there that the loader fills at the first call. {if late.isEmpty then "This code has no such slot: leave `slots` out" else s!"Such slots are at {late.map hexadecimal}"}"
+  -- CT2 m2771 (c): the four facts about new blocks are proved only without slots. A user should read why.
+  unless late.isEmpty do
+    let kind := jointNs ++ `Assumption
+    let handsOut := mkApp3 (mkConst ``List.any [.zero]) (mkConst kind) (header `assumed) (.lam `a (mkConst kind) (.app (mkConst (jointNs ++ `Outside.handsOutAny)) (.app (mkConst (kind ++ `outside)) (.bvar 0))) .default)
+    unless sameType env handsOut (mkConst ``Bool.false) do
+      fail s!"this file is not linked with -z now, and {here "assumed"} names a function that hands out or moves blocks of memory, such as malloc or realloc. The two are not supported together yet. Link the file with -z now"
+  for far in facts.far do
+    if let some place := far.late then
+      unless slots.contains place do
+        fail s!"{here "slots"} must name {hexadecimal place}: this file is not linked with -z now, so the loader fills the slot of {far.name} at the first call. Write `slots := [{", ".intercalate (late.map hexadecimal)}]`, or link the file with -z now"
   -- 4. The functions of other libraries.
   let mut rooms : List (String × Nat) := []
   let mut pointers : List (String × Nat × Bool × Sites) := []
@@ -3381,8 +3431,20 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
       let results ← (← listOf env s!"the result of {far.name}" (.app (mkConst (jointNs ++ `Says ++ `results)) says)).mapM (natOf env s!"the result of {far.name}")
       if let some r := keeps.find? results.contains then fail s!"{more}, and names x{r}, which holds its result"
       unless keeps.eraseDups.length == keeps.length do fail s!"{more}, and names one twice"
+    -- Behind a slot that is filled at the first call the assumption covers the loader's code, too.
+    if far.late.isSome then
+      let first := s!"The first call of {far.name} runs the loader's own code, for this file is not linked with -z now"
+      if own then fail s!"{first}. For an allocator of the program's own this check doesn't support that"
+      let room ← natOf env (here "assumed") (part `room)
+      unless loaderRoom ≤ room do fail s!"{first}. It may change {loaderRoom} bytes below the stack pointer, and {here "assumed"} gives {far.name} a `room` of {room}. Write at least {loaderRoom}"
+      if sameType env (part `outside) (mkConst (jointNs ++ `Outside.quiet)) then
+        fail s!"{first}, and that code may make a system call. {here "assumed"} says of {far.name} that it makes none (`outside := .quiet`). Write `.system .none`"
+      if let some told := description then
+        if sameType env (told `library) (mkConst ``Bool.false) then
+          fail s!"{first}, and that code changes the slot, which counts as memory of the library. The description of {far.name} says that it leaves that memory alone. Write `library := true`"
+      if let some r := keeps.find? loaderChanges.contains then fail s!"{first}, and that code changes x{r}. {here "assumed"} says that {far.name} keeps it (`keeps`)"
     if own then system := system ++ [far.name] else
-      if (← systemCalls env far.name (here "assumed") (part `outside) description far.contract) && !system.contains far.name then system := system ++ [far.name]
+      if (← systemCalls env far.name (here "assumed") (part `outside) description far.contract far.late.isSome) && !system.contains far.name then system := system ++ [far.name]
     if let some r := ← (if own then pure none else takesBack env far.name (here "assumed") (part `outside) description) then takers := takers ++ [(far.name, r)]
     -- What a function does with blocks (`.dealing`) is never in the reviewed list, also if the rest of its description is.
     origins := origins ++ [if description.isSome then (some far.name, ((ownDescription says).map (·.1)).getD says, if ((ownDescription says).bind (·.2)).isSome || facts.own.contains far.name || (reviewedOnce.contains far.name /- over ALL entries of the function -/ && far.calls.length + far.inner.length + far.jumps.length != 1) then none else some (part `outside)) else (none, says, none)]
@@ -3454,8 +3516,14 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
       for d in found do
         unless d.oneHeap || !all.contains d.who do
           fail s!"in {what}, {", ".intercalate all} deal with blocks of memory. The claim knows only one heap, so a block of one may go back to another. The description of {d.who} must say that it belongs to the same allocator: `oneHeap := true`. This check can't see whether that is true"
-  if let some d := found.find? fun d => d.oneHeap && (dealers.isEmpty || all.length < 2 || !all.contains d.who) then
-    fail s!"the description of {d.who} in {here "assumed"} says `oneHeap := true`. That has a meaning only for a function that hands out or takes back blocks of memory, beside another one that does, and one of them described with `.dealing`. Leave it out: this check would say nothing about it"
+  -- TWO FUNCTIONS THAT TAKE BLOCKS BACK, and nothing that hands out or moves one. Each is `free` of the C library or a function that the author describes with `oneHeap`, at least one of them the latter. joint.py prints that nobody has checked it. Without `oneHeap` `handedPlaces` refuses them.
+  let twoTake := dealers.isEmpty && givers.isEmpty && movers.isEmpty && allocators.isEmpty && takers.length == 2 && (takers.map (·.1)).eraseDups.length == 2 && (found.any fun d => d.oneHeap) &&
+    takers.all fun (taker, _) => facts.far.any fun f => f.name == taker && (f.contract == "free" || found.any fun d => d.who == taker && d.oneHeap)
+  if dealers.isEmpty && takers.length == 2 && found.any (fun d => d.oneHeap && all.contains d.who) then
+    if let some d := found.find? fun d => all.contains d.who && !d.oneHeap then
+      fail s!"in {what}, {" and ".intercalate (takers.map (·.1))} both take blocks back. The claim knows only one heap. The description of {d.who} must say, too, that it belongs to the same allocator: `oneHeap := true`. This check can't see whether that is true"
+  if let some d := found.find? fun d => d.oneHeap && (dealers.isEmpty && !twoTake || all.length < 2 || !all.contains d.who) then
+    fail s!"the description of {d.who} in {here "assumed"} says `oneHeap := true`. That has a meaning only for a function that hands out or takes back blocks of memory, beside another one that does, and one of them described with `.dealing`, or for two that only take blocks back. Leave it out: this check would say nothing about it"
   let backs := takers ++ (dealers.filter fun d => !d.2.isEmpty).map fun d => (d.1, 0)
   -- Exits beside blocks that the CALLER hands over: only where a function that moves blocks gets them, and nobody takes one back. For all others no page, no example and no trial of an accepted one yet. A function that only takes blocks back can get no others.
   if let some (taker, _) := takers.head? then
@@ -3464,7 +3532,7 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   unless exits.isEmpty || (jointOpen.contains `handed.exits && takers.isEmpty && dealers.isEmpty && !movers.isEmpty) || sameType env (arg `handed) nothing do
     fail s!"`handed` in {what} names blocks that the caller hands over, and the header names exits. This check doesn't support both together yet"
   -- A block of the caller may also go to the function that moves blocks, if no other takes one back.
-  let given : HandedFound ← if (!dealers.isEmpty || !givers.isEmpty && takers.length ≤ 1) && sameType env (arg `handed) nothing then pure {} else handedPlaces env new what (arg `H) (header `blocks) (arg `handed) nothing (if !dealers.isEmpty then backs.take 1 else if takers.isEmpty then movers else takers)
+  let given : HandedFound ← if (!dealers.isEmpty || !givers.isEmpty && takers.length ≤ 1) && sameType env (arg `handed) nothing then pure {} else handedPlaces env new what (arg `H) (header `blocks) (arg `handed) nothing (if !dealers.isEmpty then backs.take 1 else if twoTake then takers.take 1 else if takers.isEmpty then movers else takers)
   unless exits.isEmpty || given.entries.isEmpty && given.buts.isEmpty do
     fail s!"`handed` in {what} names blocks that the caller hands over with `handedFrom` or `handedUnless`, and the header names exits. Beside an exit this check supports only `handedAt`"
   unless lists.isEmpty do
@@ -3559,7 +3627,7 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   let free18 ← boolOf env (here "free18") (header `free18)
   let tells ← toldBits env (here "answer") (header `answer)
   let begins := begins ++ rows ++ structs.map fun t => (s!"the array of structs at {t.start}", t.align)
-  return ({ loads, stores, begins, counts, limits, codes, anything := anything ++ scratch, cases, tells, shifts, void, free18, errno, errnoOf := errnos, system, written, vectors, oneAnswer := oneAnswer env new (arg `value), counted := steps.isAppOf ``Option.some, rooms, unlisted, pointers, described := found, anyChoice, structs, lists, exits, points, lands, handed := given.places, buts := given.buts, entries := given.entries, shown := given.shown, takes := if takers.isEmpty && !(given.places.isEmpty && given.entries.isEmpty) then movers.head? else takers.head?, gives := givers, allocators, named := inHeader, untold, moved, contracts, holders },
+  return ({ loads, stores, begins, counts, limits, codes, anything := anything ++ scratch, cases, tells, shifts, void, free18, errno, errnoOf := errnos, system, written, vectors, oneAnswer := oneAnswer env new (arg `value), counted := steps.isAppOf ``Option.some, rooms, unlisted, pointers, described := found, anyChoice, structs, lists, exits, points, lands, handed := given.places, buts := given.buts, entries := given.entries, shown := given.shown, takes := if takers.isEmpty && !(given.places.isEmpty && given.entries.isEmpty) then movers.head? else takers.head?, alsoTakes := if twoTake then takers.drop 1 else [], gives := givers, allocators, named := inHeader, untold, moved, contracts, holders },
     fun n => if [`H, `Choice, `models, `allowed, `stack, `maxStack, `handed, `load, `value].contains n then arg n else header n)
 
 abbrev GuardedCalleeSpec := Name × Option (Name × String × Bool × List Name)
@@ -3658,7 +3726,7 @@ unsafe def jointForms (dir : System.FilePath) (mods : List Name) (code : Name) (
          (let known := found.described.filter (·.reviewed); if known.isEmpty then "" else s!", reviewed {known.map (·.label)}") ++ (let known := found.described.filterMap (·.format); if known.isEmpty then "" else s!", format {known}") ++ (let known := found.described.filterMap (·.saved); if known.isEmpty then "" else s!", saved registers {known}") ++ (let users := found.described.filter (!·.follows.isEmpty); if users.isEmpty then "" else s!", uses the answers of others {users.map fun d => (d.label, d.follows)}") ++ (if found.system.isEmpty then "" else s!", system calls {found.system}") ++ (let ends := found.described.filter (·.mayEnd); if ends.isEmpty then "" else s!", may end the program {ends.map (·.label)}") ++ (if found.exits.isEmpty then "" else s!", exits {found.exits}") ++ (if found.errno then s!", errno {found.errnoOf}" else "") ++
           String.join (found.described.filterMap fun d => d.deals.map fun (places, align, at_) => s!", {d.who} at position {at_} deals with blocks: takes {places}, new ones at multiples of {align}") ++
           (if found.points.isEmpty then "" else s!", points {found.points}") ++ (if found.loads.isEmpty then "" else s!", loads at any address {found.loads}") ++ (if found.stores.isEmpty then "" else s!", stores at any address {found.stores}") ++ (if found.lands.isEmpty then "" else s!", lands {found.lands}") ++ (if found.contracts.isEmpty then "" else s!", contracts {found.contracts.map fun c => (c.1, c.2.1)}") ++ (if found.holders.isEmpty then "" else s!", described behind a variable {found.holders}") ++ (let its := found.counts.filter (!·.2.isEmpty); if its.isEmpty then "" else s!", counted with 64 bits {its}") ++ (if found.limits.isEmpty then "" else s!", limit with 64 bits {found.limits}") ++ (if found.codes.isEmpty then "" else s!", rule for the end of the bytes at {found.codes.map (·.1)}") ++ (if found.anything.isEmpty then "" else s!", may hold anything {found.anything}") ++
-          (if found.cases.isEmpty then "" else s!", not told which {found.cases}") ++ (if found.tells.isEmpty then "" else s!", part of a register {found.tells}") ++ (if found.shifts.isEmpty then "" else s!", never aligned {found.shifts}") ++ (if found.untold.isEmpty then "" else s!", length chosen by the caller {found.untold}") ++ (if found.moved.isEmpty then "" else s!", begins behind a pointer {found.moved}") ++ (if found.handed.isEmpty then "" else s!", handed {found.handed}{if found.buts.isEmpty then "" else s!", unless {found.buts}"}, taken by {found.takes}") ++ (if found.lists.isEmpty then "" else s!", lists {(toJson found.lists).compress}") ++ (if found.entries.isEmpty then "" else s!", handed from {(toJson found.entries).compress}, examples for {found.shown.map (·.1)}, taken by {found.takes}") ++ (if found.gives.isEmpty then "" else s!", new blocks from {found.gives}") ++ (if found.allocators.isEmpty then "" else s!", own allocator {(toJson found.allocators).compress}, beside it {found.named}, taken by {found.takes}")
+          (if found.cases.isEmpty then "" else s!", not told which {found.cases}") ++ (if found.tells.isEmpty then "" else s!", part of a register {found.tells}") ++ (if found.shifts.isEmpty then "" else s!", never aligned {found.shifts}") ++ (if found.untold.isEmpty then "" else s!", length chosen by the caller {found.untold}") ++ (if found.moved.isEmpty then "" else s!", begins behind a pointer {found.moved}") ++ (if found.handed.isEmpty then "" else s!", handed {found.handed}{if found.buts.isEmpty then "" else s!", unless {found.buts}"}, taken by {found.takes}{if found.alsoTakes.isEmpty then "" else s!", and by {found.alsoTakes}"}") ++ (if found.lists.isEmpty then "" else s!", lists {(toJson found.lists).compress}") ++ (if found.entries.isEmpty then "" else s!", handed from {(toJson found.entries).compress}, examples for {found.shown.map (·.1)}, taken by {found.takes}{if found.alsoTakes.isEmpty then "" else s!", and by {found.alsoTakes}"}") ++ (if found.gives.isEmpty then "" else s!", new blocks from {found.gives}") ++ (if found.allocators.isEmpty then "" else s!", own allocator {(toJson found.allocators).compress}, beside it {found.named}, taken by {found.takes}{if found.alsoTakes.isEmpty then "" else s!", and by {found.alsoTakes}"}")
       catch e => pure s!"refused: {e}"
     return Json.mkObj [("name", toJson asked), ("said", toJson said)]
 
@@ -3696,7 +3764,7 @@ def judgeJoint (library full : Environment) (env : Kernel.Environment) (new : St
     ("compared", toJson (functions.map fun (n, a) => Json.mkObj [("function", toJson n), ("address", toJson a)])), ("replayed", toJson new.size), ("variables", toJson found.written),
     ("joint", .mkObj [("errno", toJson found.errno), ("errnoOf", toJson found.errnoOf), ("system", toJson found.system), ("vectors", toJson found.vectors), ("one_answer", toJson found.oneAnswer), ("counted", toJson found.counted), ("unlisted", toJson found.unlisted), ("loads", ← places found.loads), ("stores", ← places found.stores), ("begins", toJson found.begins), ("counts", toJson (found.counts.map fun (a, rs) => Json.arr #[toJson a, toJson rs])), ("limits", toJson (found.limits.map fun (a, rs) => Json.arr #[toJson a, toJson rs])), ("codes", toJson (← found.codes.mapM fun (a, long) => return Json.arr #[toJson a, toJson (← shown full long)])), ("anything", toJson found.anything), ("cases", toJson (found.cases.map fun (a, rs) => Json.arr #[toJson a, toJson (rs.map fun (x : Nat × Nat) => [x.1, x.2])])), ("tells", toJson (found.tells.map fun (r, its) => Json.arr #[toJson r, toJson (its.map fun (x : Nat × Nat) => [x.1, x.2])])), ("shifts", toJson (found.shifts.map fun (a, more, n) => Json.arr #[toJson a, toJson more, toJson n])), ("choice", toJson (← choiceText env new full (part `Choice))), ("void", toJson found.void), ("free18", toJson found.free18),
       ("stack", toJson (← shown full (part `stack))), ("max_stack", toJson (← shown full (part `maxStack))), ("any_choice", toJson found.anyChoice), ("described", toJson (found.described.map fun d => Json.mkObj [("function", toJson d.who), ("calls", toJson d.calls), ("memory", toJson (d.memory.map fun (use, text) => [use, text])), ("deals", (d.deals.map fun (places, align, _) => Json.mkObj [("takes", toJson places), ("align", toJson align)]).getD .null), ("variables", toJson d.vars), ("double", toJson d.float), ("library", toJson d.library), ("reviewed", toJson d.reviewed), ("chosen", toJson d.chosen), ("follows", toJson d.follows), ("format", toJson d.format), ("saved", toJson d.saved), ("keeps", toJson d.keeps), ("may_end", toJson d.mayEnd)])), ("structs", toJson found.structs), ("lists", toJson found.lists), ("lands", toJson found.lands), ("handed", if !found.entries.isEmpty then toJson found.entries else toJson (found.handed.map fun (p, n) => Json.mkObj [("place", toJson p), ("size", toJson n), ("but", toJson (found.buts.filterMap fun (x : String × String × Nat) => if x.1 == p then some x.2 else none))])),
-      ("allocators", toJson found.allocators), ("named", toJson found.named), ("contracts", toJson (found.contracts.map fun (who, contract, holder, at_) => Json.mkObj [("function", toJson who), ("contract", toJson contract), ("variable", toJson holder), ("theorem", toJson (gaveName who at_))])), ("holders", toJson (found.holders.map fun (who, holder) => Json.mkObj [("function", toJson who), ("variable", toJson holder)])), ("untold", toJson (found.untold.map fun (use, what) => [use, what])), ("moved", toJson (found.moved.map fun (what, p, n) => [what, p, n])), ("gives", toJson (found.gives.map (·.1))), ("takes", toJson (found.takes.map fun (n, r) => Json.mkObj [("function", toJson n), ("argument", toJson r)])),
+      ("allocators", toJson found.allocators), ("named", toJson found.named), ("contracts", toJson (found.contracts.map fun (who, contract, holder, at_) => Json.mkObj [("function", toJson who), ("contract", toJson contract), ("variable", toJson holder), ("theorem", toJson (gaveName who at_))])), ("holders", toJson (found.holders.map fun (who, holder) => Json.mkObj [("function", toJson who), ("variable", toJson holder)])), ("untold", toJson (found.untold.map fun (use, what) => [use, what])), ("moved", toJson (found.moved.map fun (what, p, n) => [what, p, n])), ("gives", toJson (found.gives.map (·.1))), ("takes", toJson (found.takes.map fun (n, r) => Json.mkObj [("function", toJson n), ("argument", toJson r)])), ("also_takes", toJson (found.alsoTakes.map fun (n, r) => Json.mkObj [("function", toJson n), ("argument", toJson r)])),
       ("points", toJson (found.points.map fun (n, d) => Json.mkObj [("place", toJson n), ("goes", toJson d)])), ("exits", toJson (found.exits.map fun (n, rs) => Json.mkObj [("function", toJson n), ("registers", toJson (rs.map fun (x : Nat × Nat) => [x.1, x.2]))])), ("pointers", toJson (found.pointers.map fun (n, r, l, s) => Json.mkObj [("function", toJson n), ("room", toJson r), ("library", toJson l),
         ("calls", toJson s.calls), ("inner", toJson s.inner), ("jumps", toJson s.jumps)])),
       ("rooms", toJson (found.rooms.map fun (n, r) => Json.mkObj [("function", toJson n), ("room", toJson r)]))])]

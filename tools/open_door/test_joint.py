@@ -12,16 +12,16 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import check, fpcr, joint, listing, paths, shifted, stack_guard, stubs, test_shared_libraries, test_stack_guard
+from . import check, fpcr, joint, listing, naming, paths, shifted, stack_guard, stubs, test_shared_libraries, test_stack_guard
 from .test_check import compiler, judges, without_lean
-from .test_joint_files import COUNT, DATA, F, G, LEN_SLOT, LEN_STUB, file
+from .test_joint_files import COUNT, DATA, F, G, LEN_SLOT, LEN_STUB, file, late_file
 from .test_shared_libraries import STUB, STUB_WORDS
 from .test_shifted import ADD, RET, TEXT, adrp, bl
 from .test_stack_guard import JUMP_SLOT, RELATIVE
 
 MRS, MSR = fpcr.READ, fpcr.WRITE
 # What dev has open. The tests here are about check.py with all of it; which part a version really opens stands in judge.lean, and tricks_open.py tries that.
-ALL = {"described.mayEnd", "fixed", "anywhere", "unalignedLoads", "unalignedStores", "code", "reaches", "signs", "data", "links", "points", "lands", "vars", "guard", "assumed", "exits", "blocks", "arrays", "written", "nullable", "coded", "inputs", "meet", "free18",
+ALL = {"slots", "described.mayEnd", "fixed", "anywhere", "unalignedLoads", "unalignedStores", "code", "reaches", "signs", "data", "links", "points", "lands", "vars", "guard", "assumed", "exits", "blocks", "arrays", "written", "nullable", "coded", "inputs", "meet", "free18",
        "kept", "answer", "results", "vectors", "listed", "structs", "lists", "handed", "handed.unless", "handed.computed", "handed.array", "handed.each", "handed.node", "structs.more", "structs.is", "structs.endsAt", "structs.until", "structs.texts", "structs.gone", "structs.buffers", "arrays.before", 
        "arrays.after", "arrays.stored", "arrays.belowSP", "arrays.plus", "arrays.wide", "arrays.stop", "arrays.limit", "arrays.more", "length.fixed", "length.reg", "length.endAt", "length.sum", "length.stored", 
        "length.computed", "length.upTo", "length.given", "length.asMany", "length.anywhere", "answer.void", "answer.bits", "answer.wide", "answer.input", "answer.elementAt", "answer.found", 
@@ -39,7 +39,7 @@ def setUpModule():
 
 READ_OPENED = joint.opened
 TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None}
-FOUND = {"holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
+FOUND = {"holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "also_takes": [], "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
 ANSWER = {"claim": joint.CLAIM, "statement": "S", "example": "E", "example_name": "OpenDoor.f.Example.runs", "definitions": [], "meanings": [], "axioms": ["propext"], "may_leave_out": {}, "variables": [True]}
 OPTIONS = ("--library", "strlen", "--callee", "g", "--variable", "count")
 
@@ -206,7 +206,14 @@ class Joint(unittest.TestCase):
         self.refused("no call of it", *OPTIONS, "--library", "memcpy")
 
     def test_a_function_that_is_bound_at_its_first_call(self):
-        self.refused("only when it is called for the first time.*Link the program with -z now|Its code is not in this file", data=file(now=False))
+        self.refused("the loader fills the slot .* of strlen at the first call, and it doesn't lead to the linker's table before that. Link the program with -z now", data=file(now=False))
+        # With a head of the linker's table that is known, the reading goes on, and the judge gets the slot.
+        outside = {}
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "p"
+            elf.write_bytes(late_file())
+            paths.reached(elf, "f", ["g"], library=["strlen"], outside=outside, places=["count"])
+        self.assertEqual([(s.name, s.slot, s.late) for s in outside.values()], [("strlen", LEN_SLOT, True)])
 
     def test_why_a_call_through_a_stub_does_not_count(self):
         self.assertRegex(paths.unfit_stub(shifted.File(file(now=False)), ["f"], "strlen"), "instruction 0 of f calls it, but the loader looks for strlen only when it is called for the first time.*Link the program with -z now")
@@ -477,12 +484,13 @@ class Joint(unittest.TestCase):
 
     def test_who_has_looked_for_system_calls(self):
         """The words hang on the name AND on the reviewed description. A name that is not on the list gets the old line."""
-        looked, nobody = "That it makes no system call is part of the reviewed description, and somebody has looked for it in the machine code of glibc 2.39 (Ubuntu 2.39-0ubuntu8.9). Nobody has proved it. For another library or version somebody has to look again.", "Nobody has looked whether {} makes system calls."
+        looked, nobody = "That it makes no system call is part of the reviewed description, and somebody has looked for it in the machine code of glibc 2.39 (Ubuntu 2.39-0ubuntu8.9). Nobody has proved it. For another library or version somebody has to look again.", {None: "The search for system calls in {0} could not follow every call or jump. If {0} makes one, ", 0x10020000: "Nobody has looked whether {} makes system calls. If it does, "}
         for name, reviewed, right in (("__explicit_bzero_chk", True, True), ("__explicit_bzero_chk", False, False), ("__memcpy_chk", True, True), ("__memcpy_chk", False, False), ("strtod", True, True), ("strtod", False, False), ("fputc", True, False), ("g", False, False)):
-            with self.subTest(name, reviewed=reviewed):
-                far, stub = [dict(name=name, contract="", start=G, calls=[F], inner=[], jumps=[])], {("f", 0): stubs.Inside(name, G, False)}
+          for slot in nobody:                   # None: its code stands in the file, and has been searched. Else a stub.
+            with self.subTest(name, reviewed=reviewed, slot=slot):
+                far, stub = [dict(name=name, contract="", start=G, calls=[F], inner=[], jumps=[])], {("f", 0): stubs.Inside(name, G, False) if slot is None else stubs.Stub(name, G, slot, None, None)}
                 said = "\n".join(joint.far_lines(far, [{"function": name, "room": 64}], stub, {"f": (F, [0, RET])}, unseen=[name], reviewed=[name] if reviewed else []))
-                self.assertEqual((said.count(looked), said.count(nobody.format(name))), (1, 0) if right else (0, 1))
+                self.assertEqual((said.count(looked), *(said.count(nobody[s].format(name)) for s in (slot, 0x10020000 if slot is None else None))), (1, 0, 0) if right else (0, 1, 0))
         judge = (Path(joint.__file__).parent / "judge.lean").read_text(encoding="utf-8").split("def reviewedNames ")[1].split("\n\n")[0]
         rows = dict(re.findall(r'\("(\w+)", "\w+", (quiet|system), (?:true|false)\)', judge))
         self.assertEqual({*rows}, {*joint.LISTED})
@@ -782,7 +790,8 @@ class Joint(unittest.TestCase):
         self.assertEqual(joint.seen_calls(self.dir / "q.so", "f", True), (["instruction 0 of g"], False))       # Through the call, and strlen is in another library.
         said, _ = self.asked(*options, found=found, data=with_g(0xD63F0020))              # blr x1: the look can't follow it.
         self.assertEqual(self.code, check.CONDITIONAL, said)
-        self.assertIn("Nobody has looked whether g makes system calls", said)
+        self.assertIn("The search for system calls in g could not follow every call or jump. If g makes one, this result is not about your program", said)
+        self.assertNotIn("Nobody has looked whether g", said)
 
     def test_registers_that_a_described_function_keeps_besides(self):
         """`keeps` in the statement: a line of its own, and a look at the code of the function. See test_kept.py for the look itself."""
@@ -1006,6 +1015,32 @@ class Joint(unittest.TestCase):
         said = "\n".join(joint.handed_lines([block("x0", 488), block("[x0 + 24]") | {"but": [["x0", 56]]}], takes))
         self.assertIn("No two of these pointers hand over the same block", said)                       # [x0 + 24] may point INTO the block of x0; then it hands over nothing.
         self.assertEqual(joint.handed_lines([], None), [])
+        said = "\n".join(joint.handed_lines([block("x0")], {"function": "free", "argument": 0}, True, True, also=[{"function": "release", "argument": 1}]))
+        for part in ("the allocator to which free and release belong", "free comes back, and it takes back exactly the block to which its argument x0 points", "release comes back, and it takes back exactly the block to which its argument x1 points",
+                     "stays as its contract or description says.", "no call in which free or release really gets a block"):
+            self.assertIn(part, said)
+
+    def test_delete_by_its_two_names(self):
+        for name in joint.DELETE:
+            joint.refuse_unfit([name], delete=True)
+            for own in ([name], [naming.Entry(name, 0x500)], [name + "@plt"]):        # Without `delete`, and as a name that a person chose.
+                with self.assertRaisesRegex(SystemExit, "hands out or takes back blocks of memory"):
+                    joint.refuse_unfit(own, delete=own != [name])
+            self.assertIn("came from a plain `new`", joint.delete_lines([name], {name: 0})[0])
+            for takers in ({}, {name: 1}, {"free": 0}):
+                with self.assertRaisesRegex(SystemExit, "takes back the block in x0"):
+                    joint.delete_lines([name], takers)
+        self.assertEqual(joint.delete_lines(["release", naming.Entry("_ZdlPv", 0x500)], {}), [])
+        self.assertEqual(joint.mixed_up(["free", "_ZdlPv"]), " This check can't tell whether a block from `new` goes to free, or a block that isn't from `new` to _ZdlPv. In C++ both are faults.")
+        self.assertIn("x1 is the size", joint.delete_lines(["_ZdlPvm"], {"_ZdlPvm": 0})[0])
+        self.assertEqual((joint.mixed_up(["free", "release"]), joint.mixed_up(["_ZdlPv", "_ZdlPvm"])), ("", ""))
+        align, nothrow = "St11align_val_t", "RKSt9nothrow_t"
+        for name in ("_Znwm", "_Znam", "_ZdlPv", "_ZdaPv", "_ZdlPvm", "_ZdaPvm"):
+            for more in ("", align, nothrow, align + nothrow):
+                for shown in (name + more, name + more + "@plt", name + more + "@GLIBCXX_3.4"):
+                    if shown not in joint.DELETE:
+                        with self.subTest(shown), self.assertRaisesRegex(SystemExit, "hands out or takes back blocks of memory"):
+                            joint.refuse_unfit([shown], delete=True)
 
     def test_words_for_blocks_that_a_struct_or_a_number_names(self):
         """The entries of `handedFrom`. The numbers are those of the struct of a table at x1, and of an array of structs whose number the call decides."""
@@ -1546,6 +1581,25 @@ class FixedAddresses(unittest.TestCase):
         self.assertIsNone(self.inside(["strlen"]))
         # The table of symbols says strlen, the entry for the loader says puts. The loader counts.
         self.assertIsNone(self.inside(["strlen"], more=[("strlen", STUB, STUB_WORDS)]))
+
+    def test_a_first_call(self):
+        """Linked without -z now: only the joint claim lets the call through, and only if the slot leads to the head of the linker's table."""
+        T, head = test_shared_libraries, TEXT + 0x300
+        data, room = bytearray(T.program(words=self.CALL)), T.GOT + 16
+        with self.assertRaisesRegex(ValueError, "the loader fills the slot .* of puts at the first call, and it doesn't lead to the linker's table before that"):
+            stubs.inside(bytes(data), STUB, ["puts"], True)
+        pages = (room >> 12) - (head + 4 >> 12)
+        struct.pack_into("<5I", data, head, 0xA9BF7BF0, 0x90000010 | (pages & 3) << 29 | (pages >> 2 & (1 << 19) - 1) << 5, 0xF9400211 | (room & 0xfff) >> 3 << 10, 0x91000210 | (room & 0xfff) << 10, 0xD61F0220)
+        struct.pack_into("<Q", data, T.SLOT - T.DATA + T.ALIGN, head)
+        found = stubs.inside(bytes(data), STUB, ["puts"], True)
+        self.assertEqual((found.name, found.at, found.slot, found.late), ("puts", STUB, T.SLOT, True))
+        with tempfile.TemporaryDirectory() as folder:
+            elf, outside = Path(folder) / "p", {}
+            elf.write_bytes(data)
+            paths.reached(elf, "f", (), (), (), library=["puts"], outside=outside)
+            self.assertEqual([(at, stub.name, stub.late) for at, stub in outside.items()], [(("f", 0), "puts", True)])
+            with self.assertRaisesRegex(SystemExit, "only when it is called for the first time"):
+                paths.reached(elf, "f", (), (), (), library=["puts"])
 
     def test_a_stub_of_an_ifunc(self):
         for more in ((), (("memcmp", STUB, STUB_WORDS),)):

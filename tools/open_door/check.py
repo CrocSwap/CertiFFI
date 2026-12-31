@@ -1464,10 +1464,13 @@ def checked(opts, place):
     opts.elf.parent.mkdir()
     opts.elf.write_bytes(data)
     folder.mkdir()
-    name, opts.callee, opts.assumed, book = naming.take(data, opts.function, opts.callee, opts.assumed)
+    chosen = naming.descriptions(data, opts.assumed) if opts.joint else opts.assumed          # `NAME at 0xADDRESS`, `NAME from "SYMBOL"`: only the joint claim has room for them.
+    name, opts.callee, plain, book = naming.take(data, opts.function, opts.callee, [n for n in chosen if not naming.by_address(n)])
+    plain = iter(plain)
+    opts.assumed = [n if naming.by_address(n) else next(plain) for n in chosen]
     for one in (name, *opts.callee, *opts.assumed):
-        # A name with `from` for --assumed stays closed there: what the answer says of such a function rests on its name in the program file.
-        if isinstance(one, naming.Span) or isinstance(one, naming.Named) and one in opts.assumed and shifted.movable(data):
+        # Without --joint a name with `from` for --assumed stays closed there: what those answers say of such a function rests on its name in the program file.
+        if isinstance(one, naming.Span) or isinstance(one, naming.Named) and not naming.by_address(one) and one in opts.assumed and shifted.movable(data):
             raise SystemExit(f"ERROR: {naming.spelled(one)}: check doesn't support " + ("a range of addresses" if isinstance(one, naming.Span) else "a name with `from` for --assumed in a file that is loaded at any address") + " yet. Nothing was checked.")
     kept(given_dir, folder, dict.fromkeys([name, *opts.callee, *opts.assumed]))
     from tools.open_door import joint
@@ -1626,7 +1629,7 @@ def checked(opts, place):
             print("NOT SHOWN: that these conditions of it can hold, alone or together with the others: " + "; ".join(other["left_out"]) + ".")
     print(f"\nTHE EXAMPLE, {result.get('example_name', f'OpenDoor.{name}.Example.runs')}:\n{result['example']}")
     if result.get("meanings"):
-        print(f"\nATTENTION: The author has given signs or numbers a meaning of their own: {', '.join(result['meanings'])}. The text above does not show where. "
+        print(f"\nATTENTION: The author has given signs or numbers a meaning of their own: {', '.join(result['meanings'])}. The text above may not show where. "
               "Read these definitions before you trust the statement.")
     # With --library and --assumed the lines behind the verdict say it, with the assumptions.
     if not library and not result.get("assumed") and not modelled:

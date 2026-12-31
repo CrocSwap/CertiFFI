@@ -348,7 +348,7 @@ class ExampleCall(unittest.TestCase):
         put the new number here."""
         text = (pathlib.Path(__file__).parents[2] / "CertiFFI/Card/Entry/CallSafety/JointClaim.lean").read_text(encoding="utf-8")
         parts = [text[text.index(name):].split("\n\n")[0] for name in ("def Example (load", "structure CertifiedJoint", "structure Held")]
-        self.assertEqual(hashlib.sha256("".join(parts).encode()).hexdigest()[:16], "1a4c7aacac65ae41")
+        self.assertEqual(hashlib.sha256("".join(parts).encode()).hexdigest()[:16], "cfce2a2b3a7df9f6")
 
 class Holes(unittest.TestCase):
     def test_a_mark_in_the_authors_text_is_no_hole(self):

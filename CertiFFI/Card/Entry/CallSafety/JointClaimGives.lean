@@ -41,7 +41,8 @@ structure Header.Ready (H : Header) (allowed : H.Seen → H.Held → Prop) (stac
   errno : ∀ i < 4, own.bytes [] (own.errno + BitVec.ofNat 64 i)
   heap : HeapGiven own E handed
   only : OnlyThese plan (H.code base :: H.reaches base)
-  landing : H.landing base s
+  /-- With `slots`: and these places belong to the library's memory after all calls. Without them this is `H.landing base s` itself, and finished examples stay as they are. -/
+  landing : H.fills base own (H.landing base s)
   distinct : H.Distinct base s
 
 /-- Our function comes to its call of the assumed function `k`, `a`, with all that it owes, and begins it in `v`. -/
@@ -117,11 +118,11 @@ theorem ErrnoGiven.move {own own' : Own} {E : Env} {s : State} (e : own'.errno =
 /-- What stands at the start looks at the library's memory only at its start. -/
 theorem Header.Ready.move {H : Header} {load : Load} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : List (BitVec 64 × Nat)}
     {base : BitVec 64} {plan : AccessPlan} {E : Env} {s : State} {own own' : Own} {hid : Hidden H.guard} {m : H.Held}
-    (r : H.Ready allowed stack handed base plan E s own hid m load) (e : own'.errno = own.errno) (w : own'.whole = own.whole) (b : own'.bytes [] = own.bytes []) (g : own'.given [] = own.given []) :
+    (r : H.Ready allowed stack handed base plan E s own hid m load) (e : own'.errno = own.errno) (w : own'.whole = own.whole) (b : own'.bytes [] = own.bytes []) (g : own'.given [] = own.given []) (f : H.fills base own' True) :
     H.Ready allowed stack handed base plan E s own' hid m load := by
   have area : H.errnoArea own' = H.errnoArea own := by unfold Header.errnoArea; rw [e]
   have block : ∀ p q, own'.Block [] p q ↔ own.Block [] p q := fun p q => by unfold Own.Block; rw [g]
-  refine { r with given := ?_, apart := by rw [area]; exact r.apart, clear := by rw [area]; exact r.clear, starts := ?_, away := ?_, errno := by rw [e, b]; exact r.errno, heap := ?_ }
+  refine { r with given := ?_, apart := by rw [area]; exact r.apart, clear := by rw [area]; exact r.clear, starts := ?_, away := ?_, errno := by rw [e, b]; exact r.errno, heap := ?_, landing := (H.fills_iff base own' _).2 ⟨((H.fills_iff base own _).1 r.landing).1, f⟩ }
   · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, er, rest⟩ := r.given
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, er.move e b, rest⟩
   · have := r.starts
@@ -137,7 +138,8 @@ theorem Header.Ready.move {H : Header} {load : Load} {allowed : H.Seen → H.Hel
 
 /-- For every header. An allocator with the word "or it does not come back" never answers NULL, so there only the new block is said to be possible. -/
 theorem new_answer (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
-    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleGives k models allowed stack handed load) :
+    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleGives k models allowed stack handed load)
+    (bound : H.slots = [] := by rfl) :
     ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
       H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
@@ -174,7 +176,7 @@ theorem new_answer (H : Header) {load : Load} (k : Nat) (models : Models H.assum
     ⟨u, passed.other own' quiet, here, go, by rw [leaves]; exact stays⟩
   obtain ⟨null, block⟩ := (answers k a x pick nz how h v owed owes').1 z al out
   obtain ⟨t, r, ret, at_⟩ := block p (by rw [bh, b, e]; exact fit)
-  refine ⟨base, plan, E, s, own', hid, m, ready.move e w b g, holds, a, x, how, h, v, z, al, p, ⟨pick, nz, ⟨d, md, comes⟩, owed, owes'⟩, described', out, null, t, r, ?_⟩
+  refine ⟨base, plan, E, s, own', hid, m, ready.move e w b g (by unfold Header.fills; rw [bound]; trivial), holds, a, x, how, h, v, z, al, p, ⟨pick, nz, ⟨d, md, comes⟩, owed, owes'⟩, described', out, null, t, r, ?_⟩
   have hold := EachFrom.pick pick 0 (holds fun _ _ => True) (by rw [out]; nofun) nz
   have on := (hold.2.2 how d md h v comes owed owes' fun _ _ _ => .inr (.inr trivial)).2 t r ret
   rw [Nat.zero_add, out] at on
@@ -187,14 +189,14 @@ theorem new_answer (H : Header) {load : Load} (k : Nat) (models : Models H.assum
 /-- Without the word both answers are possible: NULL, and the new block. -/
 theorem both_answers (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
     (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleGives k models allowed stack handed load)
-    (stays : (H.assumed.all fun a => !a.says.mayEnd) = true := by rfl) :
+    (stays : (H.assumed.all fun a => !a.says.mayEnd) = true := by rfl) (bound : H.slots = [] := by rfl) :
     ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
       H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
       ∃ a x how h v z al p, H.ComesTo models base E s own k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧
         (∃ t r, Returns a.outside E v t r own h ∧ arg 64 t 0 = 0#64) ∧
         ∃ t r n, Returns a.outside E v t r own h ∧ arg 64 t 0 = p ∧ own.New (⟨k, v, t, r⟩ :: h) (own.bytes h) (own.given h) t p (z.of v) n al := by
-  obtain ⟨base, plan, E, s, own, hid, m, ready, holds, a, x, how, h, v, z, al, p, comes, described, out, null, rest⟩ := new_answer H k models allowed stack handed sound fair ex
+  obtain ⟨base, plan, E, s, own, hid, m, ready, holds, a, x, how, h, v, z, al, p, comes, described, out, null, rest⟩ := new_answer H k models allowed stack handed sound fair ex bound
   have no : a.says.mayEnd = false := by simpa using List.all_eq_true.mp stays a (List.mem_of_getElem? comes.1.get)
   rw [no] at null
   exact ⟨base, plan, E, s, own, hid, m, ready, holds, a, x, how, h, v, z, al, p, comes, described, out, null, rest⟩

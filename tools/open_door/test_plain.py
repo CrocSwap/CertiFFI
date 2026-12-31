@@ -141,6 +141,15 @@ class Plain(unittest.TestCase):
         self.assertIn("  delta after0\n", text)
         self.assertNotRegex(text, r"\b(?:rw|simp|dsimp|unfold)\b[^\n]*\[(?:[^\]\n]*, )?(?:path\d+\.)?(?:after\d+|out)[,\]]")
 
+    def test_pair_load_moves_its_base_register(self):
+        # ldp x1, x2, [x0], #16; ldp x3, x4, [x0], #-16; ldp w5, w6, [x0], #8; ldp x7, x8, [sp], #16
+        text, log = self.emit([0xA8C10801, 0xA8FF1003, 0x28C11805, 0xA8C123E7, RET])
+        self.assertIn("4 plain, 0 not plain", log)
+        for i, move in enumerate(("setIfInBounds 0 (s.g[0] + 16#64), s.sp,", "setIfInBounds 0 (s.g[0] - 16#64), s.sp,", "setIfInBounds 0 (s.g[0] + 8#64), s.sp,", "(s.sp + 16#64),")):
+            with self.subTest(i=i):
+                shown = text.split(f"\ntheorem plain{i} ")[1].split(") =\n")[1].split(" := ")[0]
+                self.assertIn(move, shown)
+
     def test_zero_shifts_and_offsets(self):
         text, _ = self.emit([0x8B010000, 0x910003FD, 0xF9000BF3, STORE, RET])
         local = text.split("namespace path0")[1]

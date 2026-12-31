@@ -13,6 +13,7 @@ from tools.open_door import stack_guard
 BIND_NOW, FLAGS, FLAGS_1 = 24, 30, 0x6ffffffb
 VERSYM, VERNEED, VERNEEDNUM = 0x6ffffff0, 0x6ffffffe, 0x6fffffff
 BTI_C, BR_X17 = 0xD503245F, 0xD61F0220
+PLTGOT, PAC_PLT = 3, 0x70000003
 CURE = "Link the program with -z now"
 PAGE = 65536                # As in constants.py, which can't be imported here: the largest page of Linux on AArch64.
 
@@ -24,6 +25,7 @@ class Stub:
     slot: int
     version: str | None         # What the file asks for: strlen of version GLIBC_2.17 from libc.so.6. None if it doesn't say.
     library: str | None
+    late: bool = False          # The loader fills the slot only when the function is called for the first time.
 
     def __str__(self):
         return self.name + (f" (version {self.version} from {self.library})" if self.version else " (the file doesn't say from which library)")
@@ -101,8 +103,8 @@ def names(file, start, words):
     return {to: {other} for i, word in enumerate(words) if (to := stack_guard.target(start, i, word)) is not None and (other := name(file, to))}
 
 
-def inside(data, address, library):
-    """What a call to `address` reaches in a program with fixed addresses, if that is one of `library`: a Stub, an Inside, or None. ValueError if it is not certain."""
+def inside(data, address, library, late=False):
+    """What a call to `address` reaches in a program with fixed addresses, if that is one of `library`: a Stub, an Inside, or None. ValueError if it is not certain. `late`: see `at`."""
     from tools.open_door import constants, listing
     sections, segments = listing.tables(data)
     entries, picked = {}, {}
@@ -110,7 +112,7 @@ def inside(data, address, library):
     ifunc = listing.linked._stub(data, sections, segments, picked, address)
     chosen, file = set(ifunc) & set(library), constants.Fixed(data) if constants.with_loader(data) else None
     if file and not ifunc and name(file, address) is not None:           # A symbol may name the function AT its stub. What counts is the entry for the loader.
-        stub = at(file, address) if name(file, address) in library else None
+        stub = at(file, address, late) if name(file, address) in library else None
         return stub
     # A second name at the stub does not count. The entry for the IFUNC gives the address of its chooser, and the symbol table the name.
     mine = chosen if ifunc else entries.get(address, set()) & set(library)
@@ -134,10 +136,27 @@ def called(file, function):
     return out
 
 
-def at(file, address, late=False):
+def first_call(file, slot, kind, other, name):
+    """ValueError unless the first call through `slot` goes the one way that has been read in glibc's loader: an ordinary entry, whose slot still leads to the head of the linker's table,
+    and that head has the form [bti c;] stp x16, x30, [sp, #-16]!; adrp x16, GOT+16; ldr x17, [x16, GOT+16]; add x16, x16, GOT+16; br x17. It isn't signed."""
+    begin = f"the loader fills the slot {slot:#x} of {name} at the first call, and"
+    need(kind == stack_guard.JUMP_SLOT, f"{begin} its entry has type {kind}. {CURE}")
+    need(not other & 0x83, f"{begin} the symbol has special marks ({other:#x}): not visible everywhere, or called in another way than usual. {CURE}")
+    need(PAC_PLT not in file.tags and PLTGOT in file.tags, f"{begin} the linker's table is signed or has no address. {CURE}")
+    head, room = struct.unpack("<Q", file.bytes(slot, 8))[0], file.tags[PLTGOT] + 16
+    need(head and head % 4 == 0 and room % 8 == 0, f"{begin} it doesn't lead to the linker's table before that. {CURE}")
+    skip = 4 * (file.bytes(head, 4) == struct.pack("<I", BTI_C))
+    pages = (room >> 12) - (head + skip + 4 >> 12)
+    low = room & 0xfff
+    wanted = (0xA9BF7BF0, 0x90000010 | (pages & 3) << 29 | (pages >> 2 & (1 << 19) - 1) << 5, 0xF9400211 | low >> 3 << 10, 0x91000210 | low << 10, BR_X17)
+    need(struct.unpack("<5I", file.bytes(head + skip, 20)) == wanted, f"{begin} the head of the linker's table at {head:#x} has a form that this script does not know. {CURE}")
+    file.on_code_pages(f"the head of the linker's table at {head:#x}", head, skip + 20)
+
+
+def at(file, address, late=None):
     """The Stub at `address`. ValueError unless it is certain which name the loader looks for, that it does so before the program starts, and that the slot is
-    closed for writing afterwards. `late` lets a file through that does it only at the first call. No command offers that: it needs a sentence in the
-    answer of `check` that nobody has allowed yet."""
+    closed for writing afterwards. `late` (without it: `file.late`) lets a file through that does it only at the first call, see `first_call`. Only the joint claim has room for that (`slots` in its header)."""
+    late = not at_once(file) and (getattr(file, "late", False) if late is None else late)
     slot = slot_of(file, address)
     here = [r for r in file.relocations if r[0] == slot]
     need(len(here) == 1 and len(stack_guard._overlapping_relocs(file, slot, 8)) == 1 and sum(slot < s + n and s < slot + 8 for s, n in file.written if (s, n) != (slot, 8)
@@ -147,11 +166,13 @@ def at(file, address, late=False):
          f"the entry for the loader at {slot:#x} doesn't simply name a function (type {kind}, addend {addend})")
     name = stack_guard.symbol(file, number)
     need(name, f"the entry for the loader at {slot:#x} has no name")
-    info, _, section = struct.unpack("<BBH", file.bytes(file.tags[stack_guard.SYMTAB] + 24 * number + 4, 4))
+    info, other, section = struct.unpack("<BBH", file.bytes(file.tags[stack_guard.SYMTAB] + 24 * number + 4, 4))
     need(not section, f"the stub at {address:#x} is for {name}, which this file defines itself, but another file may take over that name. This is not supported yet")
     need(info >> 4 == 1, f"the stub at {address:#x} is for {name}, and the program also starts if no library has it (a weak symbol). This is not supported yet")
-    need(late or at_once(file), f"the loader looks for {name} only when it is called for the first time, and then its own code runs inside this call, which no claim covers. "
+    need(late or at_once(file), f"the loader looks for {name} only when it is called for the first time, and then its own code runs inside this call. Only the joint claim (--joint) has room for that, and not for a function given with --exit. "
                         f"{CURE}")
+    if late:
+        first_call(file, slot, kind, other, name)
     need(late or any(start <= slot and slot + 8 <= (start + room) // PAGE * PAGE for start, room in file.closed),
          f"the slot {slot:#x} with the address of {name} can still be written when the program runs. Link it with -z relro -z now")
-    return Stub(name, address, slot, *version(file, number))
+    return Stub(name, address, slot, *version(file, number), late)

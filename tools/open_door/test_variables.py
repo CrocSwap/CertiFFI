@@ -283,7 +283,7 @@ class Reader(unittest.TestCase):
     def test_asked(self):
         self.assertEqual(variables.asked("count"), ("count", None, None))
         self.assertEqual(variables.asked("count.0=0x60494208"), ("count.0", None, 0x60494208))
-        for bad in ("", "=8", "1count", "count=", "count=x", "count:rw", "a b", "count=0x10:8", "count=010", "count=\u0663"):
+        for bad in ("", "=8", "1count", "count=", "count=x", "count:rw", "a b", "count=0x10:", "count=0x10:x", "count=010", "count=\u0663"):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "write NAME"):
                 variables.asked(bad)
 

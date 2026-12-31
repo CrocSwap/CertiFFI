@@ -475,5 +475,60 @@ class NamingTests(unittest.TestCase):
         self.assertFalse((self.dir / "OpenDoor").exists())
 
 
+
+class ByAddress(unittest.TestCase):
+    """`--assumed 'NAME at 0xADDRESS'`: a person says that a function without a name begins there. The program is built here, so gcc is needed."""
+    SOURCE = """
+    __attribute__((noinline, noclone)) static int helper(int x) { __asm__ volatile("" : "+r"(x)); return x + 1; }
+    __attribute__((noinline, noclone)) static int other(int x) { __asm__ volatile("" : "+r"(x)); return x + 2; }
+    int twice(int i) { return helper(i) + other(i); }
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import pathlib, shutil, subprocess, tempfile
+        gcc = next((g for g in ("aarch64-linux-gnu-gcc", "gcc") if shutil.which(g) and "aarch64" in subprocess.run([g, "-dumpmachine"], capture_output=True, text=True).stdout), None)
+        if gcc is None:
+            raise unittest.SkipTest("no gcc for AArch64")
+        cls.dir = pathlib.Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        (cls.dir / "p.c").write_text(cls.SOURCE)
+        subprocess.run([gcc, "-O2", "-mgeneral-regs-only", "-shared", "-fPIC", "-Wl,-z,now", "-o", cls.dir / "full.so", cls.dir / "p.c"], check=True)
+        subprocess.run([gcc, "-O2", "-mgeneral-regs-only", "-shared", "-fPIC", "-Wl,-z,now", "-s", "-o", cls.dir / "bare.so", cls.dir / "p.c"], check=True)
+        cls.full, cls.bare = (cls.dir / "full.so").read_bytes(), (cls.dir / "bare.so").read_bytes()
+        cls.at = {n: naming.table(cls.full)[0][n][0].address for n in ("helper", "other", "twice")}
+
+    def refused(self, why, *texts, data=None):
+        with self.assertRaisesRegex(SystemExit, why):
+            naming.descriptions(data or self.bare, texts)
+
+    def test_an_address_without_a_name(self):
+        one, two = naming.descriptions(self.bare, [f"mine at {self.at['helper']:#x}", "strlen"])
+        self.assertEqual((one, one.at, two), ("mine", self.at["helper"], "strlen"))
+        self.assertIn("A person chose the name mine", one.notice())
+        self.assertNotIsInstance(two, naming.Entry)
+
+    def test_a_chosen_name_never_earns_what_a_library_name_does(self):
+        """The judge knows a reviewed description by the name of the function alone."""
+        from tools.open_door import joint
+        for name in (*joint.LISTED, "strlen", "malloc", "free"):
+            with self.subTest(name=name):
+                self.refused(name, f"{name} at {self.at['helper']:#x}")
+                self.refused(name, f'{name} from "helper"', data=self.full)
+
+    def test_a_chosen_name_that_the_file_gives_to_something_else(self):
+        self.refused("something else named other", 'other from "helper"', data=self.full)
+        same, = naming.descriptions(self.full, ['helper from "helper"'])
+        self.assertEqual((same, same.target), ("helper", self.at["helper"]))
+
+    def test_wrong_addresses(self):
+        at = self.at["helper"]
+        self.refused("belongs to helper", f"mine at {at:#x}", data=self.full)
+        self.refused("belongs to twice", f"mine at {self.at['twice'] + 4:#x}")
+        self.refused("not a multiple of 4", f"mine at {at + 2:#x}")
+        self.refused("does not lie in one code section", "mine at 0x10020000")
+        self.refused("only once", f"mine at {at:#x}", f"yours at {at:#x}")
+        self.refused("without an end address", f"mine at {at:#x} to {at + 8:#x}")
+
+
 if __name__ == "__main__":
     unittest.main()

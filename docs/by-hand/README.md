@@ -62,6 +62,7 @@ Fifty-three complete examples are in [examples](examples). Each has a proof and 
 | [cell](examples/cell) | `int *p = do_malloc(4); if (p) *p = v; return p;` ([cell.c](examples/cell.c)) | new memory from a function whose address stands in a variable of the program. Joint claim, a shared library, which Linux loads at any address. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [swap_at](examples/swap_at) | `int old = p[i]; p[i] = v; return old;` ([swap_at.c](examples/swap_at.c)) | an array of which the function is not told the length: the result holds for every length above i. Joint claim, a shared library, which Linux loads at any address |
 | [view_at](examples/view_at) | `return i < v->size ? v->base[v->begin + i] : -1;` ([view_at.c](examples/view_at.c)) | an array that begins at a pointer plus a number from a field (`.plus`). The pointer itself may point to memory of somebody else. Joint claim, a shared library, which Linux loads at any address |
+| [pick_next](examples/pick_next) | `last += v; return twice(v) + 1;` with `v = table[i & 3]` ([pick_next.c](examples/pick_next.c)) | a function that signs its return address, reads a constant table, changes a variable and calls another function, in a file that Linux can load at any address, with the joint claim |
 | [read6](examples/read6) | a number of 2 bytes plus the next one of 4 bytes, in assembly ([read6.c](examples/read6.c)) | two loads at any address, named in the header (`unalignedLoads`). In the example call both addresses are odd. Joint claim, a shared library, which Linux loads at any address |
 | [clear2](examples/clear2) | `s->have = 0; s->next = 0;` ([clear2.c](examples/clear2.c)) | one store of 8 bytes for two fields of 4 bytes, at an address that is no multiple of 8, named in the header (`unalignedStores`). Joint claim, a shared library, which Linux loads at any address |
 | [take4](examples/take4) | the number in the four bytes at `p + i`, and two pairs of bytes set to 0, in assembly ([take4.c](examples/take4.c)) | a load with an index register and two stores of 2 bytes at any address, named in the header (`unalignedLoads`, `unalignedStores`); a length that nobody tells the function. Joint claim, a shared library, which Linux loads at any address |
@@ -296,7 +297,23 @@ It writes only `work/OpenDoor/draw/Plain.lean`, with theorems in ordinary values
 
 At the end it counts the different instructions, for `draw`: `6 plain, 0 not plain`. Behind that it names those that it did not write: `NOT PLAIN` if the term of the model stays, with the comment `-- No plain form` in the file, and `NOT HERE` if the file has no line for them at all, such as the return. Returns, calls and vector steps have no such theorems. What the function should do, and the proof of it, are still your work. Chapter 8 shows a proof with `plain`; more in [the page of the tools](../../tools/open_door/README.md).
 
-**Compile in this order,** because each file needs the one before: `NAME.lean`, `NAME/Paths.lean`, `NAME/Plain.lean` if you made it, `NAME/Proof.lean`, `NAME/Example.lean`. A further file (see chapter 11) comes before the files that import it. The command in chapter 11 does all of it. While you work on one file, compile only that one:
+**Let `steps` turn each path into ONE step.** With `body` you still go through all the states in between. After `paths` and `plain`, run:
+
+```
+python3 -B -m tools.open_door.steps --function draw --out work
+```
+
+It writes `work/OpenDoor/draw/Steps.lean`. Lean checks it like every other file. Compile it after `Plain.lean`, and write `public import OpenDoor.draw.Steps` into your `Proof.lean`.
+- `pathK.step` is `body` in ordinary values. Its conditions and its result speak only of the start `t` and of the values that were read (`d5` is what the load at instruction 5 gives). For `draw`, path 2 is one round of the loop. Its only condition is `t.g[1] ≠ 1#64`.
+- `pathK.regs` is the register file at the end. `regs_J` gives register J, here `(regs t)[0] = (t.g[0] + (t.g[0] <<< 2)) + 1#64`. `regs_other` says that all other registers are as before. `memI` is the memory after the store at instruction I.
+
+You use it like `body`. Two paths are joined with `.seq`.
+
+**Steps belong into the proof, never into the statement.** What your theorem says about the function must be there in your own plain words. A reader can't judge `regs` or `memI`.
+
+The last line says how many paths have a step. If it isn't all of them, the exit code is 3, and the lines above name the instruction that stopped it; for those paths use `body`. If the new `Steps.lean` differs, the one before is kept as `Steps.lean.old`, only one step back. The command takes only function names of letters, digits and `_`. The file allows itself 2,000,000 heartbeats. If you copy a step into a file of your own, Lean's normal limit of 200,000 counts there, unless you set another.
+
+**Compile in this order,** because each file needs the one before: `NAME.lean`, `NAME/Paths.lean`, `NAME/Plain.lean` and `NAME/Steps.lean` if you made them, `NAME/Proof.lean`, `NAME/Example.lean`. A further file (see chapter 11) comes before the files that import it. The command in chapter 11 does all of it. While you work on one file, compile only that one:
 
 ```
 L=$(lake env printenv LEAN); P=$(lake env printenv LEAN_PATH)          # once, in the CertiFFI folder

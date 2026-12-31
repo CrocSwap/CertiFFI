@@ -73,6 +73,13 @@ def cases(sites):
     # In `reset`, drop stands first in the text: `swap` changes drop. For grow the text behind it is changed.
     second = lambda text, *pairs: text[:text.index("def grow_says")] + swap(text[text.index("def grow_says"):], *pairs)
     does = "(.gives (.reg 1) (.every 16))"
+
+    def takers(drop={}, grow={}, **more):
+        """`reset` with two functions that only take a block back: `.described` with `.system (.takes 0)`."""
+        only = {"blocks": None, "arrays": None, "inputs": "[⟨0, 0, 64, []⟩]", "answer": ".void"}
+        one = lambda name: ((system, ".system (.takes 0)"), (f".dealing {name}_says_NAME [old]", f".described {name}_says_NAME"), (model, plain))
+        return second(swap(stated("reset", drop=only | drop, grow=only | grow, **more), *one("drop")), *one("grow"))
+
     last, outer, wide, moved = (stated(fn, header={"vectors": ".used", "arrays": f"[{WHOLE}, ⟨1, .reg 1, .fixed 16, .fill⟩]"} if fn == "wide" else {}) for fn in ("last", "outer", "wide", "moved"))
     two = sites["enlarge"]["grow"]["calls"]
     entries = swap(twice_alone, (f"calls := [{', '.join(map(hex, two))}]", f"calls := [{two[0]:#x}]"), ("\ndef header_NAME", f"\ndef other_NAME : Assumption := {{ grow_NAME with calls := [{two[1]:#x}] }}\ndef header_NAME"), ("assumed := [grow_NAME]", "assumed := [grow_NAME, other_NAME]"),
@@ -123,10 +130,18 @@ def cases(sites):
             "grow_silent": (stated("reset", grow={"oneHeap": None}), r"knows only one heap, .* The description of grow must say"),
             "drop_silent": (stated("reset", drop={"oneHeap": None}), r"knows only one heap, .* The description of drop must say"),
             "one_heap_beside": (swap(reset, (system, ".system .none"), (".dealing drop_says_NAME [old]", ".described drop_says_NAME"), (model, plain)), r"the description of drop in .* says `oneHeap := true`"),
+            "both_take": (takers(), r"^accepted: .*taken by \(some \(drop, 0\)\), and by \[\(grow, 0\)\]"),
+            "both_take_drop_silent": (takers(drop={"oneHeap": None}), r"drop and grow both take blocks back\. .* The description of drop must say, too"),
+            "both_take_grow_silent": (takers(grow={"oneHeap": None}), r"drop and grow both take blocks back\. .* The description of grow must say, too"),
+            "both_take_silent": (takers(drop={"oneHeap": None}, grow={"oneHeap": None}), r"drop and grow both take blocks back.*Only one such function is supported"),
+            "both_take_no_block": (takers(handed=""), r"drop takes back the block in x0, but \S+ hands over no block"),
+            "both_take_one_is_none": (second(takers(), (".system (.takes 0)", ".system .none")), r"the description of drop in .* says `oneHeap := true`\. That has a meaning only"),
             "own_allocator_beside": (second(reset, (system, f".system {does}"), (".dealing grow_says_NAME [old]", f".library (.allocator {does} false)"), (f"{model}, ()", "(), ()")), r"drop is described with `\.dealing`, and grow with `\.allocator`"),
             "own_moves_beside": (second(reset, (system, ".system (.moves 0 (.reg 1) (.every 16))"), (".dealing grow_says_NAME [old]", ".library (.allocator (.moves 0 (.reg 1) (.every 16)) false)"), (f"{model}, ()", "(), ()")), r"drop is described with `\.dealing`, and grow with `\.allocator`"),
         },
         ("reset", "drop", "free"): {
+            "free_and_a_taker": (swap(takers(), (".described drop_says_NAME", ".library .free"), (plain, "()")), r"^accepted: .*taken by \(some \(free, 0\)\), and by \[\(grow, 0\)\]"),
+            "free_and_a_taker_silent": (swap(takers(grow={"oneHeap": None}), (".described drop_says_NAME", ".library .free"), (plain, "()")), r"free and grow both take blocks back.*Only one such function is supported"),
             "free_beside": (swap(reset, (system, ".system (.takes 0)"), (".dealing drop_says_NAME [old]", ".library .free"), (model, "()")), r"^accepted: .*" + deals("grow", 1)),
             "free_beside_silent": (swap(stated("reset", grow={"oneHeap": None}), (system, ".system (.takes 0)"), (".dealing drop_says_NAME [old]", ".library .free"), (model, "()")), r"knows only one heap, .* The description of grow must say"),
         },

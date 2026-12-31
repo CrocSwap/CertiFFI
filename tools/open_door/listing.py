@@ -87,7 +87,10 @@ def read(path, name, asked=(), never=(), places=(), selected=(), exits=()):
     if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
         file, at, words = shifted.raw_function(data, name)
         given = ranges_of(data, asked, places, [(name, at, len(words))])
+        file.assumed = tuple(n for n in selected if naming.by_address(n))
+        selected = [n for n in selected if not naming.by_address(n)]
         calls = [n for n in selected if n != name] if any(isinstance(n, naming.Span) for n in selected) else None      # A range has no name in the file, so the reader has to be told of it.
+        file.signed = file.late = True            # A listing judges nothing.
         at, words = file.function(name, calls, given, None, never, {} if places else None, exits=exits)
         return sha256(data).hexdigest(), at, words, file.entries() | stubs.names(file, at, words) | stack_guard.names(file, at, words)
     sections, segments = tables(data)
@@ -726,8 +729,10 @@ def main(argv=None):
                         help="only for a file loaded at any address: a called function that does not come back; code that leads only to its call may take any address")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
                         help="a function that this one jumps into or calls, and at whose first instruction the statement may end, as for paths; needed only beside --callee")
+    parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
+                        help="a called function described in the joint claim, NAME, NAME from \"SYMBOL\" or NAME at 0xADDRESS")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
-                        help="only for a file loaded at any address: a variable of the program that the function reads or changes; NAME=ADDRESS if the file has several of that name")
+                        help="only for a file loaded at any address: a variable of the program that the function reads or changes; NAME=ADDRESS if the file has several of that name, NAME=ADDRESS:BYTES if unnamed")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a constant table or text of the program file (NAME, or NAME=ADDRESS:BYTES); needed for ADR/ADRP in files loaded at any address")
     args = parser.parse_args(argv)
@@ -740,11 +745,15 @@ def main(argv=None):
             raise ValueError("--never is only for a file that is loaded at any address")
         if args.variable and not shifted.movable(args.elf.read_bytes()):
             raise ValueError("--variable is only for a file that is loaded at any address")
-        if callees or args.exit:
+        assumed = naming.descriptions(data, args.assumed)
+        joint.refuse_unfit(assumed, delete=True)
+        selected = [*callees, *(n for n in assumed if naming.by_address(n))]
+        if callees or args.exit or assumed:
             from . import paths
-            paths.reached(args.elf, args.function, callees, args.never, asked=args.constant, book=book, places=args.variable, library=None, outside={}, allow_never=shifted.movable(data), exits=args.exit)
-        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, callees, args.exit)
+            paths.reached(args.elf, args.function, callees, args.never, asked=args.constant, book=book, places=args.variable, library=None, outside={}, allow_never=shifted.movable(data), exits=args.exit, described=assumed)
+        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, selected, args.exit)
         chosen = naming.lines(data, [args.function, *callees])
+        chosen.extend(n.notice() for n in assumed if naming.by_address(n))
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -768,7 +777,7 @@ def main(argv=None):
         fits = "possible if" if form["must_check"] else form["fits"]
         print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
-    _, at, words, _ = read(args.elf, args.function, args.constant, args.never, args.variable, callees, args.exit)
+    _, at, words, _ = read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit)
     rows, _ = rows_of(args.function, words)
     for line in alignment.warnings(rows, any_address(rows, args.any_address), ANY_ADDRESS):
         print(line)

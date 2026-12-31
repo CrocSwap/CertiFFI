@@ -23,7 +23,8 @@ def Header.ExampleMoves (H : Header) (k : Nat) (models : Models H.assumed) (allo
 
 /-- One call, one memory of the library, both answers; for a function that may not come back only the one with a block, for it never answers NULL. -/
 theorem both_moves (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))
-    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleMoves k models allowed stack handed load) :
+    (sound : ∀ a ∈ H.assumed, Assumption.sound H a = true) (fair : Each (fun a m => a.says.Fair m) H.assumed models) (ex : H.ExampleMoves k models allowed stack handed load)
+    (bound : H.slots = [] := by rfl) :
     ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
       H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
       (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
@@ -153,7 +154,7 @@ theorem both_moves (H : Header) {load : Load} (k : Nat) (models : Models H.assum
     have comes := hcomes' c₂ h (List.suffix_refl _) a pick.get sys
     rw [out_eq]
     exact ⟨ret₂, comes, rfl⟩
-  exact ⟨base, plan, E, s, own', hid, m_held, ready.move he'_own hw'_eq hb'_0 hg'_0, holds', a, x, how, h, v, r, z, al, p,
+  exact ⟨base, plan, E, s, own', hid, m_held, ready.move he'_own hw'_eq hb'_0 hg'_0 (by unfold Header.fills; rw [bound]; trivial), holds', a, x, how, h, v, r, z, al, p,
     ⟨pick, nz, ⟨d_off, md, u_pre, passed', here, go, by rw [leaves_eq]; exact stays⟩, owed, owes'⟩, ans', out_eq, real,
     by rw [hg'_h]; exact old_there, by split <;> first | trivial | exact none_ ‹_›, t₂, .none, ret₂', at₂, fit.some, goes'⟩
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint

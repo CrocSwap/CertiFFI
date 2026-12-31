@@ -41,6 +41,27 @@ def file(words=None, *, now=True, closed=((DATA, ALIGN),), number=3, kind=JUMP_S
         objects=[("count", COUNT, 8), ("other", OTHER, 8)] if objects is None else objects, extra_tags=(*(((stubs.FLAGS_1, 1),) if now else ()), *tags))
 
 
+HEAD, GOT = TEXT + 0x700, DATA + 0x800
+
+
+def table_head(got=GOT, at=HEAD, bti=False):
+    """The head of the linker's table: stp x16, x30, [sp, #-16]!; adrp x16; ldr x17, [x16, #]; add x16, x16, #; br x17."""
+    room, begin = got + 16, at + 4 * bti
+    pages = (room >> 12) - (begin + 4 >> 12)
+    return ((0xD503245F,) if bti else ()) + (0xA9BF7BF0, 0x90000010 | (pages & 3) << 29 | (pages >> 2 & (1 << 19) - 1) << 5, 0xF9400211 | (room & 0xfff) >> 3 << 10, 0x91000210 | (room & 0xfff) << 10, stubs.BR_X17)
+
+
+def late_file(words=None, *, head=None, slot=HEAD, **how):
+    """As `file`, linked without -z now: before the first call the slot of strlen leads to the head of the linker's table."""
+    data = bytearray(file(words, now=False, **how))
+    begin, size, count = struct.unpack_from("<Q", data, 0x20)[0], *struct.unpack_from("<HH", data, 0x36)
+    heads = [struct.unpack_from("<IIQQQQ", data, begin + size * i) for i in range(count)]
+    for at, raw in ((HEAD, struct.pack(f"<{len(head or table_head())}I", *(head or table_head()))), (LEN_SLOT, struct.pack("<Q", slot))):
+        offset, = [off + at - place for kind, _, off, place, _, room in heads if kind == 1 and place <= at and at + len(raw) <= place + room]
+        data[offset:offset + len(raw)] = raw
+    return bytes(data)
+
+
 def setUpModule():
     """The tests here are about `listing` and `paths` with everything open. Not every version opens it: `jointOpen` in judge.lean."""
     patch = mock.patch.object(joint, "opened", return_value={"anywhere", "vars", "guard"})
@@ -70,7 +91,26 @@ class Stubs(unittest.TestCase):
 
     def test_a_file_that_looks_for_the_function_later(self):
         self.refused(r"only when it is called for the first time.*Link the program with -z now", now=False)
-        self.assertEqual(stubs.at(shifted.File(file(now=False)), LEN_STUB, late=True).name, "strlen")       # No command offers this.
+        for bti in (False, True):
+            found = stubs.at(shifted.File(late_file(head=table_head(bti=bti))), LEN_STUB, late=True)
+            self.assertEqual((found.name, found.slot, found.late), ("strlen", LEN_SLOT, True))
+        self.assertFalse(stubs.at(shifted.File(file()), LEN_STUB, late=True).late)          # With -z now nothing is late, whoever asks.
+        with self.assertRaisesRegex(ValueError, "only when it is called for the first time"):          # Without the permission as before.
+            stubs.at(shifted.File(late_file()), LEN_STUB)
+
+    def test_only_the_one_way_through_the_loader(self):
+        def refused(why, **how):
+            with self.subTest(why), self.assertRaisesRegex(ValueError, f"{why}.*Link the program with -z now"):
+                stubs.at(shifted.File(late_file(**how)), LEN_STUB, late=True)
+        refused("doesn't lead to the linker's table", slot=0)
+        refused("doesn't lead to the linker's table", slot=HEAD + 2)
+        refused("is signed or has no address", tags=((stubs.PAC_PLT, 0),))
+        refused("its entry has type", kind=GLOB_DAT)
+        for i in range(5):
+            words = list(table_head())
+            words[i] ^= 1 << 5
+            refused("has a form that this script does not know", head=tuple(words))
+        refused("has a form that this script does not know", head=table_head(got=GOT + 8))
 
     def test_a_slot_that_stays_open(self):
         self.refused("can still be written when the program runs", closed=())

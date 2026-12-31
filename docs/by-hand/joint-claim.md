@@ -4,6 +4,12 @@ Most claims of this handbook cover one thing: a text, a table, a call. The joint
 
 It is a proof by hand, never a pass. If the function calls code that nobody has proved, the last line is `VERDICT: conditional`; otherwise it can be `VERDICT: checked`.
 
+## When a symbol is missing
+
+For a direct call to an unnamed function in this file, give `--assumed 'helper at 0x5a0'` to `listing`, `paths` and `check --joint`. Choose your own name and use the address in the file, without an end address. Write `entry := .at_ 0x5a0` and the call sites in the header. The address must be a multiple of four in code, outside linker stubs. If the file names the function, use its name. For a symbol such as `part.0`, give `--assumed 'part_0 from "part.0"'`. If two functions have that symbol, identify the one you mean with `--assumed 'part_0 from "part.0" at 0x5a0'`. The answer shows both names. With the address alone, a person chose the address and no symbol table confirms it. The result is conditional on the description. This check can't tell whether it is one of the functions that it refuses by name, such as `setjmp`. Without a size the tool can't look whether the function keeps extra registers that you name in `keeps`.
+
+For an unnamed variable in a file that Linux can load at any address, give e.g. `--variable limit=ADDRESS:4` to the same three commands. Put the same name, address and byte count in `vars`. A person chose the address and size and no symbol table confirms them. They must fit in one writable `.data` or `.bss` section, clear of RELRO, code, constants, other variables and bytes the loader writes. If a symbol covers the bytes, give its name. Keep `NAME=ADDRESS` for choosing between symbols of the same name.
+
 ## What you may state
 
 Examples with small letters lie in the folder [examples](examples): copy them. The others are tests of the library, in `CertiFFI/Card/Tests/JointClaim`: they are there to read, not to copy, because `check` wants other names and folders.
@@ -33,18 +39,19 @@ Examples with small letters lie in the folder [examples](examples): copy them. T
 | **a helper that replaces or gives back a block**, as `grow(&buffer, n)` or `drop(&buffer)` | `says := .dealing DESCRIPTION [place, ...]`, the places where a block may stand that it gives back; `outside := .system (.told [place, ...] 16)`; its model also says which new blocks there are and which are gone; see [below](#helpers-that-deal-with-blocks) | `--assumed` | [enlarge](examples/enlarge) |
 | **`errno`** | `errno := true`, also in the description of each function that sets it | `--library __errno_location`, only if your code calls that function | [soft](examples/soft), see [system-calls.md](system-calls.md) |
 | **an end that is no return**, such as a call of `exit` | `exits` | `--exit` | [LeaveCall](../../CertiFFI/Card/Tests/JointClaim/LeaveCall) (a call), [LeaveJump](../../CertiFFI/Card/Tests/JointClaim/LeaveJump) (a jump), [LeaveOuter](../../CertiFFI/Card/Tests/JointClaim/LeaveOuter) (a called function leaves for good) |
-| **a block that the caller hands over, and `free`** | `handed := handedAt header [(place, size), ...]`; `gone` in the end of `value` names the blocks that are given back | `--library free`; a shared file must be linked with `-z now` | [drop_pair](examples/drop_pair); [DropPairStub](../../CertiFFI/Card/Tests/JointClaim/DropPairStub) (a shared file), [DropPairJump](../../CertiFFI/Card/Tests/JointClaim/DropPairJump) (a shared file, and the last call is a jump), [Drop](../../CertiFFI/Card/Tests/JointClaim/Drop) (through a pointer) |
+| **a block that the caller hands over, and `free`** | `handed := handedAt header [(place, size), ...]`; `gone` in the end of `value` names the blocks that are given back | `--library free`; a shared file linked without `-z now` needs `slots`, too | [drop_pair](examples/drop_pair); [DropPairStub](../../CertiFFI/Card/Tests/JointClaim/DropPairStub) (a shared file), [DropPairJump](../../CertiFFI/Card/Tests/JointClaim/DropPairJump) (a shared file, and the last call is a jump), [Drop](../../CertiFFI/Card/Tests/JointClaim/Drop) (through a pointer) |
 | ... whose start or size the function works out from numbers in memory, or blocks behind an array of structs | `handed := handedFrom header [entry, ...]`, see [below](#blocks-that-a-number-or-an-array-names) | as for `free`; no `--library` if the function that takes the block back is called through a pointer | no example yet |
 | **new memory from `malloc` or `calloc`** | `assumed`, `outside := .system (.gives (.reg 0))`, for `calloc` `.gives (.times 0 1)`; in the model `fresh` | `--library malloc`, `--library calloc` | [copy_text](examples/copy_text) |
 | ... a block that `realloc` makes larger or smaller | `assumed`, `outside := .system (.moves 0 (.reg 1))`; the caller's block in `handed`; in the model the new block in `fresh` and the old one in `gone` | `--library realloc` | [more](examples/more) |
 | ... which the program calls through a variable of its own, as in `do_malloc(n)` | the variable in `vars`, not written; `entry := .behindVar 0x3128`, the place of the 8 bytes; the place of the jump or call through the register in `calls` (`blr`), `jumps` (`br` as the last step of the function itself, as in `void drop(void *p) { do_free(p); }`) or `inner` (`br` in a function called on the way); the rest as for `malloc`, `calloc`, `free` | `--variable do_malloc`, no `--library` for it | [cell](examples/cell) (a call) |
 | ... from an allocator of the program's own; one function that makes a block larger or smaller | `says := .library (.allocator (.gives ..) false)` or `(.moves ..)`, the same in `outside`; the caller's blocks in `handed`, those that are gone in `gone` | `--assumed` for a function that is called by its name; none behind a pointer | [resize](examples/resize) (three pointers in a struct) |
+| **a function of another library, in a file linked without `-z now`** | `slots := [0x20000]`: the places in the loader's table that a first call fills | nothing more; `check` names the places | see [The loader at a first call](#the-loader-at-a-first-call) |
 | **a pointer from the caller to a function of the same file** | `points`, `lands` | `--callee` for that function, only in `check` | [given](examples/given) |
 | a jump through a register into the function itself, as gcc makes it for a `switch` | `lands` | `--constant NAME=ADDRESS:LENGTH` for the table, here `tab=0x56c:6`, in all three commands. `paths` reads the landing places from it and prints them. If it can't, `--cut` at each of them | [combine](examples/combine) |
 | a pointer to a function that nobody has proved | `assumed`, behind a pointer | none; `check` reads the jumps by itself | [keep](examples/keep) (a call), [ask](examples/ask) (a jump at the end), both with doubles; [Drop](../../CertiFFI/Card/Tests/JointClaim/Drop) |
 | ... whose address stands in a variable of the program, as in `hook(x)` | the variable in `vars`, not written; `entry := .behindVar 0x20000`, the place of the 8 bytes; `says := .described ...`, your description | `--variable hook` | [Hook](../../CertiFFI/Card/Tests/JointClaim/Hook) |
 | a stack guard | `guard` | `--never __stack_chk_fail` | [stack-guard.md](stack-guard.md#with-the-joint-claim) (fixed addresses) |
-| a function that signs its return address, as in the packages of Ubuntu | `signs := true` | | no example yet in this claim; see [unset](examples/unset) |
+| a function that signs its return address, as in the packages of Ubuntu | `signs := true`; a constant table stands in `data`, a variable in `vars` | `--constant` and `--variable`, if there are any | [pick_next](examples/pick_next) (a table, a variable and a called function, at any load address) |
 | a file that Linux loads at any address | `code` by distance | | [given](examples/given), [down](examples/down), [LastPair](../../CertiFFI/Card/Tests/JointClaim/LastPair), [RecordNumber](../../CertiFFI/Card/Tests/JointClaim/RecordNumber) |
 
 In a file that can be loaded at any address your example must also show that no exit is the return address and that none lies in memory that the statement names, also not in memory that is only read. For fixed addresses this isn't asked.
@@ -79,7 +86,7 @@ Many programs keep a buffer in a struct and have a helper that makes it larger: 
 - Its model gets four things: the arguments, the memory at the call, the answer, and `gone`, the addresses of the blocks that it gave back. `fresh` in the answer names the new blocks with their size and contents, `none` for a byte of which you say nothing. Write one case for each way that the helper can end, also the one without memory.
 - The new address is up to the helper: write `∃ p, p ≠ 0#64 ∧ ...`, never a number.
 - Does the caller of your function hand over the first block? Name it in `handed`, as for `free`. For a block whose size stands in memory that is `handedFrom`, see above.
-- Are there two functions that deal with blocks, for example `grow` and `drop`, or `grow` and `free`? The claim knows only one heap. So each description must say `oneHeap := true`: all of them belong to the same allocator. `check` can't see whether that is true, and prints it.
+- Are there two functions that deal with blocks, for example `grow` and `drop`, or `grow` and `free`? The claim knows only one heap. So each description must say `oneHeap := true`: all of them belong to the same allocator. `check` can't see whether that is true, and prints it. The same holds for two functions that only take blocks back (`.system (.takes 0)`), such as `release` and `free`. For plain `delete` of C++ give `--assumed _ZdlPv`, the name in the file, or `_ZdlPvm`, which gets the size in x1: say in `allowed` which size it must be. Describe it like that. `check` can't tell whether a block came from `new`, so look at that yourself. `new` and every other `delete` stay refused, if they don't belong to a class. A class's own `new` or `delete` counts as a function of the program, like `release`.
 - In the proof, `HeapRest.callTells` in `JointToldRules.lean` is the step over such a call. It asks you to show that each block that the helper may give back is still given out, and hands you its answer.
 - `Example.lean` needs one more theorem, `Example.told_grow`: see the last section.
 
@@ -121,6 +128,7 @@ Without `points`, or with fixed addresses, the proof of `allowed` stands there a
 
 ## What is still refused
 
+- In a file linked without `-z now`: `malloc`, `calloc`, `realloc` and helpers of your own that hand out or move blocks. Link the file with `-z now` for these.
 - `reallocarray`, `strdup`, and every other function that hands out a new block, except `malloc`, `calloc` and `realloc` of the C library, allocators of the program's own (`.allocator`: at most one function with `.gives` and one with `.moves` in a header) and helpers with a description of your own (`.dealing`). Together with these: a function that takes blocks back, unless it is `free` of the C library beside `malloc`, `calloc` and `realloc`, one described function beside your own allocator, or a helper with `.dealing`. Beside such a helper: `realloc` of the C library, `exits`, `listed`, buffers of structs, a list linked by pointers, your own allocator (describe both with `.dealing`), a second function that takes back the block in a register, and a helper that is called through a pointer. Exits together with `.moves` or `realloc`, a function that may end the program (`mayEnd`) together with `realloc`, exits together with blocks that the caller hands over (`handed`), so also exits in a function that only calls `free`. And a function that always calls another one with system calls before its first `malloc`, or a `calloc` after a `malloc`: the extra example that `check` asks for (last section of this page) can't be shown for it.
 - Behind a variable of the program: every function that is neither `malloc`, `calloc` or `free` with the contract of the library nor one that you describe with `.described`. And a variable that the function itself changes.
 - Registers that an assumed function keeps beyond the usual ones (`keeps`), unless its code stands in the same file, it is given with `--assumed`, and it is only called, by its name.
@@ -128,7 +136,7 @@ Without `points`, or with fixed addresses, the proof of `allowed` stands there a
 - In a file that can be loaded at any address: `exits` together with `malloc`, `calloc`, `realloc` or `free` of the C library. With functions of the program's own that give out, move or take back blocks it is supported. And a stack guard in a program with fixed addresses that uses shared libraries.
 - A jump through a register into compared code, if the file is built for BTI.
 - Functions that no description fits: those that come back twice (`fork`, `setjmp`), start a thread, or change which memory the program has (`mmap`, `munmap`).
-- For a described function: an array that it changes and whose length stands in memory (`.upTo`, `.stored`, `.computed` with `.stored`), where the function might overwrite it, or hangs on a second pointer (`.endAt`), a table at any address (`.anywhere`), and memory that it leaves in an unknown state (`.scratch`). Of results in floating point only a `double` is open. A description of your own also can't have an argument in a floating-point register, a text that may be NULL (`nullable`), or a record that tells its own length (`coded`). It may name a variable of the program (`vars`), if the header has the same one, with the same name, address, size and fields; it may change it only if the header says so, too.
+- For a described function: an array that it changes and whose length stands in memory (`.upTo`, `.stored`, `.computed` with `.stored`), where the function might overwrite it (open for `.stored`, and for `.computed` with `.stored`, if the count lies in a block of the same description that the function only reads, `.read`, and that is never NULL), or hangs on a second pointer (`.endAt`), a table at any address (`.anywhere`), and memory that it leaves in an unknown state (`.scratch`). Of results in floating point only a `double` is open. A description of your own also can't have an argument in a floating-point register, a text that may be NULL (`nullable`), or a record that tells its own length (`coded`). It may name a variable of the program (`vars`), if the header has the same one, with the same name, address, size and fields; it may change it only if the header says so, too.
 - `lands` and `exits` together with a function that may make system calls. And a statement with `lands` or `exits` can't name the number of instructions (`steps`).
 
 `check` names the piece that it refuses. For a function that never comes back it tells you to use `--never` or `--exit`.
@@ -241,8 +249,38 @@ The points are written for `text_size`. With other pieces the lines above come i
 ## How the program must be linked
 
 - With `-static`, or
-- with fixed addresses and a shared C library: `-no-pie -Wl,-z,relro -Wl,-z,now`. Then the loader writes the address of `strlen` into a table when the program starts, and closes the table for writing. `check` says what is trusted in addition: that the loader puts the right address there. If another file takes over the name (`LD_PRELOAD`), other code runs, and the result is not about it. Without `-z now` the loader looks for the function at the first call, and `check` refuses the file.
-- A file that Linux loads at any address, such as a shared library, needs `-Wl,-z,relro,-z,now` for the same reason.
+- with fixed addresses and a shared C library: `-no-pie -Wl,-z,relro -Wl,-z,now`. Then the loader writes the address of `strlen` into a table when the program starts, and closes the table for writing. `check` says what is trusted in addition: that the loader puts the right address there. If another file takes over the name (`LD_PRELOAD`), other code runs, and the result is not about it. Without `-z now` the loader looks for the function at the first call: see [The loader at a first call](#the-loader-at-a-first-call).
+- A file that Linux loads at any address, such as a shared library, is linked with `-Wl,-z,relro,-z,now` for the same reason, or see the next section.
+
+## The loader at a first call
+If a file is linked without `-z now`, the address of `strlen` is not yet in the file's table when the program starts. The first call of `strlen` from this file runs code of the loader, the part of glibc that joins a program with its libraries: it looks the function up, writes its address into the table, and goes on to it. Every later call goes there directly.
+
+`check --joint` accepts such calls of functions in ANOTHER library. The first call counts like every other. For that, the loader is assumed to do the following. Nobody has proved it. Two AI agents have read this version of the loader, glibc 2.39-0ubuntu8.9; no person has.
+
+A first call does what a direct call of the function does. Besides, the loader
+- writes the function's address into its slot in the table, and writes some memory of its own;
+- may change up to 976 bytes below the stack pointer;
+- hands over x0 to x9, x19 to x30, the stack pointer and the 128 bits of v0 to v31 as they were at the call. Other registers and the flags may change;
+- may make a system call that wakes another thread, if the program has or once had more than one thread;
+- does not change `errno`.
+
+This holds only if
+- the program runs with this version of glibc;
+- the function's library was there when the program started. Your own file may be loaded with `dlopen`;
+- the library has the function as an ordinary one. If it chooses between versions (IFUNC), only glibc's own choosers for `strlen`, `memcpy`, `memset` and `memchr` have been read;
+- LD_AUDIT, LD_PROFILE and LD_DEBUG are not set;
+- no other thread loads or unloads a library during the call, and no signal handler runs.
+
+The slot stays open for writing while the program runs. ASSUMED: nothing but the loader ever writes to it. With `-z now` and `-z relro` the table is closed when the program starts, so this isn't needed.
+
+In the statement:
+- `slots := [0x20000]` in the header names the places in the table that a first call fills. `check` tells you which. They count as memory of the library, so nothing that your statement describes may share a byte with them.
+- For each such function: `room` of at least 976, and `outside := .system .none` instead of `.quiet`. (`free` and the other functions that deal with blocks keep the word that they have.)
+- Each function that you describe yourself needs `library := true`. x10 to x18 can't stand in `keeps`.
+- `malloc`, `calloc`, `realloc` and helpers of your own that hand out or move blocks are refused together with `slots`. `free` can stand beside it.
+
+Not accepted: a signed table and functions with a special calling convention. Link the file with `-z now` for these. A function of the same file that is called through the table, and a weak name, are refused with `-z now`, too.
+If you don't want to assume the loader, link the file with `-z now`. Then nothing of this is needed.
 
 ## The way, with the example `text_size`
 

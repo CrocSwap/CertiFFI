@@ -567,6 +567,9 @@ structure Header where
   for an alignment because of these instructions. What `blocks` and `arrays` ask of their addresses stays. If one of the two lists has an entry, all such instructions of all these functions must be named, also beside `coded`: see `alignedBoth`. -/
   unalignedLoads : List (Nat × Nat) := []
   unalignedStores : List (Nat × Nat) := []
+  /-- Places of 8 bytes in the loader's table that the loader fills only when the function behind them is called for the first time (a file linked without `-z now`): their distances. They count as memory of the library, see `Header.fills`,
+  so the assumption about such a function covers the loader's own code at the first call, too. A place that already holds the address of a function of the same file belongs into `links`, not here. -/
+  slots : List Nat := []
 variable (H : Header)
 /-- Does an assumed function perhaps change the memory of the C library? Computed, not chosen. -/
 def Header.library : Bool := H.assumed.any (·.says.library?)
@@ -586,6 +589,14 @@ def Header.handed (bs : List (BitVec 64 × Nat)) : List (BitVec 64 × Nat) := ma
 /-- NEW PREMISE of version 8, only where a register jump lands: the page of this instruction is not guarded. Linux guards a page of code only if the program file asks for it (its BTI mark). On a guarded page only a landing instruction may stand
 there; this claim says nothing about such a call, also if one does. This is about the start of the call. Of each called function that may make system calls it is assumed that it leaves these pages so: `PagesStay`. -/
 def Header.landing (base : BitVec 64) (s : State) : Prop := ∀ d ∈ H.lands, UserView.el0FetchGuarded? (seeReset s) (base + BitVec.ofNat 64 d) = some false
+/-- With `slots`: besides `rest`, each byte of these places belongs to the library's memory, at the start and after all calls. So nothing of ours shares a byte with them (`AwayOr`), and no allocator hands out a block that holds one. Without `slots` this is `rest` itself. -/
+def Header.fills (base : BitVec 64) (own : Own) (rest : Prop) : Prop := match H.slots with
+  | [] => rest
+  | ds => rest ∧ ∀ h, ∀ d ∈ ds, ∀ i < 8, own.bytes h (base + BitVec.ofNat 64 d + BitVec.ofNat 64 i)
+/-- The premise about `slots` alone, and the rest beside it. -/
+theorem Header.fills_iff (base : BitVec 64) (own : Own) (rest : Prop) : H.fills base own rest ↔ rest ∧ H.fills base own True := by
+  unfold Header.fills
+  split <;> simp
 /-- Does it end with a jump into another function? Then nobody gives back x30: the calling convention doesn't promise it. -/
 def Header.endsByJump : Bool := H.assumed.any fun a => !a.jumps.isEmpty
 /-- All tables: those of the file, and the places that the loader has filled. -/
@@ -738,7 +749,7 @@ def Header.Premises (models : Models H.assumed) (base : BitVec 64) (allowed : H.
   let fs := H.code base :: H.reaches base
   (H.signs = true → CanSign s) ∧ EachFrom (fun k a value => a.Holds value H.caller base own E s fs (H.fars base own s) (H.scope (ours ++ H.errnoArea own) handed) k) 0 H.assumed models ∧ (∀ e ∈ H.exits, ∃ w, E.code (e.start base) w) ∧
     H.given base E s own h m ∧ allowed (H.seen s) m ∧ (n ≠ 0 → StackGiven n E s) ∧ ApartAll H.meet (ours ++ H.errnoArea own) ∧ ((H.library || H.errno || H.enters) = true → (H.allocates = false → own.Steady) ∧ own.Starts handed) ∧ ((H.library || H.enters) = true → AwayOr own n s handed ours) ∧
-    (H.allocates = true → HeapGiven own E handed ∧ OnlyThese plan fs) ∧ H.landing base s
+    (H.allocates = true → HeapGiven own E handed ∧ OnlyThese plan fs) ∧ H.fills base own (H.landing base s)
 
 /-- The value of `errno` in a state; `none` if our function doesn't work with it, or if it can't be read there. -/
 def errnoIn (e : Bool) (own : Own) (t : State) : Option (BitVec 32) := match e with
@@ -887,7 +898,7 @@ def Example (load : Load) (full : Bool) (used : Option Nat) (ends : Option (Fin 
       (Memory.structAreas s H.structs m.structs).map (fun a => { a with written := true }) ++ (Memory.bufferAreas s H.structs m.structs ++ Memory.textAreas s H.structs m.structs) ++ (listAreas s H.lists m.lists).map fun a => { a with written := true }) ∧
     ((H.library || H.errno || H.enters) = true → (H.allocates = false → own.Steady) ∧ own.Starts hs) ∧ ((H.library || H.enters) = true → AwayOr own n s hs ours ∧ ∀ i < 4, own.bytes [] (own.errno + BitVec.ofNat 64 i)) ∧
     (H.allocates = true → HeapGiven own E hs ∧ OnlyThese plan fs) ∧
-    (full = true → (∀ a ∈ args, 0 < a.size) ∧ Ordinary H.blocks H.arrays s m.blocks m.arrays ∧ LongStructs H.structs m.structs ∧ LongLists H.lists m.lists ∧ ∀ a ∈ H.structAreas s m ++ listAreas s H.lists m.lists, 2^32 ≤ a.start.toNat) ∧ H.landing base s ∧ H.Distinct base s
+    (full = true → (∀ a ∈ args, 0 < a.size) ∧ Ordinary H.blocks H.arrays s m.blocks m.arrays ∧ LongStructs H.structs m.structs ∧ LongLists H.lists m.lists ∧ ∀ a ∈ H.structAreas s m ++ listAreas s H.lists m.lists, 2^32 ≤ a.start.toNat) ∧ H.fills base own (H.landing base s) ∧ H.Distinct base s
 
 /-- What the header says about returning; see WorksOrLeaves. -/
 inductive Returning | back | onlyWithout | never  deriving DecidableEq
@@ -962,6 +973,11 @@ def structsByArguments (blocks : List Block) (t : StructArray) : Bool :=
   t.first.place.byArguments blocks && match t.count with | .is l => l.byArguments blocks | .endsAt p => p.byArguments blocks | .until .. => true
 /-- Each landing place is an instruction of a code that the claim compares with the file. Else the premise would speak of a page that has nothing to do with the function. -/
 def Header.landsSound : Bool := H.lands.all fun d => (H.code 0 :: H.reaches 0).any fun c => let first := (Layout.pc c.pc c.text 0).toNat; decide (first ≤ d) && (d - first) % 4 == 0 && decide (d < first + 4 * c.text.count)
+/-- The places in `slots`: whole words of the loader's table, apart from each other, from all tables, variables, `links`, the slot of the guard and the starts of assumed functions. Some assumed function may change the library's memory: otherwise the premise in `Header.fills` would
+keep nothing of ours away from them. That it is the function BEHIND the slot, Lean doesn't know; `check` compares it with the file. -/
+def Header.slotsSound : Bool := H.slots.isEmpty || (H.library && pairwise (fun a b => decide (a + 8 ≤ b) || decide (b + 8 ≤ a)) H.slots && H.slots.all fun d => decide (0 < d) && d % 8 == 0 && decide (d + 8 ≤ 2^54) && H.vars.all (fun v => v.apart d 8) &&
+  (H.links.all fun l => decide (l.1 + 8 ≤ d) || decide (d + 8 ≤ l.1)) && (H.guard.toList.all fun g => decide (g + 8 ≤ d) || decide (d + 8 ≤ g)) && (H.data.all fun c => decide (d + 8 ≤ c.at_) || decide (c.at_ + c.bytes.length ≤ d)) &&
+  H.assumed.all fun a => match a.entry with | .at_ e => decide (e + 4 ≤ d) || decide (d + 8 ≤ e) | .behind _ | .behindVar _ => true)
 /-- To which allocator a function belongs that deals with blocks: `some true`, the C library's; `some false`, the program's own; `none`, the one of the others, because its author says so (`oneHeap`). -/
 def Assumption.family (a : Assumption) : Option Bool :=
   match a.says with
@@ -991,7 +1007,7 @@ def Header.sound (maxStack : Nat) : Bool :=
   ((H.assumed.flatMap fun a => a.everywhere).eraseDups.length == (H.assumed.flatMap fun a => a.everywhere).length) &&
   H.exitsTold && H.exits.all (fun e => decide (0 < e.distance) && decide (e.distance < 2^54) && e.distance % 4 == 0 && tellable e.said && e.said.sound []) && ((H.exits.map (·.distance)).eraseDups.length == H.exits.length) &&
   structsSound H.blocks H.arrays H.inputs (H.pointers ++ H.lists.map (·.chain.start)) H.structs && listsSound H.blocks H.arrays H.inputs H.pointers H.lists &&
-  (H.nodes.isEmpty || (tellable H.answer && H.nodes.all (fun n => decide (n.1 < 8) && decide (n.2 < H.lists.length) && !(answerRegisters H.answer).contains n.1) && pairwise (fun a b => a.1 != b.1) H.nodes)) && widths H.vectors.args H.vectors.result && H.landsSound && H.listed.all fun k => decide (k < H.assumed.length)
+  (H.nodes.isEmpty || (tellable H.answer && H.nodes.all (fun n => decide (n.1 < 8) && decide (n.2 < H.lists.length) && !(answerRegisters H.answer).contains n.1) && pairwise (fun a b => a.1 != b.1) H.nodes)) && widths H.vectors.args H.vectors.result && (H.landsSound && H.slotsSound) && H.listed.all fun k => decide (k < H.assumed.length)
 
 def argOf (a : Args) (r : Nat) : BitVec 64 := if h : r < 8 then a ⟨r, h⟩ else 0
 /-- The arguments that a description READS are the same: addresses with 64 bits, a count of `w` bits and the numbers in `inputs` only with the bits that count. -/

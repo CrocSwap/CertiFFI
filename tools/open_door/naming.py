@@ -49,8 +49,144 @@ class Span(Named):
         return f"A person chose the range for {self} from {self.at:#x} up to but not including {self.end:#x} ({self.end - self.at} bytes). No source file was used."
 
 
+class Entry(str):
+    """An assumed target, with no extent. Never resolve this label as a symbol."""
+    def __new__(cls, own, at):
+        self = super().__new__(cls, own)
+        self.at = self.target = at
+        return self
+
+    def notice(self):
+        return f"A person chose the name {self} and the address {self.at:#x}. No symbol table confirms this choice. Its code was not compared. This check can't tell whether it is one of the functions that it refuses by name, such as setjmp."
+
+
+class Alias(Named):
+    """An exact symbol behind --assumed. Keep the spelling separate from its resolved address."""
+    def __new__(cls, name, found):
+        self = super().__new__(cls, str(name), name.symbol, name.file, name.at)
+        self.target = found.address
+        return self
+
+    def notice(self):
+        return f'A person chose the name {self} for the function "{self.symbol}" at {self.target:#x} in the symbol table. Its behaviour is assumed.'
+
+
+def by_address(name):
+    return isinstance(name, (Entry, Alias))
+
+
+def definitions(file):
+    """Defined symbols from BOTH tables. An address must not hide even a name that occurs in only one table."""
+    from .shifted import need, table
+    for _, kind, _, _, pos, size, link, _, _, stride in file.sections:
+        if kind not in (2, 11):
+            continue
+        need(stride == 24 and size % 24 == 0 and 0 < link < len(file.sections), "invalid symbol table")
+        _, typ, _, _, off, n, *_ = file.sections[link]
+        need(typ == 3 and off + n <= len(file.data), "invalid string table for symbols")
+        strings = file.data[off:off + n]
+        for label, info, _, section, at, length in table(file.data, pos, 24, size // 24, "<IBBHQQ"):
+            if not section or info & 15 in (3, FILE, 6):  # Sections, files and TLS offsets are not addresses of objects here.
+                continue
+            end = strings.find(b"\0", label)
+            need(end >= 0, "invalid symbol name")
+            yield strings[label:end].decode("utf-8", "surrogateescape"), info & 15, at, length, section
+
+
+def check_entry(file, name):
+    """Check the entry instruction's location, never infer the length of the function."""
+    from . import constants, joint, shifted, stubs
+    from .shifted import need
+    at = name.target
+    need(at % 4 == 0, f"{at:#x} is not a multiple of 4")
+    joint.refuse_unfit([name])
+    need(name not in joint.CONTRACTS, f"{name} names a library contract. Use --library for that contract or choose another name")
+    # The judge knows a reviewed description by the name alone. Here a person chose the name, so nobody has read the code at this address.
+    need(name not in joint.LISTED, f"{name} is a function of the C library with a reviewed description, and nothing in the file says that it stands at {at:#x}. Choose a name of your own")
+    # Everything after this knows the function by the chosen name, also the plain look for system calls.
+    others = [at for n, _, at, _, _ in definitions(file) if n == name and at != name.target]
+    need(not others, f"the file has something else named {name}, at {', '.join(f'{x:#x}' for x in sorted(set(others)))}. Choose another name")
+    hits = [(sec, h) for sec, h in zip(file.section_names(), file.sections)
+            if h[1] == 1 and h[2] & 7 == 6 and h[3] <= at and at + 4 <= h[3] + h[5]]
+    need(len(hits) == 1, f"{at:#x} does not lie in one code section")
+    (sec, h), = hits
+    file.on_code_pages(name, at, 4)
+    pos = h[4] + at - h[3]
+    need(file.bytes(at, 4) == file.data[pos:pos + 4], f"the file's section table and its load segments show different code at {at:#x}")
+    if shifted.movable(file.data) or constants.with_loader(file.data):
+        if stub := stubs.name(file, at):
+            joint.refuse_unfit([shown(stub)])
+        file.guard(at, "the address is")
+    need(sec and sec not in shifted.STUBS and file.stub_slot(at) is None, f"{at:#x} is a linker stub or cannot be distinguished from one")
+    known = sorted({n for n, typ, start, size, _ in definitions(file)
+                    if n and (typ in (FUNCTION, CHOOSER, 1) or typ == 0 and not n.startswith("$"))
+                    and start <= at < start + max(size, 1)})
+    joint.refuse_unfit(list(map(shown, known)))
+    if isinstance(name, Alias):
+        # Keep both readers' checks on the symbol, its extent and its mapping.
+        if shifted.movable(file.data):
+            start, _ = file.read_one(name)
+        else:
+            from . import listing
+            _, start, length = choose(file.data, name, "--assumed")[:3]
+            sections, segments = listing.tables(file.data)
+            listing.in_memory(file.data, sections, segments, name, start, False)
+            other, size, _ = listing.linked._choose(file.data, sections, name)
+            need((other, size) == (at, length), f"two ways of reading the symbol table give different results for {name}. Please report this file")
+        need(start == at and name.symbol in known, f"{name.symbol} does not begin at {at:#x}")
+    elif known:
+        raise ValueError(f"{at:#x} belongs to {' or '.join(map(shown, known))}. Use the function's name instead of an address")
+
+
+def descriptions(data, texts):
+    """Read the joint claim's --assumed options. Preserve ordinary names, including names of stubs."""
+    from . import constants
+    names, addresses, file = [], {}, None
+    for text in texts:
+        if isinstance(text, Named) or SPELLED.fullmatch(text):
+            selected = text if isinstance(text, Named) else parse(text, "--assumed")
+            if isinstance(selected, Span):
+                raise SystemExit("ERROR: --assumed takes no end address")
+            if selected.at is None:
+                try:
+                    matches = table(data)[0].get(selected.symbol, ())
+                except (IndexError, ValueError, struct.error):
+                    raise SystemExit(NOT_ELF) from None
+                if len(matches) > 1:
+                    where = ", ".join(f"{f.address:#x}" for f in matches[:SHOWN])
+                    raise SystemExit(f'ERROR: The program has {len(matches)} functions "{selected.symbol}" at {where}. '
+                                     f'Choose one by address, for example {option("--assumed", Named(str(selected), selected.symbol, at=matches[0].address))}')
+            found = choose(data, selected, "--assumed")
+            extent(table(data)[0], found.address)
+            name = Alias(selected, found)
+        elif isinstance(text, Entry):
+            name = text
+        elif match := re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*) +at +0x([0-9a-fA-F]{1,16})", text):
+            name = Entry(match[1], int(match[2], 16))
+        elif " " in text:
+            raise SystemExit(f"ERROR: --assumed {shown(text)}: write NAME, 'NAME from \"SYMBOL\"' or 'NAME at 0xADDRESS' without an end address")
+        else:
+            names.append(text)
+            continue
+        if name == "_" or name.target in addresses:
+            raise SystemExit(f"ERROR: --assumed {spelled(name)}: choose a name and give each address only once")
+        try:
+            file = file or constants.opened(data)
+            check_entry(file, name)
+        except (ValueError, IndexError, struct.error) as why:
+            raise SystemExit(f"ERROR: --assumed {spelled(name)}: {why}") from None
+        addresses[name.target] = name
+        names.append(name)
+    for name in addresses.values():
+        if names.count(name) > 1:
+            raise SystemExit(f"ERROR: --assumed {name} is given twice")
+    return names
+
+
 def spelled(name):
     """The name as it stands on the command line."""
+    if isinstance(name, Entry):
+        return f"{name} at {name.at:#x}"
     if isinstance(name, Span):
         return f"{name} at {name.at:#x} to {name.end:#x}"
     if not isinstance(name, Named):

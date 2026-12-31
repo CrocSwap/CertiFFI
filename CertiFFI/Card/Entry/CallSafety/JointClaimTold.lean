@@ -43,7 +43,7 @@ def Header.ExampleTold (H : Header) (k : Nat) (models : Models H.assumed) (allow
 
 /-- One call, one memory of the library, both answers; for a function that may not come back only the one with a block, for without memory it need not answer. Proved: `both_told` in JointClaimBothTold.lean. -/
 def BothTold : Prop := ∀ (H : Header) (load : Load) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)),
-  (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → H.ExampleTold k models allowed stack handed load →
+  (∀ a ∈ H.assumed, Assumption.sound H a = true) → Each (fun a m => a.says.Fair m) H.assumed models → H.ExampleTold k models allowed stack handed load → H.slots = [] →
   ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
     H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
     (∀ touch, EachFrom (fun k a value => a.outside ≠ .quiet → a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s) touch k) 0 H.assumed models) ∧
