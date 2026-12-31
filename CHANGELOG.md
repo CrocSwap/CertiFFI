@@ -59,6 +59,14 @@
   waits for a lock. Second, the order that the lock enforces must agree with the recorded order. This can fail even if
   nobody waits: if two threads take a lock one after the other and the values don't show who was first, Arm's rules
   allow both orders. If you use this theorem for a program with a lock, look at both parts.
+- **Proofs by hand about linked memory of any shape:** lists, rings, trees, hash tables with chains, and nodes that end
+  with an array. The new claim `Memory.ShapeCertified` covers functions that only read such memory, for any number of
+  nodes. You describe the kinds of nodes and their links with numbers. `check` prints this in words, and beside it your
+  condition on the nodes, which it does not judge. The complete example `table_get` searches a hash table. See
+  `docs/by-hand/shapes.md`.
+  - **Not covered yet:** functions that write memory, call others or use the stack, programs that Linux loads at any
+    address, and links that are not plain addresses.
+  - Nothing changes for the other claims.
 - **New option `check --cores N`: a long proof is checked faster.** Lean's kernel then checks the theorems of the proof
   at the same time, on up to N cores. For a function of 1,000 instructions the whole command took 565 seconds with four
   cores instead of 788, one run each. More cores can need more memory. What you trust changes a little: our own code in

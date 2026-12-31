@@ -179,7 +179,7 @@ HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JUDGE = pathlib.Path(__file__).resolve().with_name("judge.lean")
 sys.path.insert(0, str(ROOT))
-from tools.open_door import constants, exceptions, listing, more_forms, naming, sealed, shifted, stack_guard, states, stubs, variables, vectors  # noqa: E402
+from tools.open_door import constants, exceptions, listing, more_forms, naming, sealed, shapes, shifted, stack_guard, states, stubs, variables, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
@@ -584,7 +584,7 @@ CLAIMS = "CertiFFI.Card.Entry.CallSafety.Claim."
 # says more, `Memory.WhenInterrupted` is about interrupted calls, and a `Satisfiable` says nothing of a run.
 ONE_RUN = frozenset(CLAIMS + n for n in (
     "Scalar", "Exact", "Frame", "Calls", "Array", "ArrayLoop", "NumberLoop", "Tables", "TwoArrays", "Search", "SearchTwo", "Records",
-    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Memory.WorksWith", "Memory.CertifiedWith", "Memory.WorksGuarded", "Memory.CertifiedGuarded", "Guarded",
+    "InPlace", "Writes", "Updates", "Overlap", "ArrayCalls", "ReadsBlocks", "Memory.Works", "Memory.Chained", "Memory.Certified", "Memory.ShapeCertified", "Memory.WorksWith", "Memory.CertifiedWith", "Memory.WorksGuarded", "Memory.CertifiedGuarded", "Guarded",
     "Memory.WorksVector", "Memory.CertifiedVector", "FrameSigned", "Memory.WorksSigned", "Memory.WorksVars", "Memory.CertifiedVars", "Joint.CertifiedJoint"))
 SIGNED = frozenset(CLAIMS + n for n in ("FrameSigned", "Memory.WorksSigned"))
 VECTOR = frozenset(CLAIMS + n for n in ("Memory.WorksVector", "Memory.CertifiedVector"))
@@ -1697,6 +1697,10 @@ def checked(opts, place):
     for line in landing_lines(data):
         print(f"\n{line}")
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}")
+    if result.get("shape"):
+        print("\n" + "\n".join(shapes.lines(result["shape"], (result.get("may_leave_out") or {}).get("allowed"))))
+    elif result["claim"] == CLAIMS + "Memory.ShapeCertified":
+        raise SystemExit("NOT CHECKED: the judging program did not answer for the linked memory")
     definitions = result["definitions"]
     for fn, said in memories.items():
         if said:

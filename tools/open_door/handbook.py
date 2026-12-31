@@ -39,6 +39,7 @@ def parts(source, program, names, flags=SMALL):
 BUILDS = {
     **{f"{n}.elf": f"gcc {FIXED} {n}.c -o {n}.elf" for n in ("bigger", "clear", "count", "examples", "memory", "next4", "wide", "fill4", "publish", "node_new", "node_must", "has")},
     **{f"{n}.elf": f"gcc {BARE} {n}.c -o {n}.elf" for n in ("array", "hand", "log")}, **{f"{n}.elf": f"gcc {ANY} {n}.c -o {n}.elf" for n in ("down", "given")},
+    "tails.elf": "gcc -O2 -static -no-pie -fno-stack-protector -mbranch-protection=none -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 tails.c -o tails.elf",
     "guard.elf": f"gcc -fstack-protector-strong {FIXED} guard.c -o guard.elf", "one.elf": "gcc -O2 -fno-stack-protector -static -no-pie one.c -o one.elf",
     "nums.elf": "gcc -O2 -static -no-pie -fno-pie -nostdlib -fno-stack-protector -mbranch-protection=none -Wl,-Ttext-segment=0x10000000 nums.c tab.c -o nums.elf",
     "signed.elf": f"gcc {FRAMES} -static -no-pie -Wl,-Ttext-segment=0x10000000 signed.c -o signed.elf", "unset.elf": f"gcc {FRAMES} unset.c -o unset.elf",
@@ -77,6 +78,7 @@ RUNS = {
     "more": ("more.elf", "--cut 3 --cut 4", "--joint --library realloc", (), "conditional"),
     "drop_pair": ("heap.elf", "--cut 5 --cut 7", "--joint --library free", (), "conditional"),
     "soft": ("soft", "--library __errno_location --assumed step", "--joint --library __errno_location --assumed step", (), "conditional"),
+    "table_get": ("tails.elf", "--cut 11", "", (), "checked"),
     "has": ("has.elf", "--cut 4", "--joint", (), "checked"), "down": ("down.elf", "--cut 4 --cut 5", "--joint", (), "checked"), "given": ("given.elf", "", "--joint --callee twice", ("twice",), "checked"),
     "choose": ("choose.elf", "--cut 2", "--joint --callee note --result integer --variable last", ("note",), "checked"),
     "enlarge": ("enlarge.elf", "--assumed grow", "--joint --assumed grow --result integer", (), "conditional"),

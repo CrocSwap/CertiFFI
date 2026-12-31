@@ -730,11 +730,12 @@ class CheckTests(unittest.TestCase):
         self.assertNotIn(special, said("Memory.Works"))
 
     def test_every_example_shows_that_its_conditions_can_hold(self):
-        # `CertifiedWith` and `CertifiedJoint` hold such a call themselves.
+        # `CertifiedWith`, `CertifiedJoint` and `ShapeCertified` hold such a call themselves.
         found = [p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Example.lean") if "can_hold : ¬" in p.read_text(encoding="utf-8")
                  or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")
-                 or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 54)
+                 or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")
+                 or "theorem result : ShapeCertified " in p.read_text(encoding="utf-8")]
+        self.assertEqual(len(found), 55)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):

@@ -23,7 +23,7 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 | Check and report | 11 | a line `CHECKED, NOT A PASS` and a letter |
 | Lean is stuck | 12 | |
 
-Fifty-seven complete examples are in [examples](examples). Four of them, in [examples/short](examples/short), prove a function a second time, with the command `memory` and in far fewer lines, see [memory.md](memory.md#the-same-function-by-hand-and-with-memory). Each of the fifty-seven has a proof and an example state, and all but `fill`, `zero_count` and `digits` have a letter. Lean has checked all of them. The results of `put`, `fill`, `text_size`, `priced`, `soft`, `copy_text`, `more`, `resize`, `node_new`, `node_must`, `cell`, `drop_pair`, `enlarge`, `session_end`, `read_code`, `keep` and `ask` are CONDITIONAL.
+Fifty-nine complete examples are in [examples](examples). Four of them, in [examples/short](examples/short), prove a function a second time, with the command `memory` and in far fewer lines, see [memory.md](memory.md#the-same-function-by-hand-and-with-memory). Each of the fifty-nine has a proof and an example state, and all but `fill`, `zero_count` and `digits` have a letter. Lean has checked all of them. The results of `put`, `fill`, `text_size`, `priced`, `soft`, `copy_text`, `more`, `resize`, `node_new`, `node_must`, `cell`, `drop_pair`, `enlarge`, `session_end`, `read_code`, `keep` and `ask` are CONDITIONAL.
 
 | Example | Code | Shows |
 |---|---|---|
@@ -71,6 +71,7 @@ Fifty-seven complete examples are in [examples](examples). Four of them, in [exa
 | [down](examples/down) | `return n ? n + down(n - 1) : 0;`, in assembly ([down.c](examples/down.c)) | a function that calls itself, proved by induction, and a stack that depends on n. Joint claim, a program that Linux loads at any address |
 | [combine](examples/combine) | a `switch` with six cases ([switch.c](examples/switch.c)) | a jump to an address that the code computes from a table in the program file, checked with `--constant`. Joint claim, a shared library, which Linux loads at any address |
 | [has](examples/has) | `for (; p; p = p->next) if (p->number == number) return 1; return 0;` ([has.c](examples/has.c)) | a list linked by pointers, of any length, that is only read (`lists`), and the walk along it. An empty list is covered. Joint claim, see [joint-claim.md](joint-claim.md) |
+| [table_get](examples/table_get) | a search in a hash table whose slots lead to chains ([tails.c](examples/tails.c)) | linked memory of any shape that is only read, here a node with an array of links and a second kind of node, for a table of any size. See [shapes.md](shapes.md) |
 | [soft](examples/soft) | `int r = step(fd); if (r != 0 && errno == 13) errno = 1; return r;` ([soft.c](examples/soft.c)) | a call that makes a system call and can fail, and `errno`. The result is CONDITIONAL, see [system-calls.md](system-calls.md) |
 | [copy_text](examples/copy_text) | a copy of a text in new memory, or NULL ([heap.c](examples/heap.c)) | calls of `strlen`, `malloc` and `memcpy`; the new block that belongs to the caller at the end. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [more](examples/more) | `return realloc(p, 8 * sizeof *p);` ([more.c](examples/more.c)) | `realloc` of the C library, with a block that the caller hands over: the new block begins with the old bytes and the old one is gone, or the answer is NULL and the old one is still there. `Wrong.lean` shows what such a proof can't do. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
@@ -82,7 +83,7 @@ Fifty-seven complete examples are in [examples](examples). Four of them, in [exa
 | [read_code](examples/read_code) | `unsigned long code = 0; memcpy(&code, from, n);` ([read_code.c](examples/read_code.c)) | a called function fills a local variable, and the result is made from it. The description of `__memcpy_chk` is from the library's reviewed list. [read_code4.c](examples/read_code4.c) is a wrong program beside it. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 | [drop_pair](examples/drop_pair) | `free(p->text); free(p);` ([heap.c](examples/heap.c)) | the pair and its text, two blocks that the caller hands over and that are given back; the pointer to the text may be NULL. The result is CONDITIONAL, see [joint-claim.md](joint-claim.md) |
 
-[bytefar](examples/bytefar/False.lean) is not one of the fifty-three. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
+[bytefar](examples/bytefar/False.lean) is not one of the fifty-nine. It is a wrong program, and the proof that the claim is false for it, see [stack-guard.md](stack-guard.md#a-wrong-program-that-the-guard-misses).
 
 Pages for one subject each:
 
@@ -93,6 +94,7 @@ Pages for one subject each:
 | [loops-in-pieces.md](loops-in-pieces.md) | functions with several loops, or loops inside loops: `cuts` proposes where to cut, and `join` writes one small goal for each way |
 | [followed-pointer.md](followed-pointer.md) | pointers and arrays whose address stands in a struct |
 | [lists.md](lists.md) | lists and search trees whose nodes are joined by pointers: general facts for a proof by hand, with four examples |
+| [shapes.md](shapes.md) | linked memory of any shape that is only read, such as rings, trees and hash tables, with a claim of its own |
 | [assumed-functions.md](assumed-functions.md) | a called function that nobody has proved: write down what it does, and prove yours under this condition |
 | [program-data.md](program-data.md) | tables and addresses in the program file |
 | [vector-registers.md](vector-registers.md) | functions that load or store vector registers, clear memory through them, or add whole numbers in them |

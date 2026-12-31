@@ -25,7 +25,8 @@ CLAIMS = {
     "Memory.CertifiedVector": "kept answer results | maxStack", "Memory.CertifiedWith": "kept answer results | maxStack", "Memory.Chained": "kept answer node results | ",
     "Memory.EndsWith": "no claim: kept answer results | ", "Memory.EveryRun": "kept answer results | ", "Memory.EveryRunVector": "kept answer results | ",
     "Memory.KeptAbi": "no claim: kept | ", "Memory.Satisfiable": " | maxStack", "Memory.SatisfiableGuarded": " | slot maxStack", "Memory.SatisfiableVars": " | maxStack",
-    "Memory.SatisfiableVector": " | maxStack", "Memory.SatisfiableWith": " | maxStack", "Memory.SmallWith": " | ", "Memory.WhenInterrupted": "kept answer results | ",
+    "Memory.SatisfiableVector": " | maxStack", "Memory.SatisfiableWith": " | maxStack", "Memory.ShapeCertified": "kept answer node results | ",
+    "Memory.ShapeSatisfiable": " | ", "Memory.Shaped": "kept answer node results | ", "Memory.SmallWith": " | ", "Memory.WhenInterrupted": "kept answer results | ",
     "Memory.Works": "kept answer results | ", "Memory.WorksGuarded": "kept answer results | slot", "Memory.WorksSigned": "kept answer results | ",
     "Memory.WorksVars": "kept answer results | ", "Memory.WorksVector": "kept answer results | ", "Memory.WorksWith": "kept answer results | ",
     "NumberLoop": "kept result | ", "Overlap": "kept | ptr src bound", "ReadsBlocks": "kept result | bits", "ReadsBlocks.Satisfiable": " | ",
@@ -36,6 +37,7 @@ CLAIMS = {
 }
 HEAD = """import CertiFFI.Card.Entry.CallSafety.JointClaim
 import CertiFFI.Card.Entry.CallSafety.ArrayCalls
+import CertiFFI.Card.Entry.CallSafety.ShapeCertified
 import CertiFFI.Card.Entry.CallSafety.StructClaim
 import CertiFFI.Card.Entry.CallSafety.ThroughClaim
 import CertiFFI.Card.Entry.CallSafety.WorksEnd
@@ -62,6 +64,10 @@ def works(kept, answer, results="[]", claim="Works"):
 
 def chained(node):
     return f"∀ c b steps value, Chained f [] [] c b [] true 18 .void {node} [] steps value"
+
+
+def shaped(node, kept=18, claim="Shaped", more="(fun _ _ _ => True)"):
+    return f"∀ D steps value, {claim} f [] [] D [] true {kept} .void {node} [] {more} steps value"
 
 
 def says(body, before=""):
@@ -146,6 +152,15 @@ TRICKS = {      # name: (what stands in the namespace, a part of the refusal, or
     "node_31": (says(chained("(some 31)")), "its `node` names x31"),
     "node_9": (says(chained("(some 9)")), {"results": [9], "kept": [], "unread": []}),
     "any_node": (says(f"∀ n, {chained('n')}"), "its `node` can't be read as a number here: n. "),
+    "shaped_node": (says(shaped("(some (1, 0, 0))")), NOTHING),
+    "shaped_no_node": (says(shaped("none")), NOTHING),
+    "shaped_node_31": (says(shaped("(some (31, 0, 0))")), "its `node` names x31"),
+    "shaped_node_9": (says(shaped("(some (9, 2, 16))")), {"results": [9], "kept": [], "unread": []}),
+    "shaped_any_node": (says(f"∀ n, {shaped('n')}"), "its `node` can't be read as a number here: n. "),
+    "shaped_any_register": (says(f"∀ r, {shaped('(some (r, 0, 0))')}"), "its `node` can't be read as a number here: "),
+    "shaped_kept_20": (says(shaped("none", kept=20)), "uses the claim Memory.Shaped with `kept` = 20. "),
+    "certified_node_9": (says(shaped("(some (9, 0, 0))", claim="ShapeCertified", more="[] [] [] (fun _ _ _ => True)")), {"results": [9], "kept": [], "unread": []}),
+    "certified_node_31": (says(shaped("(some (31, 0, 0))", claim="ShapeCertified", more="[] [] [] (fun _ _ _ => True)")), "its `node` names x31"),
     "own_words_19": (says("∀ s g, Kept 19 s g"), NOTHING),
     "own_words_20": (says("∀ s g, Kept 20 s g"), {"results": [], "kept": [20], "unread": []}),
     "own_words_abi_22": (says("∀ s g, KeptAbi true 22 s g"), {"results": [], "kept": [22], "unread": []}),

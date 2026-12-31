@@ -443,7 +443,7 @@ def worksWith : Name := claimNs ++ `Memory.WorksWith
 def certifiedWith : Name := claimNs ++ `Memory.CertifiedWith
 def certifiedGuarded : Name := claimNs ++ `Memory.CertifiedGuarded
 def certifiedVars : Name := claimNs ++ `Memory.CertifiedVars
-def certifiedNames : List Name := [claimNs ++ `Memory.Certified, claimNs ++ `Memory.CertifiedVector, certifiedWith, certifiedGuarded, certifiedVars]
+def certifiedNames : List Name := [claimNs ++ `Memory.Certified, claimNs ++ `Memory.CertifiedVector, certifiedWith, certifiedGuarded, certifiedVars, claimNs ++ `Memory.ShapeCertified]
 def vectorNames : List Name := [claimNs ++ `Memory.WorksVector, claimNs ++ `Memory.CertifiedVector]
 
 /-- The definition at the head of an expression, unfolded once. -/
@@ -825,6 +825,7 @@ def notWithCallees : List Name :=
     `Memory.WorksGuarded,
     `Memory.WorksWith, `Memory.SatisfiableWith, `Memory.CertifiedWith, `Memory.SmallWith, `Memory.WorksVars, `Memory.SatisfiableVars, `Memory.CertifiedVars,
     `Through.WorksBehind, `Through.Witnessed, `Through.CertifiedBehind,
+    `Memory.Shaped, `Memory.ShapeSatisfiable, `Memory.ShapeCertified,
     `ReadsBlocks.Satisfiable, `Scalar.Satisfiable].map (claimNs ++ ·)
 
 /-- The constants of the namespace Claim in `env` that take a code `f` and are propositions, and are in neither list.
@@ -875,7 +876,7 @@ def registerPlaces (env : Kernel.Environment) (n : Name) : Option RegisterPlaces
     if (match d with | .forallE _ _ to _ => to | _ => d).isConstOf (claimNs ++ `Code) then out := { out with code := true }
     if b == `bits && d.isConstOf ``Nat then out := { out with bits := some i }
     if b == `kept && d.isConstOf ``Nat then out := { out with kept := some i }
-    else if (b == `result && d.isConstOf ``Nat) || (b == `answer && d.isConstOf (claimNs ++ `Memory.Answer)) || (b == `node && isOption d) ||
+    else if (b == `result && d.isConstOf ``Nat) || (b == `answer && d.isConstOf (claimNs ++ `Memory.Answer)) || (b == `node && (isOption d || d.isAppOfArity ``Option 1 && d.appArg!.isAppOf ``Prod)) ||
         (b == `results && d.isAppOfArity ``List 1 && d.appArg!.isConstOf (claimNs ++ `Memory.RegBits)) then
       out := { out with results := out.results ++ [(i, b)] }
     else if d.isConstOf ``Nat || isOption d then out := { out with others := out.others ++ [b] }
@@ -976,7 +977,10 @@ def resultRegisters (env : Kernel.Environment) (lctx : LocalContext) (name : Nam
   if name == `node then
     match (← (Kernel.whnf (.ofKernelEnv env) lctx e).toOption).getAppFnArgs with
     | (``Option.none, _) => return []
-    | (``Option.some, #[_, x]) => return [(← numberIn env lctx x, 0, 64)]
+    | (``Option.some, #[_, x]) =>
+      -- With linked memory: the register, the kind of the node and the byte in it.
+      let x ← (Kernel.whnf (.ofKernelEnv env) lctx x).toOption
+      return [(← numberIn env lctx (if x.isAppOfArity ``Prod.mk 4 then x.getAppArgs[2]! else x), 0, 64)]
     | _ => none
   (← itemsOf env lctx e).mapM fun x => do
     let x ← (Kernel.whnf (.ofKernelEnv env) lctx x).toOption
@@ -3935,6 +3939,131 @@ unsafe def jointForms (dir : System.FilePath) (mods : List Name) (code : Name) (
       catch e => pure s!"refused: {e}"
     return Json.mkObj [("name", toJson asked), ("said", toJson said)]
 
+/-! ### Linked memory
+
+`Memory.ShapeCertified` describes memory with links by numbers alone (`ShapeDesc`). The kernel computes every number here and check.py writes the
+words. Nothing is guessed: a form that is not known here is refused. The author's condition `allowed` is printed as it stands and never judged. -/
+
+/-- The certificate for linked memory: the only statement about linked memory that `check` takes. -/
+def shapeCertified : Name := claimNs ++ `Memory.ShapeCertified
+
+/-- What may stand in no other statement: `Shaped` alone is true for every function if nobody can meet its condition. -/
+def shapeNames : List Name := [`Memory.Shaped, `Memory.ShapeSatisfiable, `Memory.ShapeCertified].map (claimNs ++ ·)
+
+/-- Does the author's condition use `sizeOf`, itself or through definitions of the author? It counts the numbers that stand in the memory, too, not only how much memory there is.
+Proofs are not looked into: they can't change what the condition says. -/
+def usesSizeOf (new : Std.HashMap Name ConstantInfo) (e : Expr) : Bool := Id.run do
+  let mut todo := e.getUsedConstants.toList
+  let mut seen : NameSet := {}
+  while true do
+    let n :: more := todo | return false
+    todo := more
+    if seen.contains n then continue
+    seen := seen.insert n
+    if n == ``SizeOf.sizeOf then return true
+    if let some (.defnInfo d) := new[n]? then todo := d.value.getUsedConstants.toList ++ todo
+  return false
+
+def rangesJson (env : Kernel.Environment) (what : String) (e : Expr) : IO Json := do
+  return toJson ((← rangesOf env what e).map fun (a, b) => [a, b])
+
+/-- Fields of data. -/
+def shapeParts (env : Kernel.Environment) (what : String) (e : Expr) : IO Json := do
+  let parts ← (← listOf env s!"the data of {what}" e).mapM fun p => do
+    let of ← fieldsOf env s!"a field of {what}" (claimNs ++ `Memory.Part) [`offset, `size, `count, `valid] p
+    return Json.mkObj [("at", toJson (← natOf env what (of `offset))), ("size", toJson (← natOf env what (of `size))),
+      ("count", toJson (← natOf env what (of `count))), ("valid", ← rangesJson env what (of `valid))]
+  return toJson parts
+
+/-- Where a pointer leads: the kind of node, the byte in it, and how many of its low bits are data. -/
+def shapeTarget (env : Kernel.Environment) (what : String) (of : Name → Expr) : IO (List (String × Json)) := do
+  return [("target", toJson (← natOf env what (of `target))), ("anchor", toJson (← natOf env what (of `anchor))), ("tag", toJson (← natOf env what (of `tagBits)))]
+
+def shapeLinks (env : Kernel.Environment) (what : String) (e : Expr) : IO Json := do
+  let links ← (← listOf env s!"the links of {what}" e).mapM fun l => do
+    let of ← fieldsOf env s!"a link of {what}" (claimNs ++ `Memory.LinkSpec) [`offset, `target, `anchor, `tagBits] l
+    return Json.mkObj (("at", toJson (← natOf env what (of `offset))) :: (← shapeTarget env what of))
+  return toJson links
+
+/-- The records at the end of a node, if its kind has some. -/
+def shapeTail (env : Kernel.Environment) (what : String) (e : Expr) : IO Json := do
+  let e ← headOf env s!"the records of {what}" e
+  if e.isAppOf ``Option.none then return .null
+  unless e.isAppOfArity ``Option.some 2 do fail s!"the kernel can't compute the records of {what}"
+  let what := s!"the records of {what}"
+  let of ← fieldsOf env what (claimNs ++ `Memory.TailSpec) [`offset, `elemSize, `elemAlign, `len, `parts, `links] e.appArg!
+  let len ← headOf env what (of `len)
+  let form (n : Name) := claimNs ++ `Memory.TailLen ++ n
+  let count ← if len.isConstOf (form `any) then pure Json.null else do
+    unless len.isAppOfArity (form `inField) 3 do fail s!"{what} have a length of a kind that judge.lean does not know"
+    let args := len.getAppArgs
+    pure (Json.mkObj [("at", toJson (← natOf env what args[0]!)), ("size", toJson (← natOf env what args[1]!)), ("valid", ← rangesJson env what args[2]!)])
+  return .mkObj [("at", toJson (← natOf env what (of `offset))), ("size", toJson (← natOf env what (of `elemSize))), ("align", toJson (← natOf env what (of `elemAlign))),
+    ("count", count), ("fields", ← shapeParts env what (of `parts)), ("links", ← shapeLinks env what (of `links))]
+
+/-- One of the pointers of the description, as `doubtfulPointers` names it. -/
+def shapePointer (env : Kernel.Environment) (what : String) (e : Expr) : IO Json := do
+  let of ← fieldsOf env what (claimNs ++ `Memory.PointerUse) [`site, `target, `anchor, `tagBits] e
+  let site ← headOf env what (of `site)
+  let form (n : Name) := claimNs ++ `Memory.PointerSite ++ n
+  let at_ ← if site.isAppOfArity (form `first) 1 then pure [("first", toJson (← natOf env what site.appArg!))] else do
+    let some name := [`fixed, `record].find? fun n => site.isAppOfArity (form n) 2 | fail s!"{what} names a pointer in a form that judge.lean does not know"
+    pure [(name.toString, toJson [← natOf env what site.appFn!.appArg!, ← natOf env what site.appArg!])]
+  return .mkObj (at_ ++ (← shapeTarget env what of))
+
+/-- With linked memory the statement `stmt` of `what` must be `Memory.ShapeCertified` about `code`, without called functions and without memory that the
+function writes. Gives back the numbers of the description. The proof of the certificate has shown that the header is sound and that `anyOf`, `shifts` and
+`twoWays` are complete, so they are only read here. -/
+def shapeFacts (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (code : Name) (stmt : Expr) (what : Name) : IO Json := do
+  let claim := behindUser env new stmt
+  let names := params env shapeCertified
+  let args := claim.getAppArgs
+  unless claim.getAppFn.isConstOf shapeCertified && !new.contains shapeCertified && args.size == names.size do
+    fail s!"{what} speaks of linked memory, so its statement must be {shapeCertified} with all its arguments. `Shaped` alone can be true and say nothing: nobody has shown that a call can meet its condition"
+  unless names == #[`f, `reaches, `blocks, `D, `inputs, `free18, `kept, `answer, `node, `results, `anyOf, `shifts, `twoWays, `allowed, `steps, `value] do
+    fail s!"judge.lean does not know this form of {shapeCertified}: it has the parameters {names}"
+  let arg (n : Name) : Expr := ((names.idxOf? n).bind (args[·]?)).getD (mkConst ``False)
+  unless (arg `f).consumeMData == mkConst code do fail s!"the claim in {what} must be about {code} itself, written as that name"
+  if claim.hasFVar || claim.hasLooseBVars then fail s!"the statement of {what} describes linked memory with a variable. Write numbers"
+  unless (← listOf env s!"`reaches` in {what}" (arg `reaches)).isEmpty do
+    fail s!"This statement has linked memory, and its function calls others. `check` can't judge the two together yet."
+  for item in ← listOf env s!"`blocks` in {what}" (arg `blocks) do
+    let (use, text) ← describedBlock env s!"`blocks` in {what}" item
+    unless use == "read" do
+      fail s!"This statement has linked memory and also memory that the function writes ({text}). `check` can't judge the two together yet."
+  let D ← fieldsOf env s!"the description of the memory in {what}" (claimNs ++ `Memory.ShapeDesc) [`kinds, `firsts] (arg `D)
+  let kinds ← (← listOf env "the kinds of nodes" (D `kinds)).mapIdxM fun i k => do
+    let what := s!"kind {i}"
+    let of ← fieldsOf env what (claimNs ++ `Memory.NodeKind) [`size, `align, `parts, `links, `tail] k
+    return Json.mkObj [("size", toJson (← natOf env what (of `size))), ("align", toJson (← natOf env what (of `align))), ("fields", ← shapeParts env what (of `parts)),
+      ("links", ← shapeLinks env what (of `links)), ("tail", ← shapeTail env what (of `tail))]
+  let firsts ← (← listOf env "the first pointers" (D `firsts)).mapM fun p => do
+    let what := "a first pointer"
+    let of ← fieldsOf env what (claimNs ++ `Memory.FirstPtr) [`place, `target, `anchor, `tagBits] p
+    return Json.mkObj (("place", toJson (← placeText env what (of `place))) :: (← shapeTarget env what of))
+  let pairs ← (← listOf env s!"`twoWays` in {what}" (arg `twoWays)).mapM fun p => do
+    let what := s!"`twoWays` in {what}"
+    let (a, b) ← pairOf env what p
+    return [← shapePointer env what a, ← shapePointer env what b]
+  let cases ← (← listOf env s!"`anyOf` in {what}" (arg `anyOf)).mapM fun item => do
+    let what := s!"`anyOf` in {what}"
+    let (slice, valid) ← pairOf env what item
+    let (r, rest) ← pairOf env what slice
+    let (low, bits) ← pairOf env what rest
+    return Json.mkObj [("register", toJson (← natOf env what r)), ("low", toJson (← natOf env what low)), ("bits", toJson (← natOf env what bits)), ("valid", ← rangesJson env what valid)]
+  let shifts ← (← listOf env s!"`shifts` in {what}" (arg `shifts)).mapM fun item => do
+    let what := s!"`shifts` in {what}"
+    let (root, rest) ← pairOf env what item
+    let (more, multiple) ← pairOf env what rest
+    return Json.mkObj [("place", toJson (← rootText env what root)), ("more", toJson (← natOf env what more)), ("multiple", toJson (← natOf env what multiple))]
+  let node ← headOf env s!"`node` in {what}" (arg `node)
+  let node ← if node.isAppOf ``Option.none then pure Json.null else do
+    unless node.isAppOfArity ``Option.some 2 do fail s!"the kernel can't compute `node` in {what}"
+    let (r, rest) ← pairOf env "`node`" node.appArg!
+    let (kind, anchor) ← pairOf env "`node`" rest
+    pure (Json.mkObj [("register", toJson (← natOf env "`node`" r)), ("target", toJson (← natOf env "`node`" kind)), ("anchor", toJson (← natOf env "`node`" anchor))])
+  return .mkObj [("kinds", toJson kinds), ("firsts", toJson firsts), ("two_ways", toJson pairs), ("cases", toJson cases), ("shifts", toJson shifts), ("node", node), ("size_of", toJson (usesSizeOf new (arg `allowed)))]
+
 /-- A definition of the user, as it is printed. -/
 def definitionText (new : Std.HashMap Name ConstantInfo) (full : Environment) (n : Name) : IO String := do
   let some ci := new[n]? | fail s!"{n} is missing"
@@ -4095,6 +4224,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     unless facts.moved == moved do fail "joint: and anywhere must agree"
     if stated.contains ns then fail s!"{ns} stores a position. That is not supported yet with the joint claim"
     let result ← theoremAt (ns ++ `result)
+    if (reaches env shapeNames.contains result.type).1.isSome then fail "This statement has linked memory, and the check has the joint claim. `check` can't judge the two together yet."
     codesOK env new compared result.type result.name
     let (found, part) ← jointShape env new code constants variables facts (others.map (· ++ `code)) result.type result.name common
     let (_, runs, axioms, known) ← checkOne ns
@@ -4160,6 +4290,12 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     calleeStatements := calleeStatements.push (r.name, r.type, head, cSigned)
   let result ← theoremAt (ns ++ `result)
   everySlot env new ns result.type
+  let linked := (reaches env shapeNames.contains result.type).1.isSome
+  if linked then
+    for (there, flag) in [(!callees.isEmpty, "--callee or --assumed"), (!library'.isEmpty, "--library"), (!described.isEmpty, "--assumed"), (guard.isSome, "a stack guard"),
+        (!variables.isEmpty, "variables of the file"), (!constants.isEmpty, "constants of the file"), (moved, "a file that is loaded at any address")] do
+      if there then fail s!"This statement has linked memory, and the check has {flag}. `check` can't judge the two together yet."
+  let shape' ← if linked then shapeFacts env new code result.type result.name else pure .null
   if let (some n, _) := reaches env (jointNs.isPrefixOf ·) result.type then fail s!"the statement of {result.name} uses the joint claim ({n}). Give --joint"
   if callees.all (·.2.2.2.2) then
     let _ ← theoremAt (ns ++ `Example.runs)
@@ -4312,13 +4448,13 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     return Json.mkObj [("function", toJson n), ("address", toJson at'), ("stack", toJson stack), ("sites", toJson sites),
       ("model", toJson s!"def {model} : {← shown full d.type} :=\n  {← shown full d.value}")]
   let functions := (name, address, true) :: callees.map fun c => (c.1, c.2.1, c.2.2.2.2)
-  return .mkObj [("guard", signs.elim .null fun s => Json.mkObj [("signs", toJson s)]), ("claim", toJson claim), ("may_leave_out", leaves), ("registers", registers), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
+  return .mkObj <| [("guard", signs.elim .null fun s => Json.mkObj [("signs", toJson s)]), ("claim", toJson claim), ("may_leave_out", leaves), ("registers", registers), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
     ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("own", toJson shownOwn), ("can_hold", toJson (shownBy == "can_hold")), ("shown_by", toJson shownBy), ("wanted", toJson wanted), ("left_out", toJson left), ("library", toJson shownLibrary), ("described", toJson shownDescribed),
     ("machine", toJson (← part.machine.mapM (shown full · part.lctx))),
     ("callees", toJson shownCallees), ("positions", toJson shownPositions),
     ("compared", toJson (functions.map fun (n, a, p) => Json.mkObj [("function", toJson n), ("address", toJson a),
       ("proved", toJson p)])),
-    ("definitions", toJson defs), ("meanings", toJson meanings), ("axioms", toJson (axioms.map toString)), ("replayed", toJson new.size), ("variables", toJson mayChange)]
+    ("definitions", toJson defs), ("meanings", toJson meanings), ("axioms", toJson (axioms.map toString)), ("replayed", toJson new.size), ("variables", toJson mayChange)] ++ (if linked then [("shape", shape')] else [])
 
 /-- `variable:NAME:ADDRESS:SIZE:rw`, or `ro` at the end where the program can't write -/
 def variableOf (s : String) : IO VariableOf := do
@@ -4352,6 +4488,14 @@ unsafe def constantsOnly (dir : System.FilePath) (mods : List Name) (code stmt :
   unless variables.isEmpty do return .mkObj [("variables", toJson (← variablesShape env new code constants variables (mkConst stmt) stmt))]
   if constants.isEmpty then noConstants env (mkConst stmt) stmt else constantsShape env new code constants (mkConst stmt) stmt
   return .mkObj [("constants", toJson constants.length)]
+
+/-- The question of `shapeFacts` alone, for tests: `stmt` is a proposition, proved or not. "none" if it doesn't speak of linked memory. `check` never calls this. -/
+unsafe def shapeOnly (dir : System.FilePath) (mods : List Name) (code stmt : Name) : IO Json := do
+  let (library, env, new, _) ← load dir mods fun m i => s!"{m} imports {i}, which is not of the library and not in the list"
+  let some (.defnInfo d) := new[stmt]? | fail s!"{stmt} is missing, or it is not a definition"
+  if (reaches env shapeNames.contains d.value).1.isNone then return .mkObj [("shape", "none")]
+  let registers ← registersNamed env new (withNames library new) [code] d.value stmt
+  return .mkObj [("shape", ← shapeFacts env new code d.value stmt), ("results", (registers.getObjVal? "results").toOption.getD .null)]
 
 /-- The question of `everySlot` alone, for tests: the theorems `N.result` of the namespaces, each with "" or the refusal. `check` never calls this. -/
 unsafe def everySlotOnly (dir : System.FilePath) (mods names : List Name) : IO Json := do
@@ -4392,6 +4536,9 @@ unsafe def main (args : List String) : IO UInt32 := do
       return 0
     | "--every-slot" :: dir :: mods :: names =>
       IO.println (← everySlotOnly dir ((mods.splitOn ",").map (·.toName)) (names.map (·.toName))).compress
+      return 0
+    | ["--shape", dir, mods, code, stmt] =>
+      IO.println (← shapeOnly dir ((mods.splitOn ",").map (·.toName)) code.toName stmt.toName).compress
       return 0
     | "--constants" :: dir :: mods :: code :: stmt :: constants =>
       let (variables, constants) := constants.partition (·.startsWith "variable:")
