@@ -98,6 +98,11 @@ def described(at, call):
                          r"^accepted: .*adjust reads \[elements of 8 bytes at x0, up to the address in x1, elements of 4 bytes at x2, as many as the array of the same description that ends at the address in x1 has\]"),
         "d_arrays_limit": (stated({"arrays": "[⟨1, .reg 0, .upTo [(0, 0), (10, 13)] (some (.reg 1)), .read⟩, ⟨1, .reg 2, .upTo [] (some (.minus 3 2)), .read⟩]", "blocks": "[]"}),
                            r"^accepted: .*at x0, up to the first one that is 0 or 10 to 13, this one included, and at most the number in x1, elements of 1 byte at x2, always x3 - x2, and none if that is negative\]"),
+        # The array and the place that its length is counted from are two pointers: the text must name the second one.
+        **{f"d_arrays_{n}_elsewhere": (stated({"arrays": f"[⟨1, .stored (.reg 0) 0, {how}, .read⟩]", "blocks": "[]"}), rf"^accepted: .*adjust reads \[elements of 1 byte at \[x0\], {said}\], double false\)\]$") for n, (how, said) in {
+            "stored": (".stored (.reg 0) 8 8", r"the 8-byte number at x0 \+ 8, or 0 if x0 is NULL"), "stored_deep": (".stored (.stored (.reg 0) 16) 8 8", r"the 8-byte number at \[x0 \+ 16\] \+ 8, or 0 if x0 or \[x0 \+ 16\] is NULL"),
+            "stored_behind": (".stored (.before (.reg 2) 8) 0 8", r"the 8-byte number at \(x2 - 8\) \+ 0, or 0 if x2 is NULL"), "stored_on_the_stack": (".stored (.belowSP 0) 0 8", r"the 8-byte number at sp - 0 \+ 0"),
+            "computed": (".computed (.stored (.reg 0) 8 4 true) 7 8 1", r"\(N \+ 7\) / 8 \* 1, rounded down, and 0 if negative\. N is the 4-byte number at x0 \+ 8, read with its sign, or 0 if x0 is NULL")}.items()},
         "d_arrays_no_end": (stated({"arrays": "[⟨1, .reg 0, .upTo [] none, .read⟩]", "blocks": "[]"}), r"has an array that ends nowhere"),
         **{f"d_arrays_{use}_{n}": (stated({"arrays": f"[⟨2, .reg 0, .{n}{how}, .{use}⟩]", "blocks": "[]"}), rf"^accepted: .*adjust reads \[\], {does} \[elements of 2 bytes at x0, [^\]]+\], double false\)\]$") for use, does in (("update", "changes"), ("fill", "fills"))
            for n, how in {"fixed": " 4", "reg": " 1", "sum": " 1 [(1, 1)]", "computed": " (.reg 1 32 false) 1 0 1"}.items()},
@@ -111,7 +116,9 @@ def described(at, call):
         "d_arrays_scratch": (stated({"arrays": "[⟨1, .reg 0, .fixed 4, .scratch⟩]", "blocks": "[]"}), r"`\.scratch` in `arrays` in the description of adjust in .* is not opened yet"),
         **{f"d_blocks_{n}": (stated({"blocks": f"[{b}]"}), rf"^accepted: .*, descriptions \[\(adjust {said}, double false\)\]$") for n, (b, said) in {
             "read": ("⟨.reg 0, 8, 8, [number], .read, false, false⟩", r"reads \[8 bytes at x0\]"), "fill": ("⟨.reg 0, 8, 8, [number], .fill, false, false⟩", r"reads \[\], fills \[8 bytes at x0\]"),
-            "null": ("⟨.reg 0, 8, 8, [number], .update, true, false⟩", r"reads \[\], changes \[8 bytes at x0, or nothing if that pointer is NULL\]"),
+            "null": ("⟨.reg 0, 8, 8, [number], .update, true, false⟩", r"reads \[\], changes \[8 bytes at x0, or nothing if x0 is NULL\]"),
+            "null_behind": ("⟨.before (.reg 0) 8, 8, 8, [number], .update, true, false⟩", r"reads \[\], changes \[8 bytes at \(x0 - 8\), or nothing if x0 is NULL\]"),
+            "null_in_memory": ("⟨.after (.stored (.reg 0) 8) 16, 8, 8, [number], .read, true, false⟩", r"reads \[8 bytes at \(\[x0 \+ 8\] \+ 16\), or nothing if x0 or \[x0 \+ 8\] is NULL\]"),
             "part": ("⟨.reg 0, 24, 8, [⟨16, 4, 1, []⟩, number], .update, false, false⟩", r"reads \[\], changes \[24 bytes at x0, of these only bytes 0 to 7 and 16 to 19, and the bytes of it that are not named stay as they are\]"),
             "touching": ("⟨.reg 0, 8, 8, [⟨4, 4, 1, []⟩, ⟨0, 1, 4, []⟩], .fill, false, false⟩", r"reads \[\], fills \[8 bytes at x0\]"),
             "one_byte": ("⟨.reg 0, 8, 8, [⟨3, 1, 1, []⟩], .fill, false, true⟩", r"reads \[\], fills \[8 bytes at x0, of these only byte 3, and the bytes of it that are not named may hold anything afterwards\]"),

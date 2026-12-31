@@ -100,7 +100,8 @@ If a run of the tool was stopped in the middle, it can leave a folder `CertiFFI/
 for proofs by hand can then say that the library is not up to date, although nothing is wrong with it. If no run of the
 tool is going on in this checkout, delete that folder. `git status` shows it.
 
-Run `lake env true` before `prebuild.py` so the OSWitness generator is available.
+Run `lake env true` before `prebuild.py` so the OSWitness generator is available. Without it `prebuild.py` stops with
+exit code 3 and says what to do.
 The prebuild step prepares both the CertiFFI sources and the OSWitness machine profile.
 
 On a 20-core GB10, allow about 45 minutes for IsaWitness. With IsaWitness already built,
@@ -119,7 +120,7 @@ git config --global url."/path/to/local/OSWitness".insteadOf "https://github.com
 ## Checking
 
 After building, compile the rest of IsaWitness, too: `lake build` makes only what CertiFFI uses, and nine checks need
-all of it (about 5 minutes with 32 cores, and about 3 GB of disk):
+all of it (5 to 6 minutes with 32 cores, and about 3 GB of disk):
 
 ```sh
 lake build @IsaWitness
@@ -139,9 +140,10 @@ kernel, not from your build. We have not tried these checks on x86-64.
 
 Only OK says something about your copy, and "ran only in part" names what is left out. NOT RUN means that something the
 check needs isn't there; the lines below it say what, and how to get it. If you leave out `lake build @IsaWitness`,
-nine more checks are NOT RUN. FAILED means that a check found something wrong, or that a program or a file it needs,
-such as git, objdump or a downloaded input, is missing. If git, binutils, lake, a package or the downloaded files are
-missing altogether, the first lines say so, with the word MISSING.
+nine more checks are NOT RUN. FAILED means that a check found something wrong, or that something it
+needs is there but damaged or incomplete, for example if one of the downloaded files is missing. If git, binutils, lake,
+a package or all downloaded files are missing, the checks that need them say NOT RUN. The first lines then name what is
+missing, with the word MISSING, and how to get it.
 
 The exit code is 0 if all checks ran and are OK, 1 if at least one failed (also if others did not run), 2 for wrong
 arguments, and 3 if none failed, but some did not run. Add `--no-semantic` for a quicker check that doesn't need a

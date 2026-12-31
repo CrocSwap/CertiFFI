@@ -11,6 +11,7 @@ CertiFFI.Card.Entry.CallSafety.Claim.Declared	os
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.PreservesHigh	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.ReturnState.finish	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.SavedGpr	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.Unguarded	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.lane	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Kept	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.LowFloats	arm
@@ -33,6 +34,8 @@ CertiFFI.Card.Entry.CallSafety.Platform.Linked.wordAt	arm
 CertiFFI.Card.Entry.CallSafety.Platform.word	arm
 CertiFFI.Card.Entry.CallSafety.Scalar.reverseValue	arm
 CertiFFI.Card.Entry.CallSafety.Static.instDecidableWordOK357S	arm
+CertiFFI.Card.Entry.CallSafety.Static.near	arm
+CertiFFI.Card.Entry.CallSafety.Static.wordScope	arm
 CertiFFI.Card.Entry.Host	arm
 CertiFFI.Card.Entry.Interrupted.ArrivalStep	os
 CertiFFI.Card.Entry.Interrupted.DataIn	os

@@ -2,7 +2,7 @@
 import CertiFFI.Card.Tests.JointClaim.JumpSize.Example
 /-! WRONG CASES for a jump through a register that lands in our own code. Each is refused for the reason that its name says.
 1. `far_size` in jump_size.c is the same function, but its jump lands 4 bytes further, behind the instruction that saves x30. With the header of `jump_size`, moved to it, its jump is no step of the claim.
-2. Headers that the check refuses: a place outside the code, a place inside an instruction, a called function that makes system calls, a number of steps.
+2. Headers that the check refuses: a place outside the code, a place inside an instruction, a number of steps. A called function that makes system calls is accepted: of it the claim assumes `PagesStay`.
 A page that IS guarded: `not_landed_br` and `not_landed_blr` in JointClaimLand.lean. -/
 noncomputable section
 namespace CertiFFI.Card.Tests.JumpSize.Wrong
@@ -28,12 +28,12 @@ theorem right : header.sound 528 = true := (result).sound
 theorem outside_the_code : { header with lands := [0x1000081c] }.landsSound = false := by decide +kernel
 /-- … nor one inside an instruction, … -/
 theorem inside_an_instruction : { header with lands := [0x10000806] }.landsSound = false := by decide +kernel
-/-- … nor a called function that may make system calls, … -/
-theorem system_calls : { header with assumed := [{ strlen with outside := .system .none }] }.landsSound = false := by decide +kernel
-/-- … so no allocator either: today nobody can put a `malloc` or a `free` behind a landing, … -/
-theorem allocator : { header with assumed := [{ strlen with says := .library .malloc, outside := .system (.gives (.reg 0)) }] }.landsSound = false := by decide +kernel
-theorem gives_back : { header with assumed := [{ strlen with says := .library .free, outside := .system (.takes 0) }] }.landsSound = false := by decide +kernel
-/-- … and nobody can name a number of steps. -/
+/-- … A called function that may make system calls is accepted, for the claim assumes of it that it leaves these pages as they were (`PagesStay`), … -/
+theorem system_calls : { header with assumed := [{ strlen with outside := .system .none }] }.landsSound = true := by decide +kernel
+/-- … so an allocator, too. … -/
+theorem allocator : { header with assumed := [{ strlen with says := .library .malloc, outside := .system (.gives (.reg 0)) }] }.landsSound = true := by decide +kernel
+theorem gives_back : { header with assumed := [{ strlen with says := .library .free, outside := .system (.takes 0) }] }.landsSound = true := by decide +kernel
+/-- … But nobody can name a number of steps. -/
 theorem counted (n : header.Seen → header.Held → Nat) : (header.lands.isEmpty || (some n).isNone) = false := rfl
 end CertiFFI.Card.Tests.JumpSize.Wrong
 end

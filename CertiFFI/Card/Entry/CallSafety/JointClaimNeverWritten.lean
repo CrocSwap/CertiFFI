@@ -2,7 +2,7 @@
 import CertiFFI.Card.Entry.CallSafety.JointClaimNeverFixed
 /-! # Which memory and registers a description asks for (second half of `JointClaimNever`)
 `quiet_views`: for a sound and fair description there are a memory and registers that hold everything it promises, and they differ from the state at the call only where the function may write.
-For every kind of `outside`: neither `Gives` nor the areas depend on it. NOT SAID HERE: that the real function writes this. -/
+A return with the same page tables also keeps the named pages unguarded. NOT SAID HERE: that the real function writes this. -/
 noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Joint
 open CertiFFI.Card.Entry CertiFFI.Card.Entry.CallSafety
@@ -787,7 +787,7 @@ structure QuietView (c : Library.Contract) (E : Env) (s : State) (g : GPR) (z : 
   change : ∀ q, Untagged q → W q ≠ memory s q →
     (W q).isSome = true ∧ StoreAccess s q 1 ∧ NormalLeaf (seeReset s) q ∧ TagClosed E.writes q
   gives : ∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z → t.regs.FPCR = s.regs.FPCR →
-    (Simd.Enabled s → Simd.Enabled t) → (∀ q, Untagged q → memory t q = W q) → c.Gives s t
+    (Simd.Enabled s → Simd.Enabled t) → (∀ q, Untagged q → memory t q = W q) → Walks (seeReset s) (seeReset t) → c.Gives s t
 
 theorem vector_control {t : State} (same : t.regs.FPCR = s.regs.FPCR)
     (en : Simd.Enabled s → Simd.Enabled t) (w : Vectors) :
@@ -869,8 +869,8 @@ theorem dealing_views {may : List Place} {x : d.Dealing}
   · intro q low diff
     obtain ⟨hit,there⟩ := h.view.changed q low diff
     exact ⟨there,(target_access finds hit).2⟩
-  · intro t rg rz fp en eq
-    refine ⟨⟨fun hf => fp.trans (owes.2.1 hf), ?_⟩, ?_, vector_control fp en H.vectors⟩
+  · intro t rg rz fp en eq walk
+    refine ⟨⟨fun hf => fp.trans (owes.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (vector_control fp en H.vectors)⟩
     · intro F m' h'
       obtain ⟨y,ok,_,_,regs,fl,left⟩ := deals t rg rz eq F m' h'
       exact ⟨y,⟨gone,ok⟩,regs,fl,left⟩
@@ -914,8 +914,8 @@ theorem quiet_views_record (H : Header) (a : Assumption) (model : a.says.Model)
     · intro q low diff
       obtain ⟨hit,there⟩ := h.view.changed q low diff
       exact ⟨there,(target_access finds hit).2⟩
-    · intro t rg rz fp en eq
-      refine ⟨⟨fun hf => fp.trans (due.2.1 hf), ?_⟩, ?_, vector_control fp en H.vectors⟩
+    · intro t rg rz fp en eq walk
+      refine ⟨⟨fun hf => fp.trans (due.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (vector_control fp en H.vectors)⟩
       · intro F m' h'
         obtain ⟨v,r,_,left⟩ := h.gives F m' h'
         exact ⟨out,v,rg.symm ▸ r,h.float t rz,left _ (fun q hit => eq q (target_access finds hit).1)⟩
@@ -1013,7 +1013,7 @@ theorem QuietView.kept {c : Library.Contract} {g : GPR} {z : BitVec 64} {W : Byt
     exact h.saved i hi (by omega)
   have same : ∀ q, Untagged q → ¬ c.Changes s q → ¬ Library.Stack room s q → memory t q = memory s q :=
     fun q low no _ => (eq q low).trans (h.same q low no)
-  have gives := h.gives t rg rz fp en eq
+  have gives := h.gives t rg rz fp en eq walk
   cases how with
   | last => exact ⟨walk, saved, floats, same, gives⟩
   | call | inner =>

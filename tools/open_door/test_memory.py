@@ -285,6 +285,33 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("def dStart (_ : State) (x : Ins blocks) : BitVec 64 := x.1.2.1[0]", claim)
         self.assertIn("theorem named ", out)
 
+    def test_the_example_of_a_long_function(self):
+        """Above LONG instructions the list stands in blocks and Lean is asked for each; up to LONG the text is the old one."""
+        from types import SimpleNamespace
+        from tools.open_door import long_code, memory_example
+        source = LOG + COUNT + PUT
+
+        def example(count):
+            writer = memory.Writer("f", memory.read(source), source, "R")
+            writer.text()
+            return memory_example.write(writer, SimpleNamespace(pc=0x10000ff0, words=list(range(1, count + 1))), {})
+        short, long = example(long_code.LONG), example(long_code.LONG + 1)
+        for word in ("PlatformWords", "code_words", "sitesFrom"):
+            self.assertNotIn(word, short)
+            self.assertIn(word, long)
+        self.assertIn("theorem mapped : (Platform.Linked.valid mapping page sites stopPC &&", short)
+        self.assertNotIn("Platform.Linked.valid mapping page sites stopPC &&", long)
+        # Each instruction once, in its order; the last block holds the one that is left.
+        found = [int(x, 16) for line in long.splitlines() if line.startswith("def code_") and ":= [" in line for x in line.split(":= [")[1][:-1].split(", ")]
+        self.assertEqual(found, list(range(1, long_code.LONG + 2)))
+        self.assertIn(f"def code_{long_code.LONG} : List (BitVec 32) := [{long_code.LONG + 1:#010x}]", long)
+        for a in long_code.starts(long_code.LONG + 1):
+            self.assertIn(f"theorem allowed_{a} : code_{a}.all Static.staticCheck = true := by decide +kernel", long)
+        self.assertIn("mapping.pagesOK 268435456 2 = true", long)       # The code begins 16 bytes before the end of a page.
+        self.assertIn(":= Steps.f.decoded.trans ", long)              # By its full name: the example doesn't open the namespace of the paths.
+        with self.assertRaises(ValueError):
+            long_code.checked(0x2ff0, 300, 0x3000)                      # The end address lies inside the code.
+
     def test_the_example_call(self):
         from types import SimpleNamespace
         from tools.open_door import memory_example

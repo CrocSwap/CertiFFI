@@ -227,8 +227,8 @@ theorem dealing_views_can {H : Header} {a : Assumption} {d : Described} {may : L
       have fe := fit.each (fr.at_, fr.bytes.length) (List.mem_map.mpr ⟨fr, mfr, rfl⟩)
       refine ⟨by rw [hval]; rfl, fe.2.2.2.2.1.write i hi, fe.2.2.2.2.1.read.normal i hi,
         (fe.2.2.2.2.2 _ ⟨i, hi, rfl⟩).2.2⟩
-  · intro t rg rz fp en eq
-    refine ⟨⟨fun hf => fp.trans (owes_K.2.1 hf), ?_⟩, ?_, vector_control fp en H.vectors⟩
+  · intro t rg rz fp en eq walk
+    refine ⟨⟨fun hf => fp.trans (owes_K.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (vector_control fp en H.vectors)⟩
     · intro F m' h'
       obtain ⟨y, ok, _, _, regs, fl, left⟩ := deals t rg rz eq F m' h'
       exact ⟨y, ⟨gone, ok⟩, regs, fl, left⟩

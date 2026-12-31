@@ -140,7 +140,7 @@ def importsIn (file : System.FilePath) : IO (List (Name × List Name)) := do
     | m :: names => return (m.toName, (names.filter (· != "")).map (·.toName))
     | [] => fail s!"an empty line in {file}"
 
-/-- Everything below some constants, and the axioms among it. -/
+/-- Everything below some constants, and the axioms among it. `known`: only a set that `below` has given back for the same `env`, and whose axioms were checked. -/
 def below (env : Kernel.Environment) (start : List Name) (known : NameSet := {}) : IO (NameSet × Array Name) := do
   let mut todo := start
   let mut seen := known
@@ -1997,7 +1997,7 @@ structure ListText where
   deriving ToJson
 
 /-- What the answer says of an author's description beside the statement: the blocks and then the arrays that it names (the kind of `use`: `read`, `update` or `fill`; place and size in words), `deals` for a function that deals with blocks of memory (`.dealing`): the places where a block may stand that it takes back, the alignment of a new one, and its position in `assumed`; the program's variables with whether it may change them, and whether it gives a number in v0.
-`reviewed`: name, description and model are those of the library's reviewed list, and what the model leaves open is free. `chosen`: its model depends on `Choice`. `follows`: the reviewed functions whose free answer this model uses, too. `keeps`: registers that the function leaves alone beyond the calling convention; check.py looks at its code for them. `format`: the bytes of the one format for which a reviewed description of `reviewedForms` stands.
+`reviewed`: name, description and model are those of the library's reviewed list, and what the model leaves open is free. `chosen`: its model depends on `Choice`. `follows`: the reviewed functions whose free answer this model uses, too. `keeps`: registers that the function leaves alone beyond the calling convention; check.py looks at its code for them. `format`: the bytes of the one format for which a reviewed description of `reviewedForms` stands. `saved`: for those of `reviewedSaved` how many of its arguments stand in saved registers.
 `position`: which entry of `assumed` it is. `calls`: the places of its calls, only if the function stands there several times; then each entry is told by itself, for one can be reviewed and another not. -/
 structure DescribedFound where
   who : String
@@ -2016,6 +2016,7 @@ structure DescribedFound where
   /-- "Or it does not come back": the function may end the program. -/
   mayEnd : Bool := false
   format : Option (List Nat) := none
+  saved : Option Nat := none
 
 /-- What the judge has read in the statement for check.py. `rooms`: for each assumed function, in the order of the statement, its name and the stack that the author gives it. `pointers`: the same for each function
 behind a pointer: where its address stands, the stack, whether it may change the library's memory, and its places in the program. `anyChoice`: the claim holds for each choice of the models.
@@ -2024,7 +2025,7 @@ behind a pointer: where its address stands, the stack, whether it may change the
 `entries`: the same for `handedFrom`, one for each entry in its order; then `handed` and `buts` are empty. `shown`: its entries that need an example of their own, each with its position.
 `gives`: malloc and calloc, if the statement assumes them, each with its position in `assumed`; and the allocator of the program's own. `allocators`: what the author says of that one (`ownAllocator`). `named`: if there is one, the blocks, arrays, structs and coded bytes of the header in words, for of all of them it is assumed that it leaves them alone. `untold`: each array of the header whose length the caller chooses (`.given`): `read` or `update`, and its elements and place in words.
 `moved`: each array of the header that begins at a pointer plus a number from memory (`.plus`): its elements and length, the pointer, and the number, in words.
-`contracts`: those of `pointers` whose address stands in a variable of the program: the contract that the statement gives them (malloc, calloc or free), the name of the variable, and the position in `assumed`.
+`contracts`: those of `pointers` whose address stands in a variable of the program: the contract that the statement gives them (malloc, calloc or free), the name of the variable, and the position in `assumed`. `holders`: those of `pointers` that the author describes and whose address stands in a variable, with the name of the variable.
 `loads`, `stores`: the entries of `unalignedLoads` and `unalignedStores` in the header, each with the code that its first number means, and the number of the instruction.
 `begins`: each block, array and array of structs of the header, with the number of which its address must be a multiple (`BlockGiven.aligned`, `ArrayGiven.aligned`).
 `counts`: each array of the header whose length is counted with all 64 bits of registers, and these registers. `limits`: the same for the limit of a text. `codes`: each entry of `coded`, and the author's rule for where its bytes end. `anything`: bytes of the caller that may hold anything afterwards (`loose`, `.scratch`).
@@ -2058,6 +2059,7 @@ structure JointFound where
   untold : List (String × String)
   moved : List (String × String × String) := []
   contracts : List (String × String × String × Nat)
+  holders : List (String × String) := []
   loads : List (Name × Nat) := []
   stores : List (Name × Nat) := []
   begins : List (String × Nat) := []
@@ -2075,7 +2077,7 @@ structure JointFound where
 def claimsOpen : List Name := [`CertifiedGuarded, `CertifiedVars]
 
 /-- THE OPEN PART of the joint claim. What is not named here is refused: a field must then have the library's own default value, compared by the kernel. joint.py reads this list, too.
-Plain names are fields of `Header`. `assumed.X`: a field of `Assumption`; `assumed.behind`: a function behind a pointer; `assumed.behindVar`: one whose address stands in a variable of the program, only malloc, calloc and free with the contract of the library; `assumed.described`: one at a known address without a contract of the library; `assumed.system`: such a described function may make system calls (`.system .none`); `described.X`: a field of the author's description of such a function. `written`: memory
+Plain names are fields of `Header`. `assumed.X`: a field of `Assumption`; `assumed.behind`: a function behind a pointer; `assumed.behindVar`: one whose address stands in a variable of the program: malloc, calloc and free with the contract of the library, or a function that the author describes (`.described`); `assumed.described`: one at a known address without a contract of the library; `assumed.system`: such a described function may make system calls (`.system .none`); `described.X`: a field of the author's description of such a function. `written`: memory
 of the caller that the function changes. `arrays.more`, `assumed.more`: more than one. `length.X`, `answer.X`: a kind of length or result. `choice`: models chosen from a type of the author's.
 `handed`: blocks of memory that the caller hands over, and ONE assumed function that takes such blocks back (`.system (.takes r)`, as `free`). `handedPlaces` and `takesBack` look at both. `handed.X`: a kind of entry in `handedFrom`. `handed.node`: the node of the list that a search finds, alone and only for `free` of the C library. `gives`: new blocks, from malloc and calloc with the contract of the library (`.system (.gives ..)`). `gaveNew` asks for one more theorem for each of them. `gives.moves`: a function of the program's own that makes a block larger or smaller (`.allocator (.moves ..)`). `known.realloc`: the one of the C library, called at a fixed place, beside at most one that hands out blocks and one that takes them back. Closed: `.gives` and `.moves` for a function that the author describes; for such a one there is `assumed.dealing`.
 `arrays.before`, `.after`, `.stored`, `.belowSP`: an array that does not start where a register points; `arrays.plus`: one that begins at a pointer plus a number from memory, only for an array of the header (`arrayForms`), and joint.py says what it means (`JointFound.moved`); `arrays.wide`: elements of more than one byte; `arrays.stop`: another end than the byte 0; `arrays.limit`: a greatest length. `length.given`: the caller chooses the length, and the function isn't told it. Only for an array of the header that is read or updated (`arrayForms`), and joint.py says what it means (`JointFound.untold`).
@@ -2089,9 +2091,10 @@ of the caller that the function changes. `arrays.more`, `assumed.more`: more tha
 `unalignedLoads`, `unalignedStores`: each load or store that states the alignment 1 is named in the header. Lean compares the two lists with the listings (`alignedBoth`); joint.py compares them with --any-address and prints each entry.
 Whoever opens --any-address for the joint claim must first print each such load, also those of the called functions.
 OPEN ON PURPOSE without a name here: a model may read the plain numbers in x0 to x7 (`Seen.x`). The theorem holds for every value of them. `inputs` would only leave calls out.
+`moves.exits`: exits beside an allocator of the program's own that moves a block. `handed.exits`: exits beside a block of the caller that such a function gets, see `jointShape`; with a function that takes blocks back they stay closed. Both stay closed for `realloc` of the C library.
 Whoever opens a name adds the trials for it (tricks_open.py has one for each closed name). -/
 def jointOpen : List Name :=
-  [`fixed, `anywhere, `code, `reaches, `signs, `data, `links, `points, `lands, `vars, `guard, `assumed, `exits, `blocks, `arrays, `written, `nullable, `coded, `unalignedLoads, `unalignedStores, `inputs, `meet, `free18, `kept, `answer, `results, `vectors, `listed, `structs, `lists, `handed, `handed.unless, `handed.computed, `handed.array, `handed.each, `handed.node, `gives, `gives.listed, `gives.exits, `gives.own, `gives.moves,
+  [`fixed, `anywhere, `code, `reaches, `signs, `data, `links, `points, `lands, `vars, `guard, `assumed, `exits, `blocks, `arrays, `written, `nullable, `coded, `unalignedLoads, `unalignedStores, `inputs, `meet, `free18, `kept, `answer, `results, `vectors, `listed, `structs, `lists, `handed, `handed.unless, `handed.computed, `handed.array, `handed.each, `handed.node, `gives, `gives.listed, `gives.exits, `gives.own, `gives.moves, `moves.exits, `handed.exits, `gives.exits.anywhere,
    `structs.more, `structs.is, `structs.endsAt, `structs.until, `structs.texts, `structs.gone, `structs.buffers, `errno, `described.errno,
    `arrays.before, `arrays.after, `arrays.stored, `arrays.belowSP, `arrays.plus, `arrays.wide, `arrays.stop, `arrays.limit, `arrays.more, `length.fixed, `length.reg, `length.endAt, `length.sum, `length.stored, `length.computed, `length.upTo, `length.given, `length.asMany, `length.anywhere,
    `answer.void, `answer.bits, `answer.wide, `answer.input, `answer.elementAt, `answer.found, `answer.both, `answer.either,
@@ -2330,7 +2333,19 @@ partial def whereText (env : Kernel.Environment) (what : String) (e : Expr) : IO
 /-- The number that a `.plus` moves its pointer by. -/
 partial def movedBy (env : Kernel.Environment) (what : String) (e : Expr) : IO String := do
   let z ← natOf env what e.getAppArgs[3]!
-  return s!"the {z}-byte number without a sign at {← whereText env what e.getAppArgs[1]!}{plus (← natOf env what e.getAppArgs[2]!)}"
+  return s!"the {z}-byte number without a sign at {← whereText env what e.getAppArgs[1]!}{plus (← natOf env what e.getAppArgs[2]!)}{← nullText env what "0" e.getAppArgs[1]!}"
+/-- The pointers on the way to a place, the first one first: if one of them is NULL, the claim takes the place for NULL (`Place.address`, `Place.absent`). A place that is counted from a pointer is not NULL itself, so the pointer is named. The stack pointer is none. -/
+partial def pointersText (env : Kernel.Environment) (what : String) (e : Expr) : IO (List String) := do
+  let place (n : Name) := claimNs ++ `Memory ++ `Place ++ n
+  let e ← headOf env what e
+  if e.isAppOfArity (place `belowSP) 1 then return []
+  if e.isAppOfArity (place `before) 2 || e.isAppOfArity (place `after) 2 || e.isAppOfArity (place `plus) 4 then return ← pointersText env what e.getAppArgs[0]!
+  if e.isAppOfArity (place `stored) 2 then return (← pointersText env what e.appFn!.appArg!) ++ [← whereText env what e]
+  return [← placeText env what e]
+/-- What counts if one of these pointers is NULL, as half a sentence. -/
+partial def nullText (env : Kernel.Environment) (what then_ : String) (e : Expr) : IO String := do
+  let pointers ← pointersText env what e
+  return if pointers.isEmpty then "" else s!", or {then_} if {" or ".intercalate pointers} is NULL"
 end
 
 /-- A list of ranges of numbers, each with its first and last one. -/
@@ -2351,7 +2366,7 @@ def numberText (env : Kernel.Environment) (what : String) (e : Expr) : IO (Strin
       let (``Prod.mk, #[_, _, a, r]) := (← headOf env what t).getAppFnArgs | fail s!"{what} has a sum with an entry that is no pair"
       return (← nat a, ← nat r)
     return (" + ".intercalate (toString (← nat k) :: ts.map fun (a, r) => s!"{a} * x{r}"), ts.map (·.2))
-  | some (.str _ "stored"), #[p, o, z] => return (s!"the {← nat z}-byte number at {← whereText env what p} + {← nat o}, or 0 if that pointer is NULL", [])
+  | some (.str _ "stored"), #[p, o, z] => return (s!"the {← nat z}-byte number at {← whereText env what p} + {← nat o}{← nullText env what "0" p}", [])
   | some (.str _ "computed"), #[a, plus, over, times] =>
     let a ← headOf env what a
     let sign (b : Expr) : IO String := return if ← boolOf env what b then "with its sign" else "without sign"
@@ -2366,7 +2381,7 @@ def numberText (env : Kernel.Environment) (what : String) (e : Expr) : IO (Strin
         let o ← nat o
         let z ← nat z
         let place ← whereText env what p
-        pure (s!"the {z}-byte number at {place} + {o}, read {sign}", [])
+        pure (s!"the {z}-byte number at {place} + {o}, read {sign}{← nullText env what "0" p}", [])
       | _, _ => fail s!"{what} has a number of a kind that judge.lean does not know"
     return (s!"(N + {← nat plus}) / {← nat over} * {← nat times}, rounded down, and 0 if negative. N is {one}", whole)
   | _, _ => fail s!"{what} has a number of structs of a kind that judge.lean does not know"
@@ -2659,7 +2674,8 @@ def handedPlaces (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo
 
 /-- AN EXAMPLE FOR EACH ENTRY of `handedFrom` that is no plain place. The certificate's own example would hold, too, if such an entry never handed over a block: with NULL there, an empty array, or a condition that is never met. So the author proves one theorem more for each of them, `ExampleShows` in JointHandedFrom.lean:
 in one call that meets all conditions this entry hands over a block. THE STATEMENT IS WRITTEN HERE, out of the parts of the certificate and with the entry from the statement's own list. It does not say that the function gives the block back in that call. -/
-def handedShown (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (shown : List (Nat × Expr)) : IO Unit := do
+def handedShown (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (shown : List (Nat × Expr)) (known : NameSet) : IO Unit := do
+  let mut known := known
   for (i, entry) in shown do
     let n := ns ++ `Example ++ .mkSimple s!"hands_{i}"
     let claim := jointNs ++ `ExampleShows
@@ -2671,9 +2687,10 @@ def handedShown (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo)
     let some (.thmInfo v) := (if new.contains n then env.find? n else none)
       | fail s!"{n} is missing, or it is not a theorem. The certificate would hold, too, if entry {i} of `handed` (counted from 0) never handed over a block. Show one call in which it does. One proof may serve for several entries, see `Example.shows`. Add this to Example.lean:\n  theorem Example.hands_{i} : {text} := ..."
     unless sameType env v.type want do fail s!"{n} must have this type, with the header, the conditions, the stack and the blocks of the certificate, and entry {i} of its own list: {text}"
-    let (_, axioms) ← below env [n]
+    let (seen, axioms) ← below env [n] known
     let extra := axioms.filter fun a => !standard.contains a
     unless extra.isEmpty do fail s!"axioms beyond the standard ones in {n}: {extra.toList}"
+    known := seen
 
 /-- THE EXAMPLE FOR NEW MEMORY, and for a function that moves a block (`movers`; `Header.ExampleMoves` in JointClaimMoves.lean, and `both_moves` there says what follows from it). The certificate's own example would hold, too, with an allocator that always answers NULL, or if the function never came to it. So for malloc and calloc the author proves one theorem more, `Header.ExampleGives` in JointClaimGives.lean, and for realloc `Header.ExampleMoves`:
 in one call that meets all conditions the function comes to its call of the allocator, and there a block of the size asked for fits. THE STATEMENT IS WRITTEN HERE, out of the parts of the certificate, so it can't speak of another header, another condition, another function or another load address: `load` is the certificate's own word.
@@ -2681,7 +2698,8 @@ in one call that meets all conditions the function comes to its call of the allo
 def givesStatement (part : Name → Expr) (at_ : Nat) (claim : Name := jointNs ++ `Header.ExampleGives) : Expr :=
   let body := mkAppN (mkConst claim) #[part `H, mkRawNatLit at_, .app (part `models) (.bvar 0), part `allowed, part `stack, part `handed, part `load]
   mkApp2 (mkConst ``Exists [1]) (part `Choice) (.lam `c (part `Choice) body .default)
-def gaveNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (givers : List (String × Nat)) (ends : List String) (movers : List String := []) : IO Unit := do
+def gaveNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (givers : List (String × Nat)) (ends : List String) (movers : List String) (known : NameSet) : IO NameSet := do
+  let mut known := known
   for (who, at_) in givers do
     let moves := movers.contains who
     let n := ns ++ `Example ++ .mkSimple (gaveName who at_ moves)
@@ -2698,13 +2716,16 @@ def gaveNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (fu
       | if moves then fail s!"{n} is missing, or it is not a theorem. The certificate would hold, too, if {who} always answered NULL, if the function never called it, or if it called it only with NULL as the block. Show one call in which it passes a real block and in which a block of the new size fits. The old block may come from the caller or from a call before. Add this to Example.lean:\n  theorem Example.{gaveName who at_ moves} : {text} := ..."
         fail s!"{n} is missing, or it is not a theorem. The certificate would hold, too, if {who} always {if ends.contains who then "ended the program" else "answered NULL"} or if the function never called it. Show that a new block is possible. In that call only functions without system calls may have come back before, so this check can't take a function that always calls another one with system calls first, for example another allocator. Add this to Example.lean:\n  theorem Example.{gaveName who at_} : {text} := ..."
     unless sameType env v.type want do fail s!"{n} must have this type, with the header, the conditions, the stack and the blocks of the certificate, and {who} at position {at_} of `assumed`: {text}"
-    let (_, axioms) ← below env [n]
+    let (seen, axioms) ← below env [n] known
     let extra := axioms.filter fun a => !standard.contains a
     unless extra.isEmpty do fail s!"axioms beyond the standard ones in {n}: {extra.toList}"
+    known := seen
+  return known
 
 /-- THE EXAMPLE for a function that deals with blocks by its own description, `Header.ExampleTold` in JointClaimTold.lean. `Fair` holds, too, for a model whose answers with a block are impossible, for example with address 0. So the author shows one call that meets all conditions,
 in which the function comes to a call of it, and there an answer fits that has a new block or, if the model never gives one, one in which a block is gone. `both_told` of the library says what follows from it, and check's answer names that theorem: so it must be there. -/
-def dealtNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (described : List DescribedFound) : IO Unit := do
+def dealtNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (full : Environment) (ns : Name) (part : Name → Expr) (described : List DescribedFound) (known : NameSet) : IO NameSet := do
+  let mut known := known
   for d in described do
     let some (_, _, at_) := d.deals | continue
     let n := ns ++ `Example ++ .mkSimple s!"told_{d.who}"
@@ -2716,9 +2737,11 @@ def dealtNew (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (f
     let some (.thmInfo v) := (if new.contains n then env.find? n else none)
       | fail s!"{n} is missing, or it is not a theorem. The certificate would hold, too, if the answers that `models` gives {d.who} with a block were impossible, or if the function never called it. Show one that is possible. Add this to Example.lean:\n  theorem Example.told_{d.who} : {text} := ..."
     unless sameType env v.type want do fail s!"{n} must have this type, with the header, the conditions, the stack and the blocks of the certificate, and {d.who} at position {at_} of `assumed`: {text}"
-    let (_, axioms) ← below env [n]
+    let (seen, axioms) ← below env [n] known
     let extra := axioms.filter fun a => !standard.contains a
     unless extra.isEmpty do fail s!"axioms beyond the standard ones in {n}: {extra.toList}"
+    known := seen
+  return known
 
 /-- Does `e` give the answer, the last bound variable (number 0), as one term in which the answer itself doesn't stand? `answer = …`, also with more conditions joined to it by `∧`, and behind definitions of the user. `fuel`: how deep to look; no answer is `false`. -/
 def namesAnswer (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) : (fuel : Nat) → Expr → Bool
@@ -2854,7 +2877,7 @@ def describedBlock (env : Kernel.Environment) (what : String) (item : Expr) : IO
   let place := s!"{size} byte{if size == 1 then "" else "s"} at {← whereText env what (part `place)}"
   let named := if spans == [(0, size)] then place else if spans.isEmpty then s!"{place}, none of them named" else
     s!"{place}, of these only byte{if spans matches [(_, _)] && spans.all (fun (a, b) => b == a + 1) then "" else "s"} {" and ".intercalate (spans.reverse.map fun (a, b) => if b == a + 1 then toString a else s!"{a} to {b - 1}")}"
-  let null := if ← boolOf env s!"`null` in {entry}" (part `null) then ", or nothing if that pointer is NULL" else ""
+  let null ← if ← boolOf env s!"`null` in {entry}" (part `null) then nullText env what "nothing" (part `place) else pure ""
   let loose ← boolOf env s!"`loose` in {entry}" (part `loose)
   let rest := if use == "read" || spans == [(0, size)] then "" else if loose then ", and the bytes of it that are not named may hold anything afterwards" else ", and the bytes of it that are not named stay as they are"
   return (use, named ++ null ++ rest ++ ranges)
@@ -2913,13 +2936,17 @@ def reviewedNames : List (String × String × Expr × Bool) :=
   [("strtod", "strtod", quiet, true), ("getpriority", "getpriorityKeepsErrno", system, false), ("setpriority", "setpriorityKeepsErrno", system, false), ("epoll_ctl", "epollCtl", system, false), ("write", "write", system, false),
    ("clock_gettime", "clockGettime", system, true), ("pthread_mutex_lock", "mutexLock", system, false), ("pthread_mutex_unlock", "mutexUnlock", system, false),
    ("__fprintf_chk", "fprintfChk", system, false), ("fputc", "fputc", system, false), ("__explicit_bzero_chk", "explicitBzeroChk", quiet, false),
-   ("__memcpy_chk", "memcpyChk", quiet, false)]
+   ("__memcpy_chk", "memcpyChk", quiet, false), ("__vsnprintf_chk", "vsnprintfChk", system, false)]
 
 /-- Those with a description for ONE format, which the author names: `NAMESays FORMAT` and `NAMEModel FORMAT`, with the same closed text in both. -/
-def reviewedForms : List String := ["__fprintf_chk"]
+def reviewedForms : List String := ["__fprintf_chk", "__vsnprintf_chk"]
 
-/-- The bytes of such a format. Refused if the description does not know what the format asks for: its condition is then false for every call, so an answer that calls it reviewed would mislead. -/
-def formatOf (env : Kernel.Environment) (who : String) (format : Expr) : IO (List Nat) := do
+/-- Those of `reviewedForms` whose arguments stand behind a `va_list`: `NAMESays G FORMAT` and `NAMEModel G FORMAT`. `G`, a number, says how many of the arguments stand in saved registers. -/
+def reviewedSaved : List String := ["__vsnprintf_chk"]
+
+/-- The bytes of such a format, and for `reviewedSaved` the number of saved registers. `parts`: what stands behind the name. Refused if the description does not know what the format asks for: its condition is then false for every call, so an answer that calls it reviewed would mislead. -/
+def formatOf (env : Kernel.Environment) (who : String) (parts : Array Expr) : IO (List Nat × Option Nat) := do
+  let some format := parts.back? | fail s!"judge.lean finds no format in the description of {who}"
   let what := s!"the format in the description of {who}"
   let bytes ← (← listOf env what format).mapM fun b => natOf env what (mkApp2 (mkConst ``BitVec.toNat) (mkRawNatLit 8) b)
   let text := (String.ofList (bytes.map Char.ofNat)).quote
@@ -2927,8 +2954,13 @@ def formatOf (env : Kernel.Environment) (who : String) (format : Expr) : IO (Lis
   unless asked.isAppOfArity ``Option.some 2 do
     fail s!"the reviewed description of {who} doesn't know the format {text}. It knows ordinary characters, %%, %s, and %d, %u and %x, these three also with 0 and one digit from 1 to 9 for the width, as in %02x. For another format nothing is described, and the statement would cover no call of {who}"
   let count := (← listOf env what asked.appArg!).length
+  if reviewedSaved.contains who then
+    let some saved := parts[0]? | fail s!"judge.lean finds no number of saved registers in the description of {who}"
+    let saved ← natOf env s!"the number of saved registers in the description of {who}" saved
+    unless saved ≤ 8 do fail s!"the reviewed description of {who} is given {saved} saved registers. More than 8 are never saved, so its condition is false, and the statement would cover no call of {who}"
+    return (bytes, some saved)
   unless count ≤ 5 do fail s!"the format {text} of {who} asks for {count} arguments. The reviewed description knows at most 5: the others would stand on the stack"
-  return bytes
+  return (bytes, none)
 
 /-- Those whose description is right only if the function is called AT MOST ONCE in a call of the checked one: `clockGettimeModel now` has ONE time for all of them. From the list only with one place in the code; that this place is not in a loop, nobody checks, so `joint.py` says it. -/
 def reviewedOnce : List String := ["clock_gettime"]
@@ -2955,7 +2987,7 @@ def DescribedFound.label (d : DescribedFound) : String :=
 The answer names each entry by its position, never by the function: a function can stand there several times, once with the library's description and once with the author's.
 Compared are constants of the library, never a text, and no other definition is opened. What the model leaves open is free only if it is the variable of `Choice` itself or one part of a plain product, and if it is a plain product itself, such as a time, then all its parts, one behind the other: then the statement holds for ALL values of that type.
 Where the kernel gives no answer, the description counts as the author's, and as one that depends on the others. -/
-def reviewedOnes (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (choice models : Expr) (items : List (Option String × Expr × Option Expr)) : List (Nat × Bool × Bool × List Nat × Option Expr) := Id.run do
+def reviewedOnes (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) (choice models : Expr) (items : List (Option String × Expr × Option Expr)) : List (Nat × Bool × Bool × List Nat × Option (Array Expr)) := Id.run do
   let list := claimNs ++ `Library.C
   let (lctx, value, parts) := freshParts env `chosen {} choice
   let (lctx, _, others) := freshParts env `other lctx choice
@@ -2984,18 +3016,19 @@ def reviewedOnes (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo
     return answer.appArg!
   let mut free : List (Nat × Array Expr × Array Expr) := []
   let mut closed : List Nat := []
-  let mut formats : List (Nat × Expr) := []
+  let mut formats : List (Nat × Array Expr) := []
   for ((who, says, model, outside), position) in found.zip (List.range found.length) do
     let some name := who | continue
     let some (_, front, wanted, opens) := reviewedNames.find? (·.1 == name) | continue
     if reviewedForms.contains name then
       let says := says.consumeMData
-      unless outside.any (sameType env · wanted) && library (its front "Says") && library (its front "Model") && says.isAppOfArity (its front "Says") 1 && model.isAppOfArity (its front "Model") 1 do continue
-      let (format, again) := (says.appArg!, model.appArg!)
-      -- One closed text in both.
-      if !format.hasFVar && !again.hasFVar && same format again then
+      let count := if reviewedSaved.contains name then 2 else 1
+      unless outside.any (sameType env · wanted) && library (its front "Says") && library (its front "Model") && says.isAppOfArity (its front "Says") count && model.isAppOfArity (its front "Model") count do continue
+      -- One closed text in both, and before it the same closed number.
+      let parts := says.getAppArgs
+      if (parts.zip model.getAppArgs).all fun (a, b) => !a.hasFVar && !b.hasFVar && same a b then
         closed := closed ++ [position]
-        formats := formats ++ [(position, format)]
+        formats := formats ++ [(position, parts)]
       continue
     unless outside.any (sameType env · wanted) && library (its front "Says") && library (its front "Model") && says.consumeMData.isConstOf (its front "Says") do continue
     unless opens do
@@ -3182,6 +3215,7 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   let mut errnos : List (String × String) := []
   let mut origins : List (Option String × Expr × Option Expr) := []        -- One for each entry of `assumed`, for `reviewedOnes`.
   let mut contracts : List (String × String × String × Nat) := []
+  let mut holders : List (String × String) := []
   -- Where the statement says that such a function is reached through a register, the compared code must have such a call or jump.
   let comparedSites (who : String) (given : Sites) : IO Unit := do
     for (field, mine, all, kind) in [("calls", given.calls, facts.registers.calls, "a call (`blr`)"), ("inner", given.inner, facts.registers.inner, "a jump (`br`) in a function that is called on the way"),
@@ -3201,9 +3235,24 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
     let part ← fieldsOf env s!"an entry of {here "assumed"}" (jointNs ++ `Assumption) assumptionFields item
     let entry ← headOf env (here "assumed") (part `entry)
     let sites (field : Name) : IO (List Nat) := do (← listOf env (here "assumed") (part field)).mapM (natOf env (here "assumed"))
-    if entry.isAppOfArity (jointNs ++ `Entry.behind) 1 && jointOpen.contains `assumed.behind then
-      let place ← placeText env (here "assumed") entry.appArg!
-      let who := s!"the function whose address stands {if place.startsWith "x" then "in" else "at"} {place}"
+    -- A function whose address stands in a variable of the program: its name in the answer, and that of the variable.
+    let inVariable : IO (String × String) := do
+      let place ← natOf env (here "assumed") entry.appArg!
+      let some (holder, first, changes) := ← variableAt env (here "vars") mine place
+        | fail s!"{here "assumed"} has a function whose address stands in a variable at {hexadecimal place}. None of the variables given with --variable is there"
+      let who := s!"the function whose address stands {if first == 0 then "in" else s!"at byte {first} of"} the variable {holder}"
+      if changes then fail s!"{here "vars"} says that the function may change {holder}, and {here "assumed"} names {who}. Then nobody knows which function that is at the call. This check supports only a variable that stays as it is"
+      return (who, holder)
+    let inOne := entry.isAppOfArity (jointNs ++ `Entry.behindVar) 1 && jointOpen.contains `assumed.behindVar
+    -- One that the author describes is the same behind a pointer and behind a variable.
+    if entry.isAppOfArity (jointNs ++ `Entry.behind) 1 && jointOpen.contains `assumed.behind || inOne && (← headOf env (here "assumed") (part `says)).isAppOfArity (jointNs ++ `Says.described) 1 then
+      let who ← if inOne then
+          let (who, holder) ← inVariable
+          holders := holders ++ [(who, holder)]
+          pure who
+        else
+          let place ← placeText env (here "assumed") entry.appArg!
+          pure s!"the function whose address stands {if place.startsWith "x" then "in" else "at"} {place}"
       closedFields env s!"the entry of {who} in {here "assumed"}" (jointNs ++ `Assumption) `assumed [`jumps, `inner, `keeps] part
       let says ← headOf env (here "assumed") (part `says)
       closedSays env who (here "assumed") says
@@ -3232,18 +3281,14 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
       pointers := pointers ++ [(who, ← natOf env (here "assumed") (part `room), library, given)]
       order := order ++ [who]
       continue
-    if entry.isAppOfArity (jointNs ++ `Entry.behindVar) 1 && jointOpen.contains `assumed.behindVar then
-      let place ← natOf env (here "assumed") entry.appArg!
-      let some (holder, first, changes) := ← variableAt env (here "vars") mine place
-        | fail s!"{here "assumed"} has a function whose address stands in a variable at {hexadecimal place}. None of the variables given with --variable is there"
-      let who := s!"the function whose address stands {if first == 0 then "in" else s!"at byte {first} of"} the variable {holder}"
-      if changes then fail s!"{here "vars"} says that the function may change {holder}, and {here "assumed"} names {who}. Then nobody knows which function that is at the call. This check supports only a variable that stays as it is"
+    if inOne then
+      let (who, holder) ← inVariable
       closedFields env s!"the entry of {who} in {here "assumed"}" (jointNs ++ `Assumption) `assumed [`jumps, `inner, `keeps] part
       let says ← headOf env (here "assumed") (part `says)
       closedSays env who (here "assumed") says
-      let only := "Behind a variable this check supports only the contracts `.malloc`, `.calloc` and `.free` of the library"
+      let only := "Behind a variable this check supports only a description of your own (`.described`) and the contracts `.malloc`, `.calloc` and `.free` of the library"
       if ← isOwnAllocator env (here "assumed") says then fail s!"{here "assumed"} says that {who} is an allocator of the program's own. {only}"
-      unless says.isAppOfArity (jointNs ++ `Says.library) 1 do fail s!"{here "assumed"} gives {who} a description of the author's own. {only}"
+      unless says.isAppOfArity (jointNs ++ `Says.library) 1 do fail s!"{here "assumed"} gives {who} a description that deals with blocks (`.dealing`). {only}"
       let known ← headOf env (here "assumed") says.appArg!
       let some contract := ["malloc", "calloc", "free"].find? fun c => jointOpen.contains (`known ++ c.toName) && known == mkConst (jointNs ++ `Known ++ c.toName)
         | fail s!"{here "assumed"} gives {who} another contract of the library. {only}"
@@ -3357,29 +3402,35 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
     let start ← natOf env (here "exits") (part `distance)
     unless start == given.start do fail s!"{here "exits"} has an exit at {hexadecimal start}. The program file has {given.name} at {hexadecimal given.start}"
     return (given.name, ← exitRegisters env (here "exits") (part `said))
-  unless lands.isEmpty || system.isEmpty do
-    fail s!"{here "lands"} assumes that pages of the code are not guarded, at the call. {", ".intercalate system} may make system calls, and nothing says that the pages are still not guarded after them. This check doesn't support both together"
+  -- Each function in `system` has `outside := .system _`, and of exactly these the claim assumes `PagesStay`. joint.py prints it for each of them.
+  unless lands.isEmpty || system.isEmpty || exits.isEmpty do
+    fail s!"{here "lands"} names places for a jump through a register, {", ".intercalate system} may make system calls, and the header names exits. This check doesn't support all three together yet"
   for (place, goes) in points do
     if pointers.any fun (who, _) => who == s!"the function whose address stands {if place.startsWith "x" then "in" else "at"} {place}" then
       fail s!"{here "assumed"} describes the function whose address stands in {place}, and {here "points"} says that it is the one at {hexadecimal goes} of the program file. Write only one of them"
   let block := mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``BitVec) (mkRawNatLit 64)) (mkConst ``Nat)
   let nothing := .lam `x (mkApp (mkConst (jointNs ++ `Header.Seen)) (arg `H)) (.lam `m (mkApp (mkConst (jointNs ++ `Header.Held)) (arg `H)) (list block []) .default) .default
   let movers := (allocators.filterMap fun a => do return (← (a.getObjValAs? String "function").toOption, ← movesBlock a)) ++ (facts.far.filter (·.contract == "realloc")).map fun f => (f.name, 0)
-  -- An exit beside a function that moves a block: no page, no example and no trial of an accepted one yet.
+  -- An exit beside a function that moves a block. It counts among `givers`, so `listed` must name it (below): without that the statement could not say that the function leaves exactly after NULL. `realloc` of the C library stays closed here: no example and no trial of an accepted one yet.
   if let some (mover, _) := movers.head? then
-    unless exits.isEmpty || jointOpen.contains `moves.exits do fail s!"{mover} moves a block (`.moves`), and the header names exits. This check doesn't support both together yet"
+    unless exits.isEmpty || (jointOpen.contains `moves.exits && !facts.far.any (·.contract == "realloc")) do fail s!"{mover} moves a block (`.moves`), and the header names exits. This check doesn't support both together yet"
   -- A described function that may end the program is an end without a return, too. So beside realloc of the C library it is as closed as an exit.
   if let some f := facts.far.find? (·.contract == "realloc") then
     if let some d := found.find? (·.mayEnd) then fail s!"{f.name} moves a block, and {d.who} may end the program (`mayEnd`). This check doesn't support both together yet"
   -- New blocks. With malloc `free` may take back a block that the function itself has got, so the caller need not hand one over.
   if let some (giver, _) := givers.head? then
+    -- Of the C library, given with --library or found behind a variable.
+    let library := (facts.far.filter fun f => ["malloc", "calloc", "realloc", "free"].contains f.contract).map (·.name) ++ contracts.map (·.1)
     unless exits.isEmpty do
       unless jointOpen.contains `gives.exits do fail s!"{giver} hands out new blocks, and the header names exits. This check doesn't support both together"
+      -- At any load address only beside allocators of the program's own, as in two whole examples. For the C library nobody has tried it.
+      if facts.moved then
+        unless jointOpen.contains `gives.exits.anywhere do fail s!"{giver} hands out new blocks, and the header names exits. --exit is not supported yet for a program that can be loaded at any address, if a described function gives out or takes back blocks. Build it with -static -no-pie if you can"
+        if let some f := library.head? then fail s!"{giver} hands out new blocks, {f} belongs to the C library, and the header names exits. In a program that can be loaded at any address, --exit is not supported yet beside malloc, calloc, realloc or free of the C library. Build it with -static -no-pie if you can"
       let told ← (← listOf env (here "listed") (header `listed)).mapM (natOf env (here "listed"))
       if let some (who, at_) := givers.find? fun (_, at_) => !told.contains at_ then
         fail s!"{who} hands out new blocks, and the header names exits. Then {here "listed"} must name it, too: number {at_}. Without that the statement could only say \"a new block, or the function leaves\", and a function that always leaves would meet it"
     unless jointOpen.contains `gives.listed || (← listOf env (here "listed") (header `listed)).isEmpty do fail s!"{giver} hands out new blocks, and {here "listed"} names calls. This check doesn't support both together yet: leave `listed` out"
-    let library := (facts.far.filter fun f => ["malloc", "calloc", "realloc", "free"].contains f.contract).map (·.name) ++ contracts.map (·.1)
     let mine := (givers.map (·.1)).filter fun n => !library.contains n
     unless allocators.isEmpty do
       -- One heap for all: one that hands out a block, one that moves one, and one that takes one back may stand together, and joint.py names them all in the line ONE ALLOCATOR. Two of a kind say nothing of which belongs to what.
@@ -3406,17 +3457,22 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   if let some d := found.find? fun d => d.oneHeap && (dealers.isEmpty || all.length < 2 || !all.contains d.who) then
     fail s!"the description of {d.who} in {here "assumed"} says `oneHeap := true`. That has a meaning only for a function that hands out or takes back blocks of memory, beside another one that does, and one of them described with `.dealing`. Leave it out: this check would say nothing about it"
   let backs := takers ++ (dealers.filter fun d => !d.2.isEmpty).map fun d => (d.1, 0)
-  -- Exits beside blocks that the CALLER hands over: no page, no example and no trial of an accepted one yet. A function that only takes blocks back can get no others.
+  -- Exits beside blocks that the CALLER hands over: only where a function that moves blocks gets them, and nobody takes one back. For all others no page, no example and no trial of an accepted one yet. A function that only takes blocks back can get no others.
   if let some (taker, _) := takers.head? then
-    unless exits.isEmpty || jointOpen.contains `handed.exits do
+    unless exits.isEmpty do
       if givers.isEmpty then fail s!"{taker} takes blocks back that the caller hands over, and the header names exits. This check doesn't support both together yet"
-  unless exits.isEmpty || jointOpen.contains `handed.exits || sameType env (arg `handed) nothing do
+  unless exits.isEmpty || (jointOpen.contains `handed.exits && takers.isEmpty && dealers.isEmpty && !movers.isEmpty) || sameType env (arg `handed) nothing do
     fail s!"`handed` in {what} names blocks that the caller hands over, and the header names exits. This check doesn't support both together yet"
   -- A block of the caller may also go to the function that moves blocks, if no other takes one back.
   let given : HandedFound ← if (!dealers.isEmpty || !givers.isEmpty && takers.length ≤ 1) && sameType env (arg `handed) nothing then pure {} else handedPlaces env new what (arg `H) (header `blocks) (arg `handed) nothing (if !dealers.isEmpty then backs.take 1 else if takers.isEmpty then movers else takers)
+  unless exits.isEmpty || given.entries.isEmpty && given.buts.isEmpty do
+    fail s!"`handed` in {what} names blocks that the caller hands over with `handedFrom` or `handedUnless`, and the header names exits. Beside an exit this check supports only `handedAt`"
   unless lists.isEmpty do
     unless allocators.isEmpty do fail s!"{here "lists"} names a list, and {here "assumed"} an allocator of the program's own. This check doesn't support both together"
-    for field in [`structs, `coded, `points, `vars] do
+    -- `pointsFree` compares the place of the address with the start of a list, not with the fields of its nodes. Nodes that the function may change lie apart from everything else (`ApartAll`, without `meet`), so no limit on a field can hang on that number. Nodes that it only reads could lie over it.
+    unless points.isEmpty || lists.all (·.nodes.all (·.written)) && (← listOf env (here "meet") (header `meet)).isEmpty do
+      fail s!"{here "lists"} names a list, and `points` is not empty. This check supports both together only if the function may change the nodes (`use := .update`) and `meet` is empty"
+    for field in [`structs, `coded, `vars] do
       unless (← listOf env (here (toString field)) (header field)).isEmpty do fail s!"{here "lists"} names a list, and `{field}` is not empty. This check doesn't support both together"
     if let some (dealer, _) := dealers.head? then fail s!"{here "lists"} names a list, and {dealer} deals with blocks of memory (`.dealing`). This check doesn't support both together"
     if let some (giver, _) := givers.head? then fail s!"{here "lists"} names a list, and {giver} hands out new blocks. This check doesn't support both together"
@@ -3434,7 +3490,8 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   let all := found
   found := ← found.mapM fun d => do
     let some (_, reviewed, chosen, follows, format) := origin.find? (·.1 == d.position) | return d
-    return { d with reviewed, chosen, follows := follows.filterMap fun i => (all.find? (·.position == i)).map (·.label), format := ← format.mapM (formatOf env d.who) }
+    let read ← format.mapM (formatOf env d.who)
+    return { d with reviewed, chosen, follows := follows.filterMap fun i => (all.find? (·.position == i)).map (·.label), format := read.map (·.1), saved := read.bind (·.2) }
   closedReply env new what (names.zip args)
   if structs.any (!·.buffers.isEmpty) && !(given.places.isEmpty && given.entries.isEmpty && givers.isEmpty && takers.isEmpty && allocators.isEmpty && dealers.isEmpty) then
     fail s!"{here "structs"} has buffers behind the fields (`buffers`), and the statement speaks of blocks of the heap, too. Both together are not opened yet: this check doesn't support that part of the claim"
@@ -3502,7 +3559,7 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   let free18 ← boolOf env (here "free18") (header `free18)
   let tells ← toldBits env (here "answer") (header `answer)
   let begins := begins ++ rows ++ structs.map fun t => (s!"the array of structs at {t.start}", t.align)
-  return ({ loads, stores, begins, counts, limits, codes, anything := anything ++ scratch, cases, tells, shifts, void, free18, errno, errnoOf := errnos, system, written, vectors, oneAnswer := oneAnswer env new (arg `value), counted := steps.isAppOf ``Option.some, rooms, unlisted, pointers, described := found, anyChoice, structs, lists, exits, points, lands, handed := given.places, buts := given.buts, entries := given.entries, shown := given.shown, takes := if takers.isEmpty && !(given.places.isEmpty && given.entries.isEmpty) then movers.head? else takers.head?, gives := givers, allocators, named := inHeader, untold, moved, contracts },
+  return ({ loads, stores, begins, counts, limits, codes, anything := anything ++ scratch, cases, tells, shifts, void, free18, errno, errnoOf := errnos, system, written, vectors, oneAnswer := oneAnswer env new (arg `value), counted := steps.isAppOf ``Option.some, rooms, unlisted, pointers, described := found, anyChoice, structs, lists, exits, points, lands, handed := given.places, buts := given.buts, entries := given.entries, shown := given.shown, takes := if takers.isEmpty && !(given.places.isEmpty && given.entries.isEmpty) then movers.head? else takers.head?, gives := givers, allocators, named := inHeader, untold, moved, contracts, holders },
     fun n => if [`H, `Choice, `models, `allowed, `stack, `maxStack, `handed, `load, `value].contains n then arg n else header n)
 
 abbrev GuardedCalleeSpec := Name × Option (Name × String × Bool × List Name)
@@ -3598,9 +3655,9 @@ unsafe def jointForms (dir : System.FilePath) (mods : List Name) (code : Name) (
         let choice ← if found.anyChoice then choiceText env new full (part `Choice) else pure ""
         pure <| s!"accepted: vectors {found.vectors}, one answer {found.oneAnswer}, counted {found.counted}, rooms {found.rooms}, not listed {found.unlisted}, variables that may change {found.written}" ++
           (if behind.isEmpty then "" else s!", pointers {behind}") ++ (if behind.isEmpty && !found.anyChoice then "" else s!", any choice {found.anyChoice}") ++ (if found.anyChoice then s!" of {choice}, the same for all of them {(found.described.filter (!·.chosen)).map (·.label)}" else "") ++ (if told.isEmpty then "" else s!", descriptions {told}") ++ String.join ((found.described.filter (!·.vars.isEmpty)).map fun d => s!", {d.label} variables {d.vars}") ++
-         (let known := found.described.filter (·.reviewed); if known.isEmpty then "" else s!", reviewed {known.map (·.label)}") ++ (let known := found.described.filterMap (·.format); if known.isEmpty then "" else s!", format {known}") ++ (let users := found.described.filter (!·.follows.isEmpty); if users.isEmpty then "" else s!", uses the answers of others {users.map fun d => (d.label, d.follows)}") ++ (if found.system.isEmpty then "" else s!", system calls {found.system}") ++ (let ends := found.described.filter (·.mayEnd); if ends.isEmpty then "" else s!", may end the program {ends.map (·.label)}") ++ (if found.exits.isEmpty then "" else s!", exits {found.exits}") ++ (if found.errno then s!", errno {found.errnoOf}" else "") ++
+         (let known := found.described.filter (·.reviewed); if known.isEmpty then "" else s!", reviewed {known.map (·.label)}") ++ (let known := found.described.filterMap (·.format); if known.isEmpty then "" else s!", format {known}") ++ (let known := found.described.filterMap (·.saved); if known.isEmpty then "" else s!", saved registers {known}") ++ (let users := found.described.filter (!·.follows.isEmpty); if users.isEmpty then "" else s!", uses the answers of others {users.map fun d => (d.label, d.follows)}") ++ (if found.system.isEmpty then "" else s!", system calls {found.system}") ++ (let ends := found.described.filter (·.mayEnd); if ends.isEmpty then "" else s!", may end the program {ends.map (·.label)}") ++ (if found.exits.isEmpty then "" else s!", exits {found.exits}") ++ (if found.errno then s!", errno {found.errnoOf}" else "") ++
           String.join (found.described.filterMap fun d => d.deals.map fun (places, align, at_) => s!", {d.who} at position {at_} deals with blocks: takes {places}, new ones at multiples of {align}") ++
-          (if found.points.isEmpty then "" else s!", points {found.points}") ++ (if found.loads.isEmpty then "" else s!", loads at any address {found.loads}") ++ (if found.stores.isEmpty then "" else s!", stores at any address {found.stores}") ++ (if found.lands.isEmpty then "" else s!", lands {found.lands}") ++ (if found.contracts.isEmpty then "" else s!", contracts {found.contracts.map fun c => (c.1, c.2.1)}") ++ (let its := found.counts.filter (!·.2.isEmpty); if its.isEmpty then "" else s!", counted with 64 bits {its}") ++ (if found.limits.isEmpty then "" else s!", limit with 64 bits {found.limits}") ++ (if found.codes.isEmpty then "" else s!", rule for the end of the bytes at {found.codes.map (·.1)}") ++ (if found.anything.isEmpty then "" else s!", may hold anything {found.anything}") ++
+          (if found.points.isEmpty then "" else s!", points {found.points}") ++ (if found.loads.isEmpty then "" else s!", loads at any address {found.loads}") ++ (if found.stores.isEmpty then "" else s!", stores at any address {found.stores}") ++ (if found.lands.isEmpty then "" else s!", lands {found.lands}") ++ (if found.contracts.isEmpty then "" else s!", contracts {found.contracts.map fun c => (c.1, c.2.1)}") ++ (if found.holders.isEmpty then "" else s!", described behind a variable {found.holders}") ++ (let its := found.counts.filter (!·.2.isEmpty); if its.isEmpty then "" else s!", counted with 64 bits {its}") ++ (if found.limits.isEmpty then "" else s!", limit with 64 bits {found.limits}") ++ (if found.codes.isEmpty then "" else s!", rule for the end of the bytes at {found.codes.map (·.1)}") ++ (if found.anything.isEmpty then "" else s!", may hold anything {found.anything}") ++
           (if found.cases.isEmpty then "" else s!", not told which {found.cases}") ++ (if found.tells.isEmpty then "" else s!", part of a register {found.tells}") ++ (if found.shifts.isEmpty then "" else s!", never aligned {found.shifts}") ++ (if found.untold.isEmpty then "" else s!", length chosen by the caller {found.untold}") ++ (if found.moved.isEmpty then "" else s!", begins behind a pointer {found.moved}") ++ (if found.handed.isEmpty then "" else s!", handed {found.handed}{if found.buts.isEmpty then "" else s!", unless {found.buts}"}, taken by {found.takes}") ++ (if found.lists.isEmpty then "" else s!", lists {(toJson found.lists).compress}") ++ (if found.entries.isEmpty then "" else s!", handed from {(toJson found.entries).compress}, examples for {found.shown.map (·.1)}, taken by {found.takes}") ++ (if found.gives.isEmpty then "" else s!", new blocks from {found.gives}") ++ (if found.allocators.isEmpty then "" else s!", own allocator {(toJson found.allocators).compress}, beside it {found.named}, taken by {found.takes}")
       catch e => pure s!"refused: {e}"
     return Json.mkObj [("name", toJson asked), ("said", toJson said)]
@@ -3638,8 +3695,8 @@ def judgeJoint (library full : Environment) (env : Kernel.Environment) (new : St
     ("example_name", toJson runs.name.toString), ("shown_by", toJson "certified"), ("definitions", toJson defs), ("meanings", toJson meanings), ("axioms", toJson (axioms.map toString)),
     ("compared", toJson (functions.map fun (n, a) => Json.mkObj [("function", toJson n), ("address", toJson a)])), ("replayed", toJson new.size), ("variables", toJson found.written),
     ("joint", .mkObj [("errno", toJson found.errno), ("errnoOf", toJson found.errnoOf), ("system", toJson found.system), ("vectors", toJson found.vectors), ("one_answer", toJson found.oneAnswer), ("counted", toJson found.counted), ("unlisted", toJson found.unlisted), ("loads", ← places found.loads), ("stores", ← places found.stores), ("begins", toJson found.begins), ("counts", toJson (found.counts.map fun (a, rs) => Json.arr #[toJson a, toJson rs])), ("limits", toJson (found.limits.map fun (a, rs) => Json.arr #[toJson a, toJson rs])), ("codes", toJson (← found.codes.mapM fun (a, long) => return Json.arr #[toJson a, toJson (← shown full long)])), ("anything", toJson found.anything), ("cases", toJson (found.cases.map fun (a, rs) => Json.arr #[toJson a, toJson (rs.map fun (x : Nat × Nat) => [x.1, x.2])])), ("tells", toJson (found.tells.map fun (r, its) => Json.arr #[toJson r, toJson (its.map fun (x : Nat × Nat) => [x.1, x.2])])), ("shifts", toJson (found.shifts.map fun (a, more, n) => Json.arr #[toJson a, toJson more, toJson n])), ("choice", toJson (← choiceText env new full (part `Choice))), ("void", toJson found.void), ("free18", toJson found.free18),
-      ("stack", toJson (← shown full (part `stack))), ("max_stack", toJson (← shown full (part `maxStack))), ("any_choice", toJson found.anyChoice), ("described", toJson (found.described.map fun d => Json.mkObj [("function", toJson d.who), ("calls", toJson d.calls), ("memory", toJson (d.memory.map fun (use, text) => [use, text])), ("deals", (d.deals.map fun (places, align, _) => Json.mkObj [("takes", toJson places), ("align", toJson align)]).getD .null), ("variables", toJson d.vars), ("double", toJson d.float), ("library", toJson d.library), ("reviewed", toJson d.reviewed), ("chosen", toJson d.chosen), ("follows", toJson d.follows), ("format", toJson d.format), ("keeps", toJson d.keeps), ("may_end", toJson d.mayEnd)])), ("structs", toJson found.structs), ("lists", toJson found.lists), ("lands", toJson found.lands), ("handed", if !found.entries.isEmpty then toJson found.entries else toJson (found.handed.map fun (p, n) => Json.mkObj [("place", toJson p), ("size", toJson n), ("but", toJson (found.buts.filterMap fun (x : String × String × Nat) => if x.1 == p then some x.2 else none))])),
-      ("allocators", toJson found.allocators), ("named", toJson found.named), ("contracts", toJson (found.contracts.map fun (who, contract, holder, at_) => Json.mkObj [("function", toJson who), ("contract", toJson contract), ("variable", toJson holder), ("theorem", toJson (gaveName who at_))])), ("untold", toJson (found.untold.map fun (use, what) => [use, what])), ("moved", toJson (found.moved.map fun (what, p, n) => [what, p, n])), ("gives", toJson (found.gives.map (·.1))), ("takes", toJson (found.takes.map fun (n, r) => Json.mkObj [("function", toJson n), ("argument", toJson r)])),
+      ("stack", toJson (← shown full (part `stack))), ("max_stack", toJson (← shown full (part `maxStack))), ("any_choice", toJson found.anyChoice), ("described", toJson (found.described.map fun d => Json.mkObj [("function", toJson d.who), ("calls", toJson d.calls), ("memory", toJson (d.memory.map fun (use, text) => [use, text])), ("deals", (d.deals.map fun (places, align, _) => Json.mkObj [("takes", toJson places), ("align", toJson align)]).getD .null), ("variables", toJson d.vars), ("double", toJson d.float), ("library", toJson d.library), ("reviewed", toJson d.reviewed), ("chosen", toJson d.chosen), ("follows", toJson d.follows), ("format", toJson d.format), ("saved", toJson d.saved), ("keeps", toJson d.keeps), ("may_end", toJson d.mayEnd)])), ("structs", toJson found.structs), ("lists", toJson found.lists), ("lands", toJson found.lands), ("handed", if !found.entries.isEmpty then toJson found.entries else toJson (found.handed.map fun (p, n) => Json.mkObj [("place", toJson p), ("size", toJson n), ("but", toJson (found.buts.filterMap fun (x : String × String × Nat) => if x.1 == p then some x.2 else none))])),
+      ("allocators", toJson found.allocators), ("named", toJson found.named), ("contracts", toJson (found.contracts.map fun (who, contract, holder, at_) => Json.mkObj [("function", toJson who), ("contract", toJson contract), ("variable", toJson holder), ("theorem", toJson (gaveName who at_))])), ("holders", toJson (found.holders.map fun (who, holder) => Json.mkObj [("function", toJson who), ("variable", toJson holder)])), ("untold", toJson (found.untold.map fun (use, what) => [use, what])), ("moved", toJson (found.moved.map fun (what, p, n) => [what, p, n])), ("gives", toJson (found.gives.map (·.1))), ("takes", toJson (found.takes.map fun (n, r) => Json.mkObj [("function", toJson n), ("argument", toJson r)])),
       ("points", toJson (found.points.map fun (n, d) => Json.mkObj [("place", toJson n), ("goes", toJson d)])), ("exits", toJson (found.exits.map fun (n, rs) => Json.mkObj [("function", toJson n), ("registers", toJson (rs.map fun (x : Nat × Nat) => [x.1, x.2]))])), ("pointers", toJson (found.pointers.map fun (n, r, l, s) => Json.mkObj [("function", toJson n), ("room", toJson r), ("library", toJson l),
         ("calls", toJson s.calls), ("inner", toJson s.inner), ("jumps", toJson s.jumps)])),
       ("rooms", toJson (found.rooms.map fun (n, r) => Json.mkObj [("function", toJson n), ("room", toJson r)]))])]
@@ -3760,11 +3817,12 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     let result ← theoremAt (ns ++ `result)
     codesOK env new compared result.type result.name
     let (found, part) ← jointShape env new code constants variables facts (others.map (· ++ `code)) result.type result.name
-    let (_, runs, axioms, _) ← checkOne ns
-    gaveNew env new full ns part found.gives ((found.allocators.filter fun a => (a.getObjValAs? Bool "may_end").toOption == some true).filterMap fun a => (a.getObjValAs? String "function").toOption)
-      ((found.allocators.filterMap fun a => (movesBlock a).bind fun _ => (a.getObjValAs? String "function").toOption) ++ (facts.far.filter (·.contract == "realloc")).map (·.name))
-    dealtNew env new full ns part found.described
-    handedShown env new full ns part found.shown
+    let (_, runs, axioms, known) ← checkOne ns
+    -- `known`: constants whose axioms `checkOne` has checked. The examples below need only what is new in them.
+    let known ← gaveNew env new full ns part found.gives ((found.allocators.filter fun a => (a.getObjValAs? Bool "may_end").toOption == some true).filterMap fun a => (a.getObjValAs? String "function").toOption)
+      ((found.allocators.filterMap fun a => (movesBlock a).bind fun _ => (a.getObjValAs? String "function").toOption) ++ (facts.far.filter (·.contract == "realloc")).map (·.name)) known
+    let known ← dealtNew env new full ns part found.described known
+    handedShown env new full ns part found.shown known
     return ← judgeJoint library full env new ((name, address) :: callees.map fun c => (c.1, c.2.1)) compared found part result runs axioms
   let codesOK := codesOK env new compared
   -- Each callee is checked as a function of its own first.

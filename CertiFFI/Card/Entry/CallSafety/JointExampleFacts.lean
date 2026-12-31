@@ -11,6 +11,13 @@ def SameCodes : List Code → List Code → Prop
   | [], [] => True
   | f :: fs, g :: gs => (f.text = g.text ∧ f.width = g.width) ∧ SameCodes fs gs
   | _, _ => False
+/-- One function alone, at two addresses. Said once for every listing: asked about a long one, Lean would open it. -/
+theorem sameCodes_one (p q : BitVec 64) (t : CertiFFI.Card.Walk.Listing.Text) (w : Nat → Nat) : SameCodes [⟨p, t, w⟩] [⟨q, t, w⟩] := ⟨⟨rfl, rfl⟩, trivial⟩
+/-- For one function alone the alignments are those that its listing proves (`aligned`), if there is no array at any address, nothing in `coded`, and no access without alignment. -/
+theorem alignedBoth_of_listing {p q : BitVec 64} {t : CertiFFI.Card.Walk.Listing.Text} {w : Nat → Nat} (h : Code.aligned ⟨q, t, w⟩ = true) :
+    alignedBoth [] [] [] [] ⟨p, t, w⟩ [] = true := by
+  have e : alignedBoth [] [] [] [] ⟨p, t, w⟩ [] = (Code.aligned ⟨p, t, w⟩ && true) := rfl
+  rw [e, Bool.and_true]; exact h
 private theorem unplaced_eq : ∀ {fs gs : List Code}, SameCodes fs gs → fs.map unplaced = gs.map unplaced
   | [], [], _ => rfl
   | [], _ :: _, h => nomatch h

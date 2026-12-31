@@ -5,7 +5,7 @@ None is proved: `check` looks at the form first.
     python3 -B -m tools.open_door.tricks_lands --elf FILE --dir DIR --lean "COMMAND {dir}" [--module MODULE]
 
 FILE can be loaded at any address, has no mark for BTI, and has `given(x, f)`, which calls f through a register and never by its name, and `twice` and `thrice`, two functions that a caller could pass.
-DIR holds what `listing` has written for `given` and `twice`. All statements stand in one file. The judge reads it three times: as the file is, as if it had the mark, and as if no code called through a register."""
+DIR holds what `listing` has written for `given` and `twice`. All statements stand in one file. The judge reads it four times: as the file is, with `thrice` as an exit, as if it had the mark, and as if no code called through a register."""
 import argparse
 import json
 import pathlib
@@ -56,7 +56,12 @@ def cases(own, helper, other, call):
         "one_place_twice": (stated({"lands": f"[{helper:#x}, {helper:#x}]"}), r"`lands` in the header of \S+ names a place twice"),
         "no_place_named": (stated({"lands": "[]"}), rf"`lands` in the header of \S+ must name {helper:#x}: a function given with --callee begins there"),
         "lands_behind_the_start": (stated({"lands": f"[{helper + 4:#x}]"}), rf"`lands` in the header of \S+ must name {helper:#x}"),
-        "system_calls": (stated(assumed={"entry": ".behind (.reg 2)", "outside": ".system .none", "says": ".described loud"}), r"may make system calls, and nothing says that the pages are still not guarded"),
+        "system_calls": (stated(assumed={"entry": ".behind (.reg 2)", "outside": ".system .none", "says": ".described loud"}), rf"^accepted: .*lands \[{helper}\]$"),
+    } | {
+        # Asked with `thrice` given as an exit.
+        "with_an_exit": (stated({"exits": f"[⟨{other:#x}, .void⟩]"}), r"^accepted: .*exits \[\(thrice, \[\]\)\]"),
+        "with_an_exit_and_system_calls": (stated({"exits": f"[⟨{other:#x}, .void⟩]"}, {"entry": ".behind (.reg 2)", "outside": ".system .none", "says": ".described loud"}),
+                                          r"names places for a jump through a register, .* may make system calls, and the header names exits\. This check doesn't support all three together yet"),
     }
 
 
@@ -74,7 +79,8 @@ def main():
     found = joint.registers(codes, loose)
     if loose != ["twice"] or shifted.bti(data) or len(found["calls"]) != 1:
         raise SystemExit("NOT TRIED: this is not the program that these trials are about")
-    tried = cases(codes["given"][0], codes["twice"][0], file.read_one("thrice")[0], found["calls"][0])
+    away = file.read_one("thrice")[0]
+    tried = cases(codes["given"][0], codes["twice"][0], away, found["calls"][0])
     source = folder / "OpenDoor" / "trials.lean"
     source.write_text(HEAD.format(module=opts.module) + "\n".join(body.replace("NAME", name) for name, (body, _) in tried.items()) + "\nend OpenDoor.trials\nend\n", encoding="utf-8")
     command = opts.lean.replace("{dir}", str(folder)).split()
@@ -83,13 +89,15 @@ def main():
         if status:
             raise SystemExit(f"NOT TRIED: {part.name} does not compile:\n{said[:4000]}")
     none = {kind: [] for kind in found}
-    turns = [("", found, False, {name: wanted for name, (_, wanted) in tried.items()}),
+    leaves = {name: wanted for name, (_, wanted) in tried.items() if name.startswith("with_an_exit")}
+    turns = [("", found, False, {name: wanted for name, (_, wanted) in tried.items() if name not in leaves}),
+             ("", found, False, leaves),
              ("built_for_bti.", found, True, {"right": r"this file asks Linux to guard its code pages", "only_a_place_to_land": r"this file asks Linux to guard its code pages"}),
              ("no_call_through_a_register.", none, False, {"right": r"no compared code has such a jump or call"})]
     bad = count = 0
     for turn, places, guarded, wanted in turns:
         status, said = ask(command, folder, "--joint-forms", ["OpenDoor.given", "OpenDoor.twice", "OpenDoor.trials"], "OpenDoor.given.code", "OpenDoor.twice.code",
-                                 joint.facts(slot=None, signs=False, links={}, functions=[], moved=True, places=places, codes=codes, loose=loose, guarded=guarded), *(f"OpenDoor.trials.{name}" for name in wanted))
+                                 joint.facts(slot=None, signs=False, links={}, functions=[], moved=True, places=places, exits=[dict(name="thrice", start=away)] if wanted is leaves else [], codes=codes, loose=loose, guarded=guarded), *(f"OpenDoor.trials.{name}" for name in wanted))
         try:
             answers = {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
         except (ValueError, TypeError, IndexError):

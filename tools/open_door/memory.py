@@ -2291,6 +2291,7 @@ def no_vectors(elf, calls, callees=None):
 
 
 def main():
+    from tools.open_door import cut_long
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--function", required=True)
     parser.add_argument("--callee", action="append", default=[], help="as for paths, with your own name behind calls")
@@ -2300,6 +2301,7 @@ def main():
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
                         help="load N may start at any address; give listing and paths the same numbers")
     parser.add_argument("--cut", type=int, action="append", default=[], help="the same cuts as for paths")
+    parser.add_argument(cut_long.OPTION, action="store_true", help=cut_long.HELP)
     parser.add_argument("--never", action="append", default=[], metavar="NAME", help="the same names as for paths: the ways to a call of this function are left out, and your proof must show that no run takes them")
     parser.add_argument("--example", action="store_true", help="with --elf: write Example.lean, one call that meets every condition, instead")
     parser.add_argument("--assumed", action="store_true", help="for a function without a proof: write only the words in which another theorem assumes something about it")
@@ -2357,6 +2359,10 @@ def main():
         example(opts, source, description, vector)
         return
     ways = None
+    if opts.elf and not opts.assumed:
+        opts.cut, more_cuts = cut_long.ask(opts.function, listing.read(opts.elf, opts.function, selected=calls)[2], opts.cut, opts.only_my_cuts)
+        if more_cuts:
+            print(more_cuts)
     if description.variables:
         from tools.open_door import check
         check.claim_open("CertifiedVars", "`variables`")             # Not every version of check takes such a statement. Then don't write one.
@@ -2391,7 +2397,7 @@ def main():
     except Exception as e:
         if type(e).__name__ != "Gap":
             raise
-        stop(f"the ways through the function: {e}\nWithout --elf the same command writes the claim and the memory rules alone. They need no ways")
+        stop(f"the ways through the function: {e}\n" + (f"If this comes from a cut that the tools have set: give {cut_long.OPTION} here and to paths\n" if opts.elf and more_cuts else "") + "Without --elf the same command writes the claim and the memory rules alone. They need no ways")
     target = opts.out / "OpenDoor" / opts.function / "Memory.lean"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")

@@ -442,7 +442,8 @@ class File:
         need(section, f"{name} is not a function but a chooser (GNU_IFUNC): the loader calls it to learn which function runs")
         need(self.section_names()[section] not in STUBS, f"{name} is a linker stub ({self.section_names()[section]}), not a function")
         self.guard(at, f"the entry of {name} is")
-        need(size and size % 4 == 0 and at % 4 == 0, f"{name} does not consist of whole instructions")
+        need(size, naming.no_length(name))
+        need(size % 4 == 0 and at % 4 == 0, f"{name} does not consist of whole instructions")
         self.on_code_pages(name, at, size)
         raw = self.bytes(at, size)
         head = self.sections[section]
@@ -451,10 +452,10 @@ class File:
         naming.agree(self.data, name, at, size // 4)
         return at, list(struct.unpack(f"<{size // 4}I", raw))
 
-    def function(self, name, callees=(), ranges=(), library=(), never=(), links=None, registers=False):
+    def function(self, name, callees=(), ranges=(), library=(), never=(), links=None, registers=False, exits=()):
         """Address in the file and words of one function. A plain BL may go to a function of the same file that is in `callees`, and each function
         that is reached so passes every check of this file, too. `callees` None, for `listing`: any function of the file, and none is followed.
-        `library`, `never`, `links`, `registers`: see `alone`."""
+        `library`, `never`, `links`, `registers`, `exits`: see `alone`."""
         need(callees is None or stack_guard.FAIL not in callees,
              f"{stack_guard.FAIL} cannot be given with --callee; use --never {stack_guard.FAIL}")
         done, path = {}, []
@@ -463,7 +464,7 @@ class File:
             if one not in done:
                 at, words = self.read_one(one)
                 path.append(one)
-                for other in alone(one, words, at, ranges, self, callees, tuple(path), library, never, links, registers or callees is None):
+                for other in alone(one, words, at, ranges, self, callees, tuple(path), library, never, links, registers or callees is None, exits):
                     if callees is not None and other not in path:
                         visit(other)
                 path.pop()
@@ -605,17 +606,18 @@ def through_register(word):
     return word & 0xFFDFFC1F == 0xD61F0000 and word >> 5 & 31 != 31
 
 
-def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=(), never=(), links=None, registers=False):
+def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=(), never=(), links=None, registers=False, exits=()):
     """The first step of this: a function that uses only its arguments, its stack, and (when `ranges` is given) the named constants.
     Refuse the rest by name. A plain BL, or a plain B out of the function, may go to one of `callees`: see File.called. The names of the called functions, each once.
     `library`: functions of other libraries that may be called through a stub; None for any. `never`: functions whose calls no way of the proof reaches.
     Code that leads only to such a call may take any address in the file. `links`: see stack_guard.check_adrp. `registers`: a plain BLR or BR may stand in the code. Only `listing` and
-    `paths`, which judge nothing, and the joint claim, whose statement must say what happens there, ask for that."""
+    `paths`, which judge nothing, and the joint claim, whose statement must say what happens there, ask for that. `exits`: functions at whose first instruction the statement may end. A call of one, or a jump
+    into it, is left out here (paths.reached looks at it), but the code before it runs, so it passes every check."""
     called = []
     leaves = lambda i, word: word >> 26 == 0b000101 and not 0 <= i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000 < len(words)
     goes = lambda i, word: stack_guard.target(at, i, word | 1 << 31 if leaves(i, word) else word)      # BL and B differ in the highest bit.
-    stops = {i for i, word in enumerate(words) if never and file is not None and (to := goes(i, word)) is not None
-             and {stubs.name(file, to), *file.known[0].get(to, ())} & set(never)}
+    into = lambda some: {i for i, word in enumerate(words) if some and file is not None and (to := goes(i, word)) is not None and {stubs.name(file, to), *file.known[0].get(to, ())} & set(some)}
+    stops, ends = into(never), into(exits)
     lost = left_out(words, stops) if stops else frozenset()
     for i, word in enumerate(words):
         if ranges and word in SIGNING_WORDS:
@@ -623,7 +625,7 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
                         "A function that signs its return address can't have --constant yet (Memory.WorksWith has no CanSign premise, "
                         "and Memory.WorksSigned has no constants). Build without pointer authentication (-mbranch-protection=none) "
                         "if you can change the build; otherwise this function is not supported yet")
-        if i in stops or file is not None and (to := stack_guard.target(at, i, word)) is not None and stack_guard.fails(file, to):
+        if i in stops or i in ends or file is not None and (to := stack_guard.target(at, i, word)) is not None and stack_guard.fails(file, to):
             continue
         tail = leaves(i, word)
         plain = (word >> 26 == 0b100101 or tail) and file is not None and not (ranges and callees is not None and not callees and not library)

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from tools.open_door import example, listing, shifted
+from tools.open_door import example, listing, long_code, shifted
 
 
 KEEP_WORDS = [
@@ -42,6 +42,28 @@ class ExampleCall(unittest.TestCase):
         self.assertNotIn("\n", msg)
         for sub in substrings:
             self.assertIn(sub.lower(), msg.lower())
+
+    def test_a_long_function_in_blocks(self):
+        """Above LONG instructions, and only without further code, Lean is asked for blocks of the list."""
+        words = list(range(1, long_code.LONG + 2))
+        short = example.write("f", words[:-1], 0x5A0, "x0 = 1\n")
+        long = example.write("f", words, 0x5A0, "x0 = 1\n")
+        other = example.write("f", words, 0x5A0, "x0 = 1\ncode 0x3000 = d65f03c0\n")
+        for text in (short, other):
+            self.assertIn("def words_ :", text)
+            self.assertIn("theorem checked : Platform.Linked.valid mapping page sites stopPC = true := by decide +kernel", text)
+            self.assertNotIn("PlatformWords", text)
+            self.assertNotIn("code_linked", text)
+        self.assertIn("import CertiFFI.Card.Entry.CallSafety.PlatformWords\n", long)
+        self.assertNotIn("words_ ", long.replace("code_words ", ""))
+        self.assertIn(f"def sites : List Nat := Platform.Linked.sitesFrom {0x5A0} {len(words)}", long)
+        self.assertIn("(ret := stopPC) code_linked", long)
+        self.assertIn(":= Steps.f.decoded.trans ", long)
+        self.assertIn("(alignedBoth_of_listing (t := OpenDoor.f.listing) (w := OpenDoor.f.width) OpenDoor.f.aligned) l", long)
+        self.assertNotIn("alignedBoth_of_listing", short)
+        self.assertIn("  header.aligned_everywhere (by decide +kernel) l\n", short)
+        found = [int(x, 16) for line in long.splitlines() if line.startswith("def code_") and ":= [" in line for x in line.split(":= [")[1][:-1].split(", ")]
+        self.assertEqual(found, words)
 
     def test_deterministic_same_text_twice(self):
         desc = (
@@ -314,12 +336,19 @@ class ExampleCall(unittest.TestCase):
         self.assertEqual(text.count("/-"), text.count("-/"))
 
 
+    def test_the_guard_has_a_line_of_its_own(self):
+        """With `guard` in the header `nofun` proves nothing there: a guard is somewhere, and Lean must compare its place with the code."""
+        text = example.write("down", DOWN_WORDS, 0x80000818, self.TEXT)
+        self.assertIn("theorem outside_ok : OutsideCode 0 (guardData base header.guard guard)", text)
+        self.assertEqual(text.count("using small_ok), outside_ok,"), 2)
+        self.assertNotIn("using small_ok), nofun,", text)
+
     def test_the_claim_is_the_one_that_this_file_knows(self):
         """`example.py` writes down what `Example` and `CertifiedJoint` ask for, and the fields of `Held`. If one of them changes, fill three new files (down, text_size, keep), let Lean read them, and only then
         put the new number here."""
         text = (pathlib.Path(__file__).parents[2] / "CertiFFI/Card/Entry/CallSafety/JointClaim.lean").read_text(encoding="utf-8")
         parts = [text[text.index(name):].split("\n\n")[0] for name in ("def Example (load", "structure CertifiedJoint", "structure Held")]
-        self.assertEqual(hashlib.sha256("".join(parts).encode()).hexdigest()[:16], "5b10e1df938a5da6")
+        self.assertEqual(hashlib.sha256("".join(parts).encode()).hexdigest()[:16], "1a4c7aacac65ae41")
 
 class Holes(unittest.TestCase):
     def test_a_mark_in_the_authors_text_is_no_hole(self):

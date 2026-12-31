@@ -4,6 +4,8 @@
 The structs and arrays lie one behind the other from 2^32 on, each pointer leads to its area, a length is 3, a position is 1.
 Lean proves that this call meets the conditions, so nothing here is trusted. `--value l.cap=5` sets another number.
 """
+from tools.open_door import long_code
+
 START = 1 << 32
 STOP = 0x3000
 SP = 0x2000
@@ -255,7 +257,8 @@ def write(w, fn, asked, model="model", others=()):
     names = [code_ref, *(f"(OpenDoor.{c}.code {EXAMPLE_BASE:#x})" if anywhere else f"OpenDoor.{c}.code" for c, _ in others)]
     reach = ", ".join(names[1:])
     plan_ref = "allPlan" if others else (f"(accessPlan {EXAMPLE_BASE:#x})" if anywhere else "accessPlan")
-    programs = " else\n  ".join(f"if {pc} ≤ i ∧ i < {pc + 4 * len(ws)} then wordByte [{', '.join(f'{x:#010x}' for x in ws)}] (i - {pc})" for pc, ws in code)
+    long = long_code.applies(len(fn.words), signed, others)
+    programs = long_code.branch(entry_pc, len(fn.words)) if long else " else\n  ".join(f"if {pc} ≤ i ∧ i < {pc + 4 * len(ws)} then wordByte [{', '.join(f'{x:#010x}' for x in ws)}] (i - {pc})" for pc, ws in code)
     programs += "".join(f" else\n  if {at_} ≤ i ∧ i < {at_ + len(raw)} then {n}_.bytes[i - {at_}]?.getD 0" for n, (at_, raw) in w.bytes.items())
     if large:       # Field by field.
         spots = [(at[t.name] + o + b*i, b, values[t.name, f] % (1 << 8 * b)) for t in w.all if t.struct
@@ -303,9 +306,9 @@ theorem fits : Layout.fits place [{texts}] = true := by decide +kernel"""]
         placed = "\n".join(placed)
     else:
         moved_args = "(by decide) (by decide) " if anywhere else ""
-        placed = f"""theorem placed : Claim.Loaded {plan_ref} machine [{code_ref}] :=
+        placed = f"""{long_code.linked(w.name, code_ref) + chr(10) if long else ''}theorem placed : Claim.Loaded {plan_ref} machine [{code_ref}] :=
   OpenDoor.{w.name}.loaded {moved_args}({plat}.links (bytes := page) (sites := sites) (pc := Layout.pc {code_ref}.pc {code_ref}.text) (words := listing.words)
-    (count := listing.count) (ret := stopPC) (by decide +kernel))"""
+    (count := listing.count) (ret := stopPC) {'code_linked' if long else '(by decide +kernel)'})"""
     lent = f"""
 /-- The lent stack bytes: the last {N} of the {room} that may be written. -/
 theorem room_ : StackGiven {N} machine start := by
@@ -353,7 +356,7 @@ public import CertiFFI.Card.Entry.CallSafety.WorksWrite
 public import CertiFFI.Card.Entry.CallSafety.KnownCall
 public import CertiFFI.Card.Entry.CallSafety.PlatformStack
 public import CertiFFI.Card.Entry.CallSafety.PlatformOutput
-{'public import CertiFFI.Card.Walk.Pac.Machine' + chr(10) if signed else ''}{'public import CertiFFI.Card.Entry.CallSafety.AssumedExample' + chr(10) if assumes else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformConstants' + chr(10) if consts else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if use_pages else ''}
+{'public import CertiFFI.Card.Walk.Pac.Machine' + chr(10) if signed else ''}{'public import CertiFFI.Card.Entry.CallSafety.AssumedExample' + chr(10) if assumes else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformConstants' + chr(10) if consts else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if use_pages else ''}{'public import CertiFFI.Card.Entry.CallSafety.PlatformWords' + chr(10) if long else ''}
 /-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim{". With --any-address this gives a run, without Certified" if getattr(w, "loose", ()) else ", and the whole record of the library"}.
 Without such a call a claim can be true and empty. -/
 @[expose] public noncomputable section
@@ -374,18 +377,19 @@ set_option maxHeartbeats 2000000
 
 namespace Example
 def wordByte (ws : List (BitVec 32)) (j : Nat) : BitVec 8 := (ws[j / 4]?.getD 0).extractLsb' (8 * (j % 4)) 8
-{stored}
+{stored}{chr(10) + long_code.lists(fn.words) if long else ''}
 def page (i : Nat) : BitVec 8 :=
   {programs} else
   {shows}
-def sites : List Nat := {[pc + 4 * i for pc, ws in code for i in range(len(ws))]}
+def sites : List Nat := {long_code.sites(entry_pc, len(fn.words)) if long else [pc + 4 * i for pc, ws in code for i in range(len(ws))]}
 def mapping : {plat}.Mapping := {plat}.mappingFor {f'(sites ++ {extra})' if extra else 'sites'} {base_data} {pages}
 abbrev stopPC : BitVec 64 := {STOP:#x}#64
 abbrev args : SynCore.Input := ⟨page, {registers}, {sp:#x}, false, {'0#2' if signed else '2#2'}⟩
 abbrev start : State := @{plat}.state args mapping {entry_pc}#64
 abbrev machine : Env := {plat}.outputEnv page sites stopPC {base_data} {room}
 {f'''theorem checked : Pac.On.valid mapping page sites stopPC = true := by decide +kernel
-theorem window : mapping.outputOK {base_data} {room} = true := by decide +kernel''' if signed else f'''theorem mapped : ({plat}.valid mapping page sites stopPC && mapping.{'outputPagesOK' if use_pages else 'outputOK'} {base_data} {room}) = true := by decide +kernel
+theorem window : mapping.outputOK {base_data} {room} = true := by decide +kernel''' if signed else f'''{long_code.checked(entry_pc, len(fn.words), STOP)}
+theorem window : mapping.outputOK {base_data} {room} = true := {'Platform.Linked.Mapping.output_of_pages (by decide +kernel)' if use_pages else 'by decide +kernel'}''' if long else f'''theorem mapped : ({plat}.valid mapping page sites stopPC && mapping.{'outputPagesOK' if use_pages else 'outputOK'} {base_data} {room}) = true := by decide +kernel
 theorem checked : {plat}.valid mapping page sites stopPC = true := (Bool.and_eq_true_iff.mp mapped).1
 theorem window : mapping.outputOK {base_data} {room} = true := {'Platform.Linked.Mapping.output_of_pages ' if use_pages else ''}(Bool.and_eq_true_iff.mp mapped).2'''}
 theorem inside {{a n : Nat}} (low : {base_data} ≤ a) (high : a + n ≤ {base_data} + {room}) : mapping.rangeOK a n = true :=

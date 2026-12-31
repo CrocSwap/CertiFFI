@@ -2,6 +2,125 @@
 
 ## Unreleased
 
+- **The processor model is now v12: the memory ordering of atomic instructions is repaired in part** (IsaWitness
+  v0.33). Our model gave some instructions more ordering than Arm guarantees: atomic instructions with only acquire or
+  only release (such as `LDADDA` and `LDADDL`), some that throw the value away, and `LDIAPP`.
+  - **Who is affected:** you have a theorem about a program with several threads, and the program or a library in it
+    contains one of these instructions. With an older version such a theorem did not cover the program on a real chip.
+    Read the list in the older version's own `docs/TRUST-BASE.md` in IsaWitness, and beside it the items on SVE loads,
+    streaming mode and `LDNP` in today's [Known
+    defect](https://github.com/CrocSwap/IsaWitness/blob/main/docs/TRUST-BASE.md#known-defect-more-ordering-than-arm-guarantees):
+    the older lists do not name all of it.
+  - **What to do:** check the proof again with this version. A proof that used the extra ordering now fails, and
+    rightly so.
+  - **A load barrier after an atomic instruction** (`DMB ISHLD`, `DSB ISHLD`) no longer orders the read of that
+    instruction if the register for its result is `WZR` or `XZR`. With another register it still does. A counter of
+    references that counts down with `LDADDL`, takes the result into an ordinary register and then uses `DMB ISHLD`
+    needs this ordering. We have not proved such a program.
+  - **One thread that is alone in using its memory:** such a theorem doesn't rest on this ordering, unless the memory
+    is mapped in two ways, see "Known defect".
+  - **Still wrong:** a compare-and-swap that fails, SVE loads and a few more cases. A program that contains one of
+    these instructions counts as affected. See [Known
+    defect](https://github.com/CrocSwap/IsaWitness/blob/main/docs/TRUST-BASE.md#known-defect-more-ordering-than-arm-guarantees).
+  - The recorded run of the signing program was replayed with model v12 and today's runtime, with the same result as
+    before, and the evidence of all four claims about this program now names the new replay. The replay doesn't test
+    the changes. Up to now this evidence named a replay from before the runtime changed in IsaWitness v0.32, and we
+    hadn't said so. That is why `C-fidelity`, one of the checks that `tools/gates.py` runs only with `--release`,
+    failed in that version. If you have a proof of your own by hand, run `check` again with this version.
+- **`check --joint` takes exits beside a function of the program's own that makes a block larger or smaller
+  (`.moves`).** Until now it refused such a statement. If the program stops after that function
+  returned NULL, the old block isn't lost by that. If it is a new block of this function and still given out, the
+  statement must name it, and `check` says so at the exit. Blocks from the caller only with `handedAt`. `realloc` of the
+  C library beside an exit is still refused.
+- **In a file that Linux can load at any address, `check --joint` takes exits beside functions of the program's own that
+  give out, move or take back blocks.** With `malloc`, `calloc`, `realloc` or `free` of the C library it still refuses
+  them there.
+- **`paths` and `memory` cut long code without a branch by themselves.** If more than 150 instructions follow each other
+  without a branch, a call or a cut, they now set cuts of their own, about 100 instructions apart, and print them. If you
+  don't use `memory`, give `--only-my-cuts`: there a cut is only more work. Before, `memory` wrote one theorem for
+  the whole piece, and for 400 instructions Lean did not finish it within 14 minutes. Such a cut asks for no
+  condition: one way is applied to the next. Files that exist stay valid. If you let the tools write the files of such
+  a function anew, it has more ways, with other numbers; `--only-my-cuts` gives the old ones.
+- **`paths` and `memory` take functions with up to 400 ways.** Until now they stopped at 64 ways in the whole function, though
+  the message spoke of the ways between two cuts. Now at most 64 may start at one cut, and at most 400 in all; each
+  message says what to do. A function with 72 ways took 11.8 minutes on our machine.
+- **Repaired: a set of our own trials could stop early on some disks.** `tricks_memory.py --prepare` took the first of
+  several files in a folder, and disks list a folder in different orders. Now it names the file. The step ended with an
+  error and never passed anything wrong; `check` and the claim are not touched.
+- **Repaired: the example that `example.py` begins didn't fit a function with a stack guard.** At the place where the
+  claim asks that the guard lies outside the code it wrote `nofun`, which Lean refuses as soon as the header has `guard`.
+  Now a line of its own computes it, and the comment at `guard` says what to put there. Files that are already filled in
+  stay valid.
+- **`check --joint` accepts a function that you describe also if its address stands in a variable of the program,** as in
+  `int run(int x) { return hook(x) + 1; }`. Until now it took only `malloc`, `calloc` and `free` there. Nobody proves
+  what stands in the variable: `check` prints it as a condition on the caller. The variable must stay as it is during
+  the call. Shown is that your function doesn't change it, and assumed that no assumed function does. Still refused: a
+  variable that your function changes itself, and a description that deals with blocks (`.dealing`). The claim is the
+  same as before. New in the library for such proofs: `Rest.blrThrough` in
+  `CertiFFI/Card/Entry/CallSafety/JointQuietVariable.lean`, the rule for a call through a pointer or a variable of a
+  function that makes no system calls. Our own example is in `CertiFFI/Card/Tests/JointClaim/Hook`.
+- **Three sentences that `check --joint` prints about called functions are theorems now, for the calls and forms named
+  here.** (1) The memory that a description names is there at each call. (2) It can be written where the function may
+  change it. (3) A pointer in x2 leads to the one text that the description names, with a zero byte behind it.
+  `fromWorksJoint`, `results` and `listedS3` in `CertiFFI/Card/Entry/CallSafety/SaidListed.lean` show this for the calls
+  that a statement lists and that came back, in a run that came to its end; (1) and (2) only if none of the structs is
+  missing that may be missing. The head of the file names the forms of a description that are not covered, for example a
+  place counted from a pointer at which no block is described. For other calls, other forms and other registers the
+  sentences are still our argument, and so are the two on blocks that a function takes back. No claim and no verdict
+  changes, and `check` doesn't use the theorems.
+- **`check --joint` accepts a jump through a pointer into the same file (`lands`) also after a call of a function that
+  may make system calls, such as `free`.** Until now it refused that. Such a result rests on one more assumption about
+  each of these functions, which `check` prints: if the page of a landing place was not guarded (BTI) at the call, it
+  is not guarded when the function comes back. Together with `exits` it is still refused. A list (`lists`) may now
+  stand beside `points`, too, if the function may change its nodes and `meet` is empty. If you have a proof of your
+  own by hand: where it writes out a `Caller`, the new last field is `lands`, `[]` without such places. Where it
+  builds a `QuietView`, the field `gives` has one more premise, about the page tables. Where it shows itself what an
+  assumed function gives back (`Gives`), one step can be missing: `PagesStay.of_walks`. A proof that uses only the
+  library's theorems for this stays as it is.
+- **`check` now says which pointer it means by "or 0 if that pointer is NULL".** The words stood behind the length of an
+  array, but meant the struct that holds the length, not the array. A call with a NULL array and a length above 0 is not
+  covered, and never was. `check` now names the pointer, also for a block that may be missing. In two places it said
+  nothing about NULL and does now: a length worked out from a number in memory, and a pointer moved by one. No claim and
+  no verdict changes.
+- **New in the library: a quicker check of the words of a code listing.** `Platform.Linked.valid_of_quick` in
+  `CertiFFI/Card/Entry/CallSafety/StaticQuick.lean` answers the question that every example asks about its code, with a
+  faster test for each word. It is a lemma only: no claim changes, and `check` accepts nothing more. Write
+  `theorem checked : Platform.Linked.valid ... = true := Platform.Linked.valid_of_quick (by decide +kernel)`. If your
+  theorem asks for `valid ... && outputOK ...`, keep both in one `decide`, with `validQuick` in place of `valid`: in two
+  questions Lean works out the common part twice. Measured on `Example.lean` of the handbook's `sum`: Lean took 23.3
+  instead of 27.7 seconds for this file, the average of three runs each on one core.
+- **`check --joint` takes less time if it asks for more example theorems,** such as `Example.gives_malloc` or
+  `Example.hands_0`. For each of them it went again through everything that the theorem rests on, to find its axioms.
+  Now it goes only through what it has not seen in the same run. It asks the same questions and refuses the same things.
+  How much time that saves depends on the certificate. Measured on three examples of the handbook, only the step that
+  reads the whole proof again: 105.6 instead of 125.5 seconds for `copy_text`, 69.2 instead of 89.7 for `more`, 95.4
+  instead of 132.9 for `enlarge`, the average of three runs each on one core. For maintainers: `tricks_examples` is a new
+  set of trials. In each trial one of these theorems rests on an axiom of the author's own, and `check` must refuse it by
+  name.
+- **`check --joint` takes exits (`--exit`) also in a program or library that Linux can load at any address.** Until now
+  it refused them there. An exit may be a function of the same file or of another library, such as `exit` of the C
+  library. For a finished proof without exits, or with exits at fixed addresses, the claim says the same as before. For
+  any address the example must show in addition that no exit is the return address and that none lies in memory that the
+  statement names. Still refused there: exits together with `malloc`, `calloc`, `realloc` or `free` of the C library. If
+  a proof of your own takes `exits` out of `Example` by hand, one step can change: write `.stands` behind it.
+- **`check --joint` warns of a pointer that may lead to an exit.** Your statement ends at a function (`--exit`), and a
+  function behind a pointer is assumed to come back. If the pointer leads to that same exit, and the function there
+  doesn't come back, the assumption is false, and the result says nothing about such a call. Until now `check` said only
+  in general that coming back is assumed, and didn't name the exit. If you have such a result, look where the pointer
+  can lead.
+- **`tools/gates.py` also says NOT RUN when a program, a package or the downloaded files are missing altogether.** Until
+  now the checks that need them said FAILED. The line says what is missing and which command brings it. If nothing
+  failed, such a run now ends with exit code 3 and no longer 1. If a script of yours reads it, look at it again. A check
+  that finds something damaged still says FAILED.
+- **`tools/prebuild.py` no longer keeps silent when it can't prepare OSWitness.** Until now it ended with exit code 0 and
+  said nothing. Now it says what is wrong and ends with 3 if the package is missing, and with 1 if it is damaged or
+  incomplete.
+- **`check` refuses a function without a length in clear words.** If the program file gives the size 0 for a function, it
+  now says so. Before, it stopped with another message.
+- For maintainers: **two sets of trials now also have a case that must be accepted.** `tricks_library` and `tricks_codes`
+  held only wrong statements, so they could not show that `check` still accepts a right one. The first now begins with the
+  example as it is, the second with the finished handbook example `reset_count`; the second set needs `--elf` and `--dir`
+  for that.
 - For maintainers: **two long sets of trials can run in pieces.** `tricks_signed_calls` takes the names of single trials,
   as other sets already did, and `tricks_memory --prepare` the names of single steps. If only some trials of
   `tricks_signed_calls` or `tricks_guard` were asked for, the last line says how many of how many, and no longer that all
@@ -58,6 +177,13 @@
   target but not that the length fits. The caller owes that both pointers are not NULL, also for 0 bytes, that the
   areas share no byte, and that the length is not above the room in x3. It is an assumption, read against glibc 2.39 of
   Ubuntu only. A whole example is `read_code` in the handbook. For a larger length the real function ends the program.
+- **`__vsnprintf_chk` has a reviewed description in the library:** `vsnprintfChkSays` and `vsnprintfChkModel` in
+  `CertiFFI/Card/Entry/CallSafety/LibraryDescribedFormat.lean`, for a function that is given to `check --joint` with
+  `--assumed __vsnprintf_chk`. gcc can call it for `vsnprintf` with `-D_FORTIFY_SOURCE`, for example in a function of your
+  own that takes a format and more arguments. The description is for one format, which your statement names. It says
+  what is written, cut to the room, and that the answer is the length of the whole text; or that the call fails, with a
+  negative answer. It knows ordinary characters, `%%`, `%s`, and `%d`, `%u` and `%x`, these three also with `0` and one
+  digit for the width. It was read in glibc 2.39 of Ubuntu only.
 - **The joint claim takes bytes that say themselves where they end (`coded`) also right behind a struct**, as in a list
   whose head the function writes while it only reads the entries. The struct must always be there, and the distance must
   be its size. For a described function the old rule stays. No statement that was accepted before is refused.
@@ -132,6 +258,11 @@
   buffers behind the fields of structs, a list linked by pointers, an allocator with `.allocator`, a second function
   that takes back the block in a register, and a call of the helper through a pointer. No whole proof has gone through
   `check` yet with such a helper that may also end the program (`mayEnd`). A whole example is `enlarge` in the handbook.
+- **Proofs by hand: the example call of a long function needs less memory.** For a function with more than 256
+  instructions `memory --example` now writes the instructions in blocks of 64 and lets Lean look at one block at a time,
+  with the new library file `PlatformWords.lean`. Not for functions that sign their return address or that call others;
+  there, and for shorter functions, the text is as before. For a function of 300 instructions the whole `check` took
+  7.4 GiB. The statement of the example doesn't change. Finished examples stay as they are.
 - **An example that has to reach a call can take the way from the proof:** `JointReached.lean`. `Header.ExampleGives` and
   its like, and the clause of `Example` about a function behind a pointer, ask for one call in which our function really
   comes to its call of an assumed function, with all that it owes. `Header.reached` gets that from the lemmas that prove

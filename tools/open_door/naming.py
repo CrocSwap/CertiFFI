@@ -68,6 +68,13 @@ def shown(text):
     return text if re.fullmatch(r"[ -~]+", text) else ascii(text)
 
 
+def no_length(name):
+    """Why a function whose size is 0 in the program file is refused: the same words for every kind of file."""
+    symbol = shown(getattr(name, "symbol", None) or name)
+    return (f"the program file gives no length for {name} (its size is 0), so `check` can't tell which instructions belong to it. "
+            f"In a file of your own in assembly, write `.size {symbol}, .-{symbol}` behind the function and build it again")
+
+
 def own(symbol, taken=(), number=True):
     """A plain name made from a symbol, and none of `taken`."""
     text = symbol if number else re.sub(r"\.\d+$", "", symbol)

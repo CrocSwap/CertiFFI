@@ -8,7 +8,7 @@ import CertiFFI.Card.Walk.Unguarded
   `Rest.landBr`   over a `br`; registers and memory stay
   `Rest.landBlr`  over a `blr`; x30 is the address behind it
   `Rest.retOwn`   over the `ret` of the known function, back behind the `blr`
-The target needs `named`: it is one of the places in `lands`, and `page`: it is not on a guarded page, from `Header.landing` of the claim. The beginning is `Rest.ends_land`, with or without assumed functions; none of them may be an allocator, and `Header.landsSound` refuses such a header anyway. -/
+The target needs `named`: it is one of the places in `lands`, and `page`: it is not on a guarded page, from `Header.landing` of the claim. The beginning is `Rest.ends_land`, with or without assumed functions; none of them may be an allocator, see JointHeapLand for calls that can change page tables. -/
 open IsaWitness.Release.Export.KitMem (InFootX Untagged)
 noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Joint

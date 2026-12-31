@@ -25,6 +25,7 @@ V	ArmFull.AccessDescriptor.noConfusion
 V	ArmFull.AccessDescriptor.noConfusionType
 V	ArmFull.AccessDescriptor.nonfault
 V	ArmFull.AccessDescriptor.nontemporal
+V	ArmFull.AccessDescriptor.noret
 V	ArmFull.AccessDescriptor.opscope
 V	ArmFull.AccessDescriptor.pan
 V	ArmFull.AccessDescriptor.rcw
@@ -32264,12 +32265,14 @@ V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.addr
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.atomic
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.casesOn
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.ctorIdx
+V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.discarded
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.excl
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.inst
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.isWrite
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.mk
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.noConfusion
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.noConfusionType
+V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.noRet
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.rec
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.recOn
 V	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.rel
@@ -35904,6 +35907,7 @@ V	Sail.ConcurrencyInterfaceV1.Access_strength.rec
 V	Sail.ConcurrencyInterfaceV1.Access_strength.recOn
 V	Sail.ConcurrencyInterfaceV1.Access_variety
 V	Sail.ConcurrencyInterfaceV1.Access_variety.AV_atomic_rmw
+V	Sail.ConcurrencyInterfaceV1.Access_variety.AV_atomic_rmw_noret
 V	Sail.ConcurrencyInterfaceV1.Access_variety.AV_exclusive
 V	Sail.ConcurrencyInterfaceV1.Access_variety.AV_plain
 V	Sail.ConcurrencyInterfaceV1.Access_variety._sizeOf_inst
@@ -36292,6 +36296,7 @@ O	ArmFull.AccessDescriptor.noConfusion
 O	ArmFull.AccessDescriptor.noConfusionType
 O	ArmFull.AccessDescriptor.nonfault
 O	ArmFull.AccessDescriptor.nontemporal
+O	ArmFull.AccessDescriptor.noret
 O	ArmFull.AccessDescriptor.opscope
 O	ArmFull.AccessDescriptor.pan
 O	ArmFull.AccessDescriptor.rcw
@@ -43625,6 +43630,7 @@ O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.addr
 O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.atomic
 O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.casesOn
 O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.ctorIdx
+O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.discarded
 O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.excl
 O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.inst
 O	IsaWitness.Std.MemModel.Bridge.Thread.BAcc.isWrite
@@ -48068,6 +48074,7 @@ O	Sail.ConcurrencyInterfaceV1.Access_strength.rec
 O	Sail.ConcurrencyInterfaceV1.Access_strength.recOn
 O	Sail.ConcurrencyInterfaceV1.Access_variety
 O	Sail.ConcurrencyInterfaceV1.Access_variety.AV_atomic_rmw
+O	Sail.ConcurrencyInterfaceV1.Access_variety.AV_atomic_rmw_noret
 O	Sail.ConcurrencyInterfaceV1.Access_variety.AV_exclusive
 O	Sail.ConcurrencyInterfaceV1.Access_variety.AV_plain
 O	Sail.ConcurrencyInterfaceV1.Access_variety._sizeOf_inst

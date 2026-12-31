@@ -16,7 +16,7 @@ from . import check, fpcr, joint, listing, paths, shifted, stack_guard, stubs, t
 from .test_check import compiler, judges, without_lean
 from .test_joint_files import COUNT, DATA, F, G, LEN_SLOT, LEN_STUB, file
 from .test_shared_libraries import STUB, STUB_WORDS
-from .test_shifted import ADD, RET, TEXT, bl
+from .test_shifted import ADD, RET, TEXT, adrp, bl
 from .test_stack_guard import JUMP_SLOT, RELATIVE
 
 MRS, MSR = fpcr.READ, fpcr.WRITE
@@ -27,7 +27,7 @@ ALL = {"described.mayEnd", "fixed", "anywhere", "unalignedLoads", "unalignedStor
        "length.computed", "length.upTo", "length.given", "length.asMany", "length.anywhere", "answer.void", "answer.bits", "answer.wide", "answer.input", "answer.elementAt", "answer.found", 
        "answer.both", "answer.either", "assumed.more", "assumed.twice", "assumed.jumps", "assumed.inner", "assumed.keepsAt", "assumed.behind", "assumed.behindVar", "assumed.described", "assumed.dealing", "described.oneHeap", "assumed.system", "choice", "errno", "described.errno", "described.vars", "described.blocks", "described.arrays", "described.float", "described.library", "described.inputs", "described.answer", "described.allowed", 
        "use.read", "use.update", "use.fill", "changed.fixed", "changed.reg", "changed.sum", "changed.computed", "changed.asMany", "counted.reg",
-       "known.strlen", "known.strcmp", "known.strchr", "known.memcmp", "known.memmove", "known.memcpy", "known.memset", "known.errnoLocation", "known.free", "known.malloc", "known.calloc", "known.realloc", "gives", "gives.listed", "gives.exits", "gives.own", "gives.moves"}
+       "known.strlen", "known.strcmp", "known.strchr", "known.memcmp", "known.memmove", "known.memcpy", "known.memset", "known.errnoLocation", "known.free", "known.malloc", "known.calloc", "known.realloc", "gives", "gives.listed", "gives.exits", "gives.own", "gives.moves", "moves.exits", "handed.exits", "gives.exits.anywhere"}
 
 
 def setUpModule():
@@ -38,8 +38,8 @@ def setUpModule():
 
 
 READ_OPENED = joint.opened
-TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False}
-FOUND = {"loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
+TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None}
+FOUND = {"holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
 ANSWER = {"claim": joint.CLAIM, "statement": "S", "example": "E", "example_name": "OpenDoor.f.Example.runs", "definitions": [], "meanings": [], "axioms": ["propext"], "may_leave_out": {}, "variables": [True]}
 OPTIONS = ("--library", "strlen", "--callee", "g", "--variable", "count")
 
@@ -136,7 +136,7 @@ class Joint(unittest.TestCase):
         """`FOUND` and `TOLD` are written by hand. The judge puts its answer together field by field, so a field of `JointFound` or `DescribedFound` can be missing there. Then every check would end with NOT CHECKED, or, where joint.py reads the field with `get`, an assumption would be missing in the answer without a word."""
         text, reads = (Path(joint.__file__).parent / "judge.lean").read_text(), Path(joint.__file__).read_text()
         read = {*re.findall(r'\bfound(?: or \{\}\))?(?:\.get\(|\[)"(\w+)"', reads)} - {"found", "whole"}       # These two are of the reviewed list of functions.
-        self.assertLessEqual({"lists", "handed", "takes", "gives", "allocators", "contracts", "untold", "named", "begins", "counts", "limits", "codes", "anything", "cases", "tells", "shifts", "void", "free18", "choice"}, read)
+        self.assertLessEqual({"lists", "handed", "takes", "gives", "allocators", "contracts", "holders", "untold", "named", "begins", "counts", "limits", "codes", "anything", "cases", "tells", "shifts", "void", "free18", "choice"}, read)
         answer = text[text.index('("joint", .mkObj ['):]
         self.assertEqual([x for x in sorted(read | FOUND.keys()) if f'("{x}", ' not in answer], [])
         told = answer[answer.index('("described", '):answer.index('("structs", ')]
@@ -452,6 +452,28 @@ class Joint(unittest.TestCase):
         listed, own = ("\n".join(joint.far_lines(far, [{"function": name, "room": 64}], stub, {"f": (F, [0, RET])}, **more)) for more in ({"reviewed": [name]}, {}))
         self.assertEqual((listed.count(words), own.count(words)), (1, 0))
         self.assertIn("Claim.Library.C.memcpyChkSays in CertiFFI/Card/Entry/CallSafety/LibraryDescribedCopy.lean", listed)
+
+    def test_the_reviewed_function_that_prints_into_memory(self):
+        """The condition on registered conversions stands in words only, in the library and in the answer, there once. The format stands in x4, and the answer says where its arguments stand."""
+        name, words = "__vsnprintf_chk", joint.LISTED["__vsnprintf_chk"][1]
+        library = (Path(joint.__file__).parents[2] / "CertiFFI/Card/Entry/CallSafety/LibraryDescribedFormat.lean").read_text(encoding="utf-8")
+        condition, = (line for line in library.split("\n") if line.startswith("THE CONDITION THAT NO FIELD SAYS: "))
+        said, = joint.printf_lines([name], [])
+        for text in (condition, said):
+            self.assertRegex(text, r"no part of the program.* has registered .*conversions of its own .*even (for )?`?%d")
+        for part in ("The proof has shown all this at each call. For a larger n the real function ENDS THE PROGRAM.", "nothing is said about the n bytes at the target", joint.READ_VSNPRINTF):
+            self.assertIn(part, words)
+        listed, own = ("\n".join(joint.system_lines(name, 16384, False, False, reviewed)) for reviewed in (True, False))
+        self.assertEqual((listed.count(words), own.count(words)), (1, 0))
+        self.assertIn("Claim.Library.C.vsnprintfChkSays in CertiFFI/Card/Entry/CallSafety/LibraryDescribedFormat.lean", listed)
+        entry = TOLD | {"function": name, "library": True, "reviewed": True, "chosen": False, "follows": [], "format": [0x25, 0x75]}
+        for saved in (0, 3):
+            said = "\n".join(joint.described_lines([entry | {"saved": saved}]))
+            self.assertIn("is for ONE format, '%u'. The proof has shown that x4 points to exactly this text at each call.", said)
+            self.assertIn(f"through the `va_list` at x5: the first {saved} from registers whose values a function has saved in memory, any others from the stack.", said)
+        said = "\n".join(joint.described_lines([entry | {"function": "__fprintf_chk", "saved": None}]))
+        self.assertIn("The proof has shown that x2 points to exactly this text", said)
+        self.assertNotIn("va_list", said)
 
     def test_who_has_looked_for_system_calls(self):
         """The words hang on the name AND on the reviewed description. A name that is not on the list gets the old line."""
@@ -782,8 +804,8 @@ class Joint(unittest.TestCase):
         with mock.patch.object(joint, "CONTRACTS", {}):                                          # The call goes to a stub: its code stands in another file.
             said, _ = self.asked("--joint", "--callee", "g", "--assumed", "strlen", "--variable", "count", found=strlen)
         self.assertIn("NOT CHECKED: the statement assumes that strlen leaves x9 unchanged (`keeps`). A plain look at strlen speaks against it or can't tell: its code does not stand in this file under this name: the call goes to a stub, or the code is chosen when the program starts.", said)
-        without = {k: v for k, v in TOLD.items() if k != "keeps"}
-        self.assertIn("did not answer for everything", self.asked(*options, found={"rooms": rooms, "described": [without]})[0])
+        for one in [{k: v for k, v in TOLD.items() if k != left_out} for left_out in ("keeps", "format", "saved")] + [TOLD | {"saved": 3}]:          # `saved` is only for a reviewed function with a `va_list`.
+            self.assertIn("did not answer for everything", self.asked(*options, found={"rooms": rooms, "described": [one]})[0])
         with self.assertRaisesRegex(SystemExit, "it is not given with --assumed and called by its name"):         # Behind a pointer or a variable. The judge refuses it, too.
             joint.kept_lines([TOLD | {"function": "the function whose address stands in x1", "keeps": [2]}], [], {}, b"")
 
@@ -858,6 +880,22 @@ class Joint(unittest.TestCase):
                      f"  instruction 0 of g (the load address plus {G:#x})", "An installed copy may be built in another way.", "mprotect with PROT_BTI", "The list does not say that a run comes to each of these places.",
                      "the theorems of the library about interrupted runs don't apply", "It may land at instruction 0 of g."):
             self.assertIn(line, said)
+        self.assertNotIn("for it may make system calls: when it comes back", said)
+        # With assumed functions that may make system calls, each of them is named, and only they.
+        lines = lambda system: joint.own_code(played["points"], [G], {"f": (F, [blr, RET]), "g": (G, [RET])}, (), True, system)
+        only, out = lines(["free", "log"])
+        self.assertIn("if the page of each landing place is not guarded, at the call and after each call of free or log", only)
+        self.assertEqual([line.split(", for it")[0] for line in out if "each of these pages that was not guarded at the call is still not guarded" in line], ["ASSUMED, NOT PROVED, of free", "ASSUMED, NOT PROVED, of log"])
+        self.assertEqual(lines(()), joint.own_code(played["points"], [G], {"f": (F, [blr, RET]), "g": (G, [RET])}, (), True))
+        # The whole way through check: first a function behind a pointer that may make system calls, then a call through x1 into g, which is compared.
+        one = "the function whose address stands at [x0 + 8]"
+        both = {"pointers": [{"function": one, "room": 64, "library": True, "calls": [F], "inner": [], "jumps": []}], "described": [TOLD | {"function": one}], "any_choice": True}
+        for system in ([one], []):
+            told, _ = self.asked(*options, data=file((0xD63F0000 | 9 << 5, blr, RET)), found=played | both | {"system": system}, answer={"variables": []})
+            self.assertEqual(self.code, check.CONDITIONAL, told)
+            self.assertEqual(told.count(f"ASSUMED, NOT PROVED, of {one}, for it may make system calls: when it comes back, each of these pages that was not guarded at the call is still not guarded."), len(system))
+            self.assertEqual(f"if the page of each landing place is not guarded, at the call and after each call of {one}: see the conditions below." in told, bool(system))
+            self.assertEqual("if the pages of g are not guarded: see the conditions below." in told, not system)
         # What the judge may not leave out, and what it may not say.
         for wrong in ({"lands": []}, {"lands": [G + 2]}, {"lands": [G, 0x10]}, {"points": [{"place": "x1", "goes": G + 4}]}):
             self.assertIn("did not answer for everything", self.asked(*options, data=data, found=played | wrong, answer={"variables": []})[0])
@@ -1276,6 +1314,26 @@ class Joint(unittest.TestCase):
         self.assertIn("did not say for each function that hands out new blocks", ask(found | {"gives": []}))
         self.assertIn("did not say for each described function what it does to `errno`", ask(found | {"errnoOf": [[who, "any"]]}))
 
+    def test_a_described_function_behind_a_variable(self):
+        who, blr = "the function whose address stands in the variable count", 0xD63F0000 | 9 << 5
+        found = {"pointers": [{"function": who, "room": 64, "library": True, "calls": [F], "inner": [], "jumps": []}], "rooms": [], "described": [TOLD | {"function": who}], "structs": [], "unlisted": [who], "errnoOf": [[who, "any"]],
+                 "holders": [{"function": who, "variable": "count"}]}
+        data = file((blr, bl(TEXT + 4, G), blr, RET))
+        def ask(found, variables=(False,)):
+            return self.asked("--joint", "--callee", "g", *(("--variable", "count") if variables else ()), data=data, found=found, answer={"variables": [*variables]})[0]
+        said = ask(found)
+        self.assertEqual(self.code, check.CONDITIONAL, said)
+        for line in ("at the start of the call the variable count must hold the address of a function that does what its description says. This check has not looked which function stands there.",
+                     "Shown is that each of these calls goes to it, and that count is unchanged at the end. Assumed for this is that no assumed function changes it."):
+            self.assertIn(line, said)
+        for line in ("whoever calls the function must put", "OF THE C LIBRARY: that is a premise", "that one function must do both"):
+            self.assertNotIn(line, said)
+        for wrong in ({"holders": [{"function": who, "variable": "other"}]}, {"holders": [{"function": "another", "variable": "count"}]}):
+            self.assertIn("did not answer for everything", ask(found | wrong), wrong)
+        two = "\n".join(joint.pointer_lines([x | {"function": n} for n in (who, "the function whose address stands in x1") for x in found["pointers"]], {"f": (F, (blr, RET))}, False, holders={who: "count"}))
+        self.assertEqual(two.count("that one function must do both"), 1)
+        self.assertEqual(two.count("whoever calls the function must put"), 1)
+
     def test_an_allocator_as_the_only_assumed_function(self):
         """No contract of the library and no description stands beside it. What it keeps for itself must be said all the same."""
         who = "the function whose address stands at [x1]"
@@ -1300,8 +1358,8 @@ class Joint(unittest.TestCase):
         self.assertEqual(["Each of these arrays has a length of its own." in line for line in both], [True, True])
 
     def test_an_array_that_begins_at_a_pointer_plus_a_number(self):
-        line, = joint.pointer_plus_number_lines([["elements of 1 byte, as many as the 4-byte number at x0 + 12", "[x0]", "the 4-byte number without a sign at x0 + 8"]])
-        for part in ("BEGINS AT A POINTER PLUS A NUMBER FROM MEMORY: elements of 1 byte", "The pointer is [x0]. The number is the 4-byte number without a sign at x0 + 8", "it counts BYTES",
+        line, = joint.pointer_plus_number_lines([["elements of 1 byte, as many as the 4-byte number at x0 + 12", "[x0]", "the 4-byte number without a sign at x0 + 8, or 0 if x0 is NULL"]])
+        for part in ("BEGINS AT A POINTER PLUS A NUMBER FROM MEMORY: elements of 1 byte", "The pointer is [x0]. The number is the 4-byte number without a sign at x0 + 8, or 0 if x0 is NULL", "it counts BYTES",
                      "NOT covered: a call in which pointer + number", "If the pointer is NULL (0), the call is covered at most if the array has no elements. Because of this array nothing is asked", "is more than 2^55", "Other memory that the statement names may lie there, and keeps its own conditions."):
             self.assertIn(part, line)
         self.assertEqual(joint.pointer_plus_number_lines([]), [])
@@ -1677,6 +1735,14 @@ class Exits(unittest.TestCase):
             self.assertIn(line, lines)
         self.assertNotIn("`fresh`", lines)
         self.assertIn("New blocks from malloc can still be given out here: `fresh` in `.leaves` names exactly those, each with its size. The caller doesn't get them", said(["malloc"], ["malloc"], False, (), (), ["malloc"]))
+        self.assertNotIn("returned NULL", said(["malloc"], ["malloc"], False, [{"place": "x0", "size": 0}], (), ["malloc"]))
+        lines = said(["renew"], ["renew"], False, (), (), ["renew"], True, True, False, False, (), "the function", ["renew"])
+        self.assertIn("If renew returned NULL, it left the old block as it was: still given out, with the contents that it had then (assumed: see the paragraph on renew). If this function had made that block, `fresh` in `.leaves` names it, unless the function has given it back or moved it since. If `fresh` has `none` for one of its bytes, nothing", lines)
+        self.assertNotIn("`gone`", lines)
+        lines = said(["renew"], ["renew"], False, [{"place": "x0", "size": 0}], (), ["renew"], True, True, False, False, (), "the function", ["renew"])
+        self.assertIn("may already be gone here, because renew has moved it: `gone` in `.leaves` names exactly those blocks", lines)
+        self.assertIn("If the caller had handed it over, `gone` doesn't name it because of this NULL.", lines)
+        self.assertNotIn("may already be given back", lines)
         self.assertIn("which malloc may have changed, and new blocks from malloc, also those given back, which the function itself may have changed, too. ", said(["malloc"], ["malloc"], False, (), (), ["malloc"]))
         for system in (), ("read",):
             with self.subTest(system=system):
@@ -1740,17 +1806,69 @@ class Exits(unittest.TestCase):
             _, said, _ = self.asked("--exit", "g", told=told)
             self.assertIn("NOT CHECKED: the judging program did not answer for everything that was asked", said)
 
-    def test_a_file_at_any_address(self):
+    CBZ, LAST = 0xB4000040, lambda self, to: (0xB4000040, RET, bl(F + 8, to))          # cbz x0, 2; ret; bl TO
+
+    def moved(self, data, *options, told=(("g", [[0, 64]]),), found={}):
+        """As `asked`, for a file that is loaded at any address."""
         elf = self.dir / "p.so"
-        elf.write_bytes(file())
-        for command, module in (["check", "--dir", str(self.dir), "--joint"], check), (["paths", "--out", str(self.dir)], paths), (["listing", "--out", str(self.dir)], listing):
-            said = io.StringIO()
-            with self.subTest(command[0]), mock.patch.object(sys, "argv", [*command, "--elf", str(elf), "--function", "f", "--exit", "g"]), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-                try:
-                    self.assertTrue(module.main())          # `listing` says it and gives an exit code.
-                except SystemExit as stop:
-                    print(stop)
-                self.assertIn("--exit is not supported yet for a program that can be loaded at any address", said.getvalue())
+        elf.write_bytes(data)
+        (self.dir / "OpenDoor/f").mkdir(parents=True, exist_ok=True)
+        for part in check.PARTS:
+            (self.dir / f"OpenDoor/f/{part}.lean").write_text("-- nothing\n")
+        with contextlib.suppress(ValueError, TypeError):
+            (self.dir / "OpenDoor/f.lean").write_text(listing.describe(elf, "f", exits=["g", "strlen"])[1])
+        answer = ANSWER | {"variables": [], "joint": FOUND | {"rooms": [], "counted": False, "exits": [{"function": n, "registers": rs} for n, rs in told]} | found}
+        argv, out = ["check", "--elf", str(elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean", "--joint", *options], io.StringIO()
+        with mock.patch.object(check, "run", side_effect=compiler(answer)) as run, mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
+            try:
+                code, said = check.main(), out.getvalue()
+            except SystemExit as stop:
+                return None, str(stop), None
+        judge = [c.args for c in run.call_args_list if judges(c.args[0])]
+        return code, said, json.loads(next(x for x in judge[-1] if str(x).startswith("joint:"))[6:])
+
+    def test_a_file_at_any_address(self):
+        for words, name, at in ((self.LAST(G), "g", G), ((self.CBZ, RET, 0x14000000 | (G - F - 8) // 4), "g", G), (self.LAST(LEN_STUB), "strlen", LEN_STUB)):
+            with self.subTest(name):
+                code, said, facts = self.moved(file(words), "--exit", name, told=((name, [[0, 64]]),))
+                self.assertEqual((code, facts and facts["moved"], facts and facts["exits"]), (0, True, [{"name": name, "start": at}]), said)
+                self.assertIn(f"EXIT 0: {name} at base + {at:#x}. The kernel has compared this address with the statement", said)
+                (self.assertIn if name == "strlen" else self.assertNotIn)(f"jump to the address in the slot base + {LEN_SLOT:#x}. The file names there: strlen", said)
+                self.assertNotIn("If this pointer leads to", said)
+        self.assertIn("--exit strlen: the loader looks for strlen only when it is called for the first time", self.moved(file(self.LAST(LEN_STUB), now=False), "--exit", "strlen")[1])
+        self.assertIn("--exit h: no jump to it and no call of it in f", self.moved(file((ADD, RET)), "--exit", "h")[1])
+
+    def test_a_stub_of_another_function(self):
+        """The symbol table names `g` at the stub, but the loader fills its slot for strlen."""
+        with mock.patch.object(shifted.File, "entries", return_value={LEN_STUB: {"g"}}):
+            self.assertIn(f"--exit g: at {LEN_STUB:#x} stands the stub of another function", self.moved(file((self.CBZ, RET, 0x14000000 | (LEN_STUB - F - 8) // 4)), "--exit", "g")[1])
+
+    def test_the_code_before_an_exit_runs(self):
+        """What leads only to a call given with --never may take any address. What leads to an exit may not: this code runs."""
+        elf = self.dir / "p.so"
+        elf.write_bytes(file((0xB4000040, RET, adrp(1, (COUNT >> 12) - (F >> 12)), 0x91000021 | (COUNT & 0xfff) << 10, bl(F + 16, LEN_STUB))))
+        paths.write(elf, "f", [], self.dir, never=["strlen"])
+        for step in (lambda: paths.write(elf, "f", [], self.dir, exits=["strlen"]), lambda: listing.describe(elf, "f", exits=["strlen"])):
+            with self.assertRaisesRegex((SystemExit, ValueError), r"instruction 2 of f takes an address in the program file \(ADR or ADRP\)"):
+                step()
+
+    def test_beside_new_blocks_at_any_address(self):
+        why = "In a program that can be loaded at any address, --exit is not supported yet beside malloc, calloc, realloc or free of the C library"
+        for one in ("malloc", "calloc", "realloc", "free"):
+            with self.subTest(one), self.assertRaisesRegex(SystemExit, why):
+                joint.only_open(True, (), [one], (), ["g"])
+            self.assertIn(why, self.moved(file(self.LAST(G)), "--exit", "g", "--library", one)[1])
+            joint.only_open(False, (), [one], (), ["g"])
+        joint.only_open(True, (), ["strlen"], (), ["g"])
+        judge = Path(joint.__file__).with_name("judge.lean").read_text(encoding="utf-8")
+        self.assertEqual(judge.count(why), 1)
+
+    def test_an_exit_and_a_function_behind_a_pointer(self):
+        lines = lambda moved, behind: "\n".join(joint.exit_lines([{"function": "g", "registers": []}], [dict(name="g", start=G)], {("f", 2): ("g", G)}, {"f": (F, self.LAST(G))}, lambda at: None, True, moved=moved, behind_pointer=behind, whose="f"))
+        who = "the function whose address stands in x1"
+        for moved in (True, False):
+            self.assertIn("  The function whose address stands in x1 is assumed to come back. If this pointer leads to g and g doesn't come back, this assumption is false, and the result says nothing about such a call of f.", lines(moved, [who]))
+            self.assertNotIn("If this pointer leads to", lines(moved, []))
 
     def test_the_way_to_an_exit(self):
         elf = self.dir / "p.elf"

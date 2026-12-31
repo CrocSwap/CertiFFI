@@ -112,8 +112,10 @@ def behind_variables(sites):
                                   "(fun _ _ => True) (fun _ _ => 112) 112 none (fun _ _ _ _ => True)\n")
 
     one, two = "the function whose address stands in the variable hooks", "the function whose address stands at byte 8 of the variable hooks"
-    only = r"Behind a variable this check supports only the contracts `\.malloc`, `\.calloc` and `\.free` of the library"
+    only = r"Behind a variable this check supports only a description of your own \(`\.described`\) and the contracts `\.malloc`, `\.calloc` and `\.free` of the library"
     own = {"outside": ".system (.gives (.reg 0) (.every 16))", "says": ".library (.allocator (.gives (.reg 0) (.every 16)) false)"}
+    described = {"first": {"outside": ".quiet", "says": ".described says_NAME"}}
+    usual_malloc = {"outside": ".system (.gives (.reg 0))", "says": ".library .malloc"}
     # `void drop(void *p) { do_free(p); }` ends with a jump to the function: the usual case for free.
     last = {"second": {"entry": ".behind (.stored (.reg 0) 16)", "outside": ".quiet", "says": ".described says_NAME"}, "third": {"entry": f".behindVar {HOOKS + 8:#x}", "outside": ".system (.takes 0)", "says": ".library .free"}}
     return {
@@ -125,7 +127,16 @@ def behind_variables(sites):
         "free_as_the_last_called": (stated(last | {"third": last["third"] | {"calls": f"[{sites['third']:#x}]", "jumps": "[]"}}, models="fun _ => ((), any, (), ())"), rf"gives {two} the calls .* the compared code has not a call \(`blr`\)"),
         "another_contract": (stated({"first": {"outside": ".quiet", "says": ".library .strlen"}}), rf"gives {one} another contract of the library\. {only}"),
         "realloc": (stated({"first": {"outside": ".system (.moves 0 (.reg 1))", "says": ".library .realloc"}}), rf"gives {one} another contract of the library\. {only}"),
-        "described": (stated({"first": {"outside": ".quiet", "says": ".described says_NAME"}}, models="fun _ => (any, (), any, ())"), rf"gives {one} a description of the author's own\. {only}"),
+        "described": (stated(described | {"second": usual_malloc}, models="fun _ => (any, (), any, ())"), rf"^accepted: .*contracts \[\({two}, malloc\)\], described behind a variable \[\({one}, hooks\)\]"),
+        "both_described": (stated(described | {"second": described["first"]}, models="fun _ => (any, any, any, ())"), rf"^accepted: (?!.*contracts).*described behind a variable \[\({one}, hooks\), \({two}, hooks\)\]"),
+        "described_with_system_calls": (stated({"first": described["first"] | {"outside": ".system .none"}, "second": usual_malloc}, models="fun _ => (any, (), any, ())"), rf"^accepted: .*system calls \[{one}, {two}\].*described behind a variable \[\({one}, hooks\)\]"),
+        "described_and_no_variable_there": (stated(described | {"first": described["first"] | {"entry": f".behindVar {HOOKS + 24:#x}"}}, models="fun _ => (any, (), any, ())"), r"None of the variables given with --variable is there"),
+        "described_and_the_variable_may_change": (stated(described, models="fun _ => (any, (), any, ())", written="true"), rf"says that the function may change hooks, and .* names {one}"),
+        "described_and_the_place_is_not_there": (stated({"first": described["first"] | {"calls": f"[{sites['first'] + 4:#x}]"}}, models="fun _ => (any, (), any, ())"), rf"gives {one} the calls .* the compared code has not a call \(`blr`\)"),
+        "described_twice": (stated(described | {"second": described["first"] | {"entry": f".behindVar {HOOKS:#x}"}}, models="fun _ => (any, any, any, ())"), rf"has two entries for {one}"),
+        "described_beside_its_contract": (stated(described | {"second": usual_malloc | {"entry": f".behindVar {HOOKS:#x}"}}, models="fun _ => (any, (), any, ())"), rf"has two entries for {one}"),
+        "described_keeps_a_register": (stated({"first": described["first"] | {"keeps": "[9]"}}, models="fun _ => (any, (), any, ())"), rf"`keeps` in the entry of {one}"),
+        "described_free_behind_a_variable": (stated({"second": described["first"] | {"outside": ".system (.takes 0)"}}, models="fun _ => ((), any, any, ())"), rf"{one} hands out blocks and {two} takes some back"),
         "own_allocator": (stated({"first": own}), rf"says that {one} is an allocator of the program's own\. {only}"),
         "own_allocator_beside": (stated({"third": own}, models="fun _ => ((), (), (), ())"), rf"is an allocator of the program's own, and {one} belongs to the C library"),
         "described_free": (stated({"second": {"entry": ".behind (.stored (.reg 0) 16)", "says": ".described says_NAME"}}, models="fun _ => ((), any, any, ())"), rf"{one} hands out blocks and the function whose address stands at \[x0 \+ 16\] takes some back"),
@@ -137,7 +148,8 @@ def behind_variables(sites):
         "place_not_there": (stated({"first": {"calls": f"[{sites['first'] + 4:#x}]"}}), rf"gives {one} the calls .* the compared code has not a call \(`blr`\)"),
         "keeps_a_register": (stated({"first": {"keeps": "[9]"}}), rf"`keeps` in the entry of {one}"),
         "exits": (stated(header={"exits": "[⟨0x6c0, .void⟩]"}), r"`exits` in the header of \S+ has 1 exits, and 0 are given with --exit"),
-        "deals_with_blocks": (stated({"second": {"outside": ".system (.told [.reg 0] 16)", "says": ".dealing says_NAME [.reg 0]"}}, models="fun _ => ((), (fun _ _ _ _ => True), any, ())"), rf"gives {two} a description of the author's own\. {only}"),
+        "exit_and_malloc": (stated(header={"exits": "[⟨0x6c0, .void⟩]", "listed": "[0]"}), rf"{one} hands out new blocks, {one} belongs to the C library, and the header names exits\. In a program that can be loaded at any address"),
+        "deals_with_blocks": (stated({"second": {"outside": ".system (.told [.reg 0] 16)", "says": ".dealing says_NAME [.reg 0]"}}, models="fun _ => ((), (fun _ _ _ _ => True), any, ())"), rf"gives {two} a description that deals with blocks \(`\.dealing`\)\. {only}"),
     }
 
 
@@ -165,11 +177,14 @@ def main():
         if status:
             raise SystemExit(f"NOT TRIED: {part.name} does not compile:\n{said[:4000]}")
     answers = {}
-    for group, variables in ((tried, ()), (more, (f"variable:hooks:{HOOKS}:24:rw",))):
+    # The judge is told of an exit only for the trial that needs one.
+    leaves = {name: x for name, x in more.items() if name == "variable_exit_and_malloc"}
+    hooks = (f"variable:hooks:{HOOKS}:24:rw",)
+    for group, variables, exits in ((tried, (), ()), ({name: x for name, x in more.items() if name not in leaves}, hooks, ()), (leaves, hooks, [{"name": "quit", "start": 0x6c0}])):
         if not group:
             continue
         status, said = ask(command, folder, "--joint-forms", ["OpenDoor.visit", "OpenDoor.helper", "OpenDoor.trials"], "OpenDoor.visit.code", "OpenDoor.helper.code",
-                                 joint.facts(None, False, {}, [], True, found), *variables, *(f"OpenDoor.trials.{name}" for name in group))
+                                 joint.facts(None, False, {}, [], True, found, exits=exits), *variables, *(f"OpenDoor.trials.{name}" for name in group))
         try:
             answers |= {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
         except (ValueError, TypeError, IndexError):

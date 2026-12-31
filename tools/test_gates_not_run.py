@@ -3,13 +3,14 @@
 from pathlib import Path
 import contextlib
 import io
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gates
@@ -24,8 +25,8 @@ KERNEL = ["INFO VHE: 22 plants, 1.09 s", "INFO VDSO: 0 plants, 0.10 s",
 def run(found, *options, missing=()):
     """Exit code and output of gates.py, if its checks find this: {name: findings}."""
     out = io.StringIO()
-    table = [(n, lambda root, mods, v=v: list(v)) for n, v in found.items()]
-    with patch.object(gates, "GATES", table), patch.object(gates, "lacking", lambda root: missing), patch.object(gates, "parse", lambda root: ["a module"]), \
+    table = [(n, v if callable(v) else lambda root, mods, v=v: list(v)) for n, v in found.items()]
+    with patch.object(gates, "GATES", table), patch.object(gates, "lacking", lambda root: missing or {}), patch.object(gates, "parse", lambda root: ["a module"]), \
             patch.object(sys, "argv", ["gates.py", *options]), contextlib.redirect_stdout(out):
         try:
             gates.main()
@@ -188,21 +189,193 @@ class NotRun(unittest.TestCase):
                 self.assertEqual(len(dict(gates.GATES)[name]("/nowhere", [])), 1)
 
     def test_missing_programs_are_named(self):
-        """They are named, and they change no verdict."""
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"PATH": root, "HOME": root}, clear=True):
+            Path(root, "lake-manifest.json").write_text('{"packages": [{"name": "IsaWitness"}, {"name": "OSWitness"}]}')
             said = gates.lacking(root)
-            self.assertEqual([re.match(r"MISSING the (.+?)\. ", x)[1] for x in said],
-                             ["program git", "program objdump", "program readelf", "program lake",
+            code, out = run({"C-tests": [], "C-layer": []}, missing=said)
+            self.assertEqual(code, 3)
+            self.assertEqual(re.findall(r"^MISSING the (.+?)\. ", out, re.M),
+                             ["program git", "program objdump", "program readelf", "program lake", "program clang",
                               "downloaded files", "package IsaWitness", "package OSWitness"])
+            self.assertNotIn("FAILED", out)
+            self.assertIn("C-tests: NOT RUN ", out)
+            self.assertIn("C-layer: OK ", out)
+            self.assertIn("MISSING", out.splitlines()[-1])
             for name in ("git", "aarch64-linux-gnu-objdump", "readelf", "lake"):
                 Path(root, name).write_text("#!/bin/sh\n")
                 Path(root, name).chmod(0o755)
             self.assertEqual(len(gates.lacking(root)), 3)
-        code, out = run({"C-x": ["wrong"]}, missing=["MISSING y"])
+        code, out = run({"C-tests": [], "C-layer": ["wrong"]}, missing=said)
         self.assertEqual(code, 1)
-        self.assertIn("\nMISSING y\n", out)
-        self.assertTrue(out.endswith("See FAILED above. Something these checks need is missing: see MISSING at the top.\n"))
-        self.assertEqual(run({"C-x": []}, missing=["MISSING y"])[0], 0)
+        self.assertIn("1 failed, 1 not run. See FAILED and NOT RUN above.", out)
+        self.assertIn("MISSING", out.splitlines()[-1])
+        self.assertEqual(run({"C-x": []}, missing=said)[0], 0)
+        self.assertEqual(run({"C-tests": [], "C-layer": []}, "--only", "C-layer", missing=said)[0], 0)
+
+    def test_every_gate_has_a_row(self):
+        for flag in (False, True):
+            self.assertEqual(set(gates.needs(flag)), {n for n, _ in gates.GATES})
+
+    def test_release_runs_without_a_row(self):
+        check = Mock(return_value=["wrong"])
+        with patch.object(gates, "RELEASE_GATES", [("C-imgbind", check)]):
+            code, out = run({}, "--release", missing={"git": "the program git"})
+        check.assert_called_once()
+        self.assertEqual(code, 1)
+        self.assertIn("C-imgbind: FAILED,", out)
+        self.assertNotIn("MISSING", out.splitlines()[-1])
+
+    def test_missing_and_damaged(self):
+        lean = "C-card C-below C-generic C-thin C-split C-claim C-fixture G-exec G-ledger C-regress"
+        packages = lean + " G-dep C-importall C-constraint C-evidence C-level"      # C-release says it itself, see below
+        elf = "C-const C-evidence C-ctkernel"
+        rows = {
+            "git": (lean + " G-dep C-release G-lock C-const C-regen C-constraint C-evidence C-level C-tactic C-tests",
+                    "sudo apt-get install git"),
+            "objdump": (elf + " C-flow C-regen", "sudo apt-get install binutils"),
+            "readelf": (elf, "sudo apt-get install binutils"),
+            "lake": (lean, "Install elan as docs/BUILDING.md says"),
+            "inputs": (lean + " C-constraint C-const C-regen C-evidence C-flow C-gen C-level", "python3 tools/fetch-inputs.py"),
+            "IsaWitness": (packages, "lake env true"), "OSWitness": (packages, "lake env true"),
+        }
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"PATH": root, "HOME": root}, clear=True):
+            Path(root, "lake-manifest.json").write_text('{"packages": [{"name": "IsaWitness"}, {"name": "OSWitness"}]}')
+            paths = {key: Path(root, key) for key in rows}
+            os.environ["CF_REGEN_INPUTS"] = str(paths["inputs"])
+            for pkg in ("IsaWitness", "OSWitness"):
+                paths[pkg] = Path(root, ".lake/packages", pkg)
+                paths[pkg].parent.mkdir(parents=True, exist_ok=True)
+            Path(root, "clang").touch()
+            for path in paths.values():
+                path.touch()     # present but wrong: empty, not executable, or a file in place of a folder
+            self.assertFalse(gates.lacking(root))
+            for key, (names, command) in rows.items():
+                with self.subTest(key=key):
+                    paths[key].unlink()
+                    missing = gates.lacking(root)
+                    paths[key].touch()
+                    self.assertEqual(list(missing), [key])
+                    checks = {n: Mock(return_value=[]) for n, _ in gates.GATES}
+                    code, out = run(checks, missing=missing)
+                    self.assertEqual(code, 3)
+                    self.assertIn("  NOT RUN this check needs " + missing[key], out)
+                    self.assertIn(command, missing[key])
+                    self.assertEqual(set(re.findall(r"^([GC]-\w+): NOT RUN ", out, re.M)), set(names.split()))
+                    for n, check in checks.items():
+                        self.assertEqual(check.call_count, int(n not in names.split()), n)
+                    wrong = {n: Mock(return_value=["damaged"]) for n in names.split()}
+                    code, out = run(wrong, missing=gates.lacking(root))
+                    self.assertEqual(code, 1)
+                    for n, check in wrong.items():
+                        check.assert_called_once()
+                        self.assertIn(n + ": FAILED,", out)
+            Path(root, "clang").unlink()        # Lean brings it: only without lake, too, it is missing
+            self.assertFalse(gates.lacking(root))
+            paths["lake"].unlink()
+            missing = gates.lacking(root)
+            self.assertEqual(list(missing), ["lake", "clang"])
+            out = run({n: [] for n, _ in gates.GATES}, missing=missing)[1]
+            self.assertEqual(set(re.findall(r"^([GC]-\w+): NOT RUN ", out, re.M)), set((lean + " C-const C-regen C-ctkernel").split()))
+            paths["lake"].touch()
+            for path in paths.values():
+                path.unlink()
+                path.symlink_to("broken")
+            self.assertFalse(gates.lacking(root))
+
+    def test_a_package_that_the_repository_forgets(self):
+        """If lake-manifest.json does not name it, or can't be read, G-dep and the others run and fail."""
+        with tempfile.TemporaryDirectory() as root:
+            file = Path(root, "lake-manifest.json")
+            packages = lambda: [k for k in gates.lacking(root) if k in gates.DEPS]
+            self.assertEqual(packages(), [])
+            for text, missing in (('{"packages": [{"name": "IsaWitness"}]}', ["IsaWitness"]), ('{"packages": []}', []), ("{}", []),
+                                  ("[]", []), ('{"packages": [1]}', []), ("no JSON", []),
+                                  ('{"packages": [{"name": "IsaWitness"}, {"name": "OSWitness"}]}', ["IsaWitness", "OSWitness"])):
+                file.write_text(text)
+                self.assertEqual(packages(), missing, text)
+
+    def test_c_release_without_packages(self):
+        """It compares the pins in any case and needs a package only for the tag. A package that lake-manifest.json takes from a folder of this
+        computer is read there."""
+        a, b = "a" * 40, "b" * 40
+        with tempfile.TemporaryDirectory() as root:
+            def write(url="https://x/", rev=a, table=True):
+                Path(root, "tools").mkdir(exist_ok=True)
+                Path(root, "lake-manifest.json").write_text(json.dumps({"packages": [
+                    {"name": n, "type": "git", "url": url + n, "rev": a, "inputRev": a} for n in gates.DEPS]}))
+                Path(root, "lakefile.toml").write_text("".join(f'[[require]]\nname = "{n}"\ngit = "{url}{n}"\nrev = "{rev}"\n\n' for n in gates.DEPS))
+                Path(root, "tools/lock.tsv").write_text("file\ttools/release.tsv\t0\n")
+                Path(root, "tools/claim-deploy.tsv").touch()
+                Path(root, "tools/release.tsv").unlink(missing_ok=True)
+                if table:
+                    Path(root, "tools/release.tsv").write_text("package\ttag\trev\n" + "".join(f"{n}\tv0.1\t{a}\n" for n in gates.DEPS))
+
+            def said():
+                tagged, verify = Mock(return_value=False), Mock()
+                with patch.object(gates, "deployment", return_value={"tagged": tagged, "verify": verify}):
+                    code, out = run({"C-release": lambda _, mods: gates.c_release(root, mods)}, missing=gates.lacking(root))
+                return code, out, [c.args[0] for c in tagged.call_args_list], verify.call_count
+
+            packages = Path(root, ".lake/packages")
+            write()
+            code, out, read, verified = said()
+            self.assertEqual((code, read, verified), (3, [], 0), out)
+            self.assertIn("  NOT RUN this check needs the package IsaWitness. Run lake env true. It also needs the package OSWitness. Run lake env true", out)
+            self.assertIn("MISSING", out.splitlines()[-1])
+            write(rev=b)                                                # a wrong pin is found without any package
+            self.assertEqual(said()[0], 1)
+            write(table=False)
+            self.assertEqual(said()[0], 1)
+            write()
+            for there, code, count in (("OSWitness", 3, 1), ("IsaWitness", 0, 1)):
+                Path(packages, there).mkdir(parents=True)
+                got = said()
+                self.assertEqual((got[0], got[3]), (code, count), got[1])
+            Path(packages, "IsaWitness").rmdir()
+            write(url=root + "/away/")                                  # from a folder of this computer: read there, .lake/packages does not matter
+            got = said()
+            self.assertEqual((got[0], got[2], got[3]), (0, [f"{root}/away/{n}" for n in gates.DEPS], 1), got[1])
+
+    def test_missing_with_no_semantic(self):
+        """Then nothing needs Lake, but some checks still read the owners' records, the land base or the deployment."""
+        self.addCleanup(setattr, gates.ARGS, "no_semantic", False)
+        ten = "C-card C-below C-generic C-thin C-split C-claim C-fixture G-exec G-ledger C-regress".split()
+        said = {n: ["INFO semantic part not run (--no-semantic: x)"] for n in ten}
+        self.assertIn("10 checks: 6 OK, 0 failed, 4 left out.", run(said, "--no-semantic", missing={"lake": "lake"})[1])
+        for keys, names in ((["lake"], ""), (["git"], "C-below C-claim"), (["inputs"], "C-generic C-claim G-ledger C-regress"),
+                            (["IsaWitness", "OSWitness"], "C-claim")):
+            code, out = run(said, "--no-semantic", missing={k: k for k in keys})
+            self.assertEqual(code, 3 if names else 0, keys)
+            self.assertEqual(set(re.findall(r"^([GC]-\w+): NOT RUN ", out, re.M)), set(names.split()), keys)
+        code, out = run({"C-constraint": []}, missing={"OSWitness": "x"})
+        self.assertEqual(code, 3)
+        self.assertNotIn("best result", out)
+        self.assertNotIn(gates.ELSEWHERE, out)
+
+    def test_cross_readelf(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"PATH": root, "HOME": root}, clear=True):
+            tool = Path(root, "aarch64-linux-gnu-readelf")
+            tool.touch()
+            tool.chmod(0o755)
+            self.assertNotIn("readelf", gates.lacking(root))
+            said = Mock(return_value=Mock(stdout="LOAD 0 4000 0 1000 2000\n"))
+            with patch.object(subprocess, "run", said):         # not started: a temporary folder may forbid programs
+                self.assertEqual(gates.elf_constants("x")[0x4000], "LOAD start")
+                self.assertEqual(gates.elf_span("x"), (0x4000, 0x6000))
+            self.assertEqual([Path(c.args[0][0]).name for c in said.call_args_list], [tool.name] * 4)
+            self.assertEqual([c.args[0][1] for c in said.call_args_list], ["-sW", "-lW", "-SW", "-lW"])
+
+    def test_wrong_digest(self):
+        for error, message in (
+                (ValueError("wrong digest evidence/a"), "wrong digest evidence/a: this file is not the one we recorded. This check "
+                 "says nothing about the proofs. If it belongs to the repository, git status shows whether you changed it; if it "
+                 "was downloaded, run python3 tools/fetch-inputs.py"),
+                (ValueError("other wrong digest a"), "check crashed: ValueError: other wrong digest a"),
+                (OSError("wrong digest a"), "check crashed: OSError: wrong digest a")):
+            code, out = run({"C-gen": Mock(side_effect=error)})
+            self.assertEqual(code, 1)
+            self.assertIn("C-gen: FAILED, 1 finding,", out)
+            self.assertIn("  " + message + "\n", out)
 
     def test_a_crash_is_a_failure(self):
         def crash(root, mods):

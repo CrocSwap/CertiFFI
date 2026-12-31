@@ -426,8 +426,13 @@ def EachFrom (P : Nat → (a : Assumption) → a.says.Model → Prop) : Nat → 
 def Nth (P : (a : Assumption) → a.says.Model → Prop) : (l : List Assumption) → Models l → Nat → Prop
   | [], _, _ => False | a :: _, m, 0 => P a m.1 | _ :: more, m, k + 1 => Nth P more m.2 k
 
-/-- What an assumption has to know of our function. `signs`: it signs its return address. `library`: some called function may change the library's memory. `outside`: what all called functions together may do, for other calls lie on the way to this one. `allocates`: some called function deals with blocks. -/
-structure Caller where (signs : Bool) (vectors : Vectors) (library : Bool) (outside : Outside) (allocates : Bool)
+/-- What an assumption has to know of our function. `signs`: it signs its return address. `library`: some called function may change the library's memory. `outside`: what all called functions together may do, for other calls lie on the way to this one. `allocates`: some called function deals with blocks. `lands`: the places of our own code where a register jump may land, see `PagesStay`. -/
+structure Caller where (signs : Bool) (vectors : Vectors) (library : Bool) (outside : Outside) (allocates : Bool) (lands : List Nat)
+/-- ASSUMED of a called function that may make system calls: of the places in `lands`, each whose page was not guarded (BTI) at the call is not guarded at the return. Nothing is said about other pages, nor about a page that was guarded. Of a function without system calls it is not assumed: its page tables stay (`Library.Back`).
+The guard is set by somebody who asks Linux for it, with PROT_BTI for a page of OUR code. `= some false` also says that the page is there and may be executed; at a return into our code `Kept` promises that already, by `At`. `rest`: the other promises. -/
+def PagesStay (o : Outside) (base : BitVec 64) (lands : List Nat) (v t : State) (rest : Prop) : Prop := match lands, o with
+  | [], _ | _, .quiet => rest
+  | ds, .system _ => rest ∧ ∀ d ∈ ds, UserView.el0FetchGuarded? (seeReset v) (base + BitVec.ofNat 64 d) = some false → UserView.el0FetchGuarded? (seeReset t) (base + BitVec.ofNat 64 d) = some false
 /-- The contract, with the registers in `keeps`, and with what a caller that works with vector registers needs besides: they stay usable, and with `float` FPCR stays as it is.
 `Library.Back` says none of this. Besides, for blocks: what our function owes, and that the block in the call may change. -/
 def Assumption.contract (a : Assumption) (value : a.says.Model) (us : Caller) (base : BitVec 64) (own : Own) (h : History) : Library.Contract :=
@@ -435,7 +440,7 @@ def Assumption.contract (a : Assumption) (value : a.says.Model) (us : Caller) (b
   { Owes := fun room E v => c.Owes room E v ∧ own.OwesBlock h v a.outside
     Changes := fun v q => c.Changes v q ∨ own.Taken h v a.outside q
     Gives := fun v t => c.Gives v t ∧ (∀ r ∈ a.keeps, ∀ h : r < 31, t.regs.gpr[r] = v.regs.gpr[r]) ∧
-      match us.vectors with | .kept => True | w => (Simd.Enabled v → Simd.Enabled t) ∧ (w.Control v → w.Control t) }
+      PagesStay a.outside base us.lands v t (match us.vectors with | .kept => True | w => (Simd.Enabled v → Simd.Enabled t) ∧ (w.Control v → w.Control t)) }
 
 /-- The first state in the called function. -/
 def There (E : Env) : Entry → (jump : Bool) → (target : BitVec 64) → State → Prop
@@ -575,11 +580,11 @@ def Outside.isTold : Outside → Bool | .system (.told ..) => true | _ => false
 def Header.heapSaid : Bool := let l := H.assumed.filter (·.outside.allocates); l.length ≤ 1 || !l.any (·.outside.isTold) || l.all (·.says.sameHeap)
 /-- Does a called function deal with blocks of memory? -/
 def Header.allocates : Bool := H.assumed.any (·.outside.allocates)
-def Header.caller : Caller := ⟨H.signs, H.vectors, H.library, H.outside, H.allocates⟩
+def Header.caller : Caller := ⟨H.signs, H.vectors, H.library, H.outside, H.allocates, H.lands⟩
 /-- The blocks (address, size) that the caller hands over: they came from the allocator, and our function may give them back. Start and size are computed by the model. Without an allocator there is none. -/
 def Header.handed (bs : List (BitVec 64 × Nat)) : List (BitVec 64 × Nat) := match H.allocates with | true => bs | false => []
 /-- NEW PREMISE of version 8, only where a register jump lands: the page of this instruction is not guarded. Linux guards a page of code only if the program file asks for it (its BTI mark). On a guarded page only a landing instruction may stand
-there; this claim says nothing about such a call, also if one does. -/
+there; this claim says nothing about such a call, also if one does. This is about the start of the call. Of each called function that may make system calls it is assumed that it leaves these pages so: `PagesStay`. -/
 def Header.landing (base : BitVec 64) (s : State) : Prop := ∀ d ∈ H.lands, UserView.el0FetchGuarded? (seeReset s) (base + BitVec.ofNat 64 d) = some false
 /-- Does it end with a jump into another function? Then nobody gives back x30: the calling convention doesn't promise it. -/
 def Header.endsByJump : Bool := H.assumed.any fun a => !a.jumps.isEmpty
@@ -820,9 +825,9 @@ def WorksJoint (models : Models H.assumed) (base : BitVec 64) (allowed : H.Seen 
 inductive Load | fixed | anywhere
 def Load.All : Load → (BitVec 64 → Prop) → Prop | .fixed, P => P 0 | .anywhere, P => Claim.Anywhere P
 
-/-- Sizes of what moves with the load address: codes, tables, places of the loader, the slot, variables, the first instruction of each function assumed by name. -/
+/-- Sizes of what moves with the load address: codes, tables, places of the loader, the slot, variables, the first instruction of each function assumed by name, the first instruction at each exit. -/
 def Header.moving (base : BitVec 64) : List Nat := (H.code base :: H.reaches base).map (4 * ·.text.count) ++ (H.tables base).map (·.bytes.length) ++ H.guard.toList.map (fun _ => 8) ++ H.vars.map (·.size) ++
-  (H.assumed.filter fun a => !a.entry.pointer).map fun _ => 4
+  ((H.assumed.filter fun a => !a.entry.pointer).map fun _ => 4) ++ H.exits.map fun _ => 4
 /-- Sizes of what stays: stack, structs, arrays, return address, guard, errno, the first instruction of each function behind a pointer, the blocks that the caller hands over. -/
 def Header.staying (s : State) (n : Nat) (m : H.Held) (handed : List (BitVec 64 × Nat) := []) : List Nat := n :: (H.argumentAreas s m ++ H.structAreas s m ++ listAreas s H.lists m.lists).map (·.size) ++ [4] ++ H.guard.toList.map (fun _ => 8) ++ (if H.library || H.errno then [4] else []) ++
   ((H.assumed.filter fun a => a.entry.pointer).map fun _ => 4) ++ handed.map (·.2)
@@ -838,6 +843,9 @@ For `.anywhere`: at one page start, and `Small` does the rest. -/
 def Load.Placed : Load → BitVec 64 → Prop | .fixed, base => base.toNat % 4096 = 0 ∧ base.toNat < 1 | .anywhere, base => CallSafety.Claim.Memory.Placed base
 theorem Load.Placed.page : {load : Load} → {base : BitVec 64} → load.Placed base → CallSafety.Claim.Memory.Placed base
   | .fixed, _, ⟨a, b⟩ => ⟨a, Nat.lt_of_lt_of_le b (by decide)⟩ | .anywhere, _, h => h
+/-- What the example says of each exit: `stands`, some code is there. For any load address also `away`: not the return address, and in no area of the statement, as for a function assumed by name. -/
+def Load.Exits : Load → Prop → Prop → Prop | .fixed, stands, _ => stands | .anywhere, stands, away => stands ∧ away
+theorem Load.Exits.stands {load : Load} {a b : Prop} (h : load.Exits a b) : a := by cases load <;> first | exact h | exact h.1
 theorem Load.Placed.zero {base : BitVec 64} (h : Load.fixed.Placed base) : base = 0 := BitVec.eq_of_toNat_eq (Nat.lt_one_iff.mp h.2)
 
 /-- Two entries of a header may begin at one address only if both are of this kind: a place in the program, described, and only CALLED; and no function that deals with blocks.
@@ -867,7 +875,7 @@ def Example (load : Load) (full : Bool) (used : Option Nat) (ends : Option (Fin 
     let hs := H.handed (handed (H.seen s) m)
     let fars := H.fars base own s
     load.Placed base ∧ Loaded plan E fs ∧ E.Safe ∧ CodeDet E.code ∧ At E (Layout.pc (H.code base).pc (H.code base).text 0) s ∧ E.ret.toNat < 2^55 ∧ s.regs.gpr[30] = E.ret ∧
-    (∃ replies e, (H.listed = [] → replies = []) ∧ value (H.seen s replies) m e ∧ e.Is ends) ∧ (H.signs = true → CanSign s) ∧ (H.vectors.any = true → Simd.Enabled s) ∧ (∀ e ∈ H.exits, ∃ w, E.code (e.start base) w) ∧
+    (∃ replies e, (H.listed = [] → replies = []) ∧ value (H.seen s replies) m e ∧ e.Is ends) ∧ (H.signs = true → CanSign s) ∧ (H.vectors.any = true → Simd.Enabled s) ∧ (∀ e ∈ H.exits, load.Exits (∃ w, E.code (e.start base) w) (e.start base ≠ E.ret ∧ ∀ c ∈ all, ∀ i < 4, ¬ bytes c.start c.size (e.start base + BitVec.ofNat 64 i))) ∧
     EachFrom (fun k a value => a.entry.pointer = true → a.Holds value H.caller base own E s fs fars (H.scope all hs) k) 0 H.assumed models ∧
     (∀ k, used = some k → Nth (fun a i => ∃ j, ∃ d ∈ a.places j, ∃ h v, Comes H.outside fars own E s a.entry j (base + BitVec.ofNat 64 d) (a.entry.start base s) h v ∧
       Owed E s a.entry j (a.entry.start base s) a.room v ∧ (a.contract i H.caller base own h).Owes a.room E v ∧ ∀ r, a.outside = .system (.takes r) → arg 64 v r ≠ 0#64) H.assumed models k) ∧
@@ -952,9 +960,8 @@ def Header.pointers : List Place := H.coded.map (·.place) ++ H.points.map (·.1
 /-- As `Memory.byArguments`, for one array of structs. -/
 def structsByArguments (blocks : List Block) (t : StructArray) : Bool :=
   t.first.place.byArguments blocks && match t.count with | .is l => l.byArguments blocks | .endsAt p => p.byArguments blocks | .until .. => true
-/-- Each landing place is an instruction of a code that the claim compares with the file. Else the premise would speak of a page that has nothing to do with the function.
-REFUSED for now, together with such places: a called function that may make system calls, for nothing says that the page is still not guarded after them. -/
-def Header.landsSound : Bool := (H.lands.isEmpty || !H.enters) && H.lands.all fun d => (H.code 0 :: H.reaches 0).any fun c => let first := (Layout.pc c.pc c.text 0).toNat; decide (first ≤ d) && (d - first) % 4 == 0 && decide (d < first + 4 * c.text.count)
+/-- Each landing place is an instruction of a code that the claim compares with the file. Else the premise would speak of a page that has nothing to do with the function. -/
+def Header.landsSound : Bool := H.lands.all fun d => (H.code 0 :: H.reaches 0).any fun c => let first := (Layout.pc c.pc c.text 0).toNat; decide (first ≤ d) && (d - first) % 4 == 0 && decide (d < first + 4 * c.text.count)
 /-- To which allocator a function belongs that deals with blocks: `some true`, the C library's; `some false`, the program's own; `none`, the one of the others, because its author says so (`oneHeap`). -/
 def Assumption.family (a : Assumption) : Option Bool :=
   match a.says with

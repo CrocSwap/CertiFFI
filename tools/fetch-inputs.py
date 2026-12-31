@@ -87,6 +87,8 @@ CAPTURE_ARCHIVES = [
     ("cf-evidence-v1.tar.gz", "7c3ef329761deb04a8d66d7a6da45af6610e4f883588f44d6a2d770a95ac3240"),
     ("cf-evidence-v2.tar.gz", "750f1ccd532bf9cae6f7070780189ff2293efff611f3eb00e0af55d39b372a86"),
     ("cf-evidence-v3.tar.gz", "1aa6e933e8584a9e0456b840a6e54ab2aa86dd387fccf27147ff0d143115c119"),
+    ("cf-evidence-v4.tar.gz", "7da7d02461050e2b6a3dfecdd14cc8a315a220677397a0367e3d588c17c887af"),
+    ("cf-evidence-v5.tar.gz", "29ce21942cc7fb8e1d62b23281f2b58a07e06727383ddab06d2193c3d3ee6ce6"),
 ]
 
 DSC_NAME = "linux-nvidia-7.0_7.0.0-1019.19~24.04.2.dsc"

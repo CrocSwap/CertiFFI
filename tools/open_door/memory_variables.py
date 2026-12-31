@@ -5,7 +5,7 @@ A variable stands at a fixed address in `.data`, `.bss`, or (if `ro`) `.rodata` 
 """
 import re
 
-from tools.open_door import variables
+from tools.open_door import long_code, variables
 
 VARS = "CertiFFI.Card.Entry.CallSafety.MemoryVars"
 
@@ -1138,7 +1138,8 @@ def write_example(w, fn, asked, model="model"):
     registers += ".setIfInBounds 30 stopPC"
 
     code = [(fn.pc, fn.words)]
-    programs = f"if {fn.pc} ≤ i ∧ i < {fn.pc + 4 * len(fn.words)} then wordByte [{', '.join(f'{x:#010x}' for x in fn.words)}] (i - {fn.pc})"
+    long = long_code.applies(len(fn.words))
+    programs = long_code.branch(fn.pc, len(fn.words)) if long else f"if {fn.pc} ≤ i ∧ i < {fn.pc + 4 * len(fn.words)} then wordByte [{', '.join(f'{x:#010x}' for x in fn.words)}] (i - {fn.pc})"
     programs += "".join(f" else\n  if {cat} ≤ i ∧ i < {cat + len(craw)} then {cn}_.bytes[i - {cat}]?.getD 0" for cn, (cat, craw) in w.bytes.items())
     stored = ""
     if total > 0:
@@ -1155,7 +1156,7 @@ def write_example(w, fn, asked, model="model"):
     programs += " else 0"
 
     # Build combined `mapped` check: valid + all writable windows + all ro variable readPagesOK
-    checks = ["Platform.Linked.valid mapping page sites stopPC"]
+    checks = [] if long else ["Platform.Linked.valid mapping page sites stopPC"]
     check_extracts = []
     for label, base, sz, use_pages in wins:
         checks.append(f"mapping.{'outputPagesOK' if use_pages else 'outputOK'} {base} {sz}")
@@ -1175,8 +1176,11 @@ def write_example(w, fn, asked, model="model"):
             expr = f"(Bool.and_eq_true_iff.mp {expr}).2"
         return expr
 
-    check_extracts.append(f"theorem checked : Platform.Linked.valid mapping page sites stopPC = true := {proj(0)}")
-    ci = 1
+    if long:
+        check_extracts.append(long_code.checked(fn.pc, len(fn.words), STOP))
+    else:
+        check_extracts.append(f"theorem checked : Platform.Linked.valid mapping page sites stopPC = true := {proj(0)}")
+    ci = 0 if long else 1
     for label, base, sz, use_pages in wins:
         rhs = f"Platform.Linked.Mapping.output_of_pages {proj(ci)}" if use_pages else proj(ci)
         check_extracts.append(f"theorem win_{label} : mapping.outputOK {base} {sz} = true := {rhs}")
@@ -1212,7 +1216,7 @@ import CertiFFI.Card.Entry.CallSafety.PlatformStack
 import CertiFFI.Card.Entry.CallSafety.PlatformOutput
 import CertiFFI.Card.Entry.CallSafety.PlatformConstants
 import CertiFFI.Card.Entry.CallSafety.PlatformVars
-{'import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if any(up for *_, up in wins) else ''}
+{'import CertiFFI.Card.Entry.CallSafety.PlatformPages' + chr(10) if any(up for *_, up in wins) else ''}{'import CertiFFI.Card.Entry.CallSafety.PlatformWords' + chr(10) if long else ''}
 /-! Written by tools/open_door/memory.py --example: one call that meets every condition of the claim, and the certificate `result`. -/
 noncomputable section
 namespace OpenDoor.{w.name}
@@ -1232,25 +1236,24 @@ set_option maxHeartbeats 2000000
 
 namespace Example
 def wordByte (ws : List (BitVec 32)) (j : Nat) : BitVec 8 := (ws[j / 4]?.getD 0).extractLsb' (8 * (j % 4)) 8
-{stored}{chr(10).join(var_defs)}
+{stored}{chr(10).join(var_defs)}{chr(10) + long_code.lists(fn.words) if long else ''}
 def page (i : Nat) : BitVec 8 :=
   {programs}
-def sites : List Nat := {[fn.pc + 4 * i for i in range(len(fn.words))]}
+def sites : List Nat := {long_code.sites(fn.pc, len(fn.words)) if long else [fn.pc + 4 * i for i in range(len(fn.words))]}
 def wins : List (Nat × Nat) := {wins_lit}
 def mapping : Platform.Linked.Mapping := Platform.Linked.mappingFor {map_sites} {data_anchor} {writable_pages}
 abbrev stopPC : BitVec 64 := {STOP:#x}#64
 abbrev args : SynCore.Input := ⟨page, {registers}, {sp:#x}, false, 2#2⟩
 abbrev start : State := @Platform.Linked.state args mapping {fn.pc}#64
 abbrev machine : Env := Platform.Linked.multiOutputEnv page sites stopPC wins
-theorem mapped : ({' && '.join(checks)}) = true := by decide +kernel
-{chr(10).join(check_extracts)}
+{'theorem mapped : (' + ' && '.join(checks) + ') = true := by decide +kernel' + chr(10) if checks else ''}{chr(10).join(check_extracts)}
 {f'theorem inside {{a n : Nat}} (low : {START} ≤ a) (high : a + n ≤ {START} + {room}) : mapping.rangeOK a n = true := range_part (range_of_output win_data) low high' + chr(10) if room > 0 else ''}theorem safe : machine.Safe := by
   apply Platform.Linked.multiOutputSafe checked (by decide)
   have ok : (wins.all fun w => sites.all fun i => decide (i + 4 ≤ w.1 ∨ w.1 + w.2 ≤ i)) = true := by decide +kernel
   simpa only [List.all_eq_true, decide_eq_true_eq] using ok
-theorem placed : Claim.Loaded accessPlan machine [code] :=
+{long_code.linked(w.name, 'code') + chr(10) if long else ''}theorem placed : Claim.Loaded accessPlan machine [code] :=
   OpenDoor.{w.name}.loaded (Platform.Linked.links (bytes := page) (sites := sites) (pc := Layout.pc code.pc code.text) (words := listing.words)
-    (count := listing.count) (ret := stopPC) (by decide +kernel))
+    (count := listing.count) (ret := stopPC) {'code_linked' if long else '(by decide +kernel)'})
 theorem entered : At machine (Layout.pc code.pc code.text 0) start := by
   have entry : Layout.pc code.pc code.text 0 = BitVec.ofNat 64 {fn.pc} := by decide +kernel
   rw [entry]

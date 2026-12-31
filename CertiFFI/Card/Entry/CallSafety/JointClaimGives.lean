@@ -15,7 +15,7 @@ open IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
 
 /-- What `Header.Premises` asks, without the assumptions; besides, what every call begins with, code at the assumed functions, and `Distinct`.
-`load`: the word of the certificate. It stands last and has a default, so that finished examples of movable files stay as they are; the judge always writes it. This is one load address, not nearly all: `Small` isn't asked here. -/
+`load`: the word of the certificate. It stands last and has a default, so that finished examples of movable files stay as they are; the judge always writes it. This is one load address, not nearly all: `Small` isn't asked here. Not asked here, but in `Example`: that an exit lies in no area. -/
 structure Header.Ready (H : Header) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : List (BitVec 64 × Nat))
     (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held) (load : Load := .anywhere) : Prop where
   placed : load.Placed base

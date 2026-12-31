@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """Statements that name the code of a called function, checked without --callee. `check` must refuse them: it has not compared that code with the program
-file, so it can be the code of an old listing or of another program. Slow (some seconds for each, with Lean), so not part of the unit tests.
+file, so it can be the code of an old listing or of another program. And one that it must accept: a finished proof that names the right code, with --callee.
+Without --callee the same files are refused before Lean starts, because one imports a file of the called function. Slow (some seconds for each, with Lean; the finished proof longer), so not part of the unit tests.
 
-    python3 -B -m tools.open_door.tricks_codes --work NEW --lean COMMAND [TRICK ...]
+    python3 -B -m tools.open_door.tricks_codes --elf FILE --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
-NEW is a folder that does not exist yet. COMMAND is as for `check`, with {dir} for the folder of the proof.
+NEW is a folder that does not exist yet. COMMAND is as for `check`, with {dir} for the folder of the proof. DIR holds the finished handbook example
+`reset_count` with the function `zero_count` that it calls, FILE is its program.
 """
 import argparse
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -41,11 +44,29 @@ TRICKS = {
     "a list": ("reset_count", "noncomputable def others : List Claim.Code := [other]", "others", OTHER),
     "a function": ("reset_count", "noncomputable def g (_ : Nat) : Claim.Code := other", "[g 0]", OTHER),
 }
+# name: (more options of `check`, its exit code, what it must say)
+FINISHED = {
+    "the right code, given with --callee": (("--callee", "zero_count"), 0, "VERDICT: checked"),
+    "the same files without --callee": ((), 1, "NOT CHECKED: OpenDoor/reset_count/Memory.lean imports OpenDoor.zero_count.Memory, which is not one of the files of this check"),      # So nobody asks about the code.
+}
+
+
+def finished(opts, trick, folder):
+    """The handbook example as it is. Only its sources are copied: `check` compiles them itself."""
+    options, code, wanted = FINISHED[trick]
+    shutil.copytree(opts.dir / "OpenDoor", folder / "OpenDoor", ignore=lambda at, names: [x for x in names if (pathlib.Path(at) / x).is_file() and not x.endswith((".lean", ".json"))])
+    done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(opts.elf), "--function", "reset_count", *options, "--dir", str(folder),
+                           "--lean", opts.lean.replace("{dir}", str(folder))], cwd=check.ROOT, capture_output=True, text=True)
+    said = done.stdout + done.stderr
+    fits = wanted in said and "zero_count" in said and "FAILED" not in said
+    return "ok" if done.returncode == code and fits else f"BAD: exit {done.returncode}: {said[-1500:]}"
 
 
 def attempt(opts, trick):
-    name, more, codes, wanted = TRICKS[trick]
     folder = opts.work / re.sub("[^a-z]+", "-", trick)
+    if trick in FINISHED:
+        return finished(opts, trick, folder)
+    name, more, codes, wanted = TRICKS[trick]
     elf, base = folder / "pair.elf", folder / "OpenDoor"
     (base / name).mkdir(parents=True)
     elf.write_bytes(laid(PROGRAMS[name]))
@@ -63,11 +84,12 @@ def attempt(opts, trick):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--work", required=True, type=pathlib.Path)
+    for name in ("--elf", "--dir", "--work"):
+        parser.add_argument(name, required=True, type=pathlib.Path)
     parser.add_argument("--lean", required=True)
-    parser.add_argument("trick", nargs="*", default=[*TRICKS])
+    parser.add_argument("trick", nargs="*", default=[*FINISHED, *TRICKS])
     opts = parser.parse_args()
-    opts.work = opts.work.resolve()
+    opts.elf, opts.dir, opts.work = opts.elf.resolve(), opts.dir.resolve(), opts.work.resolve()
     opts.work.mkdir(parents=True)
     bad = 0
     for trick in opts.trick:

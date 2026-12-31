@@ -360,7 +360,7 @@ theorem success (offers : ∀ f : Known, f.sound = true → Offers f) (H : Heade
     refine ⟨t, r.returned, .of_quiet _ r.returned r.kernel
       (r.kept_quiet ?_ ?_ H.signs own h room), answer, trivial, first⟩
     · exact allowed
-    · refine ⟨ok, ?_, vector_control r.fpcr r.enabled H.vectors⟩
+    · refine ⟨ok, ?_, PagesStay.of_walks r.walk (vector_control r.fpcr r.enabled H.vectors)⟩
       intro j hj lt
       rw [r.regs]
       simp [g, Ne.symm (avoids j hj)]

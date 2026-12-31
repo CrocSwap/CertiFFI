@@ -154,7 +154,7 @@ theorem RestFp.back {fs : List Code} {target : BitVec 64} (loaded : Claim.Loaded
 
 /-- What `Assumption.contract` says to a function with doubles: this is `still` in `RestFp.call`. -/
 theorem Assumption.still {a : Assumption} {value : a.says.Model} {signs library allocates : Bool} {args : List Nat} {result : Option Nat} {outside : Outside} {base : BitVec 64} {own : Own} (v d : State)
-    (gives : (a.contract value ⟨signs, .float args result, library, outside, allocates⟩ base own h).Gives v d) (on : Simd.Enabled v) (fp : v.regs.FPCR = 0#64) : Simd.Enabled d ∧ d.regs.FPCR = 0#64 :=
+    (gives : (a.contract value ⟨signs, .float args result, library, outside, allocates, []⟩ base own h).Gives v d) (on : Simd.Enabled v) (fp : v.regs.FPCR = 0#64) : Simd.Enabled d ∧ d.regs.FPCR = 0#64 :=
   ⟨gives.2.2.1 on, gives.2.2.2 fp⟩
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

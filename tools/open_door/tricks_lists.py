@@ -51,13 +51,15 @@ def cases(free, calls, begin=0, only=None):
     here = r"`lists` in the header of \S+"
     second = "⟨{ start := .stored (.reg 0) 8, link := 8, back := 0 }, { place := .stored (.reg 0) 8, size := 24, align := 8, parts := [number 0, number 8, number 16], use := .update, null := false, loose := false }⟩"
     return {
-        # Beside a list: an array may stand there. The others have not been tried, and `check` refuses them.
+        # Beside a list: an array may stand there, and `points` if the function may change the nodes. The others have not been tried, and `check` refuses them.
         "beside_an_array": (stated(header={"arrays": "[⟨1, .reg 3, .reg 2, .read⟩]"}), r"^accepted: .*, lists \["),
         "beside_named_loads": (stated(header={"unalignedLoads": "[(0, 0)]"}), r"^accepted: .*, loads at any address \[\(OpenDoor\.forget\.code, 0\)\], .*lists \["),
         "beside_structs": (stated(header={"structs": "[⟨⟨.reg 3, 16, 8, [number 0, number 8], .read, false, false⟩, .is (.reg 2), [], false, []⟩]"}), here + r" names a list, and `structs` is not empty"),
         "beside_buffers": (stated(header={"structs": "[⟨⟨.reg 3, 16, 8, [number 0, number 8], .read, false, false⟩, .is (.reg 2), [], false, [⟨0, (8, 8), none⟩]⟩]"}), here + r" names a list, and `structs` is not empty"),
         "beside_coded": (stated(header={"coded": "[⟨.reg 3, fun xs => some 1⟩]"}), here + r" names a list, and `coded` is not empty"),
-        "beside_points": (stated(header={"points": f"[(.reg 3, {begin:#x})]"}), here + r" names a list, and `points` is not empty"),
+        "beside_points": (stated(header={"points": f"[(.reg 3, {begin:#x})]"}), r"^accepted: .*, lists \["),
+        "beside_points_only_read": (stated(node={"use": ".read"}, header={"points": f"[(.reg 3, {begin:#x})]"}), here + r" names a list, and `points` is not empty\. This check supports both together only if"),
+        "beside_points_and_meet": (stated(header={"points": f"[(.reg 3, {begin:#x})]", "meet": "[(1, 2, .any)]"}), here + r" names a list, and `points` is not empty\. This check supports both together only if"),
         # Accepted, with the line on the order.
         "right": (stated(), with_),
         "the_order_alone": (stated(allowed=f"fun c m => {order()}"), with_),

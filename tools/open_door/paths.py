@@ -46,9 +46,10 @@ from walk_gen.safety.transfer import memory  # noqa: E402
 from walk_gen.encodings import decode  # noqa: E402
 from walk_gen.render import operand  # noqa: E402
 from walk_gen.safety.compose import ENCODINGS  # noqa: E402
-from tools.open_door import alignment, check, constants, jump_table, listing, more_forms, naming, ranges, shifted, stack_guard, stubs, vectors  # noqa: E402
+from tools.open_door import alignment, check, constants, cut_long, jump_table, listing, more_forms, naming, ranges, shifted, stack_guard, stubs, vectors  # noqa: E402
 
 LIMIT = 64
+TOTAL_LIMIT = 400
 JOINT = ("Linux may load this file at any address, and the code uses a function whose behaviour is only assumed, a variable, a call or jump through a register, or a call of itself. Only the joint claim (CertifiedJoint) has room for that. "
          "Give `check` the same options and --joint.")
 
@@ -59,6 +60,7 @@ def segments(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
     left out and goes into the list `left` with its branches."""
     found, left = [], [] if left is None else left
     for start in (c for c in cuts if c not in calls):
+        before = len(found) + len(left)
         open_ways = [(start, (), ())]
         while open_ways:
             i, words, edges = open_ways.pop()
@@ -78,8 +80,12 @@ def segments(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
                 for target in reversed(tuple(dict.fromkeys(rows[i].targets))):
                     chosen = edges if rows[i].flow == "next" else (*edges, (i, target))
                     open_ways.append((target, (*words, i), chosen))
-            if len(found) + len(open_ways) + len(left) > LIMIT:
-                raise SystemExit(f"ERROR: more than {LIMIT} ways between the cuts: add a cut where ways meet")
+            # Each pending branch already costs at least one way. Include ways left out at calls.
+            total = len(found) + len(left) + len(open_ways)
+            if total - before > LIMIT:
+                raise SystemExit(f"ERROR: more than {LIMIT} ways from cut {start}: add a cut behind it where several ways meet")
+            if total > TOTAL_LIMIT:
+                raise SystemExit(f"ERROR: more than {TOTAL_LIMIT} ways in the function: cut where many ways meet, take out cuts that you don't need, or split the function")
     return tuple(found)
 
 
@@ -150,7 +156,7 @@ def kind(row):
     return "vector" if vectors.is_vector(row) else "single"
 
 
-def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leaving={}, switches={}, pc=0):
+def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leaving={}, switches={}, pc=0, moved=False):
     """One line for each theorem: where it starts and ends, its instructions and the branches it takes. `calls` maps
     the number of each call to the name of the called function. `outside`: {number: stubs.Stub} of those that go to another library. `leaving`: {number: address} of the jumps and calls at which the statement may end.
     `switches`: {number: jump_table.Jump, or the reason why it was not read} of each `br`."""
@@ -168,7 +174,8 @@ def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leavi
         if i in leaving:
             what, rule = ("a call (BL) of", "Joint.Rest.leaveCall in JointClaimExitCall.lean") if rows[i].tag == "bl" else ("a jump into", "Joint.Rest.leave in JointClaimExits.lean")
             out.append(f"exit at {i}: {what} {callee} at {leaving[i]:#x}, where the statement may end. This step comes from {rule}, "
-                       "the first step from Joint.Rest.ends_exit. No way starts behind it, and nothing is claimed about what runs there. The header needs `exits`, with this address first, and `steps` must be `none`")
+                       "the first step from Joint.Rest.ends_exit. No way starts behind it, and nothing is claimed about what runs there. The header needs `exits`, with this address first, and `steps` must be `none`"
+                       + (f". `{'callOutOK_shift' if rows[i].tag == 'bl' else 'tailOK_shift'}` in JointClaimExitMoved.lean proves that the {'BL' if rows[i].tag == 'bl' else 'jump'} leads there at every load address" if moved else ""))
             continue
         if i in outside:
             stub = outside[i]
@@ -247,16 +254,16 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
     if twice := [n for n in exits if exits.count(n) > 1]:
         raise SystemExit(f"ERROR: --exit {twice[0]} is given twice")
     outside, leaving = {} if outside is None else outside, {} if leaving is None else leaving
-    data = pathlib.Path(elf).read_bytes() if library or callees or described else b""
+    data = pathlib.Path(elf).read_bytes() if library or callees or described or exits else b""
     through = shifted.File(data) if shifted.movable(data) else None
 
     def visit(fn, path):
         if edges is not None:
             edges.setdefault(fn, [])
         try:
-            report, text = listing.describe(elf, fn, asked=asked, selected=callees, **{k: v for k, v in dict(never=never, places=places).items() if v})
+            report, text = listing.describe(elf, fn, asked=asked, selected=callees, **{k: v for k, v in dict(never=never, places=places, exits=exits).items() if v})
         except ValueError as exc:
-            if not callees and not (never and shifted.movable(pathlib.Path(elf).read_bytes())):
+            if not callees and not ((never or exits) and shifted.movable(pathlib.Path(elf).read_bytes())):
                 return      # The loader says more about it.
             raise SystemExit(f"ERROR: {fn}: {exc}") from None
         if text is None and not callees:
@@ -274,7 +281,7 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
                     raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: {why}") from None
         for call in report["calls"]:
             names = call["names"]
-            if out := [n for n in exits if n in names]:
+            if out := [n for n in exits if n in names or call["index"] in by_stub and by_stub[call["index"]].name == n]:
                 if len(out) > 1:
                     raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: {' and '.join(out)} are names of one address. Give one of them with --exit")
                 if naming.called(call, callees, book or {}):
@@ -371,11 +378,23 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
     if unused:
         raise SystemExit(f"ERROR: --never {unused[0]}: no call of it in {', '.join([name, *order])}")
     if idle := [n for n in exits if n not in {n for n, _ in leaving.values()}]:
+        if through and (why := unfit_stub(through, [name, *order], idle[0])):
+            raise SystemExit(f"ERROR: --exit {idle[0]}: {why}")
         raise SystemExit(f"ERROR: --exit {idle[0]}: no jump to it and no call of it in {', '.join([name, *order])}")
     for n in exits:
         if len(found := sorted({at for other, at in leaving.values() if other == n})) > 1:
             raise SystemExit(f"ERROR: --exit {n}: the code goes to two functions of this name, at {' and '.join(map(hex, found))}. This is not supported yet")
-        if not through:          # Nobody reads the code of an exit. So this is the only place where its pages, or its stub, are looked at.
+        # Nobody reads the code of an exit. So this is the only place where its pages, or its stub, are looked at.
+        if through:
+            try:
+                if stubs.name(through, found[0]) is None:
+                    if through.read_one(n)[0] != found[0]:
+                        raise ValueError(f"{n} is not at {found[0]:#x}")
+                elif stubs.at(through, found[0]).name != n:
+                    raise ValueError(f"at {found[0]:#x} stands the stub of another function")
+            except ValueError as why:
+                raise SystemExit(f"ERROR: --exit {n}: {why}") from None
+        else:
             try:
                 there = stubs.inside(pathlib.Path(elf).read_bytes(), found[0], (n,))
             except ValueError as why:
@@ -415,7 +434,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving)
     if shifted.movable(data := pathlib.Path(elf).read_bytes()):
         from tools.open_door import joint
-        joint.only_open(True, never, library, places)
+        joint.only_open(True, never, library, places, exits)
         if asked and callees and "anywhere" not in joint.opened():
             raise SystemExit("ERROR: --constant together with --callee is not supported yet for a file that is loaded at any address")
         without = frozenset(address for _, address in gone.values())
@@ -423,7 +442,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
         codes = [(fn, at, len(ws)) for fn in (*order, name) for at, ws in [file.read_one(fn)]]
         given = listing.ranges_of(data, asked, places, codes)
         file.assumed, file.again = (*described, *(n for n in library if n in stubs.OWN)), True
-        found = {fn: file.function(fn, order, given, (*library, *described), never, links if places else None, True) for fn in (*order, name)}
+        found = {fn: file.function(fn, order, given, (*library, *described), never, links if places else None, True, exits) for fn in (*order, name)}
         words = {fn: tuple(ws) for fn, (_, ws) in found.items()}
         graph = linked._calls(found, words, file.entries(), file.chooser_at, without, by_register)
         # A call or a jump through a register leaves the function, as one of a named function does.
@@ -488,7 +507,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     used = frozenset(i for way in plan.paths for i in way.words) | apart
     warns = alignment.warnings(fn.rows, loose, listing.ANY_ADDRESS, used)
     told = [f"LINK: the loader writes an address into {slot:#x}: load address + {goes:#x}. The statement must name both numbers" for slot, goes in sorted(links.items())]
-    return told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving, switches, fn.pc) + vector_calls(name, sites, below) + warns, target
+    return told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving, switches, fn.pc, shifted.movable(data)) + vector_calls(name, sites, below) + warns, target
 
 
 def anywhere(text, name, pc):
@@ -657,6 +676,7 @@ def main():
     parser.add_argument("--elf", required=True, type=pathlib.Path)
     parser.add_argument("--function", required=True)
     parser.add_argument("--cut", action="append", default=[], type=int, metavar="N", help="end the paths at instruction N and start new ones there; needed once in every loop; may be repeated")
+    parser.add_argument(cut_long.OPTION, action="store_true", help=cut_long.HELP)
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
                         help="the load at instruction N may start at any address; give listing and check the same numbers")
     parser.add_argument("--callee", action="append", default=[], metavar="NAME",
@@ -668,7 +688,7 @@ def main():
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="only for the joint claim: a called function that your statement describes in place of its code (chapter 'assumed functions'); the ways end at its call, and what it does is only assumed")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
-                        help="a function that this one jumps into or calls, and at whose first instruction the statement may end, such as abort; only for the joint claim, in a program with fixed addresses. Nothing is claimed about what runs there")
+                        help="a function that this one jumps into or calls, and at whose first instruction the statement may end, such as abort; only for the joint claim. Nothing is claimed about what runs there")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
                         help="only for a file loaded at any address: a variable of the program that the function reads or changes; NAME=ADDRESS if the file has several of that name")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
@@ -697,17 +717,24 @@ def main():
         raise SystemExit("ERROR: --library is only for a file that is loaded at any address. In a program with fixed addresses give --cut N at the call")
     else:
         check.function(data, opts.function, opts.constant, opts.callee)
+    more_cuts = None
+    try:
+        words = listing.read(opts.elf, opts.function, opts.constant, opts.never, opts.variable, opts.callee, opts.exit)[2]
+    except ValueError:
+        pass        # `write` reads the same and says why, after it has looked at the options.
+    else:
+        opts.cut, more_cuts = cut_long.ask(opts.function, words, opts.cut, opts.only_my_cuts)
     try:
         lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee, opts.never, opts.constant, book=book, library=opts.library, places=opts.variable, described=opts.assumed, exits=opts.exit)
     except Gap as gap:
         raise SystemExit(f"ERROR: refused: {gap}") from None
     except ValueError as exc:
         raise SystemExit(f"ERROR: {exc}") from None
-    print("\n".join([*naming.lines(data, [opts.function, *opts.callee]), *lines]))
+    print("\n".join([*naming.lines(data, [opts.function, *opts.callee]), *lines, *([more_cuts] if more_cuts else [])]))
     print(f"wrote {target}\nprogram file sha256 {hashlib.sha256(opts.elf.read_bytes()).hexdigest()}\n"
           "These are step proofs, not a pass. What the function should do, and the proof of it, are still to be written.")
-    _, at, words, _ = listing.read(opts.elf, opts.function, opts.constant, opts.never, opts.variable, opts.callee)
-    through = any(shifted.through_register(word) for fn in (opts.function, *opts.callee) for word in listing.read(opts.elf, fn, opts.constant, opts.never, opts.variable, opts.callee)[2])
+    _, at, words, _ = listing.read(opts.elf, opts.function, opts.constant, opts.never, opts.variable, opts.callee, opts.exit)
+    through = any(shifted.through_register(word) for fn in (opts.function, *opts.callee) for word in listing.read(opts.elf, fn, opts.constant, opts.never, opts.variable, opts.callee, opts.exit)[2])
     # For a file with fixed addresses there is another way: a statement of one's own that names the code.
     through = through or shifted.movable(data) and any(stack_guard.target(at, i, word) == at for i, word in enumerate(words))
     if shifted.movable(data):
@@ -721,12 +748,15 @@ def main():
                     break
         if opts.library or opts.variable or opts.assumed or through:
             print(JOINT + (f" Its guard has the slot {place:#x}." if place is not None else ""))
+        elif opts.exit:
+            print("Linux may load this file at any address, and the statement may end at an exit. Only the joint claim (CertifiedJoint) has room for that. Give `check` the same options and --joint."
+                  + (f" Its guard has the slot {place:#x}." if place is not None else ""))
         else:
             print(stack_guard.how(place, own=own_slot is not None) if place is not None else shifted.HOW)
     rows, _ = listing.rows_of(opts.function, words)
     print(go_on(rows, opts.elf, opts.function, opts.out, opts.any_address, opts.callee, opts.never,
                 opts.library or assumed_calls(opts.elf, opts.function, opts.cut, opts.callee, opts.never),
-                [listing.tail_call(c["index"], c["names"], c["address"]) for c in listing.describe(opts.elf, opts.function, asked=opts.constant, never=opts.never, places=opts.variable, selected=opts.callee)[0]["calls"]
+                [listing.tail_call(c["index"], c["names"], c["address"]) for c in listing.describe(opts.elf, opts.function, asked=opts.constant, never=opts.never, places=opts.variable, selected=opts.callee, exits=opts.exit)[0]["calls"]
                  if c["tail"] and c["index"] in opts.cut and not set(c["names"]) & set(opts.exit)],
                 asked=opts.constant, described=opts.assumed, exits=opts.exit, places=opts.variable, needs=through or shifted.movable(data) and joint.needed(argparse.Namespace(**vars(opts), joint=False))))
 

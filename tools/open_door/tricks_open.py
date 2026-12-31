@@ -73,7 +73,7 @@ def cases(start, call):
         "given.two": (stated({"arrays": "[⟨4, .reg 0, .given, .update⟩, ⟨1, .reg 1, .given, .read⟩]", "nullable": "[]"}), r"accepted: .*length chosen by the caller \[\(update, elements of 4 bytes at x0\), \(read, elements of 1 byte at x1\)\]"),
         "given.fill": (stated({"arrays": "[⟨4, .reg 0, .given, .fill⟩]", "nullable": "[]"}), "that is neither `.read` nor `.update`"),
         # `arrays.plus` is open for an array of the header, and for nothing else. Which numbers and pointers are allowed, Lean says (`Header.sound`).
-        "plus.header": (stated({"arrays": "[⟨1, .plus (.stored (.reg 0) 0) (.reg 0) 8 4, .stored (.reg 0) 12 4, .read⟩]", "nullable": "[]"}), r"accepted: .*begins behind a pointer \[\(elements of 1 byte, .*, \(\[x0\], the 4-byte number without a sign at x0 \+ 8\)\)\]"),
+        "plus.header": (stated({"arrays": "[⟨1, .plus (.stored (.reg 0) 0) (.reg 0) 8 4, .stored (.reg 0) 12 4, .read⟩]", "nullable": "[]"}), r"accepted: .*begins behind a pointer \[\(elements of 1 byte, .*, \(\[x0\], the 4-byte number without a sign at x0 \+ 8, or 0 if x0 is NULL\)\)\]"),
         "plus.described": (stated(strlen={"entry": ".behind (.reg 1)", "calls": "[]", "says": ".described { answer := .void, allowed := fun _ _ => True, arrays := [⟨1, .plus (.reg 0) (.reg 0) 8 4, .fixed 4, .read⟩] }"}, models="fun _ => ((fun _ _ _ => True), ())"),
                            r"`\.plus` as the place of an array in `arrays` in the description of .*: only an array of the statement's own header"),
         "given.structs": (stated({"structs": f"[{ROWS.replace('(.fixed 2)', '.given')}]"}), r"`\.given` as the number of structs in `structs` in the header of \S+ is not opened yet"),

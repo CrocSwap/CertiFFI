@@ -16,6 +16,7 @@ from . import check, joint, paths, tricks_common
 from .tricks_joint import record
 
 HEAD = """import CertiFFI.Card.Entry.CallSafety.JointHanded
+import CertiFFI.Card.Entry.CallSafety.JointHandedFrom
 import OpenDoor.copy_text
 noncomputable section
 namespace OpenDoor.trials
@@ -186,8 +187,16 @@ def cases(functions):
         },
         ("strlen", "", "memcpy", "exit"): {
             "own_and_exit": (stated(second=own(), header=told | leaves, **with_own), r"^accepted: .*exits \[\(quit, \[\]\)\].*, own allocator "),
-            "moves_and_exit": (stated(second=moves(), header=leaves, **with_own), r"malloc moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),
-            "moves_and_exit_listed": (stated(second=moves(), header=told | leaves, **with_own), r"malloc moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),
+            "moves_and_exit": (stated(second=moves(), header=leaves, **with_own), r"malloc hands out new blocks, and the header names exits\. Then `listed` in the header of \S+ must name it, too: number 1\. "),
+            "moves_and_exit_listed": (stated(second=moves(), header=told | leaves, **with_own), rf"^accepted: .*exits \[\(quit, \[\]\)\].*, own allocator \[{own_moves('malloc')}\]"),
+            "moves_handed_and_exit": (stated(second=moves(), header=told | leaves, handed=handed, **with_own), r"^accepted: .*exits \[\(quit, \[\]\)\].*, handed \[\(x0, 0\)\], taken by \(some \(malloc, 0\)\)"),
+            "moves_handed_and_exit_not_listed": (stated(second=moves(), header=leaves, handed=handed, **with_own), r"malloc hands out new blocks, and the header names exits\. Then `listed` in the header of \S+ must name it, too: number 1\. "),
+            "moves_handed_from_and_exit": (stated(second=moves(), header=told | leaves, handed=" (handed := handedFrom header_NAME [.at_ (.reg 0) 0])", **with_own), r"with `handedFrom` or `handedUnless`, and the header names exits\. Beside an exit this check supports only `handedAt`"),
+            "own_handed_and_exit": (stated(second=own(), header=told | leaves, handed=handed, **with_own), r"`handed` in \S+ names blocks that the caller hands over, and the header names exits\. This check doesn't support both together yet"),
+        },
+        ("", "", "memcpy", "exit"): {
+            "moves_takes_and_exit": (stated(first=taker, second=moves(), header=told | leaves, models=any_), rf"^accepted: .*exits \[\(quit, \[\]\)\].*, own allocator \[{own_moves('malloc')}\], .*taken by \(some \(strlen, 0\)\)"),
+            "moves_takes_handed_and_exit": (stated(first=taker, second=moves(), header=told | leaves, models=any_, handed=handed), r"`handed` in \S+ names blocks that the caller hands over, and the header names exits\. This check doesn't support both together yet"),
         },
         ("", "", "memcpy"): {
             "own_with_a_taker": (stated(first={"says": f".described {described}", "outside": ".system (.takes 0)"}, second=own(), models=any_), own_new("0", "64", 16, "false", r", taken by \(some \(strlen, 0\)\)$")),

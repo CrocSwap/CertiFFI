@@ -16,6 +16,7 @@ from unittest import mock
 
 from . import check, index, listing, paths, tricks_registers
 from .test_open_door import ADD, PC, RET, program
+from .test_shifted import TEXT, multi_program
 from walk_gen.encodings import PROTECTION, decode
 from walk_gen.kernel_encodings import ALL_ENCODINGS as ENCODINGS
 from walk_gen.safety import loop_memory
@@ -960,6 +961,23 @@ def laid(functions, aliases=None):
     return bytes(data)
 
 
+def without_length(data, name):
+    """The same file with the size 0 for the function `name`, in every table of symbols."""
+    data = bytearray(data)
+    start, = struct.unpack_from("<Q", data, 40)
+    size, count = struct.unpack_from("<HH", data, 58)
+    heads = [struct.unpack_from("<IIQQQQIIQQ", data, start + i * size) for i in range(count)]
+    changed = 0
+    for head in heads:
+        for at in range(head[4], head[4] + head[5], 24) if head[1] in (2, 11) else ():
+            text = heads[head[6]][4] + struct.unpack_from("<I", data, at)[0]
+            if data[text:data.index(b"\0", text)] == name.encode():
+                struct.pack_into("<Q", data, at + 16, 0)
+                changed += 1
+    assert changed
+    return bytes(data)
+
+
 def listing_line(elf):
     """The lines of check on the end of `f`."""
     return "\n".join(check.end_lines(check.reports(elf), "f", []))
@@ -989,6 +1007,29 @@ class CallTests(unittest.TestCase):
         self.assertIn("add --callee h", self.refused(elf, "f", ["g"]))
         self.assertIn("add --callee g", self.refused(elf, "f", ["h"]))
         self.assertIn("--callee x: f does not reach it", self.refused(elf, "f", ["g", "h", "x"]))
+
+    def test_a_function_without_a_length(self):
+        """The same words for a file with fixed addresses and for one that Linux can load anywhere, for the function itself and for one that it calls."""
+        fixed = laid({"g": (ADD, RET), "f": (ADD, ("bl", "g"), RET)})
+        anywhere = multi_program([("g", TEXT, (ADD, RET), 0x12, 1), ("f", TEXT + 16, (ADD, bl(5, 0), RET), 0x12, 1)])
+        for data in (fixed, anywhere):
+            path = self.dir / "p.elf"
+            path.write_bytes(data)
+            self.assertEqual(paths.reached(path, "f", ["g"])[0], ["g"])
+            self.assertEqual(len(check.function(data, "f", callees=["g"])[1]), 3)
+            for name in "fg":
+                with self.subTest(anywhere=data is anywhere, without=name):
+                    broken = without_length(data, name)
+                    path.write_bytes(broken)
+                    words = (f"the program file gives no length for {name} (its size is 0), so `check` can't tell which instructions belong to it. "
+                             f"In a file of your own in assembly, write `.size {name}, .-{name}` behind the function and build it again")
+                    with self.assertRaises(SystemExit) as stop:
+                        check.function(broken, name)
+                    self.assertEqual(str(stop.exception), f"ERROR: {words}")
+                    with self.assertRaises(ValueError) as stop:
+                        listing.read(path, name)
+                    self.assertEqual(str(stop.exception), words)
+                    self.assertEqual(self.refused(path, "f", ["g"]), f"ERROR: {name}: {words}")
 
     def test_recursion_is_refused(self):
         elf = self.elf({"g": (("bl", "f"), RET), "f": (("bl", "g"), RET)})

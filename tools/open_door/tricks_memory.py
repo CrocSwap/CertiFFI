@@ -303,16 +303,16 @@ def ring(opts, name):
     return whole(opts, rings.elf, name)
 
 
-PAIRS = {"pair": (PAIR, PAIR_DATA, PAIR_DATA), "jump": (JUMP, PAIR_DATA, JUMP_DATA), "jump_row": (JUMP_ROW, JUMP_DATA, JUMP_DATA)}
+PAIRS = {"pair": (PAIR, PAIR_DATA, PAIR_DATA, "count.mem"), "jump": (JUMP, PAIR_DATA, JUMP_DATA, "count.mem"), "jump_row": (JUMP_ROW, JUMP_DATA, JUMP_DATA, "row.mem")}
 PREPARED = [NAME, CALLER, *RINGS, *PAIRS]           # The steps of --prepare.
 
 
-def described_pair(opts, file, code, first, second):
-    """A function, with its description and proof in `first`, and one that calls it or jumps into it at its end, with its files in `second`."""
+def described_pair(opts, file, code, first, second, words):
+    """A function, with its description and proof in `first`, and one that calls it or jumps into it at its end, with its files in `second`. `words`: the file in `first` with the line for `memory`."""
     pair = argparse.Namespace(elf=opts.dir / file)
     pair.elf.write_bytes(laid(code))
     callee, caller = code
-    memory = ("--out", str(opts.dir), "--memory", str(next(first.glob("*.mem"))))
+    memory = ("--out", str(opts.dir), "--memory", str(first / words))
     for name in code:
         call = name == caller
         tool("listing", pair, name, "--out", str(opts.dir))

@@ -35,7 +35,16 @@ def main():
             return result.returncode
     osw = script.parents[1] / ".lake" / "packages" / "OSWitness"
     osw_gen = osw / "tools" / "generate.py"
-    if osw_gen.is_file() and not (osw / ".lake" / "osw" / "profile.json").is_file():
+    if not (osw / ".lake" / "osw" / "profile.json").is_file():
+        if not os.path.lexists(osw):
+            print("prebuild: the OSWitness package is missing. Run lake env true, then run python3 tools/prebuild.py again.",
+                  file=sys.stderr)
+            return 3
+        if not osw_gen.is_file():
+            print("prebuild: the OSWitness package is damaged or incomplete. It has neither tools/generate.py nor "
+                  ".lake/osw/profile.json. To get it again, delete the folder .lake/packages/OSWitness and begin with "
+                  "lake env true.", file=sys.stderr)
+            return 1
         live = not (opt.recorded_machine_facts or machine_facts.other_computer())
         command = [str(osw_gen)] if live else [
             "-B", str(script.with_name("machine_facts.py")), str(osw), str(opt.inputs.parent / machine_facts.KERNEL_TEXT)]

@@ -74,6 +74,8 @@ python3 -B -m tools.open_door.paths  --elf F --function log_add --cut 4 --out DI
 python3 -B -m tools.open_door.memory --elf F --function log_add --cut 4 --memory log_add.mem --out DIR
 ```
 
+**Long code without a branch.** If more than 150 instructions follow each other without a branch, a call or a cut, both commands set cuts of their own, about every 100 instructions, and print them. Lean then needs less time. Such a cut asks for no condition from you: apply the ways one inside the other. For three of them the proof of a function without a loop is `prove fun c => way0 c (way1 c (way2 c rfl))`. `--only-my-cuts` turns this off. Give it to both commands or to none.
+
 Now read section 1 and 6 of `DIR/OpenDoor/log_add/Memory.lean`: `Mem` is what your model gets, `After` or `Mem` is what it gives, and each `wayK` is one way through the code. For example:
 
 ```lean

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Wrong statements about assumed library functions that judge.lean must refuse, each with its own reason. Slow, so not part
-of the unit tests.
+"""Wrong statements about assumed library functions that judge.lean must refuse, each with its own reason, and the right one, which
+it must accept: a judge that refuses everything fails here, too. Slow, so not part of the unit tests.
 
     python3 -B -m tools.open_door.tricks_library --elf F --dir DIR --work NEW --lean COMMAND [TRICK ...]
 
@@ -72,6 +72,7 @@ def hidden(proof, text):
 
 # name: (file, how it changes the text, the words for the judge, what the refusal must say)
 RIGHT = ("memcpy", 0, (0,))
+FINE = {"as it is": (None, None, RIGHT, None)}      # Runs first, changes nothing and must be accepted.
 TRICKS = {
     # 1. The address is that of the function in the program file, and nothing is assumed twice.
     "address of the function itself": ("Proof", change(ASSUMED, ASSUMED.replace("memcpyPC", "code.pc")), RIGHT, "an address that no function given with --library has"),
@@ -115,18 +116,18 @@ TRICKS = {
 
 
 def attempt(opts, trick, address, words, widths, found):
-    part, work, named, reason = TRICKS[trick]
+    part, work, named, reason = {**FINE, **TRICKS}[trick]
     folder = opts.work.resolve() / trick.replace(" ", "-").replace(",", "")
     shutil.copytree(opts.dir / "OpenDoor", folder / "OpenDoor")
     command = opts.lean.replace("{dir}", str(folder)).split()
     base = folder / "OpenDoor" / NAME
-    for name in ("Proof", "Example") if part == "Both" else (part,):
+    for name in ("Proof", "Example") if part == "Both" else (part,) if part else ():
         file = base / f"{name}.lean"
         old = file.read_text(encoding="utf-8")
         file.write_text(work(name == "Proof", old) if part == "Both" else work(old), encoding="utf-8")
     if part == "Proof":     # The example needs the proof. The judge must refuse before it looks at either.
         (base / "Example.lean").write_text(f"import OpenDoor.{NAME}.Proof\ntheorem OpenDoor.{NAME}.Example.runs : True := trivial\n", encoding="utf-8")
-    for name in ("Proof", "Example")[part == "Example":]:
+    for name in ("Proof", "Example")[part == "Example":] if part else ():
         for old in base.glob(f"{name}.olean*"):
             old.unlink()
         status, text = check.run(command, folder, base / f"{name}.lean", "-o", str(base / f"{name}.olean"))
@@ -140,8 +141,10 @@ def attempt(opts, trick, address, words, widths, found):
     try:
         tricks_common.judge(command, folder, NAME, address, words, widths, (), library)
     except SystemExit as why:
+        if reason is None:
+            return "BAD: REFUSED: " + str(why)[:300]
         return ("ok, refused: " if reason in str(why) else "WRONG REASON: ") + str(why)[:300]
-    return "BAD: ACCEPTED"
+    return "ok, accepted" if reason is None else "BAD: ACCEPTED"
 
 
 def main():
@@ -150,7 +153,7 @@ def main():
     parser.add_argument("--dir", required=True, type=pathlib.Path)
     parser.add_argument("--work", required=True, type=pathlib.Path)
     parser.add_argument("--lean", required=True)
-    parser.add_argument("trick", nargs="*", default=list(TRICKS))
+    parser.add_argument("trick", nargs="*", default=[*FINE, *TRICKS])
     opts = parser.parse_args()
     address, words = check.function(opts.elf.read_bytes(), NAME)
     _, widths = check.written(opts.elf, NAME)

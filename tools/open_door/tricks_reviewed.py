@@ -24,6 +24,7 @@ import CertiFFI.Card.Entry.CallSafety.LibraryDescribedLock
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedPrint
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedErase
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedCopy
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribedFormat
 import OpenDoor.w
 noncomputable section
 namespace OpenDoor.trials
@@ -49,6 +50,7 @@ LOCK, UNLOCK = LIB + "mutexLock", LIB + "mutexUnlock"
 PRINT, PUT = LIB + "fprintfChk", LIB + "fputc"
 ERASE = LIB + "explicitBzeroChk"
 COPY = LIB + "memcpyChk"
+LINE = LIB + "vsnprintfChk"
 ANY = "(fun _ _ _ => True)"
 SYSTEM, ERRNO = {"outside": ".system .none"}, {"errno": "true"}         # `errno`: of the header, for a description that tells the value.
 
@@ -172,6 +174,18 @@ def cases():
         "print_and_more": ("__fprintf_chk", one(f"fun _ => ((fun c m out => {PRINT}Model lineFormat c m out ∧ out.result = 2#32), ())", "Unit", f"({PRINT}Says lineFormat)", SYSTEM), False, False),
         "print_quiet": ("__fprintf_chk", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Unit", f"({PRINT}Says lineFormat)"), False, False),
         "print_other_name": ("fprintf", one(f"fun _ => ({PRINT}Model lineFormat, ())", "Unit", f"({PRINT}Says lineFormat)", SYSTEM), False, False),
+        # The one that prints into memory, with a `va_list`: a number of saved registers and one format, the same in the description and in the model. Two different numbers can't be written: Lean refuses the model by its type.
+        **{f"line_{name}": ("__vsnprintf_chk", one(f"fun _ => ({LINE}Model {again} {form(other)}, ())", "Unit", f"({LINE}Says {saved} {form(text)})", SYSTEM), right, False) for name, saved, text, again, other, right in
+           (("three_saved", 3, "%s: %u", 3, "%s: %u", True), ("none_saved", 0, "%s: %u", 0, "%s: %u", True), ("more_saved_than_arguments", 8, "%d", 8, "%d", True), ("many_arguments", 3, "%s%s%s%s%s%s%s%s", 3, "%s%s%s%s%s%s%s%s", True), ("no_argument", 5, "", 5, "", True),
+            ("two_formats", 3, "%s: %u", 3, "%s: %d", False), ("number_as_a_sum", "(2 + 1)", "%s: %u", "(2 + 1)", "%s: %u", True),
+            ("nine_saved", 9, "%s: %u", 9, "%s: %u", "More than 8 are never saved"), ("writes_memory", 3, "%s%n", 3, "%s%n", "doesn't know the format"), ("star", 3, "%*d", 3, "%*d", "doesn't know the format"), ("long", 3, "%lu", 3, "%lu", "doesn't know the format"))},
+        "line_beside_a_choice": ("__vsnprintf_chk", one(f"fun _ => ({LINE}Model 3 lineFormat, ())", "Nat", f"({LINE}Says 3 lineFormat)", SYSTEM), True, False),
+        "line_never_fails": ("__vsnprintf_chk", one(f"fun _ => ((fun c m out => {LINE}Model 3 lineFormat c m out ∧ ¬ (show BitVec 32 from out.result).toInt < 0), ())", "Unit", f"({LINE}Says 3 lineFormat)", SYSTEM), False, False),
+        "line_owes_nothing_about_the_room": ("__vsnprintf_chk", one(f"fun _ => ({LINE}Model 3 lineFormat, ())", "Unit", f"{{ {LINE}Says 3 lineFormat with allowed := fun _ m => m.arrays.2.1 = lineFormat ++ [0#8] }}", SYSTEM), False, False),
+        "line_quiet": ("__vsnprintf_chk", one(f"fun _ => ({LINE}Model 3 lineFormat, ())", "Unit", f"({LINE}Says 3 lineFormat)"), False, False),
+        "line_other_name": ("vsnprintf", one(f"fun _ => ({LINE}Model 3 lineFormat, ())", "Unit", f"({LINE}Says 3 lineFormat)", SYSTEM), False, False),
+        "line_as_print": ("__fprintf_chk", one(f"fun _ => ({LINE}Model 3 lineFormat, ())", "Unit", f"({LINE}Says 3 lineFormat)", SYSTEM), False, False),
+        "line_two_entries": several("__vsnprintf_chk*2", [f"({LINE}Says 3 {form('%s')})", f"({LINE}Says 2 {form('%u')})"], [f"{LINE}Model 3 {form('%s')}", f"{LINE}Model 2 {form('%u')}"], (f"reviewed [{at('__vsnprintf_chk', 0)}, {at('__vsnprintf_chk', 1)}]", "format [[37, 115], [37, 117]]", "saved registers [3, 2]")),
         "fputc": ("fputc", one(f"fun _ => ({PUT}Model, ())", "Unit", f"{PUT}Says", SYSTEM), True, False),
         "fputc_quiet": ("fputc", one(f"fun _ => ({PUT}Model, ())", "Unit", f"{PUT}Says"), False, False),
         "fputc_answers_c": ("fputc", one("fun _ => ((fun c _ out => out.result = (c.x 0).setWidth 32), ())", "Unit", f"{PUT}Says", SYSTEM), False, False),

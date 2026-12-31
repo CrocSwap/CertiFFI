@@ -80,15 +80,15 @@ def in_memory(data, sections, segments, name, at, stub):
     loader.check(data, name, at, words)
 
 
-def read(path, name, asked=(), never=(), places=(), selected=()):
-    """The digest of the file, the address of the function, its words, and the names at other addresses. `never`: see shifted.alone. `places`: variables, by name. `selected`: the called functions that the caller names."""
+def read(path, name, asked=(), never=(), places=(), selected=(), exits=()):
+    """The digest of the file, the address of the function, its words, and the names at other addresses. `never`, `exits`: see shifted.alone. `places`: variables, by name. `selected`: the called functions that the caller names."""
     linked._ident(name)
     data = Path(path).read_bytes()
     if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
         file, at, words = shifted.raw_function(data, name)
         given = ranges_of(data, asked, places, [(name, at, len(words))])
         calls = [n for n in selected if n != name] if any(isinstance(n, naming.Span) for n in selected) else None      # A range has no name in the file, so the reader has to be told of it.
-        at, words = file.function(name, calls, given, None, never, {} if places else None)
+        at, words = file.function(name, calls, given, None, never, {} if places else None, exits=exits)
         return sha256(data).hexdigest(), at, words, file.entries() | stubs.names(file, at, words) | stack_guard.names(file, at, words)
     sections, segments = tables(data)
     names = {}
@@ -99,6 +99,8 @@ def read(path, name, asked=(), never=(), places=(), selected=()):
             raise
         naming.choose(data, name)                       # It says why, if our own reader finds no such function either.
         raise naming.Differ(name) from None
+    if name in found and not found[name][1]:
+        raise ValueError(naming.no_length(name))
     if isinstance(name, naming.Named):
         naming.agree(data, name, *((found[name][0], found[name][1] // 4) if name in found else (None, 0)))
     if name not in found:
@@ -632,9 +634,9 @@ def effects(row):
     return found
 
 
-def describe(path, name, loose=(), asked=(), never=(), places=(), selected=()):
+def describe(path, name, loose=(), asked=(), never=(), places=(), selected=(), exits=()):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
-    digest, pc, words, names = read(path, name, asked, never, places, selected)
+    digest, pc, words, names = read(path, name, asked, never, places, selected, exits)
     rows, gaps = rows_of(name, words)
     loose = any_address(rows, loose)
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
@@ -741,7 +743,7 @@ def main(argv=None):
         if callees or args.exit:
             from . import paths
             paths.reached(args.elf, args.function, callees, args.never, asked=args.constant, book=book, places=args.variable, library=None, outside={}, allow_never=shifted.movable(data), exits=args.exit)
-        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, callees)
+        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, callees, args.exit)
         chosen = naming.lines(data, [args.function, *callees])
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -766,7 +768,7 @@ def main(argv=None):
         fits = "possible if" if form["must_check"] else form["fits"]
         print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
-    _, at, words, _ = read(args.elf, args.function, args.constant, args.never, args.variable, callees)
+    _, at, words, _ = read(args.elf, args.function, args.constant, args.never, args.variable, callees, args.exit)
     rows, _ = rows_of(args.function, words)
     for line in alignment.warnings(rows, any_address(rows, args.any_address), ANY_ADDRESS):
         print(line)

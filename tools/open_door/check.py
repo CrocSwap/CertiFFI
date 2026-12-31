@@ -210,6 +210,8 @@ def function(data, name, asked=(), callees=()):
     if len(found) != 1:
         raise SystemExit(f"ERROR: the program file has {len(found) or 'no'} function{'s' if len(found) > 1 else ''} named {name}")
     section, value, length = found.pop()
+    if not length:
+        raise SystemExit(f"ERROR: {naming.no_length(name)}")
     head = heads[section]
     if head[1] != 1 or not head[2] & 4 or length % 4 or not head[3] <= value <= value + length <= head[3] + head[5]:
         raise SystemExit(f"ERROR: {name} does not lie in one code section")
@@ -1079,7 +1081,7 @@ def own_assumptions(elf, name, found, gone, never, registers):
 
 
 def written(elf, name, loose=(), asked=(), **more):
-    """What listing.py writes for this function, and the alignment of each access in it. `more`: never and places, see listing.describe."""
+    """What listing.py writes for this function, and the alignment of each access in it. `more`: never, places and exits, see listing.describe."""
     try:
         _, text = listing.describe(elf, name, loose, asked, **more)
     except ValueError as exc:
@@ -1422,7 +1424,7 @@ def main():
     parser.add_argument("--library", action="append", default=[], metavar="NAME",
                         help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
-                        help="a function that the code jumps into or calls, and at whose first instruction the statement may end (`exits` in the header), in the order of the statement; only with --joint, in a program with fixed addresses")
+                        help="a function that the code jumps into or calls, and at whose first instruction the statement may end (`exits` in the header), in the order of the statement; only with --joint")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a table or text of the program file that the statement names, in its order; NAME=ADDRESS:BYTES without a symbol")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",

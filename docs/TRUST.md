@@ -39,11 +39,15 @@ check your own if you use another one. The list may not be complete. If you miss
 - **Virtual machines that ran before.** They can leave hidden settings of the processor changed. We know one that
   counts: a flag of the debug channel, which must not differ between the start of a call and the end of an interruption.
   So it counts for runs that Linux interrupts or pauses. We have not checked every other setting that they can change.
-- **A known defect in our Arm model.** It assumes more order between memory accesses than Arm guarantees. It is not
-  repaired yet. This matters most for theorems about several threads, and none of our three results and no pass uses
-  those. For a single thread it matters if Linux, a device or another process uses the same memory at the same time, or
-  if this memory, or memory close beside it, is also mapped in another way, for example uncached. We assume that
-  neither happens.
+- **A known defect in our Arm model.** In some places it assumes more order between memory accesses than Arm
+  guarantees. Model v12 has repaired this for most atomic instructions. Still wrong are, among others,
+  compare-and-swap instructions, when they fail, and vector loads of the SVE kind. A program that contains one of them
+  counts as affected; IsaWitness has [the
+  list](https://github.com/CrocSwap/IsaWitness/blob/main/docs/TRUST-BASE.md#known-defect-more-ordering-than-arm-guarantees).
+  This matters most for theorems about several threads, and none of our three results and no pass uses those. For a
+  single thread it matters if Linux, a device or another process uses the same memory at the same time, or if this
+  memory, or memory close beside it, is also mapped in another way, for example uncached. We assume that neither
+  happens.
 - **Rules of Arm that our model leaves out.** Our Arm model does not contain every rule of Arm's manual. So we assume
   three more things that no theorem asks for: about the type and the attributes of the memory, about code that a program
   loaded itself, and about Linux's page tables and system registers. They stand in the

@@ -581,7 +581,7 @@ def isawitness_not_compiled(root, stdout, stderr=""):
         return None
     return (f"{NOT_RUN}this check needs all of IsaWitness compiled. Nothing is wrong with your build: lake build compiles only what "
             f"CertiFFI uses, and {len(missing)} of the {count} files are left. To run it: lake build @IsaWitness && python3 tools/gates.py "
-            "(the build took about 5 minutes with 32 cores; 3 GB of disk)")
+            "(the build took 5 to 6 minutes with 32 cores; 3 GB of disk)")
 
 
 def semantic(root, mods):
@@ -2395,21 +2395,21 @@ def elf_constants(path):
     def add(v, what):
         if v >= CONST_MIN:
             V.setdefault(v, what)
-    readelf = os.environ.get("READELF") or shutil.which("readelf") or shutil.which("greadelf") or shutil.which("aarch64-linux-gnu-readelf") or "readelf"
+    readelf = program("readelf") or "readelf"
     out = subprocess.run([readelf, "-sW", path], capture_output=True, text=True, check=True).stdout
     for l in out.splitlines():
         c = l.split()
         if len(c) >= 8 and c[0].endswith(":") and re.fullmatch(r"[0-9a-f]+", c[1]) \
                 and not ELF_MAPPING_SYM.match(c[7]):
             add(int(c[1], 16), "symbol " + c[7])
-    out = subprocess.run(["readelf", "-lW", path], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([readelf, "-lW", path], capture_output=True, text=True, check=True).stdout
     for l in out.splitlines():
         c = l.split()
         if c and c[0] in ("LOAD", "GNU_RELRO", "TLS", "DYNAMIC") and len(c) >= 6:
             va, filesz, memsz = int(c[2], 16), int(c[4], 16), int(c[5], 16)
             add(va, f"{c[0]} start"); add(va + memsz, f"{c[0]} end"); add(memsz, f"{c[0]} memsz")
             add(filesz, f"{c[0]} filesz"); add(va + filesz, f"{c[0]} file end")
-    out = subprocess.run(["readelf", "-SW", path], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([readelf, "-SW", path], capture_output=True, text=True, check=True).stdout
     for l in out.splitlines():
         m = re.match(r"\s*\[\s*\d+\]\s+(\S+)\s+\S+\s+([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)", l)
         if m:
@@ -2423,7 +2423,7 @@ def elf_span(path):
     """[lowest PT_LOAD vaddr (the image base), highest vaddr + memsz) of an ELF."""
     import subprocess
     lo, hi = None, None
-    out = subprocess.run(["readelf", "-lW", path], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([program("readelf") or "readelf", "-lW", path], capture_output=True, text=True, check=True).stdout
     for l in out.splitlines():
         c = l.split()
         if c and c[0] == "LOAD" and len(c) >= 6:
@@ -3743,7 +3743,7 @@ def c_release(root, mods):
     except (OSError, ValueError, KeyError) as e:
         return [f"lake-manifest.json unreadable: {e}"]
     lake = open(os.path.join(root, "lakefile.toml"), encoding="utf-8").read()
-    seen = set()
+    seen, missing, away = set(), lacking(root), set()
     for n, l in enumerate(lines[1:], 2):
         r = l.split("\t")
         if len(r) != 3:
@@ -3769,6 +3769,9 @@ def c_release(root, mods):
         if m != [rev]:
             v.append(f"{pkg}: lakefile.toml [[require]] rev {m} is not the {tag} rev {rev[:11]}")
         url = p.get("url") or ""
+        if pkg in missing and not os.path.isabs(url):       # The pins above are compared all the same.
+            away.add(pkg)
+            continue
         tag_repo = url if os.path.isabs(url) else os.path.join(root, ".lake", "packages", pkg)
         try:
             has_tag = deployment(root)["tagged"](tag_repo, tag)
@@ -3804,7 +3807,12 @@ def c_release(root, mods):
             v.append(f"{pkg}: tag {tag} is not qualified (its message says {q}; want exactly one PASS line each)")
             continue
         info.append(f"INFO {pkg} pinned to release {tag} = {rev[:11]}")
-    deployment(root)["verify"](root)
+    if "OSWitness" in missing:
+        away.add("OSWitness")
+    else:
+        deployment(root)["verify"](root)
+    if away:
+        v.append(NOT_RUN + "this check needs " + ". It also needs ".join(missing[p] for p in DEPS if p in away))
     if "IsaWitness" not in seen:
         v.append("tools/release.tsv has no IsaWitness row (once the file exists, IsaWitness must pin a release)")
     return info + v
@@ -4350,23 +4358,61 @@ RELEASE_GATES = [("C-imgbind", c_imgbind), ("C-wkind", c_wkind), ("C-fidelity", 
                  ("C-bridge", c_bridge)]
 
 
+def needs(no_semantic):
+    """What each land check can't judge without. Tried on 30 December 2026 by leaving out one thing at a time.
+    Lake itself needs git to look at the packages. Without Lean's part, four checks still read the owners' records.
+    C-release compares the pins without any package, and says itself which package it needs for the rest."""
+    lean = () if no_semantic else ("git", "lake", "inputs", *DEPS)
+    records = ("inputs",) if no_semantic else lean
+    replay = ("git", "objdump", "clang", "inputs")
+    return {
+        "G-dep": ("git", *DEPS), "C-layer": (), "C-importall": DEPS,
+        "C-card": lean, "C-below": lean or ("git",), "C-generic": records, "C-thin": lean,
+        "C-split": lean, "C-claim": lean or ("git", "inputs", *DEPS), "C-fixture": lean, "G-exec": lean,
+        "C-time": (), "G-ledger": records, "G-lock": ("git",),
+        "C-srcpin": (), "C-flow": ("objdump", "inputs"), "C-gen": ("inputs",), "C-const": ("readelf", *replay),
+        "C-regress": records, "C-regen": replay, "C-constraint": ("git", "inputs", *DEPS),
+        "C-evidence": ("git", "objdump", "readelf", "inputs", *DEPS), "C-release": ("git",),
+        "C-level": ("git", "inputs", *DEPS), "C-ctkernel": ("objdump", "readelf", "clang"), "C-tactic": ("git",),
+        "C-tests": ("git",),
+    }
+
+
+def program(name):
+    """Use the same binutils names here and in the ELF checks. A broken installation still gets tried."""
+    names = (name,)
+    if name in ("objdump", "readelf"):
+        if os.environ.get(name.upper()):
+            return os.environ[name.upper()]
+        names = (name, "g" + name, "aarch64-linux-gnu-" + name, "llvm-" + name)
+    for n in names:
+        if path := shutil.which(n):
+            return path
+    if name == "lake" and os.path.lexists(os.path.expanduser("~/.elan/bin/lake")):
+        return os.path.expanduser("~/.elan/bin/lake")
+    # shutil.which skips broken links and files without execute permission.
+    return next((n for n in names for d in os.get_exec_path() if os.path.lexists(os.path.join(d, n))), None)
+
+
 def lacking(root):
-    """What the checks need and this computer lacks: programs, downloads, packages. Only words for the reader: a check that
-    needs one of these still says FAILED, often in the words of the program that did not find it."""
-    there = lambda *names: any(shutil.which(n) for n in names)
-    names = lambda n: (n, "g" + n, "aarch64-linux-gnu-" + n, "llvm-" + n)
-    home = os.path.expanduser("~/.elan/bin/lake")
+    """What is absent altogether and how to get it. Let the checks judge damaged files and packages, and a package that
+    lake-manifest.json does not name: no command brings that one, the repository has forgotten it."""
+    try:
+        with open(os.path.join(root, "lake-manifest.json"), encoding="utf-8") as f:
+            named = {p["name"] for p in json.load(f)["packages"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        named = set()
     inputs = os.environ.get("CF_REGEN_INPUTS") or os.path.join(
         os.path.expanduser(os.environ.get("CF_INPUTS_DIR", "~/.cache/certiffi-inputs")), "inputs.local")
-    rows = [("the program git", there("git"), "sudo apt-get install git"),
-            *((f"the program {n}", there(*names(n)) or os.environ.get(n.upper()), "sudo apt-get install binutils")
-              for n in ("objdump", "readelf")),
-            ("the program lake", there("lake") or os.path.exists(home), "install elan, see docs/BUILDING.md"),
-            ("the downloaded files", os.path.exists(inputs), "python3 tools/fetch-inputs.py"),
-            *((f"the package {p}", os.path.isdir(os.path.join(root, ".lake", "packages", p)), "lake env true")
-              for p in ("IsaWitness", "OSWitness"))]
-    return [f"MISSING {what}. Checks that need it say FAILED, though nothing may be wrong with the proofs. To get it: {how}"
-            for what, found, how in rows if not found]
+    rows = [(n, f"the program {n}", program(n), how) for n, how in
+            (("git", "Run sudo apt-get install git"), ("objdump", "Run sudo apt-get install binutils"),
+             ("readelf", "Run sudo apt-get install binutils"), ("lake", "Install elan as docs/BUILDING.md says"))]
+    rows.append(("clang", "the program clang", os.environ.get("CT_KERNEL_CLANG") or program("clang") or program("lake"),
+                 "Install elan as docs/BUILDING.md says, Lean brings it"))
+    rows.append(("inputs", "the downloaded files", os.path.lexists(inputs), "Run python3 tools/fetch-inputs.py"))
+    rows.extend((p, f"the package {p}", os.path.lexists(os.path.join(root, ".lake", "packages", p)), "Run lake env true")
+                for p in DEPS if p in named)
+    return {key: f"{what}. {how}" for key, what, found, how in rows if not found}
 
 
 ONLY_LEAN = ("C-split", "C-fixture", "G-exec", "G-ledger")      # with --no-semantic these judge nothing at all
@@ -4390,7 +4436,6 @@ def last_line(count, missing=0, whole=True):
     text += "." + (f" {part} of the OK ran only in part." if part else "")
     if failed:
         text += " See FAILED and NOT RUN above." if waits else " See FAILED above."
-        text += " Something these checks need is missing: see MISSING at the top." if missing else ""
     elif waits:
         more, only = waits - count["elsewhere"], ELSEWHERE + (": elsewhere this is the best result." if whole else ".")
         text += " Nothing was found wrong in what ran. " + (
@@ -4398,6 +4443,8 @@ def last_line(count, missing=0, whole=True):
             f"What the other {waits} look for is not checked. To run {more} of them, see above." if more < waits else
             f"What the other {waits} look for is not checked; see above what they need." if waits > 1 else
             "What the other one looks for is not checked; see above what it needs.")
+    if missing:
+        text += " See MISSING at the top for how to run the affected checks."
     return text
 
 
@@ -4440,7 +4487,9 @@ def main():
         write_vocab(root, mods)
         return
     count, first, missing = collections.Counter(), {}, lacking(root)
-    print("".join(x + "\n" for x in missing), end="")
+    required = {} if a.release else needs(a.no_semantic)
+    for key in missing:
+        print("MISSING " + missing[key])
     if not mods:
         print(f"no {LIB} sources under {root}"); count["FAILED"] += 1
     for name, fn in gates:
@@ -4448,9 +4497,17 @@ def main():
             continue
         t = time.perf_counter()
         try:
-            v = fn(root, mods)
+            absent = [missing[k] for k in required.get(name, ()) if k in missing]
+            if absent:
+                v = [NOT_RUN + "this check needs " + ". It also needs ".join(absent)]
+            else:
+                v = fn(root, mods)
         except Exception as e:             # fail-closed
-            v = [f"check crashed: {type(e).__name__}: {e}"]
+            if isinstance(e, ValueError) and str(e).startswith("wrong digest "):
+                v = [f"{e}: this file is not the one we recorded. This check says nothing about the proofs. If it belongs to the "
+                     "repository, git status shows whether you changed it; if it was downloaded, run python3 tools/fetch-inputs.py"]
+            else:
+                v = [f"check crashed: {type(e).__name__}: {e}"]
         info = [x for x in v if x.startswith("INFO ")]
         v = [x for x in v if not x.startswith("INFO ")]
         word, part = verdict(info, v)
@@ -4458,6 +4515,7 @@ def main():
             word, part, info = "LEFT OUT", False, ["INFO --no-semantic leaves this check out; it needs the compiled library"]
         count[word] += 1
         count["part"] += part
+        count["missing"] += any(x.startswith(NOT_RUN) and how in x for x in v for how in missing.values())
         count["elsewhere"] += word == "NOT RUN" and all(ELSEWHERE in x for x in v)
         print(f"{name}: {word}{f', {len(v)} finding' + 's' * (len(v) > 1) + ',' if word == 'FAILED' else ''} {time.perf_counter() - t:.4f} s"
               + (", but it ran only in part" if part else ""))
@@ -4467,7 +4525,7 @@ def main():
             print("  " + (x if first.setdefault(x, name) == name or not x.startswith(NOT_RUN) else
                           f"{NOT_RUN}for the same reason as {first[x]}"))
     print(f"total {time.perf_counter() - t0:.4f} s")
-    print(last_line(count, len(missing), whole=not (only or a.no_semantic)))
+    print(last_line(count, count["missing"], whole=not (only or a.no_semantic)))
     sys.exit(1 if count["FAILED"] else 3 if count["NOT RUN"] else 0)
 
 

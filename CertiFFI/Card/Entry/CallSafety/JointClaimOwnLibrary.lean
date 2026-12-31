@@ -204,7 +204,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
     refine ⟨t, .none, r.returned, .of_quiet _ r.returned r.kernel
       (r.kept_quiet ?_ ?_ H.signs own h room), blocks ▸ answer, trivial, ?_⟩
     · exact fun q low no => allowed q low fun ch => no (.inl ch)
-    · refine ⟨ok, ?_, vector_control r.fpcr r.enabled H.vectors⟩
+    · refine ⟨ok, ?_, PagesStay.of_walks r.walk (vector_control r.fpcr r.enabled H.vectors)⟩
       intro j hj lt
       rw [r.regs]
       simp [g, Ne.symm (avoids j hj)]

@@ -24,7 +24,7 @@ theorem Example.meets {H : Header} {load : Load} {full : Bool} {used : Option Na
       load.Placed base ∧ (∀ P : Prop, Called (H.code base) (H.reaches base) plan E s P → P) ∧ E.ret.toNat < 2^55 ∧ s.regs.gpr[30] = E.ret ∧ (H.vectors.any = true → Simd.Enabled s) ∧
       (H.Behave models base stack E s own h m (H.handed (handed (H.seen s) m)) → H.Premises models base allowed stack plan E s own h m (H.handed (handed (H.seen s) m))) := by
   obtain ⟨base, plan, E, s, own, h, m, placed, loaded, safe, det, here, low, link, _, signs, vectors, exits, _, _, _, given, may, _, lent, _, apart, _, _, _, starts, away, heap, _, landing, _⟩ := ex
-  exact ⟨base, plan, E, s, own, h, m, placed, fun _ called => called loaded safe det here, low, link, vectors, fun behave => ⟨signs, behave, exits, given, may, lent, apart, starts, fun l => (away l).1, heap, landing⟩⟩
+  exact ⟨base, plan, E, s, own, h, m, placed, fun _ called => called loaded safe det here, low, link, vectors, fun behave => ⟨signs, behave, fun e mem => (exits e mem).stands, given, may, lent, apart, starts, fun l => (away l).1, heap, landing⟩⟩
 
 /-- For a program with fixed addresses this call stands at load address 0, where the certificate's `works` speaks. -/
 theorem Example.meets_fixed {H : Header} {full : Bool} {used : Option Nat} {ends : Option (Fin H.exits.length)} {models : Models H.assumed} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {maxStack : Nat}

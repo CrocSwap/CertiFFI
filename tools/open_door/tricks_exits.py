@@ -4,7 +4,8 @@ the form first.
 
     python3 -B -m tools.open_door.tricks_exits --dir DIR --lean "COMMAND {dir}"
 
-DIR is a new folder. The program is built here with gcc, static, with fixed addresses. `checked` jumps into `fail` if its argument is larger than 100, and into `late` if it is negative.
+DIR is a new folder. The program is built here with gcc, static, with fixed addresses, and again as a
+shared library, which Linux loads at any address: there `fail` and `late` are functions of another file, and the exits are their stubs. `checked` jumps into `fail` if its argument is larger than 100, and into `late` if it is negative.
 `room` asks `malloc` and `calloc` for memory and calls `fail` if it gets none; before the second call of `fail` it gives the first block back.
 `give` gives a block back that its caller hands over, and then calls `fail` if its second argument is not 0."""
 import argparse
@@ -14,7 +15,7 @@ import re
 import subprocess
 import sys
 
-from . import check, joint, listing, paths
+from . import check, joint, listing, paths, shifted
 from .tricks_common import ask
 
 SOURCE = {"checked.c": """long fail(long), late(long);
@@ -39,6 +40,25 @@ void *room(size_t n, size_t k) {
 _Noreturn long fail(long);
 long give(void *p, long x) { free(p); if (x) fail(x); return 1; }
 """}
+# Allocators of the program's own, in a shared library of their own.
+OWN = """void *take(unsigned long), *grow(void *, unsigned long);
+void give_back(void *);
+_Noreturn long fail(long);
+void *pair(unsigned long n, unsigned long k) {
+  void *p = take(n);
+  if (!p) fail(1);
+  void *q = grow(p, k);
+  if (!q) fail(2);
+  return q;
+}
+void *tidy(unsigned long n, unsigned long k) {
+  void *p = take(n);
+  if (!p) fail(1);
+  void *q = grow(p, k);
+  if (!q) { give_back(p); fail(2); }
+  return q;
+}
+"""
 HEAD = """import CertiFFI.Card.Entry.CallSafety.JointClaim
 import OpenDoor.{function}
 noncomputable section
@@ -47,15 +67,18 @@ open CertiFFI.Card.Entry.CallSafety CertiFFI.Card.Entry.CallSafety.Claim CertiFF
 open IsaWitness.Std
 set_option autoImplicit false
 """
-EXITS = {"checked": ["fail", "late"], "room": ["fail"], "give": ["fail"]}
-LIBRARY = {"checked": [], "room": ["malloc", "calloc", "free"], "give": ["free"]}
+EXITS = {"checked": ["fail", "late"], "room": ["fail"], "give": ["fail"], "pair": ["fail"], "tidy": ["fail"]}
+LIBRARY = {"checked": [], "room": ["malloc", "calloc", "free"], "give": ["free"], "pair": ["take", "grow"], "tidy": ["take", "grow", "give_back"]}
 
 
-def cases(fail, late, inside):
-    """{name: (the text of its definition, a pattern for the answer)}. `fail`, `late`: their addresses. `inside`: an instruction of `checked`."""
-    def stated(exits, back=".back", steps="none", value="fun _ _ _ _ => True"):
-        return (f"def header_NAME : Header := {{ code := fun _ => OpenDoor.checked.code, kept := 18, answer := .bits 0 0 64, exits := {exits} }}\n"
-                f"def NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) .fixed {back} (fun _ => ()) [] [] (fun _ _ => True) (fun _ _ => 0) 0 {steps} ({value})\n")
+def cases(fail, late, inside, moved=False):
+    """{name: (the text of its definition, a pattern for the answer)}. `fail`, `late`: their addresses. `inside`: an instruction of `checked`.
+    `moved`: the file is loaded at any address, and these are addresses in the file."""
+    at, other = (".anywhere", ".fixed") if moved else (".fixed", ".anywhere")
+
+    def stated(exits, back=".back", steps="none", value="fun _ _ _ _ => True", at=at):
+        return (f"def header_NAME : Header := {{ code := {'' if moved else 'fun _ => '}OpenDoor.checked.code, kept := 18, answer := .bits 0 0 64, exits := {exits} }}\n"
+                f"def NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) {at} {back} (fun _ => ()) [] [] (fun _ _ => True) (fun _ _ => 0) 0 {steps} ({value})\n")
     x0, both = ".bits 0 0 64", lambda a, b, said=".bits 0 0 64", other=".bits 0 0 64": f"[⟨{a:#x}, {said}⟩, ⟨{b:#x}, {other}⟩]"
     return {
         "right": (stated(both(fail, late)), r"^accepted: .*one answer false.*, exits \[\(fail, \[\(0, 64\)\]\), \(late, \[\(0, 64\)\]\)\]$"),
@@ -76,6 +99,7 @@ def cases(fail, late, inside):
         "only_without": (stated(both(fail, late), back=".onlyWithout"), r"must say `\.back`: a function that perhaps never returns is not supported yet"),
         "steps": (stated(both(fail, late), steps="(some fun _ _ => 5)"), r"`steps` in \S+ must be `none`: with exits this claim can't say how many instructions"),
         "middle_bits": (stated(both(fail, late, ".bits 0 8 8")), r"tells bits from the middle of a register"),
+        "other_addresses": (stated(both(fail, late), at=other), rf"must say `\{at}`"),
         "unknown_form": (stated(both(fail, late, ".input 0 0")), r"tells something in a form that judge\.lean does not know"),
     }
 
@@ -115,15 +139,41 @@ def cases_with_memory(fail, far, function):
     }
 
 
-def tried_on(elf, folder, function, opts):
-    """Ask the judge about each statement on `function`. Returns how many trials there were, and how many went wrong."""
+def cases_own(fail, far, function):
+    """The same for `pair` and `tidy`, in a file for any load address: exits beside allocators of the program's own. For the names that begin with `library_` the judge is told that `take` is malloc of the C library."""
+    does = {"take": "(.gives (.reg 0) (.every 16))", "grow": "(.moves 0 (.reg 1) (.every 16))", "give_back": "(.takes 0)"}
+    number = {x["name"]: k for k, x in enumerate(far)}
+
+    def stated(*listed, malloc=False):
+        assumed, models = [], ""
+        for x in far:
+            what = does[x["name"]]
+            says = f".library (.allocator {what} false)" if x["name"] != "give_back" else ".described { inputs := [⟨0, 0, 64, []⟩], answer := .void, allowed := fun _ _ => True, library := true }"
+            if malloc and x["name"] == "take":
+                what, says = "(.gives (.reg 0))", ".library .malloc"
+            assumed.append(f"{{ entry := .at_ {x['start']:#x}, room := 4608, calls := [{', '.join(map(hex, x['calls']))}], outside := .system {what}, says := {says} }}")
+            models += "(fun _ _ _ => True), " if x["name"] == "give_back" else "(), "
+        return (f"def header_NAME : Header := {{ code := OpenDoor.{function}.code, kept := 18, answer := .bits 0 0 64, assumed := [{', '.join(assumed)}], "
+                f"listed := [{', '.join(str(k) for k in sorted(number[x] for x in listed))}], exits := [⟨{fail:#x}, .void⟩] }}\n"
+                f"def NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) .anywhere .back (fun _ => ({models}())) [] [] (fun _ _ => True) (fun _ _ => 4656) 4656 none (fun _ _ _ _ => True)\n")
+    accepted = r"^accepted: .*exits \[\(fail, \[\]\)\]"
+    if function == "tidy":
+        return {"own_with_take_back": (stated("take", "grow"), accepted), "own_all_listed": (stated("take", "grow", "give_back"), accepted)}
+    return {"own_listed": (stated("take", "grow"), accepted),
+            "own_only_the_first_listed": (stated("take"), rf"grow hands out new blocks, and the header names exits\. Then `listed` in the header of \S+ must name it, too: number {number['grow']}\. "),
+            "library_malloc": (stated("take", "grow", malloc=True), r"hands out new blocks, take belongs to the C library, and the header names exits\. In a program that can be loaded at any address")}
+
+
+def tried_on(elf, folder, function, opts, moved=False):
+    """Ask the judge about each statement on `function`. `moved`: the file is loaded at any address. Returns how many trials there were, and how many went wrong."""
     leaving, outside, wanted_exits, library = {}, {}, EXITS[function], LIBRARY[function]
     paths.reached(elf, function, [], library=library, outside=outside, exits=wanted_exits, leaving=leaving)
-    codes = {function: check.function(elf.read_bytes(), function)}
+    data = elf.read_bytes()
+    codes = {function: shifted.File(data).function(function, [], library=library, exits=wanted_exits) if moved else check.function(data, function)}
     away = joint.exits_of(wanted_exits, leaving, codes)
-    far = joint.far(codes, outside) if library else []
-    (folder / f"OpenDoor/{function}.lean").write_text(listing.describe(elf, function)[1], encoding="utf-8")
-    tried = cases_with_memory(away[0]["start"], far, function) if library else cases(away[0]["start"], away[1]["start"], codes[function][0] + 4)
+    far = joint.far(codes, outside, library if moved else ()) if library else []
+    (folder / f"OpenDoor/{function}.lean").write_text(listing.describe(elf, function, exits=wanted_exits if moved else ())[1], encoding="utf-8")
+    tried = cases_own(away[0]["start"], far, function) if library and moved else cases_with_memory(away[0]["start"], far, function) if library else cases(away[0]["start"], away[1]["start"], codes[function][0] + 4, moved)
     source = folder / f"OpenDoor/trials_{function}.lean"
     source.write_text(HEAD.replace("{function}", function) + "\n".join(body.replace("NAME", name) for name, (body, _) in tried.items()) + "\nend OpenDoor.trials\nend\n", encoding="utf-8")
     command = opts.lean.replace("{dir}", str(folder)).split()
@@ -132,13 +182,15 @@ def tried_on(elf, folder, function, opts):
         if status:
             raise SystemExit(f"NOT TRIED: {part.name} does not compile:\n{said[:4000]}")
     answers = {}
-    # For the names that begin with `described_` the judge is told that the function has no contract of the library.
-    for own in (False, True):
-        names, told = [name for name in tried if name.startswith("described_") == own], [x | {"contract": ""} for x in far] if own else far
+    # For the names that begin with `described_` the judge is told that the function has no contract of the library, and for `library_` that `take` has the one of malloc.
+    kind = lambda name: next((x for x in ("described_", "library_") if name.startswith(x)), "")
+    for own in ("", "described_", "library_"):
+        names = [name for name in tried if kind(name) == own]
+        told = [x | {"contract": ""} for x in far] if own == "described_" else [x | ({"contract": "malloc"} if own and x["name"] == "take" else {}) for x in far]
         if not names:
             continue
         status, said = ask(command, folder, "--joint-forms", [f"OpenDoor.{function}", f"OpenDoor.trials_{function}"], f"OpenDoor.{function}.code", "",
-                           joint.facts(None, False, {}, told, False, joint.registers(codes) if far else None, exits=away), *(f"OpenDoor.trials.{name}" for name in names))
+                           joint.facts(None, False, {}, told, moved, joint.registers(codes) if far else None, exits=away), *(f"OpenDoor.trials.{name}" for name in names))
         try:
             answers |= {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
         except (ValueError, TypeError, IndexError):
@@ -148,7 +200,7 @@ def tried_on(elf, folder, function, opts):
         got = " ".join(answers.get(name, "no answer").split())
         right = bool(re.search(wanted if wanted.startswith("^") else "^refused: .*" + wanted, got))
         bad += not right
-        print(f"{'ok' if right else 'BAD'} {name}: {got[:300]}")
+        print(f"{'ok' if right else 'BAD'} {'any address, ' if moved else ''}{name}: {got[:300]}")
     return len(tried), bad
 
 
@@ -163,7 +215,16 @@ def main():
         (folder / name).write_text(text)
     elf = folder / "checked"
     subprocess.run(["gcc", "-O2", "-fno-stack-protector", "-static", "-no-pie", "-o", elf, *(folder / name for name in SOURCE)], check=True)
-    tried = [tried_on(elf, folder, function, opts) for function in EXITS]
+    tried = [tried_on(elf, folder, function, opts) for function in ("checked", "room", "give")]
+    away = folder / "away"
+    (away / "OpenDoor").mkdir(parents=True)
+    shared = away / "checked.so"
+    subprocess.run(["gcc", "-O2", "-fno-stack-protector", "-fPIC", "-shared", "-Wl,-z,now", "-o", shared, folder / "checked.c"], check=True)
+    tried.append(tried_on(shared, away, "checked", opts, moved=True))
+    (away / "own.c").write_text(OWN)
+    own = away / "own.so"
+    subprocess.run(["gcc", "-O2", "-fno-stack-protector", "-fPIC", "-shared", "-Wl,-z,now", "-o", own, away / "own.c"], check=True)
+    tried += [tried_on(own, away, function, opts, moved=True) for function in ("pair", "tidy")]
     bad = sum(wrong for _, wrong in tried)
     print(f"END: {sum(n for n, _ in tried)} trials, " + ("all as expected" if not bad else f"{bad} BAD"))
     return int(bad > 0)

@@ -14,6 +14,8 @@ import pathlib
 import re
 from typing import Sequence
 
+from tools.open_door import long_code
+
 MAX_ADDR = 1 << 48
 PAGE_SIZE = 4096
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -485,8 +487,10 @@ def write(name: str, words: Sequence[int], start: int, description: str) -> str:
     # Build Lean expressions
     words_lit = ", ".join(f"{w:#010x}" for w in word_tuple)
 
+    long = long_code.applies(len(word_tuple), parsed.codes)
+    words_def = long_code.lists(word_tuple) if long else f"def words_ : List (BitVec 32) :=\n  [{words_lit}]"
     page_branches: list[str] = [
-        f"  if {start:#x} ≤ i ∧ i < {start + 4 * len(word_tuple):#x} then wordByte words_ (i - {start:#x}) else"
+        f"  {long_code.branch(start, len(word_tuple))} else" if long else f"  if {start:#x} ≤ i ∧ i < {start + 4 * len(word_tuple):#x} then wordByte words_ (i - {start:#x}) else"
     ]
     for cb in parsed.codes:
         cwords_lit = ", ".join(f"{w:#010x}" for w in cb.words)
@@ -506,7 +510,7 @@ def write(name: str, words: Sequence[int], start: int, description: str) -> str:
             site_parts.append(f"[{cb.addr:#x}]")
         else:
             site_parts.append(f"(List.range {len(cb.words)}).map ({cb.addr:#x} + 4 * ·)")
-    sites_expr = " ++ ".join(site_parts)
+    sites_expr = long_code.sites(start, len(word_tuple)) if long else " ++ ".join(site_parts)
 
     writable_pages_lit = ", ".join(f"{p:#x}" if p >= 16 else str(p) for p in writable_page_list)
 
@@ -577,6 +581,9 @@ def write(name: str, words: Sequence[int], start: int, description: str) -> str:
             "  exact ⟨h.region, h.miss, h.low, h4⟩\n"
         )
 
+    checked = long_code.checked(start, len(word_tuple), stop_pc) if long else "theorem checked : Platform.Linked.valid mapping page sites stopPC = true := by decide +kernel"
+    linked = long_code.linked(name, "(header.code base)", "(header.code base).text") + "\n" if long else ""
+    aligned = long_code.aligned(name) if long else "header.aligned_everywhere (by decide +kernel) l"
     out: list[str] = []
     out.append(
         f"""/- SPDX-License-Identifier: Apache-2.0 -/
@@ -588,7 +595,7 @@ import CertiFFI.Card.Entry.CallSafety.PlatformConstants
 import CertiFFI.Card.Entry.CallSafety.PlatformVectorEntry
 import CertiFFI.Card.Entry.CallSafety.AccessWindow
 import CertiFFI.Card.Entry.CallSafety.JointClaimLand
-import CertiFFI.Card.Entry.CallSafety.JointExampleFacts
+import CertiFFI.Card.Entry.CallSafety.JointExampleFacts{chr(10) + 'import CertiFFI.Card.Entry.CallSafety.PlatformWords' if long else ''}
 
 /-! An example call of `{name}`: one call in which everything that the claim asks for holds. Begun by tools/open_door/example.py from this text:
 {told}
@@ -610,8 +617,7 @@ set_option autoImplicit false
 
 abbrev base : BitVec 64 := BitVec.ofNat 64 {start:#x} - (header.code 0#64).pc
 
-def words_ : List (BitVec 32) :=
-  [{words_lit}]
+{words_def}
 
 def wordByte (ws : List (BitVec 32)) (j : Nat) : BitVec 8 :=
   (ws[j / 4]?.getD 0).extractLsb' (8 * (j % 4)) 8
@@ -626,18 +632,18 @@ def mapping : Platform.Linked.Mapping := Platform.Linked.mappingFor sites {data_
   ⟨page, {reg_expr}, {sp_val:#x}, false, 0#2⟩
 abbrev start : State := @Platform.Linked.Fp.state args mapping {start:#x}#64
 
-theorem checked : Platform.Linked.valid mapping page sites stopPC = true := by decide +kernel
+{checked}
 theorem det : CodeDet machine.code := Platform.Linked.det checked
 {safe_block}
 def plan : AccessPlan :=
   Layout.plan (fun _ => (header.code base).pc) (fun _ => (header.code base).width) [(header.code base).text]
 
-theorem fn_code : ∀ i < (header.code base).text.count,
+{linked}theorem fn_code : ∀ i < (header.code base).text.count,
     machine.code (Layout.pc (header.code base).pc (header.code base).text i) ((header.code base).text.words i) :=
   Platform.Linked.links (bytes := page) (sites := sites)
     (pc := Layout.pc (header.code base).pc (header.code base).text)
     (words := (header.code base).text.words) (count := (header.code base).text.count)
-    (ret := stopPC) (by decide +kernel)
+    (ret := stopPC) {'code_linked' if long else '(by decide +kernel)'}
 
 theorem placed : Layout.Placed plan machine (header.code base).pc (header.code base).text (header.code base).width :=
   Layout.placed (base := fun _ => (header.code base).pc) (width := fun _ => (header.code base).width)
@@ -656,7 +662,7 @@ theorem fp_enabled : Simd.Enabled start := Platform.Linked.Fp.enabled (d := args
 theorem distinct : header.Distinct base start := by unfold Header.Distinct; decide +kernel
 theorem aligned_all (l : Load) : l.All fun b =>
     alignedBoth header.unalignedLoads header.unalignedStores header.coded header.arrays (header.code b) (header.reaches b) = true :=
-  header.aligned_everywhere (by decide +kernel) l
+  {aligned}
 """
     )
 
@@ -834,7 +840,7 @@ def own : Own :=
   ?_ -- library's own memory (`Own.none` if no C library and no `errno`; see `own` in docs/by-hand/examples/text_size/Example.lean)
 
 def guard : Hidden header.guard :=
-  ()
+  () -- if the header has `guard`: the address of the stack guard and the number in it, `(ADDRESS#64, NUMBER#64)`; name both places in the text
 
 def held : header.Held where
   blocks := ?_ -- the values of the structs, in the order of `header.blocks` (or `()`)
@@ -896,6 +902,10 @@ theorem apart_roots_ok :
         (listAreas start header.lists held.lists).map (fun a => {{ a with written := true }})) :=
   ?_ -- all root areas are pairwise disjoint (see `Platform.Linked.apart_known`)
 
+/-- The stack guard lies outside the code. Without `guard` in the header there is nothing to show. -/
+theorem outside_ok : OutsideCode 0 (guardData base header.guard guard) (header.code base :: header.reaches base) := by
+  unfold OutsideCode; decide +kernel
+
 theorem own_ok :
     ((header.library || header.errno || header.enters) = true →
       (header.allocates = false → own.Steady) ∧ own.Starts (header.handed [])) ∧
@@ -921,7 +931,7 @@ theorem example_ : Joint.Example header load_ true none none models_ moved_ stac
     (by simpa only [stack_eq] using named_ok), given_ok, moved_ok, sp_aligned,
     {stack_term}, stack_eq,
     (by simpa only [stack_eq] using apart_ok),
-    (by simpa only [stack_eq] using small_ok), nofun,
+    (by simpa only [stack_eq] using small_ok), outside_ok,
     (by simpa only [stack_eq] using apart_roots_ok), own_ok.1,
     (by simpa only [stack_eq] using own_ok.2), nofun, fun _ => full_ok, nofun, distinct⟩
 
@@ -940,7 +950,7 @@ theorem example_for_pointer (k : Nat)
     (by simpa only [stack_eq] using named_ok), given_ok, moved_ok, sp_aligned,
     {stack_term}, stack_eq,
     (by simpa only [stack_eq] using apart_ok),
-    (by simpa only [stack_eq] using small_ok), nofun,
+    (by simpa only [stack_eq] using small_ok), outside_ok,
     (by simpa only [stack_eq] using apart_roots_ok), own_ok.1,
     (by simpa only [stack_eq] using own_ok.2), nofun, nofun, nofun, distinct⟩
 

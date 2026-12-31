@@ -1,6 +1,7 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.JointClaim
 import CertiFFI.Card.Entry.CallSafety.NoMember
+import CertiFFI.Card.Walk.Unguarded
 /-! What the form gives when parts are left out: the claims of today. -/
 noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.Claim.Joint
@@ -9,6 +10,17 @@ open CertiFFI.Card.Walk CertiFFI.Card.Walk.Region CertiFFI.Card.Walk.OpStep Cert
 open CertiFFI.Card.Entry.CallSafety.Claim.Memory
 open IsaWitness.Std IsaWitness.Std.Cycle
 set_option autoImplicit false
+
+/-- Realized returns with the same page tables discharge the additional promise. -/
+theorem PagesStay.of_walks {o : Outside} {base : BitVec 64} {lands : List Nat}
+    {v t : State} {rest : Prop} (w : Walks (seeReset v) (seeReset t)) (r : rest) :
+    PagesStay o base lands v t rest := by
+  cases lands with
+  | nil => exact r
+  | cons d ds =>
+    cases o with
+    | quiet => exact r
+    | system => exact ⟨r, fun _ _ h => w.unguarded h⟩
 
 /-! ## With `quiet` each sentence that has room for new memory is the sentence of today -/
 theorem atEnd_quiet : atEnd .quiet = fun _ => atState := rfl

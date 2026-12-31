@@ -37,7 +37,7 @@ ArmFull.Functions.HandleExternalReadAbort	ArmFull.Fn.M0881
 ArmFull.Functions.HasArchVersion	ArmFull.Fn.M0023
 ArmFull.Functions.HaveAArch32	ArmFull.Fn.M0144
 ArmFull.Functions.HaveBTIExt	ArmFull.Fn.M0144
-ArmFull.Functions.HaveMPAMv0p1Ext	ArmFull.Fn.M0144
+ArmFull.Functions.HaveMPAMv0p1Ext	ArmFull.Fn.M0145
 ArmFull.Functions.HaveMPAMv1p1Ext	ArmFull.Fn.M0145
 ArmFull.Functions.HaveMTE2Ext	ArmFull.Fn.M0145
 ArmFull.Functions.HaveMTEExt	ArmFull.Fn.M0144
