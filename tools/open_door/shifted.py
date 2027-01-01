@@ -9,7 +9,7 @@ table. This script has read them all, and each lies in a segment that is not cod
 import functools
 import struct
 
-from tools.open_door import naming, stack_guard, stubs
+from tools.open_door import code_address, naming, stack_guard, stubs
 TRUST = " ".join(__doc__.split("\n\n")[1].split())
 HOW = ("Linux may load this file at any address. Read docs/by-hand/any-address.md first: the statement begins with `Claim.Anywhere`, and for a function that signs its "
        "return address there are the claims FrameSigned and Memory.WorksSigned, which the list of claim texts does not name.")
@@ -132,7 +132,9 @@ class File:
         self.again = False                  # May a function call itself, also through others? Only the joint claim has room for that.
         self.signed = False                 # May a function that signs its return address use --constant or --variable? Only the joint claim has room for that.
         self.assumed = ()                   # Functions of this file that the joint claim assumes by a description. Their code is not read.
-        self.taken = None                  # {(function, instruction): place} for `stack_guard.address_alone`. None: the command doesn't tell its reader, so it is refused.
+        self.outer, self.outside_names = None, ()      # {place: name} for outer.place, and the names given with --outer. `outer` None, as in `check`: every such place is refused.
+        self.taken = None                  # {(function, instruction, place): place} for `stack_guard.address_alone`. None: the command doesn't tell its reader, so it is refused.
+        self.numbers = False                # May code take the address of a function of this file as a number, see code_address.py? Only a command that tells its reader sets it.
         self.late = False                   # May the loader fill the slot of a called function at the first call? Only the joint claim has room for that.
         self.relocations, self.written, self.tags = [], [], {}    # (place, kind, symbol, addend); (start, size) of all that the loader writes.
         self.jump_slots, self.irelative = set(), {}      # The places with the address of a function of another file, and {place: chooser}.
@@ -543,6 +545,10 @@ def _adrp_use(word, rd):
         size = 4 if word >> 23 & 1 else word >> 30
         if size < 4 or word >> 30 == 0:
             return "vector load", ((word >> 10) & 0xfff) << size, 1 << size
+    if (word & 0x3f400000) == 0x3d000000 and ((word >> 5) & 31) == rd:       # STR of the same
+        size = 4 if word >> 23 & 1 else word >> 30
+        if size < 4 or word >> 30 == 0:
+            return "store", ((word >> 10) & 0xfff) << size, 1 << size
     return None
 
 
@@ -581,35 +587,6 @@ def _has_reg(word, rd):
 def _control(word):
     """Whether `word` is a branch, call, return or exception instruction (top-level A64 group 101x, excluding 0xd5 system)."""
     return (word & 0x1c000000) == 0x14000000 and (word & 0xff000000) != 0xd5000000
-
-
-WINDOW = 16         # So far behind an ADRP its use is looked for.
-
-
-def _find_adrp_use(words, i, rd):
-    """From `ADRP x{rd}` or `ADR x{rd}` at `i`, scan up to WINDOW instructions for the first instruction with `rd` in a register field.
-    Stop at a branch, return or end of function, and at a call. Only for x19 to x28 the scan goes on behind a plain call (BL): the called function must give them back. In every other
-    register something else may stand then, x0 for example holds its result. The instruction found must be an accepted ADD, load or store."""
-    if rd >= 31:
-        return None
-    for other in words[i + 1:i + 1 + WINDOW]:
-        if other >> 26 == 0b100101 and 19 <= rd <= 28:
-            continue
-        if _control(other):
-            return None
-        if _has_reg(other, rd):
-            return _adrp_use(other, rd)
-    return None
-
-
-def _address(words, i, at):
-    """The address that the ADR at `i` takes, or the ADRP at `i` with the ADD or load behind it. None if that isn't found."""
-    word = words[i]
-    disp = (((word >> 5 & (1 << 19) - 1) << 2 | word >> 29 & 3) ^ 1 << 20) - (1 << 20)
-    if not word >> 31:
-        return at + 4 * i + disp
-    use = _find_adrp_use(words, i, word & 31)
-    return use and (at + 4 * i & ~0xfff) + (disp << 12) + use[1]
 
 
 def _join_why(prefix, why):
@@ -717,10 +694,21 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
         call = call and not (registers and through_register(word))
         jump = not plain and tail
         pc_rel = word & 0x1f000000 == 0x10000000 and i not in lost
-        if pc_rel and file is not None and word & 0x9f000000 == 0x90000000 and stack_guard.check_adrp(file, name, i, _find_adrp_use(words, i, word & 31), stack_guard.page(at, i, word), ranges, links):
-            pc_rel = False
-        if pc_rel and file is not None and not word >> 31 and stack_guard.check_adr(file, name, i, _find_adrp_use(words, i, word & 31), stack_guard.page(at, i, word)):
-            pc_rel = False
+        used, unknown, left = (), None, ()
+        if pc_rel:
+            from tools.open_door import pages
+            start = stack_guard.page(at, i, word)
+            used, unknown = pages.uses(words, i, stops | ends | guards, ends)
+            # The first use is told as the ADRP's, each further one by its own number.
+            left = [(i if n == 0 else j, use) for n, (j, *use) in enumerate(used)]
+            if file is not None:
+                left = [(j, use) for j, use in left if not (stack_guard.check_adrp(file, name, j, use, start, ranges, links) if word >> 31 else stack_guard.check_adr(file, name, j, use, start))]
+            if file is not None and file.numbers:            # The address of a function as a number: ADR takes it itself, ADRP with each ADD.
+                left = [(j, use) for j, use in left if not (word >> 31 and use[0] == "add" and code_address.whose(file, start + use[1]))]
+                if not word >> 31 and word & 31 != 31 and code_address.whose(file, start):
+                    pc_rel = False
+            if used and not left and unknown is None:
+                pc_rel = False
         # `switch`: ADR takes the address of an instruction of this very function, to which BR then adds an entry of a table. Nothing is read there, and the step of ADR
         # gives the address for every load address. Where the jump lands is the statement's business (`lands`).
         if pc_rel and registers and word >> 31 == 0 and word & 31 != 31 and not (far := signed_adr(word)) & 3 and 0 <= i + far // 4 < len(words):
@@ -735,28 +723,23 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
                     why = file.describe_target(target, 1, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
                     need(False, _join_why(f"instruction {i} of {name} (ADR) takes the address {target:#x}", why))
             else:
-                page = ((at + 4 * i) & ~0xfff) + (disp << 12)
-                use = _find_adrp_use(words, i, rd)
-                need(use is not None,
-                     f"instruction {i} of {name} takes a page address (ADRP) without a matching ADD, or load or store with an unsigned offset, at x{rd} within {WINDOW} instructions "
-                     f"(before any other mention of x{rd}, branch or return, and before a call unless it is one of x19 to x28). "
-                     "For a file that is loaded at any address this is not supported yet")
-                kind, off, width = use
-                target = page + off
-                if kind == "add":
-                    if not any(s <= target < s + n for s, n in ranges):
-                        why = file.describe_target(target, 1, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
-                        need(False, _join_why(f"instruction {i} of {name} (ADRP + ADD) takes the address {target:#x}", why))
-                else:
-                    if not any(s <= target and target + width <= s + n for s, n in ranges):
+                need(unknown is None, f"instruction {i} of {name} takes a page address (ADRP), and this command can't follow what the code does with it: {unknown}. "
+                                      "For a file that is loaded at any address this is not supported yet")
+                for n, (kind, off, width) in left:
+                    target = start + off
+                    if kind == "add":
+                        if not any(s <= target < s + n_ for s, n_ in ranges):
+                            why = file.describe_target(target, 1, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
+                            need(False, _join_why(f"instruction {n} of {name} (ADRP + ADD) takes the address {target:#x}", why))
+                    elif not any(s <= target and target + width <= s + n_ for s, n_ in ranges):
                         why = file.describe_target(target, width, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
-                        need(False, _join_why(f"instruction {i} of {name} (ADRP + {kind}) {'writes' if kind == 'store' else 'reads'} {width} bytes at {target:#x}", why))
+                        need(False, _join_why(f"instruction {n} of {name} (ADRP + {kind}) {'writes' if kind == 'store' else 'reads'} {width} bytes at {target:#x}", why))
             pc_rel = False
         for found, what in ((pc_rel, "takes an address in the program file (ADR or ADRP)"),
                             (word & 0x3b000000 == 0x18000000, "loads from a place beside the code"),
                             (call, "calls a function or jumps through a register"), (jump, "leaves the function by a plain branch (a tail call)")):
             more = ""
-            if found and pc_rel and file is not None and (target := _address(words, i, at)) is not None:
+            if found and pc_rel and file is not None and (target := start if not word >> 31 else start + left[0][1][1] if left else None) is not None:
                 from tools.open_door import joint
                 more = file.advice(target, registers and {"anywhere", "guard", "vars"} <= joint.opened())
             end = "an option must name it" if ", give --" in more else "this is not supported yet"

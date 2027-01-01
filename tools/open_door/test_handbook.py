@@ -3,6 +3,7 @@
 import hashlib
 import pathlib
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -60,6 +61,91 @@ class Table(unittest.TestCase):
                 with self.subTest(name):
                     self.assertRegex(options, rf"--result ({'|'.join(check.RESULTS)})\b")
         self.assertIn("copy4", seen)
+
+
+class ByHand(unittest.TestCase):
+    """The row for tools.walk_gen.safety.matrix --by-hand, with a small repository of its own and a stand-in for the tool."""
+    def lines(self, answer="PASS  Demo.power.certified\nThe proof came from outside and was checked. The model was not judged.\n", status=0, dirty=False, repository=True, builds=None, linked=False):
+        self.seen = {}
+        with tempfile.TemporaryDirectory() as new:
+            tree, out = pathlib.Path(new).resolve() / "tree", pathlib.Path(new).resolve() / "out"
+            for f, text in (("docs/by-hand/examples/power/power.lean", "-- the file\n"), (".gitignore", ".lake\n"), (".lake/build/lib/lean/CertiFFI/Programs/Old.olean", "old"),
+                            (".lake/build/lib/lean/CertiFFI/Card.olean", "card"), (".lake/build/ir/CertiFFI/Card.c", "c"), (".lake/packages/Std/a", "a"), (".lake/packages/Std/.lake/build/lib/lean/Std.olean", "std")):
+                (tree / f).parent.mkdir(parents=True, exist_ok=True)
+                (tree / f).write_text(text)
+            if linked:
+                (tree / ".lake").rename(out.parent / "elsewhere")
+                (tree / ".lake").mkdir()
+                for part in ("build", "packages"):
+                    (tree / ".lake" / part).symlink_to(out.parent / "elsewhere" / part)
+            if repository:
+                for command in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "t"]):
+                    subprocess.run(["git", *command], cwd=tree, check=True)
+            if dirty:
+                (tree / "docs/by-hand/examples/power/power.lean").write_text("-- another\n")
+            (out / "programs").mkdir(parents=True)
+            (out / "programs/power.elf").write_bytes(b"program")
+            run = handbook.Run(out, False, "lean", [])
+            real = run.command
+
+            def command(log, given, cwd=None, env=None):
+                if given[0] == "git":
+                    return real(log, given, cwd=cwd)
+                built = pathlib.Path(cwd) / ".lake/build/lib/lean/CertiFFI"
+                (built / "Programs/New.olean").write_text("new")
+                if builds:
+                    (pathlib.Path(cwd) / builds).write_text("built again")
+                self.seen = {"given": given, "cwd": cwd, "read": [(built / f).read_text() for f in ("Card.olean", "Programs/Old.olean")], "packages": (pathlib.Path(cwd) / ".lake/packages/Std/a").read_text()}
+                return status, answer
+            examples = tree / "docs/by-hand/examples"
+            with mock.patch.multiple(handbook, EXAMPLES=examples, HAND=examples.parent, ROOT=tree), mock.patch.object(run, "command", command), mock.patch("builtins.print"):
+                run.one("power", ("nice",))
+            self.library = sorted(f.name for f in (tree / ".lake/build/lib/lean/CertiFFI/Programs").iterdir())
+            self.left = (out / "power/checkout").exists()
+        return run.lines
+
+    def test_right(self):
+        line, = self.lines()
+        self.assertTrue(line.startswith("ok  examples/power/power.lean | sha256 " + hashlib.sha256(b"-- the file\n").hexdigest() + " | matrix --by-hand: exit 0"), line)
+        self.assertTrue(line.endswith(", no letter"), line)
+        given = self.seen["given"]
+        self.assertEqual([given[0], given[given.index("--author") + 1]], ["nice", pathlib.Path("docs/by-hand/examples/power/power.lean")])
+        self.assertIn("--by-hand", given)
+
+    def test_a_library_that_changes_is_red(self):
+        """lake writes what it builds again through the links of the copy."""
+        for file in (".lake/build/lib/lean/CertiFFI/Card.olean", ".lake/build/lib/lean/CertiFFI/Programs/Old.olean", ".lake/packages/Std/.lake/build/lib/lean/Std.olean"):
+            for linked in (False, True):
+                with self.subTest(file, linked=linked):
+                    line, = self.lines(builds=file, linked=linked)
+                    self.assertTrue(line.startswith("RED power: 1 files of the built library changed while this ran"), line)
+                    self.assertTrue(self.left)
+
+    def test_without_a_library_it_is_red(self):
+        with tempfile.TemporaryDirectory() as new, mock.patch.object(handbook, "ROOT", pathlib.Path(new)), self.assertRaises(handbook.Red):
+            handbook.built_files()
+
+    def test_a_new_module_goes_into_the_copy(self):
+        self.lines()
+        self.assertEqual((self.seen["read"], self.seen["packages"]), (["card", "old"], "a"))
+        self.assertEqual(self.library, ["Old.olean"])
+        self.assertFalse(self.left)
+
+    def test_every_other_answer_is_red(self):
+        passed = "PASS  Demo.power.certified\n"
+        for answer, status in ((passed, 0), ("NO PROOF YET\n", 0), (passed + handbook.FROM_OUTSIDE, 1), ("PASS  Demo.other.certified\n" + handbook.FROM_OUTSIDE, 0), ("", 0)):
+            with self.subTest(answer=answer, status=status):
+                line, = self.lines(answer, status)
+                self.assertTrue(line.startswith("RED examples/power/power.lean"), line)
+
+    def test_a_change_that_is_not_committed_is_red(self):
+        line, = self.lines(dirty=True)
+        self.assertTrue(line.startswith("RED power: this checkout has changes that are not committed"), line)
+        self.assertEqual(self.seen, {})
+
+    def test_without_git_it_is_red(self):
+        line, = self.lines(repository=False)
+        self.assertTrue(line.startswith("RED power: `git rev-parse` failed"), line)
 
 
 class Order(unittest.TestCase):

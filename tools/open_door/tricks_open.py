@@ -33,10 +33,10 @@ def cases(start, call):
     """{name in jointOpen, or `right`: (the definitions, what the refusal names)}"""
     far = {"entry": f".at_ {start:#x}", "room": "512", "calls": f"[{call:#x}]", "says": ".library .strlen"}
 
-    def stated(header={}, strlen={}, more=(), choice="Unit", models="fun _ => ((), ())", handed="", any_of="[]", shifts="[]"):
+    def stated(header={}, strlen={}, more=(), choice="Unit", models="fun _ => ((), ())", handed="", any_of="[]", shifts="[]", back=".back"):
         head = {"code": "fun _ => OpenDoor.size.code", "arrays": f"[{TEXT}]", "nullable": "[0]", "free18": "true", "kept": "18", "answer": ".bits 0 0 64", "assumed": "[" + ", ".join(["far_NAME", *more]) + "]"} | header
         return (f"def far_NAME : Assumption := {record(far | strlen)}\ndef header_NAME : Header := {record(head)}\n"
-                f"def NAME : Prop := CertifiedJoint header_NAME (Choice := {choice}) .fixed .back ({models}) {any_of} {shifts} (fun _ _ => True) (fun _ _ => 528) 528 none (fun _ _ _ _ => True){handed}\n")
+                f"def NAME : Prop := CertifiedJoint header_NAME (Choice := {choice}) .fixed {back} ({models}) {any_of} {shifts} (fun _ _ => True) (fun _ _ => 528) 528 none (fun _ _ _ _ => True){handed}\n")
 
     field = lambda name, value: (stated({name: value}), rf"`{name}` in the header of \S+ is not opened yet")
     kind = lambda name, value, header: (stated(header), rf"`\.{value}` in .*`{name}` in the header of \S+ is not opened yet")
@@ -61,7 +61,7 @@ def cases(start, call):
         **{f"structs.buffers{n}": (stated({"structs": f"[{ROWS.replace('false, []⟩', f'false, [{one}]⟩')}]"}), r"`structs` in the header of \S+ (is|has buffers behind the fields \(`buffers`\)\. That is) not opened yet")
            for n, one in {"": "⟨0, (8, 4), none⟩", ".only": "⟨0, (8, 4), some (12, 4, [(1, 1)])⟩"}.items()},
         **({"structs.no_buffers": (stated({"structs": f"[{ROWS}]"}), None)} if "structs" in joint.opened() else {}),
-        "nodes": field("nodes", "[(1, 0)]"), "lands": field("lands", f"[{call:#x}]"), "float": (stated({"vectors": ".float [] (some 64)"}), r"`vectors` in the header of \S+ is not opened yet"),
+        "nodes": field("nodes", "[(1, 0)]"), "lands": field("lands", f"[{call:#x}]"), "never": (stated(back=".never"), r"must say `\.back`: a function that never returns is not opened yet"), "float": (stated({"vectors": ".float [] (some 64)"}), r"`vectors` in the header of \S+ is not opened yet"),
         "written": (stated({"arrays": "[" + TEXT.replace(".read", ".update") + "]"}), r"names memory that the function changes\. That is not opened yet"),
         "arrays.more": (stated({"arrays": f"[{TEXT}, {TEXT.replace('.reg 0', '.reg 1')}]"}), r"`arrays` in the header of \S+ has 2 entries\. More than one is not opened yet"),
         "assumed.twice": (stated(more=[two.replace("entry := .at_ 0x60400000, ", "")], models="fun _ => ((), (), ())"), r"`assumed` in the header of \S+ has two entries for strlen\. More than one is not opened yet"),

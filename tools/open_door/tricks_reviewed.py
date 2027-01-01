@@ -25,6 +25,8 @@ import CertiFFI.Card.Entry.CallSafety.LibraryDescribedPrint
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedErase
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedCopy
 import CertiFFI.Card.Entry.CallSafety.LibraryDescribedFormat
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribedText
+import CertiFFI.Card.Entry.CallSafety.LibraryDescribedClose
 import OpenDoor.w
 noncomputable section
 namespace OpenDoor.trials
@@ -132,6 +134,54 @@ def cases():
         "copy_owes_nothing_about_the_room": ("__memcpy_chk", one(f"fun _ => ({COPY}Model, ())", "Unit", f"{{ {COPY}Says with allowed := fun c m => c.x 0 ≠ 0#64 ∧ c.x 1 ≠ 0#64 ∧ m.arrays.1.length = m.arrays.2.1.length }}"), False, False),
         "copy_other_answer": ("__memcpy_chk", one("fun _ => ((fun c m out => out.fresh = [] ∧ out.result = c.x 1 ∧ out.left.arrays.1 = m.arrays.2.1), ())", "Unit", f"{COPY}Says"), False, False),
         "copy_by_another_name": ("memcpy", one(f"fun _ => ({COPY}Model, ())", "Unit", f"{COPY}Says"), False, False),
+        # The ten for texts and bytes: no system call. And close, which makes one.
+        "strncmp": ("strncmp", one(f"fun _ => ({LIB}strncmpModel, ())", "Unit", f"{LIB}strncmpSays"), True, False),
+        "strncmp_other_outside": ("strncmp", one(f"fun _ => ({LIB}strncmpModel, ())", "Unit", f"{LIB}strncmpSays", SYSTEM), False, False),
+        "strncmp_and_more": ("strncmp", one(f"fun _ => ((fun c m out => {LIB}strncmpModel c m out ∧ out.result = 0#32), ())", "Unit", f"{LIB}strncmpSays"), False, False),
+        "strncmp_owes_nothing": ("strncmp", one(f"fun _ => ({LIB}strncmpModel, ())", "Unit", f"{{ {LIB}strncmpSays with allowed := fun _ _ => True }}"), False, False),
+        "strncpy": ("strncpy", one(f"fun _ => ({LIB}strncpyModel, ())", "Unit", f"{LIB}strncpySays"), True, False),
+        "strncpy_other_outside": ("strncpy", one(f"fun _ => ({LIB}strncpyModel, ())", "Unit", f"{LIB}strncpySays", SYSTEM), False, False),
+        "strncpy_and_more": ("strncpy", one(f"fun _ => ((fun c m out => {LIB}strncpyModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}strncpySays"), False, False),
+        "strncpy_owes_nothing": ("strncpy", one(f"fun _ => ({LIB}strncpyModel, ())", "Unit", f"{{ {LIB}strncpySays with allowed := fun _ _ => True }}"), False, False),
+        "strcpyChk": ("__strcpy_chk", one(f"fun _ => ({LIB}strcpyChkModel, ())", "Unit", f"{LIB}strcpyChkSays"), True, False),
+        "strcpyChk_other_outside": ("__strcpy_chk", one(f"fun _ => ({LIB}strcpyChkModel, ())", "Unit", f"{LIB}strcpyChkSays", SYSTEM), False, False),
+        "strcpyChk_and_more": ("__strcpy_chk", one(f"fun _ => ((fun c m out => {LIB}strcpyChkModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}strcpyChkSays"), False, False),
+        "strcpyChk_owes_nothing": ("__strcpy_chk", one(f"fun _ => ({LIB}strcpyChkModel, ())", "Unit", f"{{ {LIB}strcpyChkSays with allowed := fun _ _ => True }}"), False, False),
+        "strcatChk": ("__strcat_chk", one(f"fun _ => ({LIB}strcatChkModel, ())", "Unit", f"{LIB}strcatChkSays"), True, False),
+        "strcatChk_other_outside": ("__strcat_chk", one(f"fun _ => ({LIB}strcatChkModel, ())", "Unit", f"{LIB}strcatChkSays", SYSTEM), False, False),
+        "strcatChk_and_more": ("__strcat_chk", one(f"fun _ => ((fun c m out => {LIB}strcatChkModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}strcatChkSays"), False, False),
+        "strcatChk_owes_nothing": ("__strcat_chk", one(f"fun _ => ({LIB}strcatChkModel, ())", "Unit", f"{{ {LIB}strcatChkSays with allowed := fun _ _ => True }}"), False, False),
+        "strncpyChk": ("__strncpy_chk", one(f"fun _ => ({LIB}strncpyChkModel, ())", "Unit", f"{LIB}strncpyChkSays"), True, False),
+        "strncpyChk_other_outside": ("__strncpy_chk", one(f"fun _ => ({LIB}strncpyChkModel, ())", "Unit", f"{LIB}strncpyChkSays", SYSTEM), False, False),
+        "strncpyChk_and_more": ("__strncpy_chk", one(f"fun _ => ((fun c m out => {LIB}strncpyChkModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}strncpyChkSays"), False, False),
+        "strncpyChk_owes_nothing": ("__strncpy_chk", one(f"fun _ => ({LIB}strncpyChkModel, ())", "Unit", f"{{ {LIB}strncpyChkSays with allowed := fun _ _ => True }}"), False, False),
+        "memsetChk": ("__memset_chk", one(f"fun _ => ({LIB}memsetChkModel, ())", "Unit", f"{LIB}memsetChkSays"), True, False),
+        "memsetChk_other_outside": ("__memset_chk", one(f"fun _ => ({LIB}memsetChkModel, ())", "Unit", f"{LIB}memsetChkSays", SYSTEM), False, False),
+        "memsetChk_and_more": ("__memset_chk", one(f"fun _ => ((fun c m out => {LIB}memsetChkModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}memsetChkSays"), False, False),
+        "memsetChk_owes_nothing": ("__memset_chk", one(f"fun _ => ({LIB}memsetChkModel, ())", "Unit", f"{{ {LIB}memsetChkSays with allowed := fun _ _ => True }}"), False, False),
+        "memchr": ("memchr", one(f"fun _ => ({LIB}memchrModel, ())", "Unit", f"{LIB}memchrSays"), True, False),
+        "memchr_other_outside": ("memchr", one(f"fun _ => ({LIB}memchrModel, ())", "Unit", f"{LIB}memchrSays", SYSTEM), False, False),
+        "memchr_and_more": ("memchr", one(f"fun _ => ((fun c m out => {LIB}memchrModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}memchrSays"), False, False),
+        "memchr_owes_nothing": ("memchr", one(f"fun _ => ({LIB}memchrModel, ())", "Unit", f"{{ {LIB}memchrSays with allowed := fun _ _ => True }}"), False, False),
+        "strrchr": ("strrchr", one(f"fun _ => ({LIB}strrchrModel, ())", "Unit", f"{LIB}strrchrSays"), True, False),
+        "strrchr_other_outside": ("strrchr", one(f"fun _ => ({LIB}strrchrModel, ())", "Unit", f"{LIB}strrchrSays", SYSTEM), False, False),
+        "strrchr_and_more": ("strrchr", one(f"fun _ => ((fun c m out => {LIB}strrchrModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}strrchrSays"), False, False),
+        "strrchr_owes_nothing": ("strrchr", one(f"fun _ => ({LIB}strrchrModel, ())", "Unit", f"{{ {LIB}strrchrSays with allowed := fun _ _ => True }}"), False, False),
+        "strstr": ("strstr", one(f"fun _ => ({LIB}strstrModel, ())", "Unit", f"{LIB}strstrSays"), True, False),
+        "strstr_other_outside": ("strstr", one(f"fun _ => ({LIB}strstrModel, ())", "Unit", f"{LIB}strstrSays", SYSTEM), False, False),
+        "strstr_and_more": ("strstr", one(f"fun _ => ((fun c m out => {LIB}strstrModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}strstrSays"), False, False),
+        "strstr_owes_nothing": ("strstr", one(f"fun _ => ({LIB}strstrModel, ())", "Unit", f"{{ {LIB}strstrSays with allowed := fun _ _ => True }}"), False, False),
+        "strcspn": ("strcspn", one(f"fun _ => ({LIB}strcspnModel, ())", "Unit", f"{LIB}strcspnSays"), True, False),
+        "strcspn_other_outside": ("strcspn", one(f"fun _ => ({LIB}strcspnModel, ())", "Unit", f"{LIB}strcspnSays", SYSTEM), False, False),
+        "strcspn_and_more": ("strcspn", one(f"fun _ => ((fun c m out => {LIB}strcspnModel c m out ∧ out.result = 0#64), ())", "Unit", f"{LIB}strcspnSays"), False, False),
+        "strcspn_owes_nothing": ("strcspn", one(f"fun _ => ({LIB}strcspnModel, ())", "Unit", f"{{ {LIB}strcspnSays with allowed := fun _ _ => True }}"), False, False),
+        "close": ("close", one(f"fun _ => ({LIB}closeModel, ())", "Unit", f"{LIB}closeSays", SYSTEM | ERRNO), True, False),
+        "close_other_outside": ("close", one(f"fun _ => ({LIB}closeModel, ())", "Unit", f"{LIB}closeSays", ERRNO), False, False),
+        "close_and_more": ("close", one(f"fun _ => ((fun c m out => {LIB}closeModel c m out ∧ out.result = 0#32), ())", "Unit", f"{LIB}closeSays", SYSTEM | ERRNO), False, False),
+        "close_owes_nothing": ("close", one(f"fun _ => ({LIB}closeModel, ())", "Unit", f"{{ {LIB}closeSays with allowed := fun _ _ => False }}", SYSTEM | ERRNO), False, False),
+        "strncpy_as_checked": ("__strncpy_chk", one(f"fun _ => ({LIB}strncpyModel, ())", "Unit", f"{LIB}strncpySays"), False, False),
+        "checked_as_strcpy": ("strcpy", one(f"fun _ => ({LIB}strcpyChkModel, ())", "Unit", f"{LIB}strcpyChkSays"), False, False),
+        "strrchr_as_memchr": ("memchr", one(f"fun _ => ({LIB}strrchrModel, ())", "Unit", f"{LIB}strrchrSays"), False, False),
         "setpriority_changed_field": ("setpriority", one(f"fun _ => ({LIB}setpriorityKeepsErrnoModel, ())", "Unit", f"{{ {LIB}setpriorityKeepsErrnoSays with inputs := [⟨0, 0, 32, []⟩, ⟨1, 0, 32, []⟩] }}", SYSTEM | ERRNO), False, False),
         "description_of_another": ("setpriority", one(f"fun _ => ({LIB}getpriorityKeepsErrnoModel, ())", "Unit", f"{LIB}getpriorityKeepsErrnoSays", SYSTEM | ERRNO), False, False),
         # The clock: a time is a pair, so both its numbers must be free, each by itself.

@@ -665,7 +665,11 @@ class PathProof:
                 self.need(f)
                 rs.append(f)
             return atom(self.values[i][k])
-        if name.startswith('guard'):
+        if name.startswith(('link', 'user')):
+            ty = re.sub(r'@(\w+)\.(g\[30\]|sp)', projection, ty)
+            check('@' not in ty, ty)
+            proof = (rw(rs) + '; ' if rs else '') + 'refine ' + name
+        elif name.startswith('guard'):
             reduced = self.guard(name, ty)
             if reduced is None:
                 # Preserve other predicates on the incoming flags or registers.
@@ -774,12 +778,69 @@ class PathProof:
         return test, (f'rw [{f}]; refine ⟨_, rfl, ?_⟩\n    '
                       f'refine ({lemma}).trans {pf}')
 
+    def signing_conditions(self, conditions, proof, rows):
+        """Check the signed header before identical premises can be merged."""
+        types = dict(conditions)
+        names = [name for name, _ in conditions]
+        # Check the names before reducing. A proof can also have local flagsN,
+        # which are not arguments. Flags supplied by the caller remain unsupported.
+        check(not any(n.startswith('flags') for n in names), 'body requires incoming flags')
+        # The generated proof uses each condition by name, sometimes more than once.
+        used = set(re.findall(r'\b(?:link|user|span|stack|perm|guard)\d+\b', proof))
+        check(len(types) == len(names) and set(names) == used,
+              f'signed body conditions differ from proof: expected {sorted(used)}, got {names}')
+        operations = dict(re.findall(r'obtain ⟨v(\d+),.* := Recorded\.(paciasp|autiasp)At ', proof))
+        links = [a for a in self.inputs if a.startswith('lr')]
+        check(links == ['lr' + i for i in operations], f'expected links for {operations}, got {links}')
+        expected = []
+        for (i, _), fields in rows.items():
+            lr = 'lr' + i
+            if i in operations:
+                check(self.inputs[lr] == f'({lr} : BitVec 64)', 'expected a 64-bit link: ' + lr)
+                pre = self.states[self.raw[i][0]] or 't'
+                link, user = 'link' + i, 'user' + i
+                # PACIASP produces the signed word. AUTIASP consumes it.
+                if operations[i] == 'paciasp':
+                    signed, plain = lr, f'({pre}.g[30])'
+                else:
+                    signed, plain = f'{pre}.g[30]', lr
+                check(types.get(link) == f'{signed} = Pac.linkAt s {plain} {pre}.sp',
+                      f'expected {link} relating lr{i} and x30 at the previous stack pointer')
+                check(types.get(user) == f'∀ i, Pac.topBit s ≤ i → {plain}.getLsbD i = false',
+                      f'expected {user} bounding the unsigned address {plain}')
+                expected.extend([link, user])
+            else:
+                # Pair accesses put stack before perm, single accesses after it.
+                pair = 'lo' + i in self.inputs or 'KitStp.' in fields['V']
+                memory = ('span', 'stack', 'perm') if pair else ('span', 'perm', 'stack')
+                expected.extend(n + i for n in ('guard', *memory) if n + i in used)
+        check(names == expected, f'signed body conditions out of order: expected {expected}, got {names}')
+
     def generate(self):
-        signature = re.search(r'theorem body (.*?) :\n    (RecordedContractN .*?)\n      \(atSnap s t\) \(atSnap s (\(out .*?\))\) := by', self.paths, re.S)
-        check(signature, 'unsupported body signature')
-        args, contract, out = signature.groups()
+        header = re.search(r'^theorem body (.*?) := by$', self.paths, re.M | re.S)
+        check(header, 'missing theorem body or its proof')
+        args, sep, result = header[1].partition(' :\n    ')
+        check(sep, 'missing contract after body arguments')
+        contract, _, states = result.partition('\n      ')
+        check(re.fullmatch(r'RecordedContractN plan E P \d+ \(site img \d+\) \(site img \d+\)', contract),
+              'unrecognized body contract: ' + contract)
         lines = args.splitlines()
-        self.inputs = {a: f'({a} : BitVec {w})' for a, w in re.findall(r'\((\w+) : BitVec (\d+)\)', lines[2])}
+        sign = '(sign : Pac.Signing (seeReset s).regs) '
+        keyed = sign in args
+        prefix = '    (s : State) (P : BitVec 64 → Prop) ' + (sign if keyed else '') + '(t : StateSnap)'
+        check(lines[:2] == ['{img : Image} {plan : AccessPlan} {E : Env}',
+                           '    (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)'],
+              'unrecognized body parameters: ' + ' '.join(lines[:2]))
+        check(len(lines) >= 3 and lines[2].startswith(prefix),
+              'unrecognized body state or signing arguments: ' + str(lines[2:3]))
+        values = lines[2][len(prefix):]
+        self.inputs = {a: f'({a} : BitVec {w})' for a, w in re.findall(r'\((\w+) : BitVec (\d+)\)', values)}
+        check(values == ''.join(' ' + v for v in self.inputs.values()), 'unexpected body values: ' + values)
+        out = '(out img t' + ''.join(' ' + a for a in self.inputs) + ')'
+        relation = ('(fun u => atSnap s t u ∧ Pac.SameKey s u) (fun v => atSnap s {} v ∧ Pac.SameKey s v)'
+                    if keyed else '(atSnap s t) (atSnap s {})')
+        check(states == relation.format(out), 'expected atSnap on both sides ' +
+              ('with' if keyed else 'without') + ' Pac.SameKey, got ' + states)
         # Check the sequence before grouping. Grouping alone hides swapped
         # equations within one instruction, or a missing theorem header.
         order = re.findall(r'^def after(\d+) ', self.paths, re.M)
@@ -819,20 +880,28 @@ class PathProof:
             last = i
         check(last != 't' and self.states[last] == out.replace('(out ', f'(after{last} '), 'out mismatch')
         self.ids = {st or 't': '@' + i for i, st in self.states.items()}
-        for line in lines[3:]:
-            self.premise(*match(r'    \((\w+) : (.*)\)', line))
+        self.where = 'body'
+        conditions = [match(r'    \((\w+) : (.*)\)', line) for line in lines[3:]]
+        if keyed:
+            self.signing_conditions(conditions, self.paths[header.end():], rows)
+        else:
+            check(not any(a.startswith('lr') for a in self.inputs) and
+                  not any(n.startswith(('link', 'user')) for n, _ in conditions),
+                  'link or user without Pac.Signing')
+        for name, ty in conditions:
+            self.premise(name, ty)
         regs, g = self.registers(last)
         for k in ['sp', 'fl', 'V']:
             self.need(fieldname(last, k))
         final = '⟨' + ', '.join([regs] + [self.values[last][k] for k in ['sp', 'fl', 'V']]) + '⟩'
         head = '\n'.join(lines[:3] + [f'    ({n} : {ty})' for ty, n in self.premises.items()])
-        body = ' '.join(['body l good det s P t', *self.inputs] + ['?_']*len(self.obligations))
+        body = ' '.join(['body l good det s P', 'sign t' if keyed else 't', *self.inputs] + ['?_']*len(self.obligations))
         return '\n'.join(self.defs + [
-            f'\ntheorem step {head} :\n    {contract} (atSnap s t) (atSnap s {final}) := by',
+            f'\ntheorem step {head} :\n    {contract} {relation.format(final)} := by',
             *self.facts, *g,
             f'  have result : {out} = {final} := by',
             f'    delta out; apply snapEq gFinal sp_{last} fl_{last} V_{last}',
-            f'  refine (congrArg (fun x => {contract} (atSnap s t) (atSnap s x)) result).mp ?_',
+            f'  refine (congrArg (fun x => {contract} {relation.format("x")}) result).mp ?_',
             f'  refine {body}', *self.obligations, 'end ' + self.name])
 
 
@@ -854,7 +923,7 @@ def build(fn, folder):
             else:
                 # The function itself may be called path1.
                 check(name in own or
-                      re.fullmatch(r'(?:OpenDoor|Steps|after\d+|vector\d+)(?:\.\w+)*', name)
+                      re.fullmatch(r'(?:OpenDoor|Steps|after\d+|vector\d+|single\d+)(?:\.\w+)*', name)
                       and not re.search(r'\.path\d+$', name),
                       f'{module}: unsupported namespace: {line[0]}')
         found = {}

@@ -205,10 +205,11 @@ def symbols(linked, data, sections, names, entries, chosen=None):
     return found
 
 
-def load_image(linked, elf, names, never, *, by_hand=True, other=None, loader_read=False, leaves=None):
+def load_image(linked, elf, names, never, *, by_hand=True, other=None, loader_read=False, leaves=None, ends={}):
     """Use linked's checks unchanged. Only the source of a manually supplied extent differs. `leaves`: optional test for the words that call or jump to an address in a register. Such an
-    instruction leaves the function, as a call of a named one does, and nobody writes the step over it."""
-    if leaves is None and not any(isinstance(n, naming.Span) for n in names):
+    instruction leaves the function, as a call of a named one does, and nobody writes the step over it. `ends`: {function: the calls at which the statement ends (--exit)}: they do for a
+    function without a return."""
+    if leaves is None and not ends and not any(isinstance(n, naming.Span) for n in names):
         return linked.load_image(elf, names, never, by_hand=by_hand, other=other, loader_read=loader_read)
     data = Path(elf).read_bytes()
     sections, segments = linked._tables(data, loader_read)
@@ -227,5 +228,5 @@ def load_image(linked, elf, names, never, *, by_hand=True, other=None, loader_re
         naming.agree(data, n, found[n][0], len(code))
         linked.loader.check(data, n, found[n][0], code)
     graph = linked._calls(found, words, entries, lambda at: linked._stub(data, sections, segments, chosen, at), never, other)
-    behind = {n: [SimpleNamespace(word=i, tail=not word & 1 << 21) for i, word in enumerate(code) if leaves and leaves(word)] for n, code in words.items()}
+    behind = {n: [SimpleNamespace(word=i, tail=not word & 1 << 21) for i, word in enumerate(code) if leaves and leaves(word)] + [SimpleNamespace(word=i, tail=True) for i in ends.get(n, ())] for n, code in words.items()}
     return {n: replace(linked._function(n, found[n][0], words[n], (*graph[n], *behind[n]), by_hand, other), calls=tuple(graph[n])) for n in names}

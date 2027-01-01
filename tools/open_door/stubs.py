@@ -170,7 +170,7 @@ def at(file, address, late=None):
     info, other, section = struct.unpack("<BBH", file.bytes(file.tags[stack_guard.SYMTAB] + 24 * number + 4, 4))
     need(not section, f"the stub at {address:#x} is for {name}, which this file defines itself, but another file may take over that name. This is not supported yet")
     need(info >> 4 == 1, f"the stub at {address:#x} is for {name}, and the program also starts if no library has it (a weak symbol). This is not supported yet")
-    need(late or at_once(file), f"the loader looks for {name} only when it is called for the first time, and then its own code runs inside this call. Only the joint claim (--joint) has room for that, and not for a function given with --exit. "
+    need(late or at_once(file), f"the loader looks for {name} only when it is called for the first time, and then its own code runs inside this call. Only the joint claim (--joint) has room for that. "
                         f"{CURE}")
     if late:
         first_call(file, slot, kind, other, name)

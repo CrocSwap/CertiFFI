@@ -55,6 +55,9 @@ def reg (n : Nat) : Reg := ⟨n % 31, Nat.mod_lt _ (by decide)⟩
 def pos : Memory.Place → Place
   | .reg i => .reg (reg i)
   | .belowSP n => .stack n
+  -- A described callee has no PC-relative places. This branch is outside
+  -- the domain of locate, including at depth (Path.noStart below).
+  | .start _ => .literal (addr 0)
   | .before p n => .offset (pos p) (-(n : Int))
   | .after p n => .offset (pos p) n
   | .stored p n => .deref (pos p) n
@@ -136,6 +139,10 @@ inductive Path (bs : List Memory.Block) : Memory.Place → Prop
   | index {q r k z} : Path bs q → Path bs r → Covers bs q 0 0 → Covers bs r k z →
       Path bs (.plus q r k z)
   | load {q k} : Path bs q → Covers bs q k 8 → Path bs (.stored q k)
+
+theorem Path.noStart {bs : List Memory.Block} {p : Memory.Place} (h : Path bs p) :
+    p.hasStart = false := by
+  induction h <;> simp_all only [Memory.Place.hasStart, Bool.false_or]
 
 variable {q : Memory.Place} {k z : Nat} {x : Value}
 

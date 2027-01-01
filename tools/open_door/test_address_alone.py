@@ -33,10 +33,25 @@ class AddressAlone(unittest.TestCase):
 
     def test_the_address_is_taken_and_told(self):
         self.assertEqual(self.read(file(TAKES), taken := {})[0], F)
-        self.assertEqual(taken, {("f", 0): LINK})
+        self.assertEqual(taken, {("f", 0, LINK): LINK})
         line, = stack_guard.alone_lines(taken)
         self.assertIn(f"ADDRESS ALONE: instruction 0 of f takes the address of {LINK:#x}", line)
         self.assertIn("says nothing about what stands there", line)
+
+    def test_each_further_use_is_judged_and_told(self):
+        """The old search ended at the first instruction that uses the page."""
+        there = add(3, 1, LINK)
+        for words, taken in (((to_data(LINK), add(2, 1, LINK), there, RET), (0, 2)), ((to_data(LINK), 0xb4000044, add(2, 1, LINK), there, RET), (0, 3))):
+            self.read(file(words), told := {})
+            self.assertEqual(sorted(told), [("f", i, LINK) for i in taken])
+            self.assertEqual([line.split(" takes")[0] for line in stack_guard.alone_lines(told)], [f"ADDRESS ALONE: instruction {i} of f" for i in taken])
+        ok, bad = add(2, 1, LINK), ((add(3, 1, LINK + 4), "instruction {} of f takes the address .* not the beginning of one place"), (add(3, 1, LINK + 8), "takes an address in the program file"),
+                                    (ldr_uoff(3, 3, 1, LINK & 0xfff), "instruction {} of f loads the address"), (0xF9000000 | (LINK & 0xfff) // 8 << 10 | 1 << 5 | 2, "instruction {} of f .*relocation of type 1027"),
+                                    (0xaa0103e3, "takes an address in the program file"))
+        for word, why in bad:
+            for words, at in (((ok, word), 2), ((ok, there, word), 3), ((ok, 0xb4000044, RET, word), 4)):
+                with self.subTest(why=why, at=at):
+                    self.refused(why.format(at), file((to_data(LINK), *words, RET)))
 
     def test_a_command_that_does_not_tell_its_reader_refuses(self):
         self.refused("accesses a relocation of type 1027", file(TAKES), taken=None)

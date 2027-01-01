@@ -21,7 +21,7 @@ from .test_stack_guard import JUMP_SLOT, RELATIVE
 
 MRS, MSR = fpcr.READ, fpcr.WRITE
 # What dev has open. The tests here are about check.py with all of it; which part a version really opens stands in judge.lean, and tricks_open.py tries that.
-ALL = {"slots", "described.mayEnd", "fixed", "anywhere", "unalignedLoads", "unalignedStores", "code", "reaches", "signs", "data", "links", "points", "lands", "vars", "guard", "assumed", "exits", "blocks", "arrays", "written", "nullable", "coded", "inputs", "meet", "free18",
+ALL = {"outer", "slots", "described.mayEnd", "fixed", "anywhere", "unalignedLoads", "unalignedStores", "code", "reaches", "signs", "data", "links", "points", "lands", "vars", "guard", "assumed", "exits", "never", "blocks", "arrays", "written", "nullable", "coded", "inputs", "meet", "free18",
        "kept", "answer", "results", "vectors", "listed", "structs", "lists", "handed", "handed.unless", "handed.computed", "handed.array", "handed.each", "handed.node", "structs.more", "structs.is", "structs.endsAt", "structs.until", "structs.texts", "structs.gone", "structs.buffers", "arrays.before", 
        "arrays.after", "arrays.stored", "arrays.belowSP", "arrays.plus", "arrays.wide", "arrays.stop", "arrays.limit", "arrays.more", "length.fixed", "length.reg", "length.endAt", "length.sum", "length.stored", 
        "length.computed", "length.upTo", "length.given", "length.asMany", "length.anywhere", "answer.void", "answer.bits", "answer.wide", "answer.input", "answer.elementAt", "answer.found", 
@@ -39,7 +39,7 @@ def setUpModule():
 
 READ_OPENED = joint.opened
 TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None, "shared": None}
-FOUND = {"holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "also_takes": [], "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
+FOUND = {"outer": [], "holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "never": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "also_takes": [], "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
 ANSWER = {"claim": joint.CLAIM, "statement": "S", "example": "E", "example_name": "OpenDoor.f.Example.runs", "definitions": [], "meanings": [], "axioms": ["propext"], "may_leave_out": {}, "variables": [True]}
 OPTIONS = ("--library", "strlen", "--callee", "g", "--variable", "count")
 
@@ -173,7 +173,7 @@ class Joint(unittest.TestCase):
         self.assertIn(f"variable:count:{COUNT}:8:rw", judge)
         self.assertTrue(given["g"].startswith(f"g:{G}:{ADD},{RET}:"))
         self.assertEqual(json.loads(given["joint"][6:]), {"moved": True, "slot": None, "signs": False, "links": [], "far": [{"name": "strlen", "contract": "strlen", "start": LEN_STUB, "calls": [F], "inner": [], "jumps": []}],
-                                                               "registers": {"calls": [], "inner": [], "jumps": []}, "codes": [[F, 5], [G, 2]], "loose": [], "guarded": False, "exits": [], "own": []})
+                                                               "registers": {"calls": [], "inner": [], "jumps": []}, "codes": [[F, 5], [G, 2]], "loose": [], "guarded": False, "outer": [], "exits": [], "own": [], "formOnly": False})
 
     def test_what_the_answer_says(self):
         said, _ = self.asked()
@@ -450,6 +450,22 @@ class Joint(unittest.TestCase):
             file = joint.from_list(name).split("Says in ")[1].split(")")[0]
             self.assertIn(f"def {front}Says ", (Path(joint.__file__).parents[2] / file).read_text(encoding="utf-8"), name)
 
+    def test_the_eleven_whose_code_nobody_has_read(self):
+        """What was looked at and what was not stands with every result, and what the function leaves open, too."""
+        self.assertEqual(len(joint.IN_TEXT + joint.IN_CLOSE), 11)
+        for name, (front, words) in joint.LISTED.items():
+            told = joint.from_list(name)
+            self.assertEqual("NOBODY HAS READ THE MACHINE CODE" in told, front in joint.IN_TEXT + joint.IN_CLOSE, name)
+            self.assertEqual("NO ZERO BYTE STANDS AT ITS END" in told, name in ("strncpy", "__strncpy_chk"), name)
+            if front in joint.IN_TEXT:
+                self.assertEqual("ENDS THE PROGRAM" in told, name.endswith("_chk"), name)
+                self.assertIn("NULL", told)
+                self.assertNotIn(name, joint.NO_CALLS_READ)          # Nobody has looked for system calls, so the answer must not say so.
+        for words in ("The call must come back.", "No transfer that is still running", "changes no memory of the program", "whether the number of the descriptor is free", "whether data reached the file"):
+            self.assertIn(words, joint.from_list("close"))
+        self.assertIn("up to 2,192 bytes", joint.from_list("strstr"))
+        self.assertIn(f"at least {joint.LOADER_ROOM}.", joint.from_list("strstr"))
+
     def test_the_reviewed_copying_function(self):
         """What the caller owes stands in words with every result, but only with the reviewed description."""
         name, words = "__memcpy_chk", joint.LISTED["__memcpy_chk"][1]
@@ -684,6 +700,18 @@ class Joint(unittest.TestCase):
         # A function without system calls can't end the program, and the judge must say yes or no for each.
         for wrong in ({"system": []}, {"described": [TOLD | {"may_end": None}]}, {"described": [{k: v for k, v in TOLD.items() if k != "may_end"}]}):
             self.assertIn("did not answer for everything", self.asked(*options, found=found | wrong)[0], wrong)
+
+    def test_new_may_throw_and_the_program_goes_on(self):
+        """`new` doesn't end the program. Every other allocator keeps its line, and with both there is one line for each."""
+        one = {"may_end": True}
+        new, own = "MAY THROW AN EXCEPTION instead of coming back, and the program can go on after that, also in this function. The statement doesn't say when.", "MAY END THE PROGRAM instead of coming back. The statement doesn't say when."
+        for name in ("_Znwm", "_Znam"):
+            lines = joint.end_lines([], {name: one, "xmalloc": one}, [])
+            self.assertEqual(len(lines), 4)
+            self.assertTrue(lines[0].startswith(f"{name} {new} If it does, nothing is said of that run after the call. "), lines[0])
+            self.assertTrue(lines[2].startswith(f"xmalloc {own} If it does, nothing is said of that run after the call. "), lines[2])
+            self.assertNotIn("END THE PROGRAM", "".join(lines[:2]))
+            self.assertNotIn("EXCEPTION", "".join(lines[2:]))
 
     def test_an_allocator_that_may_end_the_program(self):
         who = "the function whose address stands at [x1]"
@@ -1026,21 +1054,74 @@ class Joint(unittest.TestCase):
             for own in ([name], [naming.Entry(name, 0x500)], [name + "@plt"]):        # Without `delete`, and as a name that a person chose.
                 with self.assertRaisesRegex(SystemExit, "hands out or takes back blocks of memory"):
                     joint.refuse_unfit(own, delete=own != [name])
-            self.assertIn("came from a plain `new`", joint.delete_lines([name], {name: 0})[0])
+            self.assertIn("came from `new[]`, not from a plain `new`" if "Zda" in name else "came from a plain `new`, not from `new[]`", joint.delete_lines([name], {name: 0})[0])
             for takers in ({}, {name: 1}, {"free": 0}):
                 with self.assertRaisesRegex(SystemExit, "takes back the block in x0"):
                     joint.delete_lines([name], takers)
         self.assertEqual(joint.delete_lines(["release", naming.Entry("_ZdlPv", 0x500)], {}), [])
         self.assertEqual(joint.mixed_up(["free", "_ZdlPv"]), " This check can't tell whether a block from `new` goes to free, or a block that isn't from `new` to _ZdlPv. In C++ both are faults.")
         self.assertIn("x1 is the size", joint.delete_lines(["_ZdlPvm"], {"_ZdlPvm": 0})[0])
-        self.assertEqual((joint.mixed_up(["free", "release"]), joint.mixed_up(["_ZdlPv", "_ZdlPvm"])), ("", ""))
+        self.assertIn("x1 is the size", joint.delete_lines(["_ZdaPvm"], {"_ZdaPvm": 0})[0])
+        self.assertEqual((joint.mixed_up(["free", "release"]), joint.mixed_up(["_ZdlPv", "_ZdlPvm"]), joint.mixed_up(["_ZdaPvm", "_ZdaPv"])), ("", "", ""))
+        self.assertEqual(joint.mixed_up(["free", "_ZdaPv"]), " This check can't tell whether a block from `new[]` goes to free, or a block that isn't from `new[]` to _ZdaPv. In C++ both are faults.")
+        self.assertEqual(joint.mixed_up(["_ZdlPv", "_ZdaPv"]), " This check can't tell whether a block from `new` goes to _ZdaPv, or a block from `new[]` to _ZdlPv. In C++ both are faults.")
+        self.assertEqual(joint.mixed_up(["_ZdlPv", "free", "_ZdaPv"]), " This check can't tell whether a block from `new` goes to _ZdaPv or free, or a block from `new[]` to _ZdlPv or free. In C++ both are faults.")
         align, nothrow = "St11align_val_t", "RKSt9nothrow_t"
         for name in ("_Znwm", "_Znam", "_ZdlPv", "_ZdaPv", "_ZdlPvm", "_ZdaPvm"):
             for more in ("", align, nothrow, align + nothrow):
                 for shown in (name + more, name + more + "@plt", name + more + "@GLIBCXX_3.4"):
-                    if shown not in joint.DELETE:
+                    if shown not in joint.DELETE | joint.NEW:
                         with self.subTest(shown), self.assertRaisesRegex(SystemExit, "hands out or takes back blocks of memory"):
                             joint.refuse_unfit([shown], delete=True)
+
+    def test_a_pair_of_new_and_delete_that_does_not_fit(self):
+        """The claim has one heap, so it can't see that a block from `new` goes to `delete[]` or `free`."""
+        for one, other in (("_Znwm", "_ZdaPv"), ("_Znwm", "_ZdaPvm"), ("_Znam", "_ZdlPv"), ("_Znam", "_ZdlPvm"), ("_Znwm", "free"), ("_Znam", "free"), ("malloc", "_ZdlPv"), ("calloc", "_ZdaPv")):
+            with self.subTest((one, other)):
+                line, = joint.wrong_pairs([one], [other])
+                self.assertIn(f"This check can't tell whether a block from {one} goes to {other}. In C++ that is a fault. ", line)
+                self.assertIn("they do not all belong together", joint.one_heap([one, other]))
+                said = "\n".join(joint.fresh_lines([one], {"function": other}, own={one: {"function": one, "theorem": "g", "align": 16, "zeros": False, "may_end": True}} if one in joint.NEW else None))
+                self.assertIn("ONE HEAP: the claim treats", said)
+                self.assertNotIn("ONE ALLOCATOR", said)
+        for one, other in (("_Znwm", "_ZdlPv"), ("_Znwm", "_ZdlPvm"), ("_Znam", "_ZdaPv"), ("_Znam", "_ZdaPvm"), ("malloc", "free"), ("grow", "drop"), (naming.Entry("_Znwm", 0x500), "free")):
+            with self.subTest((one, other)):
+                self.assertEqual((joint.wrong_pairs([one], [other]), joint.one_heap([one, other])), ([], None))
+        self.assertIn("In C++ that is a fault, unless release gives them back to `delete[]`.", joint.wrong_pairs(["_Znam"], ["release"])[0])
+        self.assertIn("In C++ that is a fault, unless pool gets its blocks from `new`.", joint.wrong_pairs(["pool"], ["_ZdlPv"])[0])
+        self.assertEqual(len(joint.wrong_pairs(["_Znwm", "_Znam", "_Znwm"], ["_ZdlPv", "_ZdaPv"])), 2)
+        # Plain `new` is aligned for an object of exactly the size, `new[]` also for each smaller one ([basic.stc.dynamic.allocation]). So 24 bytes from plain `new` may begin at a multiple of 8.
+        one = {"function": "_Znwm", "theorem": "g", "align": 16, "zeros": False, "may_end": True}
+        for n in (16, 8):
+            self.assertIn(f"  For a size that is not a multiple of {n} C++ promises less of _Znwm: only what an object of exactly that size needs. A multiple of {n} is assumed here for every size.", joint.fresh_lines(["_Znwm"], own={"_Znwm": one | {"align": n}}))
+            self.assertIn(f"  For fewer than {n} bytes C++ promises less of _Znam: only what an object of that size or a smaller one needs. A multiple of {n} is assumed here for every size.",
+                          joint.fresh_lines(["_Znam"], own={"_Znam": one | {"function": "_Znam", "align": n}}))
+        self.assertNotIn("C++ promises less", "\n".join([*joint.fresh_lines(["_Znwm"], own={"_Znwm": one | {"align": 1}}), *joint.fresh_lines(["pool"], own={"pool": one | {"function": "pool"}}), *joint.fresh_lines(["malloc"])]))
+
+    def test_new_of_cpp(self):
+        """`new` never answers NULL, and a statement may not say that it does, nor that the block holds zeros, nor that it stands at a multiple of more than 16."""
+        for name, called in joint.NEW.items():
+            one = {"function": name, "theorem": "gives_" + name, "registers": [0], "bits": [64], "align": 16, "zeros": False, "may_end": True}
+            joint.refuse_unfit([name], delete=True)
+            for own in ([name], [naming.Entry(name, 0x500)], [name + "@plt"]):        # Without `delete`, and as a name that a person chose.
+                with self.assertRaisesRegex(SystemExit, "hands out or takes back blocks of memory"):
+                    joint.refuse_unfit(own, delete=own != [name])
+            for right in (one, one | {"align": 1}, one | {"align": 8}):
+                line, = joint.cpp_new_lines(["g", name], {name: right})
+                self.assertIn("After the exception this function can still return, with another result and other changes in memory than the statement names. Or it is left without a return, and the exception goes on to its caller.", line)
+                told = joint.own_new_lines(right | {"function": name}, 4096, False, [])
+                self.assertIn(f"{name} DOES WHAT THE C++ STANDARD SAYS OF {joint.NEW[name]}. It is taken for that by its name alone.", told[0])
+                self.assertNotIn("no standard stands behind it", "".join(told))
+                self.assertTrue(any(x.startswith("  2. That it comes back is NOT assumed. If a call throws an exception") for x in told))
+                self.assertIn("no standard stands behind it", joint.own_new_lines(right | {"function": "xmalloc"}, 4096, False, [])[0])
+                for words in ("it can run inside this call and change memory, and the call still comes back; this result assumes that it changes nothing that the statement names.", f"{name} is {called} of C++, by its name.", "nobody has compared that with its code", "it throws an exception (std::bad_alloc)", "this result says nothing of such a call, also if this function or its caller catches the exception"):
+                    self.assertIn(words, line)
+            for wrong in ({"may_end": False}, {"zeros": True}, {"align": 32}, {"align": 24}, {"registers": [1]}, {"registers": [0, 1], "bits": [64, 64]}, {"bits": [32]}, {"moves": 0}):
+                with self.subTest(wrong), self.assertRaisesRegex(SystemExit, "hands out a new block of x0 bytes and never answers NULL"):
+                    joint.cpp_new_lines([name], {name: one | wrong})
+            with self.assertRaisesRegex(SystemExit, "hands out a new block"):         # Described in another way.
+                joint.cpp_new_lines([name], {})
+        self.assertEqual(joint.cpp_new_lines(["fresh", naming.Entry("_Znwm", 0x500)], {}), [])
 
     def test_words_for_blocks_that_a_struct_or_a_number_names(self):
         """The entries of `handedFrom`. The numbers are those of the struct of a table at x1, and of an array of structs whose number the call decides."""
@@ -1553,7 +1634,7 @@ class Joint(unittest.TestCase):
         everything = dict(moved=True, variables=["count"], constants=["tab"], callees=["g"], signs=True, slot=8, functions=strlen)
         nothing = dict(moved=False, variables=[], constants=[], callees=[], signs=False, slot=None, functions=[])
         joint.refuse_closed(**everything)
-        for name, how in (("anywhere", {"moved": True}), ("fixed", {}), ("vars", {"variables": ["count"]}), ("data", {"constants": ["tab"]}), ("reaches", {"callees": ["g"]}), ("signs", {"signs": True}), ("guard", {"slot": 0}),
+        for name, how in (("outer", {"foreign": [(48, "stderr")]}), ("anywhere", {"moved": True}), ("fixed", {}), ("vars", {"variables": ["count"]}), ("data", {"constants": ["tab"]}), ("reaches", {"callees": ["g"]}), ("signs", {"signs": True}), ("guard", {"slot": 0}),
                           ("assumed.jumps", {"functions": [strlen[0] | {"inner": []}]}), ("assumed.inner", {"functions": [strlen[0] | {"jumps": []}]}), ("known.strlen", {"functions": [strlen[0] | {"jumps": [], "inner": []}]}), ("exits", {"exits": [dict(name="abort", start=8)]})):
             with mock.patch.object(joint, "opened", return_value=names - {name}), self.assertRaisesRegex(SystemExit, rf"not opened yet for .*\({name}\)"):
                 joint.refuse_closed(**nothing | how)
@@ -1751,6 +1832,30 @@ class Exits(unittest.TestCase):
         self.assertNotIn("LEFT OUT:", said)
         self.assertNotIn("ASSUMED, NOT PROVED", said)
 
+    def test_a_function_that_never_comes_back(self):
+        """Nothing in the answer may speak of a return, a result or kept registers of such a function."""
+        code, said, _ = self.asked("--exit", "g", found={"never": True, "void": True, "vectors": "used"})
+        self.assertEqual(code, 0, said)
+        lines = said.splitlines()
+        verdict = next(i for i, line in enumerate(lines) if line.startswith("CHECKED, NOT A PASS"))
+        self.assertEqual(lines[verdict + 1], "THIS FUNCTION NEVER COMES BACK TO ITS CALLER, by this statement: for every call that it covers there is a run without interruption from the first instruction to g. In that run the function doesn't go on for ever before it gets there. "
+                         "ASSUMED, not shown: that g does not come back. If one did, the statement would say nothing about what follows. There is no result for the caller. Say this in your answer, in plain words.".replace("If one did", "If it did"))
+        for line in ("THIS STATEMENT HAS ONE KIND OF END: the function goes to this exit, and the statement ends there. ", "there is a run without interruption from the first instruction to g, with what the statement says there.",
+                     "What they hold at an exit, the statement does not say.", "NOT PROVED: that g does not come back."):
+            self.assertIn(line, said)
+        for line in ("TWO KINDS OF END", "to the return, with this result", "After the call only the lower halves", "after the return", "x0 (`answer` in the header is `.void`", "names no result in v0", "what v0 holds", "are as before"):
+            self.assertNotIn(line, said)
+        two = [{"function": "g"}, {"function": "h"}]
+        self.assertIn("a run without interruption from the first instruction to g or h. ", joint.exit_verdict(two, True, True))
+        self.assertIn("Which of them comes for which call, `value` says. ASSUMED, not shown: that g and h do not come back.", joint.exit_verdict(two, True, True))
+        self.assertIn("Which of them comes for which call, `value` says, or leaves open: look there.", joint.exit_verdict(two, False, True))
+        told = joint.exit_verdict(two[:1], False, True, ["w"])
+        self.assertIn("to g, or to a call of w that does not come back. ASSUMED", told)
+        self.assertNotIn("go on for ever", told)          # `w` may do that.
+        self.assertIn("The caller doesn't get them, for the function never comes back.", "\n".join(joint.fresh_lines(["malloc"], leaves=True, never=True)))
+        self.assertIn("it is compared only when the checked function goes to an exit.", "\n".join(joint.end_lines([{"function": "w", "may_end": True}], {}, [], True, True)))
+        self.assertIn("not even that the function gets to one of its exits:", check.leave_out_lines({"allowed": "x"}, joint=True, never=True))
+
     def test_when_an_end_is_sure(self):
         found = dict(one_answer=True, any_choice=False, unlisted=["read"], rooms=[{"function": "read"}], pointers=[], described=[{"may_end": False}], allocators=[])
         self.assertTrue(joint.sure_ends(found))
@@ -1909,8 +2014,21 @@ class Exits(unittest.TestCase):
                 self.assertIn(f"EXIT 0: {name} at base + {at:#x}. The kernel has compared this address with the statement", said)
                 (self.assertIn if name == "strlen" else self.assertNotIn)(f"jump to the address in the slot base + {LEN_SLOT:#x}. The file names there: strlen", said)
                 self.assertNotIn("If this pointer leads to", said)
-        self.assertIn("--exit strlen: the loader looks for strlen only when it is called for the first time", self.moved(file(self.LAST(LEN_STUB), now=False), "--exit", "strlen")[1])
+        self.assertIn("--exit strlen: the loader fills the slot 0x10000830 of strlen at the first call, and it doesn't lead to the linker's table before that", self.moved(file(self.LAST(LEN_STUB), now=False), "--exit", "strlen")[1])
         self.assertIn("--exit h: no jump to it and no call of it in f", self.moved(file((ADD, RET)), "--exit", "h")[1])
+
+    def test_an_exit_through_a_stub_that_the_loader_fills_at_the_first_call(self):
+        """The statement ends in front of the stub. So the header needs no `slots`, and the answer must not say that the function itself is reached."""
+        late, now = "This file is not linked with -z now. If this is the first call of strlen, the loader's own code runs behind the stub and before strlen.", []
+        for make, word in ((late_file, self.assertIn), (file, self.assertNotIn)):
+            with self.subTest(make.__name__):
+                code, said, facts = self.moved(make(self.LAST(LEN_STUB)), "--exit", "strlen", told=(("strlen", [[0, 64]]),))
+                self.assertEqual((code, facts and facts["exits"], facts and facts["far"]), (0, [{"name": "strlen", "start": LEN_STUB}], []), said)
+                word(late, said)
+                word("the function comes to the first instruction of the stub for strlen, which has not run. ", said)
+                self.assertNotIn("GLIBC'S LOADER", said)
+                now.append(facts)
+        self.assertEqual(*now)          # The judge gets the same question.
 
     def test_a_call_that_no_way_reaches(self):
         """f returns or jumps to g, an exit. Behind that stands a call of strlen, as in a `catch` block of g++."""

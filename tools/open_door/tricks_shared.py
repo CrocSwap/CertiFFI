@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Trials for descriptions that several statements use (OpenDoor/Shared/X.lean): when may `check` say that a description is shared, and what must it refuse? Whole runs of `check`, so slow, and not part of the unit tests.
 
-    python3 -B -m tools.open_door.handbook --out BOOK --only soft --only enlarge
+    python3 -B -m tools.open_door.handbook --out BOOK --only soft enlarge
     python3 -B -m tools.open_door.tricks_shared --book BOOK --work NEW --lean COMMAND [TRIAL ...]
 
 Each trial takes the finished example `soft` and moves the description of `step` into OpenDoor/Shared/Step.lean. The proof stays as it is. The last one does the same with `grow` of the example `enlarge`, a function that deals with blocks of memory. What `check` refuses before it starts Lean is tried in test_shared.py.

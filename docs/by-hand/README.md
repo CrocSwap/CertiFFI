@@ -11,6 +11,8 @@ This handbook is for an AI agent, or a person, who has a compiled function that 
 - **A command writes for you:** the instructions as Lean text, and a proof of what each instruction does, except calls and jumps into another function.
 - **The library supplies:** the claim text, that is the sentence you prove.
 
+**Write the statement first, and check its form before you begin the proof.** The theorem `result` must apply one claim of the library to your header and your model, with nothing in front of it and nothing beside it. With `--joint` `check` takes nothing else: not a theorem in your own words, and not one about a place in the middle of the function, even if Lean accepts its proof. For the joint claim, write the statement with `sorry` as its proof and run `check --joint --form-only` with the options that you will need at the end. It takes a minute or two and says whether `check` can read this statement and whether its header is sound. Then compare the statement with the request, and only then begin the proof. See [Check the form first](joint-claim.md#check-the-form-first).
+
 | Step | Chapter | What you have afterwards |
 |---|---|---|
 | Is it really refused, and why? | 1 | a reason to go on, or to stop |
@@ -313,7 +315,7 @@ python3 -B -m tools.open_door.steps --function draw --out work
 ```
 
 It writes `work/OpenDoor/draw/Steps.lean`. Lean checks it like every other file. Compile it after `Plain.lean`, and write `public import OpenDoor.draw.Steps` into your `Proof.lean`.
-- `pathK.step` is `body` in ordinary values. Its conditions and its result speak only of the start `t` and of the values that were read (`d5` is what the load at instruction 5 gives). For `draw`, path 2 is one round of the loop. Its only condition is `t.g[1] ≠ 1#64`.
+- `pathK.step` is `body` in ordinary values. Its conditions and its result speak only of the start `t` and of the values that were read (`d5` is what the load at instruction 5 gives). For `draw`, path 2 is one round of the loop. Its only condition is `t.g[1] ≠ 1#64`. If the function signs its return address, `step` has the same conditions on the key and the link register x30 as `body`, and `lr0` stands for the return address after instruction 0, if that one signs or checks it; the number is that of the instruction.
 - `pathK.regs` is the register file at the end. `regs_J` gives register J, here `(regs t)[0] = (t.g[0] + (t.g[0] <<< 2)) + 1#64`. `regs_other` says that all other registers are as before. `memI` is the memory after the store at instruction I.
 
 You use it like `body`. Two paths are joined with `.seq`.
@@ -510,6 +512,7 @@ For a lemma that you copy, take the `import` and `open` lines at the head of `Va
 | `and w, w, w` | `Values32.andRegW` in [Values.lean](Values.lean), copy it | `(g[n].setWidth 32 &&& g[m].setWidth 32).setWidth 64` |
 | `and w, w, #mask` | `Values32.andImmW` in [Values.lean](Values.lean), copy it | `(g[n].setWidth 32 &&& mask).setWidth 64` |
 | `movz w, #0` / `movz w, #c` / `movn w, #c` | `Scalar.zeroW`; `Values32.movzW` / `movnW` in [Values.lean](Values.lean), copy it | `c#64` / `(~~~c#32).setWidth 64` (upper 32 bits 0); `c`: the constant, already shifted if the instruction has `lsl #16` |
+| `movk x, #c` / `movk w, #c` | `Values32.movkX` / `movkW` in [Values.lean](Values.lean), copy it (`movkW` needs `read32`, too) | 16 bits are new, the others stay. If the value before is known, `decide +kernel` computes the result. Not with `change` or `rfl`: [slow-proofs.md](slow-proofs.md), cause 7 |
 | `cmp w, w` / `subs w, w, w` (flags) | `Values32.cmpRegW` in [Values.lean](Values.lean), copy it | `FlagValue.arithmetic true (g[n].setWidth 32) (g[m].setWidth 32)` |
 | `cmp w, #c` / `subs w, w, #c` (flags), without `lsl #12` | `Values32.cmpImmW` in [Values.lean](Values.lean), copy it | `FlagValue.arithmetic true (g[n].setWidth 32) c` |
 | conditions after 32-bit `cmp` / `subs` | `CompareValue.sub_eq`, `.sub_ne`, `.sub_hs`, `.sub_lo`, `.sub_hi`, `.sub_ls`, `.sub_ge`, `.sub_lt`, `.sub_gt`, `.sub_le` with `(.inl rfl)` | `decide (a = b)`, `a < b` (unsigned), `a.toInt < b.toInt` (signed), … |

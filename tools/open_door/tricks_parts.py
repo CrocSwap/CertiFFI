@@ -6,13 +6,15 @@
 
 The options are those of `tricks`; COMMAND has {dir}. All trials of `tricks` run with four threads, and those that only a check in parts could let through. `--rounds`: so often each
 of these, for the order of the parts is another one each time. "the kernel directly": parts_test.lean gives both ways the same constants and compares the answers. "joint": the whole `check --joint` on examples of the handbook, with and without
---cores: the same exit code and the same text but for the line IN PARTS; and with a false lemma in Proof.lean it is refused. --library is the `--lean` of `check`, without {dir}."""
+--cores: the same exit code and the same text but for the line IN PARTS; and with a false lemma in Proof.lean it is refused. --library is the `--lean` of `check`, without {dir}.
+"the kernel runs out of time in a part": the honest proof, and a copy of judge.lean whose kernel gets only one step for each proof that it checks in a part. The answer must be NO ANSWER."""
 import argparse
 import pathlib
 import shlex
 import shutil
 import subprocess
 import sys
+from unittest import mock
 
 from tools.open_door import check, handbook, tricks, tricks_common, tricks_examples
 
@@ -58,6 +60,11 @@ def change(text, name):
 
 PARTS = {name: ("Proof", lambda t, name=name: change(t, name), wanted) for name, (_, wanted) in FORGED.items()}
 DIRECT = "the kernel directly"
+# Only the proofs of theorems get the limit, not the statements and definitions, which the kernel checks at once. Many parts can fail then; the reason must be the limit, not that the others were stopped.
+# Which one comes first is open: Lean also puts lemmas of its own about definitions of the library into the author's file.
+TIME = "the kernel runs out of time in a part"
+ASKED, TIRED = "match env.addDeclCore 0 0 d (some shared.stop) with", "match env.addDeclCore (if d matches .thmDecl _ then 1 else 0) 0 d (some shared.stop) with"
+PARTS[TIME] = ("Proof", lambda t: t, "NO ANSWER: Lean's kernel ran out of time when it checked the proof again (while replaying declaration '")
 # A function of a library, a called function with a proof, a file at any address.
 JOINT = {f"joint: {function}": function for function in ("text_size", "given", "view_at")}
 LEMMA = """
@@ -66,6 +73,17 @@ run_cmd Lean.Elab.Command.liftCoreM do
   Lean.withOptions (fun o => o.setBool `debug.skipKernelTC true) do
     Lean.addDecl (.thmDecl { name := `OpenDoor.NAME.bad, levelParams := [], type := mkConst ``False, value := mkConst ``True.intro })
 """
+
+
+def tired(work):
+    """The file of a judge that gives up in every part."""
+    text = check.JUDGE.read_text(encoding="utf-8")
+    if text.count(ASKED) != 1:
+        raise SystemExit(f"NOT TRIED: this stands no longer once in the file: {ASKED}")
+    work.mkdir(parents=True, exist_ok=True)
+    file = work.resolve() / "judge_tired.lean"
+    file.write_text(text.replace(ASKED, TIRED), encoding="utf-8")
+    return file
 
 
 def directly(opts):
@@ -127,7 +145,8 @@ def main():
     for trick in opts.trick:
         for turn in range(opts.rounds if trick in PARTS else 1):
             opts.work = work / str(turn)
-            said = directly(opts) if trick == DIRECT else whole(opts, JOINT[trick]) if trick in JOINT else tricks.attempt(opts, trick, address, words, widths, cores=4)
+            with mock.patch.object(check, "JUDGE", tired(opts.work) if trick == TIME else check.JUDGE):
+                said = directly(opts) if trick == DIRECT else whole(opts, JOINT[trick]) if trick in JOINT else tricks.attempt(opts, trick, address, words, widths, cores=4)
             bad += not said.startswith("ok")
             print(f"{trick}: {said}", flush=True)
     print(tricks_common.last_line([] if opts.trick is every else opts.trick, every, bad))

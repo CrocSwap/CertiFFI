@@ -372,6 +372,16 @@ class VectorTests(unittest.TestCase):
         self.assertIn("(stack : stackOK x.core.sp 31)", vectors.step(0, vectors.decode(0, 0x6D7F27E8)))
         self.assertNotIn("stack :", vectors.step(0, vectors.decode(0, 0xAD400420)))
 
+    def test_a_function_that_signs(self):
+        """PACIASP is none of the words that `keepsVectors` accepts. So the theorem of an ordinary function would be false here, and Lean would refuse the file."""
+        load = 0xAD400420
+        plain, signs = self.written(load, RET)[1], self.written(0xD503233F, load, 0xD50323BF, RET)[1]
+        for text, check, other, imported in ((plain, "keepsVectors", "keepsSigned", 0), (signs, "keepsSigned", "keepsVectors", 1)):
+            self.assertEqual((1, 1, 0, imported), (text.count("theorem keeps :"), text.count(f"SimdRecord.{check} (listing.op i)"), text.count(f"SimdRecord.{other} (listing.op i)"),
+                                                   text.count("public import CertiFFI.Card.Entry.CallSafety.SimdSigned\n")))
+        end = "\npublic import x\nend OpenDoor.f.Steps.f\nend\n"
+        self.assertNotIn("theorem keeps", paths.with_vectors(end, "f", [], True, frozenset({"pacibsp", "autibsp"})))
+
     def same_list(self, text, words):
         """The list of instructions and the alignments in Paths.lean are those of the listing, word for word. Else no proof can join the two files."""
         with tempfile.TemporaryDirectory() as folder:

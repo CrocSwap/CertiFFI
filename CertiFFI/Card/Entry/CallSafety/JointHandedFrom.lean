@@ -209,8 +209,8 @@ theorem pointerIn_block {E : Env} {s : State} {blocks : List Block} {x : Ins blo
   have this := List.all_eq_true.mp (Bool.and_eq_true _ _ |>.mp ok).1 _ (List.mem_singleton_self _)
   cases p with
   | reg r => exact congrArg (blockAt n) (dite_eq_left (of_decide_eq_true this))
-  | stored base o => exact fieldOf_address all this n
-  | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
+  | stored base o => exact fieldOf_address all (Bool.and_eq_true _ _ |>.mp this).2 n
+  | start _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
 
 theorem filterMap_range {α β : Type} (f : α → Option β) : ∀ (l : List α) (g : Nat → β), (∀ k (h : k < l.length), f l[k] = some (g k)) → l.filterMap f = (List.range l.length).map g
   | [], _, _ => rfl
@@ -405,7 +405,14 @@ def HandedBy.handed (H : Header) : HandedBy → H.Seen → H.Held → List (BitV
   | .computed x => x.handed H | .array k => k.handed H | .each k => k.handed H | .node k => Handed.Node.handed H k
 /-- THE FORM that `check` can say in words. -/
 def handedFrom (H : Header) (l : List HandedBy) : H.Seen → H.Held → List (BitVec 64 × Nat) := fun y m => l.flatMap fun e => e.handed H y m
-def HandedBy.sound (H : Header) : HandedBy → Bool | .at_ p n => handedSound H.blocks [(p, n)] | .computed x => x.sound H.blocks | .array k => k.sound H | .each k => k.sound H | .node k => Handed.Node.sound H k
+def HandedBy.noStart (H : Header) : HandedBy → Bool
+  | .at_ p _ => !p.hasStart
+  | .computed x => !x.pointer.hasStart && x.fields.all (fun f => !f.struct.hasStart)
+  | .array k => H.structs[k.array]?.all structNoStart
+  | .each k => H.structs[k.array]?.all structNoStart
+  | .node k => !k.equals.hasStart && H.lists[k.list]?.all listNoStart
+def HandedBy.sound (H : Header) (e : HandedBy) : Bool :=
+  e.noStart H && match e with | .at_ p n => handedSound H.blocks [(p, n)] | .computed x => x.sound H.blocks | .array k => k.sound H | .each k => k.sound H | .node k => Handed.Node.sound H k
 /-- Each entry is sound, and nothing is named twice, whatever the kinds. Two different places can still give the same START: such calls are outside the claim (`HeapGiven.once`), and `check` says so. -/
 def handedFromSound (H : Header) (l : List HandedBy) : Bool := l.all (·.sound H) && ((l.map (·.key H)).eraseDups.length == l.length)
 def HandedBy.now (H : Header) (s : State) (m : H.Held) : HandedBy → List (BitVec 64 × Nat)
@@ -413,6 +420,7 @@ def HandedBy.now (H : Header) (s : State) (m : H.Held) : HandedBy → List (BitV
   | .computed x => x.block (Handed.Field.now s) (some (x.pointer.address s)) | .array k => k.now H s m | .each k => k.now H s m | .node k => Handed.Node.now H k s m
 theorem HandedBy.handed_eq (H : Header) {e : HandedBy} (sound : e.sound H = true) {E : Env} {s : State} {m : H.Held} (all : All E s H.blocks m.blocks) (structs : AllStructs E s H.structs m.structs) (lists : AllLists E s H.lists m.lists) (replies : List Reply) :
     e.handed H (H.seen s replies) m = e.now H s m := by
+  have sound := (Bool.and_eq_true _ _ |>.mp sound).2
   cases e with
   | at_ p n =>
     have one := handedAt_eq H sound all replies

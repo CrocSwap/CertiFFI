@@ -838,9 +838,17 @@ def Load.All : Load → (BitVec 64 → Prop) → Prop | .fixed, P => P 0 | .anyw
 
 /-- Sizes of what moves with the load address: codes, tables, places of the loader, the slot, variables, the first instruction of each function assumed by name, the first instruction at each exit. -/
 def Header.moving (base : BitVec 64) : List Nat := (H.code base :: H.reaches base).map (4 * ·.text.count) ++ (H.tables base).map (·.bytes.length) ++ H.guard.toList.map (fun _ => 8) ++ H.vars.map (·.size) ++
-  ((H.assumed.filter fun a => !a.entry.pointer).map fun _ => 4) ++ H.exits.map fun _ => 4
+  ((H.assumed.filter fun a => !a.entry.pointer).map fun _ => 4) ++ (H.exits.map fun _ => 4) ++ (H.blocks.filter (·.moves)).map (·.size)
+/-- Keep the input-dependent sizes of all blocks except the file slots. -/
+def stayingAreas (s : State) : (bs : List Block) → Ins bs → List Area
+  | [], _ => []
+  | b :: bs, x =>
+    if b.moves then stayingAreas s bs x.2 else
+      ⟨b.use.writes, b.base s, if (OrNull.option b.null x.1).isSome then b.size else 0⟩ :: stayingAreas s bs x.2
+def Header.stayingArguments (s : State) (m : H.Held) : List Area :=
+  stayingAreas s H.blocks m.blocks ++ arrayAreas s H.arrays m.arrays ++ codedAreas s H.coded m.coded
 /-- Sizes of what stays: stack, structs, arrays, return address, guard, errno, the first instruction of each function behind a pointer, the blocks that the caller hands over. -/
-def Header.staying (s : State) (n : Nat) (m : H.Held) (handed : List (BitVec 64 × Nat) := []) : List Nat := n :: (H.argumentAreas s m ++ H.structAreas s m ++ listAreas s H.lists m.lists).map (·.size) ++ [4] ++ H.guard.toList.map (fun _ => 8) ++ (if H.library || H.errno then [4] else []) ++
+def Header.staying (s : State) (n : Nat) (m : H.Held) (handed : List (BitVec 64 × Nat) := []) : List Nat := n :: (H.stayingArguments s m ++ H.structAreas s m ++ listAreas s H.lists m.lists).map (·.size) ++ [4] ++ H.guard.toList.map (fun _ => 8) ++ (if H.library || H.errno then [4] else []) ++
   ((H.assumed.filter fun a => a.entry.pointer).map fun _ => 4) ++ handed.map (·.2)
 /-- As `SmallGuarded`: the example, moved, is an example for all but a few thousand load addresses, for each pair of a thing that moves and one that stays rules out only the places where the two meet.
 Load addresses are multiples of 4,096, so a pair of `a` and `b` bytes rules out at most `(a + b) / 4096 + 1` of them. All pairs together: the weighted sum of the sizes is at most `most = 2^23`, that makes 2,048, and one more for each pair. With at most 1,139 pairs
@@ -995,9 +1003,45 @@ could say no more than "a block, or it leaves", and a function that always leave
 def Header.exitsTold : Bool := H.exits.isEmpty || (List.range H.assumed.length).all fun k => match H.assumed[k]? with
   | some a => !a.outside.handsOutAny || H.listed.contains k
   | none => true
-/-- The check of the header. The last `true`: here the caller may choose the length of an array (`.given`, see `lengthSound`). A description of an assumed function may not leave it open. -/
+def Described.noStart (d : Described) : Bool :=
+  noStarts d.blocks d.arrays && d.coded.all (fun c => !c.place.hasStart)
+
+def Blocks.noStart : Blocks → Bool
+  | .told ps _ => ps.all (fun p => !p.hasStart)
+  | .none | .gives .. | .takes .. | .moves .. => true
+
+def Assumption.noStart (a : Assumption) : Bool :=
+  (match a.entry with | .behind p => !p.hasStart | .at_ .. | .behindVar .. => true) &&
+  (match a.outside with | .system b => b.noStart | .quiet => true) &&
+  (match a.says with
+   | .library f => f.blocks.noStart
+   | .described d => d.noStart
+   | .dealing d ps => d.noStart && ps.all (fun p => !p.hasStart))
+
+def structNoStart (t : StructArray) : Bool :=
+  !t.first.place.hasStart && match t.count with
+    | .is l => !l.hasStart
+    | .endsAt p => !p.hasStart
+    | .until .. => true
+
+def listNoStart (l : ListArg) : Bool := !l.chain.start.hasStart && !l.node.place.hasStart
+
+def Header.otherNoStart : Bool :=
+  H.assumed.all Assumption.noStart && H.structs.all structNoStart && H.lists.all listNoStart &&
+  H.points.all (fun p => !p.1.hasStart) && H.coded.all (fun c => !c.place.hasStart) &&
+  H.arrays.all (fun a => !a.length.hasStart)
+
+/-- Indices as in allAreas. Out-of-range indices are already rejected by meetSound. -/
+def Header.meetPlaces : List Place :=
+  .belowSP 0 :: (H.blocks.map (·.place) ++ H.arrays.map (·.place))
+def Header.meetNoStart : Bool :=
+  H.meet.all fun m => H.meetPlaces[m.1]?.all (fun p => !p.hasStart) &&
+    H.meetPlaces[m.2.1]?.all (fun p => !p.hasStart)
+
+/-- The joint header alone permits chosen array lengths and file slots. -/
 def Header.sound (maxStack : Nat) : Bool :=
-  Works.headerSound H.blocks H.arrays H.inputs H.meet H.kept H.answer H.results maxStack true && constantsSound H.data && variablesSound (H.links.map (fun l => ⟨l.1, bytes8 0⟩) ++ H.data) H.vars &&
+  startsSound H.blocks H.arrays && H.otherNoStart && H.meetNoStart &&
+  (Works.headerSound H.blocks H.arrays H.inputs H.meet H.kept H.answer H.results maxStack true true && constantsSound H.data && variablesSound (H.links.map (fun l => ⟨l.1, bytes8 0⟩) ++ H.data) H.vars &&
   pairwise (fun a b => decide (a.1 + 8 ≤ b.1) || decide (b.1 + 8 ≤ a.1)) H.links && H.links.all (fun l => decide (0 < l.1) && l.1 % 8 == 0 && decide (l.1 + 8 ≤ 2^54) && decide (l.2 < 2^54) &&
     H.data.all fun c => decide (c.at_ + c.bytes.length ≤ l.1) || decide (l.1 + 8 ≤ c.at_)) &&
   (match H.guard with | none => true | some slot => guardedSound slot H.data && H.vars.all (fun v => v.apart slot 8) && H.links.all fun l => decide (l.1 + 8 ≤ slot) || decide (slot + 8 ≤ l.1)) &&
@@ -1007,7 +1051,7 @@ def Header.sound (maxStack : Nat) : Bool :=
   ((H.assumed.flatMap fun a => a.everywhere).eraseDups.length == (H.assumed.flatMap fun a => a.everywhere).length) &&
   H.exitsTold && H.exits.all (fun e => decide (0 < e.distance) && decide (e.distance < 2^54) && e.distance % 4 == 0 && tellable e.said && e.said.sound []) && ((H.exits.map (·.distance)).eraseDups.length == H.exits.length) &&
   structsSound H.blocks H.arrays H.inputs (H.pointers ++ H.lists.map (·.chain.start)) H.structs && listsSound H.blocks H.arrays H.inputs H.pointers H.lists &&
-  (H.nodes.isEmpty || (tellable H.answer && H.nodes.all (fun n => decide (n.1 < 8) && decide (n.2 < H.lists.length) && !(answerRegisters H.answer).contains n.1) && pairwise (fun a b => a.1 != b.1) H.nodes)) && widths H.vectors.args H.vectors.result && (H.landsSound && H.slotsSound) && H.listed.all fun k => decide (k < H.assumed.length)
+  (H.nodes.isEmpty || (tellable H.answer && H.nodes.all (fun n => decide (n.1 < 8) && decide (n.2 < H.lists.length) && !(answerRegisters H.answer).contains n.1) && pairwise (fun a b => a.1 != b.1) H.nodes)) && widths H.vectors.args H.vectors.result && (H.landsSound && H.slotsSound) && H.listed.all fun k => decide (k < H.assumed.length))
 
 def argOf (a : Args) (r : Nat) : BitVec 64 := if h : r < 8 then a ⟨r, h⟩ else 0
 /-- The arguments that a description READS are the same: addresses with 64 bits, a count of `w` bits and the numbers in `inputs` only with the bits that count. -/
@@ -1109,7 +1153,7 @@ def pointersTo : Place → List (Root × Int)
   | .stored b o => (b.split.1, b.split.2 + o) :: pointersTo b
   | .before b _ | .after b _ => pointersTo b
   | .plus b c _ _ => pointersTo b ++ pointersTo c
-  | .reg _ | .belowSP _ => []
+  | .reg _ | .belowSP _ | .start _ => []
 /-- Do these `size` bytes share one with the pointer that stands at `p`? A pointer in a register stands in no bytes. -/
 def sharesPointer (p : Place) (r : Root) (at_ : Int) (size : Nat) : Bool := match p with
   | .stored b o => r == b.split.1 && decide (at_ < b.split.2 + o + 8) && decide (b.split.2 + o < at_ + size)

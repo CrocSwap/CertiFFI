@@ -4,6 +4,7 @@
   python3 -B -m tools.open_door.handbook --out NEWFOLDER [--whole] [--only NAME ...] [--wrap "COMMAND" ...]
 
 It copies the files, builds their programs with gcc, writes the listings and paths anew, and compiles all with Lean. With --whole, `check` runs on each example that has one.
+The row `power` runs the command of the page, tools.walk_gen.safety.matrix --by-hand, in a copy of the checkout. It needs git, no change that isn't committed, and a library that lake has built.
 --wrap reaches only what starts Lean; to pin the rest, too, start this command itself with taskset.
 The list in NEWFOLDER/list.txt names each file with the sha256 of the bytes that ran. Exit 0: everything came out as the table below says, and each program is the one that its letter names.
 --wrap: put before each command that starts Lean, for example "taskset -c 3 nice -n 19". Given N times, N jobs run at once. Without --only, a file that is missing in the table makes it fail.
@@ -37,7 +38,7 @@ def parts(source, program, names, flags=SMALL):
 
 # program: the commands that build it, as the head of its C file or its page says
 BUILDS = {
-    **{f"{n}.elf": f"gcc {FIXED} {n}.c -o {n}.elf" for n in ("bigger", "clear", "count", "examples", "memory", "next4", "wide", "fill4", "publish", "node_new", "node_must", "has")},
+    **{f"{n}.elf": f"gcc {FIXED} {n}.c -o {n}.elf" for n in ("bigger", "clear", "count", "examples", "memory", "next4", "wide", "fill4", "publish", "node_new", "node_must", "has", "power")},
     **{f"{n}.elf": f"gcc {BARE} {n}.c -o {n}.elf" for n in ("array", "hand", "log")}, **{f"{n}.elf": f"gcc {ANY} {n}.c -o {n}.elf" for n in ("down", "given")},
     "tails.elf": "gcc -O2 -static -no-pie -fno-stack-protector -mbranch-protection=none -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 tails.c -o tails.elf",
     "guard.elf": f"gcc -fstack-protector-strong {FIXED} guard.c -o guard.elf", "one.elf": "gcc -O2 -fno-stack-protector -static -no-pie one.c -o one.elf",
@@ -97,14 +98,15 @@ RUNS = {
 PAGES = {
     "lists": (("examples/OpenDoor",), {}, ()), "lemmas": (("Every.lean", "TableValues.lean", "Values.lean", "Words.lean"), {}, ()), "interrupted": (("Interrupted.lean",), {}, ("draw",)), "border": (("Border.lean",), {}, ("clear2",)),
     "steps": (("steps/Kinds.lean", "steps/Plain.lean", "steps/Whole.lean"), {"five": "--cut 1 --cut 2", "pick5": "--cut 1 --cut 2 --cut 3 --cut 4", "keep5": "--cut 1 --cut 2"}, ())}
-# Files that this command does not run, and what does.
-ELSEWHERE = {"examples/power/power.lean": "tools/matrix with --by-hand; it writes into the checkout"}
+# Files that a person writes for tools.walk_gen.safety.matrix --by-hand. name: (program, the first line of its answer)
+MATRIX = {"power": ("power.elf", "PASS  Demo.power.certified")}
+FROM_OUTSIDE = "The proof came from outside and was checked."
 
 
 def job_of(file):
     """The names of the rows that run this file of docs/, a path below docs/by-hand. Exactly one is right."""
-    found = [n for n in RUNS if file.startswith(f"examples/{n}/")] + [n for n, (files, _, _) in PAGES.items() if any(file == f or file.startswith(f + "/") for f in files)]
-    return found + [f for f in ELSEWHERE if f == file]
+    found = [n for n in (*RUNS, *MATRIX) if file.startswith(f"examples/{n}/")] + [n for n, (files, _, _) in PAGES.items() if any(file == f or file.startswith(f + "/") for f in files)]
+    return found
 
 
 def lean_files(docs=None):
@@ -116,9 +118,9 @@ def table_faults(docs=None):
     """What is wrong with the table, without running anything."""
     files = lean_files(docs)
     out = [f"docs: {f} stands in {len(job_of(f))} rows of tools/open_door/handbook.py, not in one" for f in files if len(job_of(f)) != 1]
-    out += [f"row {n}: no Lean file belongs to it" for n in [*RUNS, *PAGES, *ELSEWHERE] if not any(n in job_of(f) for f in files)]
+    out += [f"row {n}: no Lean file belongs to it" for n in [*RUNS, *PAGES, *MATRIX] if not any(n in job_of(f) for f in files)]
     out += [f"row {n}: {c.split()[0]} has a row of its own, so its options here are not read" for n, row in RUNS.items() for c in row[3] if len(c.split()) > 1 and c.split()[0] in RUNS]
-    return out + [f"row {n}: nobody builds {row[0]}" for n, row in RUNS.items() if row[0] not in BUILDS]
+    return out + [f"row {n}: nobody builds {row[0]}" for n, row in [*RUNS.items(), *MATRIX.items()] if row[0] not in BUILDS]
 
 
 IMPORT = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
@@ -143,6 +145,22 @@ def in_order(folder):
 
 class Red(Exception):
     pass
+
+
+def built_files():
+    """{file: (size, time of change)} for everything that lake has built for this checkout and its packages. Folders and files can be links here."""
+    out = {}
+    for top, wanted in ((ROOT / ".lake/build", ""), *((p, "/.lake/build") for p in (ROOT / ".lake/packages").glob("*"))):
+        for folder, below, files in os.walk(top, followlinks=True):
+            below[:] = [d for d in below if d != ".git"]
+            if wanted in folder.removeprefix(str(top)):
+                for f in files:
+                    path = os.path.join(folder, f)
+                    seen = os.stat(path, follow_symlinks=os.path.exists(path))
+                    out[path] = seen.st_size, seen.st_mtime_ns
+    if not out:
+        raise Red("there is no built library in .lake/build")
+    return out
 
 
 class Run:
@@ -219,12 +237,51 @@ class Run:
             if status or re.search(r"declaration uses .?sorry", said):
                 return f"{f.relative_to(work)} (exit {status})"
 
+    def checkout(self, copy, log):
+        """A checkout of the same commit for a tool that writes into it. The library in it is links, but new files find folders of their own. Returns the commit."""
+        def git(*more, cwd=ROOT):
+            status, said = self.command(log, ["git", *map(str, more)], cwd=cwd)
+            if status:
+                raise Red(f"`git {more[0]}` failed: this row needs a git checkout")
+            return said.strip()
+        head = git("rev-parse", "HEAD")
+        if git("status", "--porcelain", "--untracked-files=no"):
+            raise Red("this checkout has changes that are not committed, and this row runs on the commit")
+        git("clone", "-q", "--shared", "--no-checkout", ROOT, copy)
+        git("checkout", "-q", "--detach", head, cwd=copy)
+        for kind in ("lib/lean", "ir"):
+            old, new = ROOT / ".lake/build" / kind, copy / ".lake/build" / kind
+            for inner in ("", "CertiFFI", "CertiFFI/Programs"):
+                (new / inner).mkdir(parents=True, exist_ok=True)
+                for f in sorted((old / inner).glob("*")):
+                    if f.relative_to(old).as_posix() not in ("CertiFFI", "CertiFFI/Programs"):
+                        (new / f.relative_to(old)).symlink_to(f.resolve())
+        (copy / ".lake/packages").symlink_to((ROOT / ".lake/packages").resolve())
+        return head
+
+    def matrix(self, name, work, log, wrap):
+        """Run the command of the page. Returns the files that ran, how it ended, whether that is right, and the program.
+        If something in the library were out of date, lake would build it again and write it through the links into the library of this checkout. So the library is compared afterwards."""
+        elf, first = MATRIX[name]
+        library = built_files()
+        copy = work / "checkout"
+        head = self.checkout(copy, log)
+        author = (EXAMPLES / name / f"{name}.lean").relative_to(ROOT)
+        env = {**os.environ, "LEAN_NUM_THREADS": "1", "LAKE_ARTIFACT_CACHE": "false", "PYTHONDONTWRITEBYTECODE": "1"}
+        status, said = self.command(log, [*wrap, sys.executable, "-B", "-m", "tools.walk_gen.safety.matrix", "--head", head, "--by-hand", "--elf", self.program(elf), "--author", author, "--out", work / "out"], cwd=copy, env=env)
+        if changed := sorted(f for f, _ in library.items() ^ built_files().items()):
+            raise Red(f"{len(set(changed))} files of the built library changed while this ran, {changed[0]} for one. Build it again before you use it")
+        good = status == 0 and said.split("\n")[0].strip() == first and FROM_OUTSIDE in said
+        return [(ROOT / author, copy / author)], f"matrix --by-hand: exit {status}, {said.strip().split(chr(10))[0][:80]!r}", good, f"{elf} {hashlib.sha256(self.program(elf).read_bytes()).hexdigest()[:16]}, no letter"
+
     def one(self, name, wrap):
         work, log = self.out / name, self.out / f"{name}.log"
         work.mkdir(parents=True)
         ran, note = [], ""
         try:
-            if name in RUNS:
+            if name in MATRIX:
+                ran, how, good, note = self.matrix(name, work, log, wrap)
+            elif name in RUNS:
                 elf, _, options, _, end = RUNS[name]
                 self.example(name, work, log)
                 function = pathlib.PurePath(name).name
@@ -254,7 +311,7 @@ class Run:
                 # `check` reads only what Proof and Example import. It names the other files, and they are compiled here.
                 left = set(re.findall(r"^NOT CHECKED, because neither Proof nor Example of \S+ imports it: (.+)$", said, re.MULTILINE))
                 bad = self.compile(work, log, wrap) if good and left else None
-            else:
+            elif name not in MATRIX:
                 bad = self.compile(work, log, wrap)
                 how, good = "compiled only" + (f": Lean refuses {bad}" if bad else ""), not bad
             for (f, copy), (_, digest) in zip(ran, sums):
@@ -264,6 +321,8 @@ class Run:
                 if str(copy.relative_to(work)) in left:
                     fine, what = good and not bad, "not read by check, because nothing imports it; " + (f"Lean refuses {bad}" if bad else "compiled only" if good else "not compiled")
                 self.say(f"{'ok ' if fine else 'RED'} {f.relative_to(HAND)} | sha256 {digest} | {what}" + (f" | {note}" if note else ""))
+            if name in MATRIX and good:
+                shutil.rmtree(work / "checkout")        # The library in it is only links.
         except (Red, OSError) as why:
             self.say(f"RED {name}: {why}. See {log}")
 
@@ -272,7 +331,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, required=True, help="a new folder")
     ap.add_argument("--whole", action="store_true", help="run `check` where the example has one. About two hours on one core")
-    ap.add_argument("--only", nargs="+", choices=[*RUNS, *PAGES], help="only these rows of the table")
+    ap.add_argument("--only", nargs="+", choices=[*RUNS, *PAGES, *MATRIX], help="only these rows of the table")
     ap.add_argument("--wrap", action="append", help="put this before each command that starts Lean; once for each job at a time")
     opts = ap.parse_args(argv)
     from tools.open_door import check
@@ -285,7 +344,7 @@ def main(argv=None):
             run.say("RED " + fault)
     run.build()
     jobs = queue.Queue()
-    for name in opts.only or [*RUNS, *PAGES]:
+    for name in opts.only or [*RUNS, *PAGES, *MATRIX]:
         jobs.put(name)
 
     def work(wrap):
@@ -303,9 +362,6 @@ def main(argv=None):
         t.start()
     for t in threads:
         t.join()
-    if not opts.only:
-        for f, what in ELSEWHERE.items():
-            run.say(f"NOT RUN HERE {f} | sha256 {hashlib.sha256((HAND / f).read_bytes()).hexdigest()} | run it with {what}")
     red = sum(line.startswith("RED") for line in run.lines)
     good = sum(line.startswith("ok ") for line in run.lines)
     run.say(f"{good} files ok, {red} red" + (", only the rows asked for" if opts.only else f", {len(lean_files())} files below docs/"))

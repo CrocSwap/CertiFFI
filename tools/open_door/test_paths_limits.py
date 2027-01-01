@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 import unittest
 
+from . import paths
 from .paths import segments
 
 
@@ -27,6 +28,22 @@ class Limits(unittest.TestCase):
             self.assertEqual(len(segments(rows,range(size))),size)
         with self.assertRaisesRegex(SystemExit,'400 ways in the function'):
             segments([row()]*401,range(401))
+
+    def test_a_way_without_an_end(self):
+        """0: a branch to 1 or 3. 1 and 2: a loop. 3: a call behind which nothing is claimed, the last instruction."""
+        here = lambda tag, *targets: SimpleNamespace(tag=tag, targets=targets)
+        call = here("bl", 4)
+        rows = [here("cbz", 1, 3), here("nop", 2), here("b", 1), call]
+        self.assertEqual(paths.without_end(rows, {3}), 1)
+        self.assertIsNone(paths.without_end([here("cbz", 1, 3), here("nop", 2), here("cbz", 1, 3), call], {3}))          # The loop can be left.
+        self.assertEqual(paths.without_end([here("nop", 1), here("b", 0)], set()), 0)
+        self.assertIsNone(paths.without_end([here("ret"), here("b", 1)], set()))          # Nothing leads to the loop.
+        self.assertIsNone(paths.without_end([here("nop", 1), here("br")], set()))
+        self.assertEqual(paths.without_end([here("nop", 1), here("bl", 99), here("b", 0)], set()), 0)          # A call goes on behind it.
+        self.assertIsNone(paths.without_end([here("bl", 99), here("b", 1)], {0}))          # Not one of `ends`.
+        self.assertIsNone(paths.without_end([here("nop", 1), here("b", 7)], set()))          # A branch out of the function is an end.
+        line, = paths.endless({"f": SimpleNamespace(rows=rows), "g": SimpleNamespace(rows=[here("ret")])}, ["f", "g"], {("f", 3)})
+        self.assertTrue(line.startswith("NO END: from instruction 1 of f no way leads to a return"))
 
     def test_calls_and_omitted_ways(self):
         self.assertEqual(len(segments([row(1),row()],(0,1),calls={1})),1)

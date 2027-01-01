@@ -22,6 +22,18 @@ def open_ : List RegBits := [⟨0, 0, 32, []⟩, ⟨1, 0, 8, []⟩]
 def closed : List RegBits := [⟨0, 0, 32, []⟩, ⟨1, 0, 8, [(1, 5)]⟩]
 def Free : Block := ⟨.reg 0, 8, 4, [⟨0, 4, 1, []⟩, ⟨4, 4, 1, []⟩], .read, false, false⟩
 def Small : Block := ⟨.reg 0, 8, 4, [⟨0, 4, 1, []⟩, ⟨4, 4, 1, [(1, 5)]⟩], .read, false, false⟩
+structure Pair where
+  one : Nat
+  two : Nat
+def low (s : IsaWitness.Std.State) : List Nat := [(Claim.arg 64 s 0).toNat]
+def small (s : IsaWitness.Std.State) : Prop := sizeOf (low s) < 2 ^ 55
+def smallPair (s : IsaWitness.Std.State) : Prop := sizeOf (Pair.mk 1 (Claim.arg 64 s 0).toNat) < 100
+def fits (s : IsaWitness.Std.State) (_ : Ins []) (_ : Rows []) : Prop := small s ∧ True
+def ends : List Nat → Prop
+  | [] => True
+  | _ :: xs => ends xs
+termination_by xs => sizeOf xs
+def short (s : IsaWitness.Std.State) (_ : Ins []) (_ : Rows []) : Prop := (low s).length < 2 ^ 55
 variable (f : Claim.Code)
 """
 # name: (statement, the answer: the text of each condition, or a part of it; {} for no line at all)
@@ -43,6 +55,20 @@ CASES = {
     "a_claim_without_conditions": ("Claim.Scalar 64 f [] 1 0 (fun _ => 1) (fun s => Claim.arg 64 s 0)", {}),
 }
 
+# name: (statement, whether check must warn of `sizeOf` in a condition)
+FREE = WORKS.format(inputs="[]", allowed="free")
+SIZES = {
+    "size_none": (FREE, False), "size_length": (WORKS.format(inputs="[]", allowed="short"), False),
+    "size_in_place": (WORKS.format(inputs="[]", allowed="(fun s _ _ => sizeOf (low s) < 9)"), True),
+    "size_behind_two_names": (WORKS.format(inputs="[]", allowed="fits"), True),
+    "size_of_a_structure": (WORKS.format(inputs="[]", allowed="(fun s _ _ => smallPair s)"), True),
+    "size_as_a_measure": (WORKS.format(inputs="[]", allowed="(fun s _ _ => ends (low s))"), True),
+    "size_beside_the_condition": (f"({FREE}) ∧ sizeOf (3 : Nat) = 3", False),
+    "size_in_the_second_claim": (f"({FREE}) ∧ ({WORKS.format(inputs='[]', allowed='fits')})", True),
+    "size_signed": (WORKS.format(inputs="[]", allowed="fits").replace("Works", "WorksSigned", 1), True),
+    "size_with_a_table": (WORKS.format(inputs="[]", allowed="fits").replace("Works f", "WorksWith [] 0 [⟨4096, [1]⟩] f", 1), True),
+}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -55,7 +81,7 @@ def main():
     # Without `module`, so that it sees all of the library. Then `public import` and `meta import` are not allowed.
     text = re.sub(r"(?m)^(?:public |meta )+import ", "import ", judge.replace("module\n", "", 1))
     text = text.replace("import Lean.Replay\n", "import Lean\nimport CertiFFI.Card.Entry.CallSafety.Anywhere\nimport CertiFFI.Card.Entry.CallSafety.WorksWith\nimport Lean.Replay\n", 1) + DEFS
-    text += "".join(f"def t_{name} : Prop := {body}\n" for name, (body, _) in CASES.items()) + f"""end OpenDoor.w
+    text += "".join(f"def t_{name} : Prop := {body}\n" for name, (body, _) in (CASES | SIZES).items()) + f"""end OpenDoor.w
 open Lean Meta in
 run_meta do
   let full ← getEnv
@@ -68,11 +94,18 @@ run_meta do
     let some (.defnInfo d) := new[(`OpenDoor.w).str name]? | throwError name
     lambdaTelescope d.value fun _ body => do
       logInfo m!"SAID {{name}} {{(← OpenDoor.Judge.mayLeaveOut env new full (← getLCtx) body).compress}}"
+  for name in [{', '.join(f'"t_{name}"' for name in SIZES)}] do
+    let some (.defnInfo d) := new[(`OpenDoor.w).str name]? | throwError name
+    let parts := (OpenDoor.Judge.reached new d.value).foldl (init := #[(d.name, d.value)]) fun acc m => match new[m]? with
+      | some (.defnInfo x) => acc ++ #[(m, x.type), (m, x.value)]
+      | _ => acc
+    logInfo m!"SIZE {{name}} {{OpenDoor.Judge.conditionUsesSizeOf env new parts}}"
 """
     (folder / "Leaves.lean").write_text(text, encoding="utf-8")
     done = subprocess.run([*shlex.split(opts.lean), "Leaves.lean"], cwd=folder, capture_output=True, text=True)
     said = {n: json.loads(x) for n, x in re.findall(r"SAID t_(\w+) (\{.*\})", done.stdout)}
-    if done.returncode or set(said) != set(CASES):
+    sizes = {n: x == "true" for n, x in re.findall(r"SIZE t_(\w+) (true|false)", done.stdout)}
+    if done.returncode or set(said) != set(CASES) or set(sizes) != set(SIZES):
         raise SystemExit(done.stdout + done.stderr)
     bad = 0
     for name, (_, wanted) in CASES.items():
@@ -81,7 +114,10 @@ run_meta do
         right = set(got) == {*wanted, "counts", "limits"} and got["counts"] == got["limits"] == [] and all(part in got[key] for key, part in wanted.items())
         bad += not right
         print(f"{'ok' if right else 'BAD'} {name}: {got}")
-    print(f"{len(CASES) - bad} of {len(CASES)} as expected")
+    for name, (_, wanted) in SIZES.items():
+        bad += sizes[name] != wanted
+        print(f"{'ok' if sizes[name] == wanted else 'BAD'} {name}: {'a warning' if sizes[name] else 'no warning'}")
+    print(f"{len(CASES) + len(SIZES) - bad} of {len(CASES) + len(SIZES)} as expected")
     raise SystemExit(bool(bad))
 
 

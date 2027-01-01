@@ -46,6 +46,7 @@ example : (LogicalShift.result .LogicalOp_ORR false (LogicalShift.Orr.operands �
     g[1] := Transfer.copyX _ _ _ (by decide)
 example : KitL1.moveWideG .MoveWideOp_Z ⟨1, 0, 5, 0⟩ g = 5#64 := by
   change KitL1.moveWideG .MoveWideOp_Z ⟨1, 0, 5, 0⟩ (Vector.replicate 31 0) = _; decide +kernel
+-- movk x0, #c: at the 32-bit registers below, with `Values32.movkX`
 -- a value loaded with ldr x, and with ldr w (the upper 32 bits become 0)
 example (d : BitVec 64) : LdstKit.loadVal 64 64 false (Sail.BitVec.castWidth d) = d := Transfer.loadX _
 example (d : BitVec 32) : LdstKit.loadVal 32 32 false (Sail.BitVec.castWidth d) = d.setWidth 64 := Transfer.loadW _ (by decide)
@@ -198,6 +199,27 @@ theorem cmpImmW (g : Vector (BitVec 64) 31) (pc sp : BitVec 64) (rd rn : BitVec 
   simp only [KitL1.op64U, dite_eq_left hn]
   rfl
 
+/-- `movk xD, #c, lsl #(16 * hw)`: 16 bits are new, the others are those of the old value. Don't use `change` or `rfl` in place of
+`unfold`: in a file with `module` that is quick, but `check` may not get through it (slow-proofs.md, cause 7). -/
+theorem movkX (g : Vector (BitVec 64) 31) (hw : BitVec 2) (imm : BitVec 16) (rd : BitVec 5) (hr : rd.toNat < 31) :
+    KitL1.moveWideG .MoveWideOp_K (⟨1, hw, imm, rd⟩ : MoveWide.Fields) g = MoveWide.moveResult .MoveWideOp_K hw imm g[rd.toNat] := by
+  have open_ : KitL1.moveWideG .MoveWideOp_K (⟨1, hw, imm, rd⟩ : MoveWide.Fields) g =
+      MoveWide.moveResult .MoveWideOp_K hw imm (KitL1.rd64G rd g) := by
+    unfold KitL1.moveWideG
+    exact ite_eq_left rfl
+  rw [open_, WordResult.read64 g rd hr]
+
+/-- `movk wD, #c, lsl #(16 * hw)`: 16 bits are new, 16 are those of the old value, and the upper 32 bits become 0. Needs `read32`. -/
+theorem movkW (g : Vector (BitVec 64) 31) (hw : BitVec 2) (imm : BitVec 16) (rd : BitVec 5) (hr : rd.toNat < 31) :
+    KitL1.moveWideG .MoveWideOp_K (⟨0, hw, imm, rd⟩ : MoveWide.Fields) g =
+      (MoveWide.moveResult .MoveWideOp_K hw imm (g[rd.toNat].setWidth 32)).setWidth 64 := by
+  have open_ : KitL1.moveWideG .MoveWideOp_K (⟨0, hw, imm, rd⟩ : MoveWide.Fields) g =
+      Sail.BitVec.zeroExtend (MoveWide.moveResult .MoveWideOp_K hw imm (KitL1.rd32G rd g)) 64 := by
+    unfold KitL1.moveWideG
+    exact ite_eq_right (show ¬(0#1 = 1#1) by decide)
+  rw [open_, read32 g rd hr]
+  rfl
+
 end Values32
 
 -- add w0, w1, w2   and   add w0, w1, #5
@@ -248,6 +270,15 @@ example : KitL1.moveWideG .MoveWideOp_N (⟨0, 0, 4, 0⟩ : MoveWide.Fields) g =
   Values32.movnW g 0 4 0 (by decide +kernel)
 example : KitL1.moveWideG .MoveWideOp_N (⟨0, 1, 4660, 0⟩ : MoveWide.Fields) g = (~~~0x12340000#32).setWidth 64 :=
   Values32.movnW g 1 4660 0 (by decide +kernel)
+-- movk x0, #0x1234, lsl #48   when the value before is known: 16 bits are new, the others stay
+example (h : g[0] = 0x1111222233334444#64) : KitL1.moveWideG .MoveWideOp_K (⟨1, 3, 0x1234, 0⟩ : MoveWide.Fields) g = 0x1234222233334444#64 := by
+  rw [Values32.movkX _ _ _ _ (by decide)]; change MoveWide.moveResult _ _ _ g[0] = _; rw [h]; decide +kernel
+-- the same when the step before wrote the register: movk x4, #0xfeff after x4 = 0xfefefefefefefefe
+example : KitL1.moveWideG .MoveWideOp_K (⟨1, 0, 0xfeff, 4⟩ : MoveWide.Fields) (g.setIfInBounds 4 0xfefefefefefefefe#64) = 0xfefefefefefefeff#64 := by
+  rw [Values32.movkX _ _ _ _ (by decide), Scalar.written _ _ (by decide)]; decide +kernel
+-- movk w0, #0xabcd, lsl #16   when the value before is known: the upper 32 bits become 0
+example (h : g[0] = 0x1111222233334444#64) : KitL1.moveWideG .MoveWideOp_K (⟨0, 1, 0xabcd, 0⟩ : MoveWide.Fields) g = 0xabcd4444#64 := by
+  rw [Values32.movkW _ _ _ _ (by decide)]; change (MoveWide.moveResult _ _ _ (g[0].setWidth 32)).setWidth 64 = _; rw [h]; decide +kernel
 -- flags: cmp w0, w1   and   cmp w0, #6
 example : (AddSubShift.result true true (⟨0, 0, 1, 0, 0, 31⟩ : AddSubShift.Fields) (KitL1.onGpr g)).2 =
     FlagValue.arithmetic true (g[0].setWidth 32) (g[1].setWidth 32) :=

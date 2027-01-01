@@ -4,7 +4,7 @@ Each trial takes a finished example of the handbook, keeps its right theorem und
 In a file of an author `check` refuses the word `axiom` before it starts Lean. So here that list of words is switched off: what refuses is judge.lean alone.
 Slow (Lean), so not part of the unit tests: seven whole runs of `check`.
 
-    python3 -B -m tools.open_door.handbook --out BOOK --only copy_text --only more --only enlarge
+    python3 -B -m tools.open_door.handbook --out BOOK --only copy_text more enlarge
     python3 -B -m tools.open_door.tricks_examples --book BOOK --work NEW --lean COMMAND [--wrap COMMAND]
 
 BOOK is the folder that the first command has made: programs, listings, paths and proofs. NEW gets a copy for each trial."""
@@ -20,7 +20,7 @@ from . import check, handbook
 
 TRIALS = {"copy_text": ["gives_malloc"], "more": ["moves_realloc"], "enlarge": ["told_grow", "hands_0"]}
 # `check` as it is, but for its list of refused words.
-NO_WORDS = "import re, sys; from tools.open_door import check; check.refused.__defaults__ = (re.compile('(?P<word>(?!))'),); sys.exit(check.main())"
+NO_WORDS = "import re, sys; from tools.open_door import check; check.refused.__defaults__ = (re.compile('(?P<word>(?!))'), ()); sys.exit(check.main())"
 
 
 def with_axiom(text, function, theorem):

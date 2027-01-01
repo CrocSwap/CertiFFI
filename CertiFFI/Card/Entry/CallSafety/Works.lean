@@ -146,11 +146,14 @@ points; `n` bytes before or after a place. `.belowSP 0` is the stack pointer its
 arguments on the stack start there. All of it is read at the call. A place reached from address 0 has address 0. -/
 inductive Place | reg (r : Nat) | belowSP (n : Nat) | stored (p : Place) (offset : Nat) | before (p : Place) (n : Nat)
   | after (p : Place) (n : Nat) | plus (p q : Place) (offset size : Nat)
+  /-- Bytes after the first instruction, relative to the PC at the call. -/
+  | start (d : Nat)
   deriving DecidableEq
 /-- `a` plus `d`, for `plus`. The sum never wraps: beyond the last address it stays there. No memory is described above 2^55 (`ArrayGiven.low`), so a claim says
 nothing about a call with such a sum, and at every other call this is `a + d` (`Place.moved_low`, `Place.moved_eq`). -/
 def Place.moved (a : BitVec 64) (d : Nat) : BitVec 64 := BitVec.ofNat 64 (min (a.toNat + d) 0xffffffffffffffff)
 def Place.address (s : State) : Place → BitVec 64
+  | .start d => s.regs._PC + BitVec.ofNat 64 d
   | .reg r => arg 64 s r
   | .belowSP n => s.regs.SP_EL0 - BitVec.ofNat 64 n
   | .stored p o => if p.address s = 0 then 0 else number (memory s) (p.address s + BitVec.ofNat 64 o) 8
@@ -160,7 +163,7 @@ def Place.address (s : State) : Place → BitVec 64
       Place.moved (p.address s) (if q.address s = 0 then 0 else (number (memory s) (q.address s + BitVec.ofNat 64 o) z).toNat)
 /-- No `plus` in it, at any depth. -/
 def Place.single : Place → Bool
-  | .reg _ | .belowSP _ => true
+  | .reg _ | .belowSP _ | .start _ => true
   | .stored p _ | .before p _ | .after p _ => p.single
   | .plus .. => false
 /-- The pointer that the place is counted from is 0. `before p 8` for p = 8 also has address 0, but there the pointer is not 0: then
@@ -171,6 +174,7 @@ def Place.absent (s : State) : Place → Prop
 
 /-- With `null` (the first of the two Bools), the address may be 0 and then there is no block. With `loose` (the second), bytes in no part may change. -/
 structure Block where (place : Place) (size align : Nat) (parts : List Part) (use : Use) (null loose : Bool)
+def Block.moves (b : Block) : Bool := match b.place with | .start _ => true | _ => false
 def Block.base (b : Block) (s : State) : BitVec 64 := b.place.address s
 
 /-- `Option` where the pointer may be 0. -/
@@ -444,12 +448,13 @@ def Use.reads (u : Use) : Bool := u == .read || u == .update
 def Place.direct : Place → Option Nat
   | .reg r => some r
   | .before p _ | .after p _ | .plus p _ _ _ => p.direct
-  | .belowSP _ | .stored _ _ => none
+  | .belowSP _ | .stored _ _ | .start _ => none
 /-- What a place is counted from: a register, the stack pointer, or a pointer in memory. One pointer in memory can be written in
 two ways, `.stored (.reg 0) 8` and `.stored (.after (.reg 0) 8) 0`; `split` gives the same for both. So checks compare roots, not places. -/
-inductive Root | reg (r : Nat) | sp | stored (r : Root) (offset : Int) | moved (r : Root) (offset : Int) (q : Root) (at_ : Int) (size : Nat)
+inductive Root | reg (r : Nat) | sp | stored (r : Root) (offset : Int) | moved (r : Root) (offset : Int) (q : Root) (at_ : Int) (size : Nat) | file
   deriving DecidableEq
 def Place.split : Place → Root × Int
+  | .start d => (Root.file, d)
   | .reg r => (Root.reg r, 0)
   | .belowSP n => (Root.sp, -(n : Int))
   | .stored p o => (Root.stored p.split.1 (p.split.2 + o), 0)
@@ -472,6 +477,7 @@ def numberIn (blocks : List Block) (p : Place) (offset size : Nat) : Bool :=
     q.size == size && decide (q.offset ≤ offset) && (offset - q.offset) % size == 0 && decide ((offset - q.offset) / size < q.count)
 /-- Every pointer from memory is one that `pointerIn` accepts, at a multiple of 8. -/
 def Place.sound (blocks : List Block) (null : Bool) : Place → Bool
+  | .start d => decide (0 < d) && decide (d < 2^54) && d % 4 == 0
   | .reg _ | .belowSP _ => true
   | .before p n | .after p n => decide (0 < n) && decide (n ≤ 65536) && p.sound blocks null
   | .stored p o => o % 8 == 0 && p.sound blocks null && pointerIn blocks null p o
@@ -646,7 +652,7 @@ def Place.loads : Place → List (Root × Int)
   | .stored p o => (p.split.1, p.split.2 + o) :: Place.loads p
   | .before p _ | .after p _ => Place.loads p
   | .plus p q _ _ => Place.loads p ++ Place.loads q
-  | .reg _ | .belowSP _ => []
+  | .reg _ | .belowSP _ | .start _ => []
 /-- Where the number of a length lies in memory. -/
 def Length.number : Length → Option (Root × Int × Nat)
   | .stored p o z | .computed (.stored p o z _) _ _ _ => some (p.split.1, p.split.2 + o, z)
@@ -813,13 +819,41 @@ def ArrayArg.movedSound (a : ArrayArg) : Bool := match a.place with
   | .plus .. => a.size == 1 && (match a.length with | .computed (.stored p ..) _ _ _ | .stored p .. => p.single | _ => true)
   | p => p.single
 
+/-- A start anywhere in the address, including the operand of an indexed address. -/
+def Place.hasStart : Place → Bool
+  | .start _ => true
+  | .reg _ | .belowSP _ => false
+  | .stored p _ | .before p _ | .after p _ => p.hasStart
+  | .plus p q _ _ => p.hasStart || q.hasStart
+
+def Length.hasStart : Length → Bool
+  | .stored p .. | .computed (.stored p ..) .. => p.hasStart
+  | .fixed .. | .reg .. | .endAt .. | .sum .. | .computed (.reg ..) ..
+  | .upTo .. | .given | .asMany .. | .anywhere .. => false
+
+def Place.startOK : Place → Bool
+  | .start _ | .stored (.start _) 0 => true
+  | p => !p.hasStart
+
+def startsSound (blocks : List Block) (arrays : List ArrayArg) : Bool :=
+  blocks.all (fun b => b.place.startOK && (!b.place.hasStart || (b.use == .read && !b.null && !b.loose)) &&
+    (match b.place with
+     | .start _ => b.size == 8 && b.align == 8 && (match b.parts with | [⟨0,8,1,[]⟩] => true | _ => false)
+     | _ => true)) &&
+  arrays.all fun a => a.place.startOK && (!a.place.hasStart ||
+    (a.use == .read && (match a.length with | .fixed _ => true | _ => false))) &&
+    (match a.place with | .start _ => false | _ => true)
+
+def noStarts (bs : List Block) (as_ : List ArrayArg) : Bool :=
+  bs.all (fun b => !b.place.hasStart) && as_.all (fun a => !a.place.hasStart && !a.length.hasStart)
+
 /-- The check. The arguments have the names of those of `Works`. `maxStack`: the most stack bytes that
-any call uses, see `bounded` in `Certified`; at most 8 MiB, the usual stack of a Linux program. `chosen`: see `lengthSound`. -/
+any call uses, see `bounded` in `Certified`; at most 8 MiB, the usual stack of a Linux program. `chosen`: see `lengthSound`. `starts` is enabled only by the joint header, which checks the permitted forms separately. -/
 def Works.headerSound (blocks : List Block) (arrays : List ArrayArg) (inputs : List RegBits) (meet : List (Nat × Nat × Meet))
-    (kept : Nat) (answer : Answer) (results : List RegBits) (maxStack : Nat) (chosen : Bool := false) : Bool :=
+    (kept : Nat) (answer : Answer) (results : List RegBits) (maxStack : Nat) (chosen : Bool := false) (starts : Bool := false) : Bool :=
   let places := (blocks.map (·.place) ++ arrays.map (·.place)).filter (·.direct.isSome)
   let all := items maxStack blocks arrays
-  arrays.all (fun a => a.usual || (chosen && a.movedSound)) &&
+  (starts || noStarts blocks arrays) && arrays.all (fun a => a.usual || (chosen && a.movedSound)) &&
     decide (blocks.length ≤ 8) && blocks.all (Block.sound blocks) && arrays.all (fun a => a.sound blocks chosen && a.manySound arrays && a.anywhereSound blocks arrays maxStack) &&
     pairwise (· != ·) places && inputs.all (·.sound 7) &&
     pairwise (fun v w => Slice.apart (v.reg, v.low, v.bits) (w.reg, w.low, w.bits)) inputs &&

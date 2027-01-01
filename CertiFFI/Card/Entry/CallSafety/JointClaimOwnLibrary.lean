@@ -128,7 +128,7 @@ theorem place_of_pointer {d : Described} {m : d.Input} {x : Place} {p : BitVec 6
     split at eq
     · contradiction
     · exact (Prod.mk.inj (List.cons.inj eq).1).1.symm
-  | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases valid
+  | start _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases valid
 
 /-- Only for a function that comes back: `stays`. -/
 theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)

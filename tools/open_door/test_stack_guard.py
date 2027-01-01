@@ -156,7 +156,7 @@ class StackGuardTests(unittest.TestCase):
         file = shifted.File(data)
         self.assertEqual(stack_guard.slot(file), SLOT)
         self.assertEqual(shifted.function(data, "f"), (TEXT, list(words)))
-        self.assertEqual(stack_guard.used(file, TEXT, words, shifted._find_adrp_use), SLOT)
+        self.assertEqual(stack_guard.used(file, TEXT, words), SLOT)
         self.assertEqual(stack_guard.names(file, TEXT, words), {STUB: {"__stack_chk_fail"}})
         # BTI c at the start of the PLT stub works too.
         bti_data = guarded_program([("f", TEXT, words, 0x12, 1)], stub_bti=True)
@@ -166,7 +166,7 @@ class StackGuardTests(unittest.TestCase):
         call_words = (*load_slot(SLOT, 3, 1, 1, TEXT + 0x10), test_shifted.bl(TEXT + 0x18, TEXT), RET)
         both = guarded_program([("g", TEXT, (ADD, RET), 0x12, 1), ("f", TEXT + 0x10, call_words, 0x12, 1)])
         self.assertEqual(shifted.function(both, "f", callees=("g",)), (TEXT + 0x10, list(call_words)))
-        self.assertIsNone(stack_guard.used(shifted.File(both), TEXT, (ADD, RET), shifted._find_adrp_use))
+        self.assertIsNone(stack_guard.used(shifted.File(both), TEXT, (ADD, RET)))
 
     def test_adr_in_place_of_adrp(self):
         # Erratum 843419: ADRP as one of the last two instructions of a page becomes ADR, with the same address of a page.
@@ -175,7 +175,7 @@ class StackGuardTests(unittest.TestCase):
             with self.subTest(words=[hex(w) for w in words]):
                 data = guarded_program([("f", TEXT, words, 0x12, 1)], **NEAR_FILE)
                 self.assertEqual(shifted.function(data, "f"), (TEXT, list(words)))
-                self.assertEqual(stack_guard.used(shifted.File(data), TEXT, words, shifted._find_adrp_use), NEAR)
+                self.assertEqual(stack_guard.used(shifted.File(data), TEXT, words), NEAR)
         # A function that is called and reads the guard so must be seen, too: `check` asks for the claim of the guard because of it.
         callee, caller = (*adr_slot(), RET), (test_shifted.bl(TEXT + 0x10, TEXT), RET)
         both = guarded_program([("g", TEXT, callee, 0x12, 1), ("f", TEXT + 0x10, caller, 0x12, 1)], **NEAR_FILE)
@@ -192,7 +192,7 @@ class StackGuardTests(unittest.TestCase):
                 ("another register in LDR", (adr, test_shifted.ldr_uoff(3, 1, 2, NEAR & 0xfff)), old),
                 ("another register in ADR", (adr_slot(rn=2)[0], ldr), old), ("ADR into xzr", (adr | 31, ldr), old),
                 ("the register changed in between", (adr, test_shifted.add_imm(1, 1, 8), ldr), old),
-                ("a branch in between", (adr, 0x14000001, ldr), old),
+                ("a branch past the load", (adr, 0xb4000042, ldr), "takes an address in the program file"),
                 ("4 bytes", adr_slot(size=2), "loads 4 bytes at .* from the stack guard slot"), ("1 byte", adr_slot(size=0), "loads 1 bytes at .* from the stack guard slot"),
                 ("ADR + ADD", (adr, test_shifted.add_imm(1, 1, NEAR & 0xfff)), r"with ADR \+ ADD; only an 8-byte load \(ADR \+ LDR\)"),
                 ("a vector register", (adr, 0xFD400000 | (NEAR & 0xfff) // 8 << 10 | 1 << 5 | 1), "into a vector register"),
@@ -201,7 +201,7 @@ class StackGuardTests(unittest.TestCase):
                 data = guarded_program([("f", TEXT, (*words, RET), 0x12, 1)], **NEAR_FILE)
                 self.refused_fn(why, data)
                 if why == old:
-                    self.assertIsNone(stack_guard.used(shifted.File(data), TEXT, (*words, RET), shifted._find_adrp_use))
+                    self.assertIsNone(stack_guard.used(shifted.File(data), TEXT, (*words, RET)))
         # The slot of another symbol, and an address that the loader writes itself: as before, with ADR neither is supported.
         for relocations in (((NEAR, GLOB_DAT, 3, 0),), ((NEAR, RELATIVE, 0, TEXT),), ((NEAR + 0x10, GLOB_DAT, 1, 0), (NEAR, GLOB_DAT, 3, 0))):
             with self.subTest(relocations=relocations):

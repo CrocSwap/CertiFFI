@@ -54,6 +54,7 @@ python3 -B -m tools.open_door.steps --function mix10 --out work
 
 This reads `Paths.lean` and `Plain.lean` and writes `Steps.lean`. `pathK.step` has the
 conditions and the result of `pathK.body`, written with the start and the loaded values only.
+If the function signs its return address, the conditions on the key and the link register x30 stay, too.
 You need not trust this command: Lean checks each step. It stops at an expression that it
 doesn't know, names the instruction, and goes on with the next path. `test_steps.py` runs
 without Lean. See chapter 5 of [the handbook](../../docs/by-hand/README.md).

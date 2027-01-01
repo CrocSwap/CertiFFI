@@ -76,9 +76,9 @@ def cases(fail, late, inside, moved=False):
     `moved`: the file is loaded at any address, and these are addresses in the file."""
     at, other = (".anywhere", ".fixed") if moved else (".fixed", ".anywhere")
 
-    def stated(exits, back=".back", steps="none", value="fun _ _ _ _ => True", at=at):
-        return (f"def header_NAME : Header := {{ code := {'' if moved else 'fun _ => '}OpenDoor.checked.code, kept := 18, answer := .bits 0 0 64, exits := {exits} }}\n"
-                f"def NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) {at} {back} (fun _ => ()) [] [] (fun _ _ => True) (fun _ _ => 0) 0 {steps} ({value})\n")
+    def stated(exits, back=".back", steps="none", value="fun _ _ _ _ => True", at=at, answer=".bits 0 0 64", more="", most="0"):
+        return (f"def header_NAME : Header := {{ code := {'' if moved else 'fun _ => '}OpenDoor.checked.code, kept := 18, answer := {answer}, exits := {exits}{more} }}\n"
+                f"def NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) {at} {back} (fun _ => ()) [] [] (fun _ _ => True) (fun _ _ => {most}) {most} {steps} ({value})\n")
     x0, both = ".bits 0 0 64", lambda a, b, said=".bits 0 0 64", other=".bits 0 0 64": f"[⟨{a:#x}, {said}⟩, ⟨{b:#x}, {other}⟩]"
     return {
         "right": (stated(both(fail, late)), r"^accepted: .*one answer false.*, exits \[\(fail, \[\(0, 64\)\]\), \(late, \[\(0, 64\)\]\)\]$"),
@@ -95,8 +95,22 @@ def cases(fail, late, inside, moved=False):
         "left_out": (stated(f"[⟨{fail:#x}, {x0}⟩]"), r"has 1 exits, and 2 are given with --exit"),
         "none_in_the_header": (stated("[]"), r"has 0 exits, and 2 are given with --exit"),
         "one_too_many": (stated(f"[⟨{fail:#x}, {x0}⟩, ⟨{late:#x}, {x0}⟩, ⟨{late + 4:#x}, {x0}⟩]"), r"has 3 exits, and 2 are given with --exit"),
-        "never": (stated(both(fail, late), back=".never"), r"must say `\.back`: a function that perhaps never returns is not supported yet"),
-        "only_without": (stated(both(fail, late), back=".onlyWithout"), r"must say `\.back`: a function that perhaps never returns is not supported yet"),
+        "never": (stated(both(fail, late), back=".never", answer=".void"), r"^accepted: .*, never comes back.*exits \[\(fail, \[\(0, 64\)\]\), \(late, \[\(0, 64\)\]\)\]$"),
+        "back_is_not_never": (stated(both(fail, late), answer=".void"), r"^accepted: (?!.*never comes back)"),
+        "never_with_a_result": (stated(both(fail, late), back=".never"), r"says `\.never`: no call comes back, so there is no result\. `answer` in the header of \S+ must be `\.void`"),
+        "never_with_results": (stated(both(fail, late), back=".never", answer=".void", more=", results := [⟨0, 0, 64, [(0, 1)]⟩]"), r"says `\.never`: no call comes back, so there is no result\. `results` in the header of \S+ must be empty"),
+        "only_without": (stated(both(fail, late), back=".onlyWithout"), r"says `\.onlyWithout`: that a function comes back only in calls without some of the assumed functions is not supported yet"),
+        # Asked as with --form-only: then the judge computes what the certificate asks of the header alone.
+        "form_right": (stated(both(fail, late)), r"^accepted: "),
+        # The pointer at [x0] leads into the file, and the header describes what stands behind it, too. Where the example is moved the two can't both stay. With fixed addresses nothing asks for that.
+        "form_pointer_not_free": (stated(both(fail, late), more=f", blocks := [⟨.reg 0, 8, 8, [⟨0, 8, 1, []⟩], .read, false, false⟩, ⟨.stored (.reg 0) 0, 8, 8, [⟨0, 8, 1, []⟩], .read, false, false⟩], points := [(.stored (.reg 0) 0, {inside - 4:#x})]"),
+                                  r"can exist: `byArguments` of the certificate is false" if moved else r"^accepted: "),
+        # The listing states 1 for some loads because of such an array, and nothing then says that the structs lie at multiples of 8.
+        "form_any_address_beside_structs": (stated(both(fail, late), more=", arrays := [⟨1, .reg 0, .anywhere 8, .read⟩], structs := [⟨⟨.reg 2, 8, 8, [⟨0, 8, 1, []⟩], .read, false, false⟩, .is (.fixed 2), [], false, []⟩]"),
+                                            r"can exist: `dataAligned` of the certificate is false"),
+        "form_ninth_argument": (stated(both(fail, late), more=", inputs := [⟨9, 0, 64, []⟩]"), r"can exist: `Header\.sound` of the header with this `maxStack` is false"),
+        "form_stack_not_sound": (stated(both(fail, late), most="8"), r"can exist: `Header\.sound` of the header with this `maxStack` is false"),
+        "ninth_argument_not_asked": (stated(both(fail, late), more=", inputs := [⟨9, 0, 64, []⟩]"), r"^accepted: "),
         "steps": (stated(both(fail, late), steps="(some fun _ _ => 5)"), r"`steps` in \S+ must be `none`: with exits this claim can't say how many instructions"),
         "middle_bits": (stated(both(fail, late, ".bits 0 8 8")), r"tells bits from the middle of a register"),
         "other_addresses": (stated(both(fail, late), at=other), rf"must say `\{at}`"),
@@ -183,14 +197,14 @@ def tried_on(elf, folder, function, opts, moved=False):
             raise SystemExit(f"NOT TRIED: {part.name} does not compile:\n{said[:4000]}")
     answers = {}
     # For the names that begin with `described_` the judge is told that the function has no contract of the library, and for `library_` that `take` has the one of malloc.
-    kind = lambda name: next((x for x in ("described_", "library_") if name.startswith(x)), "")
-    for own in ("", "described_", "library_"):
+    kind = lambda name: next((x for x in ("described_", "library_", "form_") if name.startswith(x)), "")
+    for own in ("", "described_", "library_", "form_"):
         names = [name for name in tried if kind(name) == own]
-        told = [x | {"contract": ""} for x in far] if own == "described_" else [x | ({"contract": "malloc"} if own and x["name"] == "take" else {}) for x in far]
+        told = [x | {"contract": ""} for x in far] if own == "described_" else [x | ({"contract": "malloc"} if own == "library_" and x["name"] == "take" else {}) for x in far]
         if not names:
             continue
         status, said = ask(command, folder, "--joint-forms", [f"OpenDoor.{function}", f"OpenDoor.trials_{function}"], f"OpenDoor.{function}.code", "",
-                           joint.facts(None, False, {}, told, moved, joint.registers(codes) if far else None, exits=away), *(f"OpenDoor.trials.{name}" for name in names))
+                           joint.facts(None, False, {}, told, moved, joint.registers(codes) if far else None, exits=away, form_only=own == "form_", codes=codes if own == "form_" else {}), *(f"OpenDoor.trials.{name}" for name in names))
         try:
             answers |= {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
         except (ValueError, TypeError, IndexError):

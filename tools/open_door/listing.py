@@ -25,7 +25,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import alignment, constants, naming, ranges, shifted, stack_guard, stubs, variables, vectors
+from . import alignment, code_address, constants, naming, outer, ranges, shifted, stack_guard, stubs, variables, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -80,9 +80,10 @@ def in_memory(data, sections, segments, name, at, stub):
     loader.check(data, name, at, words)
 
 
-def read(path, name, asked=(), never=(), places=(), selected=(), exits=(), skipped=None, taken=None):
+def read(path, name, asked=(), never=(), places=(), selected=(), exits=(), skipped=None, taken=None, outer=None, outside=None):
     """The digest of the file, the address of the function, its words, and the names at other addresses. `never`, `exits`: see shifted.alone. `places`: variables, by name. `selected`: the called functions that the caller names.
-    `skipped`: optional set. It gets the calls to which no way leads, see shifted.File.skipped. `taken`: optional dict, see stack_guard.address_alone."""
+    `skipped`: optional set. It gets the calls to which no way leads, see shifted.File.skipped. `taken`: optional dict, see stack_guard.address_alone.
+    `outer`: the names given with --outer. None: the command doesn't know the option, and every load of such an address is refused. `outside`: optional dict, gets {place: name}."""
     linked._ident(name)
     data = Path(path).read_bytes()
     if shifted.movable(data):      # Linux chooses the address. The number here is the one in the file.
@@ -93,6 +94,8 @@ def read(path, name, asked=(), never=(), places=(), selected=(), exits=(), skipp
         calls = [n for n in selected if n != name] if any(isinstance(n, naming.Span) for n in selected) else None      # A range has no name in the file, so the reader has to be told of it.
         file.signed = file.late = True            # A listing judges nothing.
         file.taken = {} if taken is None else taken
+        file.numbers = True
+        file.outer, file.outside_names = None if outer is None else {} if outside is None else outside, outer or ()
         at, words = file.function(name, calls, given, None, never, {}, True, exits)          # `calls` or not, a call through a register may stand there.
         if skipped is not None:
             skipped |= file.skipped
@@ -641,9 +644,21 @@ def effects(row):
     return found
 
 
-def describe(path, name, loose=(), asked=(), never=(), places=(), selected=(), exits=()):
+def joint_outer(args, selected):
+    """{place: name} of the variables of --outer that the function loads. ValueError if one is missing, not given, or can't stand beside another."""
+    data, found = Path(args.elf).read_bytes(), {}
+    if not shifted.movable(data):
+        if args.outer:
+            raise ValueError("--outer is only for a file that Linux may load at any address. In this program the linker has fixed the addresses")
+        return found
+    read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit, outer=args.outer, outside=found)
+    outer.distances(found, shifted.raw_function(data, args.function)[1], args.outer)
+    return found
+
+
+def describe(path, name, loose=(), asked=(), never=(), places=(), selected=(), exits=(), outer=None):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
-    digest, pc, words, names = read(path, name, asked, never, places, selected, exits)
+    digest, pc, words, names = read(path, name, asked, never, places, selected, exits, outer=outer)
     rows, gaps = rows_of(name, words)
     loose = any_address(rows, loose)
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
@@ -735,6 +750,8 @@ def main(argv=None):
                         help="a function that this one jumps into or calls, and at whose first instruction the statement may end, as for paths; needed only beside --callee")
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="a called function described in the joint claim, NAME, NAME from \"SYMBOL\" or NAME at 0xADDRESS")
+    parser.add_argument("--outer", action="append", default=[], metavar="NAME",
+                        help="a variable that the loader finds by its name, such as stderr. The code only reads it. For a file that Linux may load at any address")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
                         help="only for a file loaded at any address: a variable of the program that the function reads or changes; NAME=ADDRESS if the file has several of that name, NAME=ADDRESS:BYTES if unnamed")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
@@ -745,7 +762,7 @@ def main(argv=None):
         assumed = naming.descriptions(data, args.assumed)
         args.function, callees, _, book = naming.take(data, args.function, args.callee, described=assumed)
         from tools.open_door import joint
-        joint.only_open(shifted.movable(data), args.never, (), args.variable, args.exit)
+        joint.only_open(shifted.movable(data), args.never, (), args.variable, args.exit, args.outer)
         if args.never and not shifted.movable(args.elf.read_bytes()):
             raise ValueError("--never is only for a file that is loaded at any address")
         if args.variable and not shifted.movable(args.elf.read_bytes()):
@@ -754,8 +771,9 @@ def main(argv=None):
         selected = [*callees, *(n for n in assumed if naming.by_address(n))]
         if callees or args.exit or assumed:
             from . import paths
-            paths.reached(args.elf, args.function, callees, args.never, asked=args.constant, book=book, places=args.variable, library=None, outside={}, allow_never=shifted.movable(data), exits=args.exit, described=assumed)
-        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, selected, args.exit)
+            paths.reached(args.elf, args.function, callees, args.never, asked=args.constant, book=book, places=args.variable, library=None, outside={}, allow_never=shifted.movable(data), exits=args.exit, described=assumed, foreign=args.outer)
+        found_outside = joint_outer(args, selected)
+        report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, selected, args.exit, args.outer)
         chosen = naming.lines(data, [args.function, *callees])
         chosen.extend(n.notice() for n in assumed if naming.by_address(n))
     except (ValueError, OSError) as exc:
@@ -782,9 +800,13 @@ def main(argv=None):
         print(f"{form['form'].rsplit('.', 1)[1]:12} {fits:12} {'. Also: '.join(form['why'] + form['must_check'])}".rstrip())
     print()
     skipped, taken = set(), {}
-    _, at, words, known = read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit, skipped, taken)
+    _, at, words, known = read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit, skipped, taken, args.outer)
+    if found_outside:
+        print("\n".join(outer.lines(found_outside)))
     if taken:
         print("\n".join(stack_guard.alone_lines(taken)))
+    if numbers := code_address.told(Path(args.elf).read_bytes(), {args.function: (at, words)}, assumed=args.assumed):
+        print("\n".join(numbers))
     if skipped := {i for fn, i in skipped if fn == args.function}:
         from . import paths
         bare, to = shifted.strays(words), {i: stack_guard.target(at, i, words[i] | 1 << 31) for i in skipped}
@@ -797,7 +819,7 @@ def main(argv=None):
         return 1
     print(f"Written: {here}.lean and {here}.json")
     if shifted.movable(data):
-        place = stack_guard.used(shifted.File(data), at, words, shifted._find_adrp_use)
+        place = stack_guard.used(shifted.File(data), at, words)
         print(stack_guard.how(place) if place is not None else shifted.HOW)
     print("\n".join(["This is a reading aid. Nothing is proved.", *go_on(report, library(args.elf, args.function))]))
     return 0

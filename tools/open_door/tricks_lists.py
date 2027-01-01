@@ -77,6 +77,7 @@ def cases(free, calls, begin=0, only=None):
         "order_iff": unordered(f"(c.x 1 ≠ 0 ↔ {order()})"),
         "last_is_first": unordered(order(last=PLACE)),
         "last_elsewhere": unordered(order(last=".reg 9")),
+        "last_from_the_file": unordered(order(last=".stored (.stored (.start 8) 0) 8")),
         "back_is_the_link": unordered(order(back=8)),
         "back_at_no_field": unordered(order(back=4)),
         "no_such_list": unordered(order(which=1)),

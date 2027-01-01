@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import check, index, listing, paths, tricks_registers
+from . import check, index, listing, paths, shared, tricks_registers
 from .test_open_door import ADD, PC, RET, program
 from .test_shifted import TEXT, multi_program
 from walk_gen.encodings import PROTECTION, decode
@@ -60,21 +60,30 @@ def compiler(answer):
     return run
 
 
-# In the place of Lean, as a program of its own: it compiles every file, and in the place of judge.lean it does what `{judge}` says.
+# In the place of Lean, as a program of its own: it compiles every file, and in the place of judge.lean it does what `{judge}` says. Options may stand before --run.
+# It writes only below the folder where it lies itself. So a command that it reads wrongly can't change a file of the checkout.
 PLAYED = """#!{python} -B
 import json, os, pathlib, re, sys
 args = sys.argv[1:]
+program, *given = args[args.index("--run") + 1:] if "--run" in args else [""]
+def write(file):
+    file = pathlib.Path(file).resolve()
+    if pathlib.Path(__file__).resolve().parent not in file.parents:
+        sys.exit(f"in the place of Lean: not my folder: {{file}}")
+    file.write_text("")
 if "--deps-json" in args:
     names = re.findall(r"^(?:public )?import (\\S+)", pathlib.Path(args[0]).read_text(), re.M)
     print(json.dumps({{"imports": [{{"errors": [], "result": {{"imports": [{{"module": n}} for n in names]}}}}]}}))
 elif "-o" in args:
     out = pathlib.Path(args[args.index("-o") + 1])
     for end in {compiled!r}:
-        out.with_name(out.stem + end).write_text("")
-elif args[1].endswith("judge.lean"):
+        write(out.with_name(out.stem + end))
+elif program.endswith("/judge.lean"):
     {judge}
-elif args[2:]:
-    pathlib.Path(args[2]).write_text("")
+elif program.endswith("/as_text.lean") and given:
+    write(given[0])
+elif given:
+    sys.exit(f"in the place of Lean: unknown program {{program}}")
 else:
     print(os.path.realpath(__file__) + "\\n")
 """
@@ -120,6 +129,30 @@ class CheckTests(unittest.TestCase):
             except SystemExit as stop:
                 code = stop.code
         return code, out.getvalue(), err.getvalue()
+
+    def test_form_only(self):
+        """--form-only: a code and a line of its own in place of a verdict, and only the word `sorry` is let through, only where proofs stand."""
+        code, out, _ = self.command(lambda: check.FORM_ONLY)
+        self.assertEqual((code, out), (5, check.NOTHING_PROVED + "\n"))
+        self.assertNotIn(check.FORM_ONLY, (0, 1, 2, 3, check.CONDITIONAL))
+        self.assertFalse(shared.told(f"THE STATEMENT, OpenDoor.f.result:\n{out}")[1])
+        with mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--form-only"]), contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit) as stop:
+                check.main()
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("--form-only is only for the joint claim", err.getvalue())
+        proof, paths = self.parts / "Proof.lean", self.parts / "Paths.lean"
+        for text, word in (("theorem x : A := sorry\n", None), ("theorem x : A := by sorry\ntheorem y : B := by native_decide\n", "native_decide"), ("theorem x : A := by admit\n", "admit"), ("axiom x : A\n", "axiom"),
+                           ("theorem x : A := sorry\nrun_cmd y\n", "run_cmd")):
+            proof.write_text(text)
+            if word:
+                self.assertIn(f"contains `{word}`", self.ends(lambda: check.sources(self.dir, "f", gaps=True)))
+            else:
+                check.sources(self.dir, "f", gaps=True)
+                self.assertIn("contains `sorry`", self.ends(check.sources, self.dir, "f"))
+        proof.write_text("theorem x : A := y\n")
+        paths.write_text(paths.read_text() + "theorem x : A := sorry\n")
+        self.assertIn("contains `sorry`", self.ends(lambda: check.sources(self.dir, "f", gaps=True)))
 
     def test_exit_code_and_last_line(self):
         """What a script sees: the code, and the last line of stdout. The message of a refusal stays on stderr."""
@@ -208,6 +241,8 @@ class CheckTests(unittest.TestCase):
                 code, out, err = self.command(lambda: judged(program))
                 self.assertEqual((code, out), (1, "VERDICT: not judged\n"))
                 self.assertIn(words, err)
+                self.assertEqual("slow-proofs.md, cause 7, says" in err, "without an answer" in words or "137" in words)
+        self.assertIn("\n**7. ", (check.ROOT / "docs/by-hand/slow-proofs.md").read_text(encoding="utf-8"))
         code, out, err = self.command(lambda: judged("print('{\"failed\": \"the instructions differ\"}'); raise SystemExit(1)"))
         self.assertEqual((code, out, err), (1, "VERDICT: refused\n", "NOT CHECKED: the instructions differ\n"))
         limit = "\nLean was stopped: it took more than 5 seconds.\n"
@@ -227,12 +262,21 @@ class CheckTests(unittest.TestCase):
                                    ("print('{\"failed\": \"the instructions differ\"}'); sys.exit(1)", "refused", "NOT CHECKED: the instructions differ\n")):
             played.write_text(PLAYED.format(python=sys.executable, compiled=check.COMPILED, judge=judge), encoding="utf-8")
             played.chmod(0o755)
-            for more in ([], ["--joint"]):
+            for more in ([], ["--joint"], ["--cores", "4"]):
                 with self.subTest(judge=judge, more=more):
                     done = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir),
-                                           "--lean", str(played), "--not-sealed", *more], cwd=check.ROOT, capture_output=True, text=True)
+                                           "--lean", str(played), "--not-sealed", *more], cwd=check.ROOT, capture_output=True, text=True, env=os.environ | {"TMPDIR": str(self.dir)})
                     self.assertTrue(done.stderr.startswith(words), done.stdout + done.stderr)
                     self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (1, f"VERDICT: {last}"))
+        # What stands in the place of Lean leaves every file alone that isn't below its own folder.
+        with tempfile.TemporaryDirectory() as other:
+            kept = Path(other) / "judge.lean"
+            kept.write_text("kept")
+            for args in (["--run", "x/as_text.lean", str(kept)], ["-j4", "--run", "x/as_text.lean", str(kept)], ["x.lean", "-o", str(kept)], ["--run", "x/other.lean", str(kept)]):
+                with self.subTest(args=args):
+                    done = subprocess.run([str(played), *args], capture_output=True, text=True)
+                    self.assertEqual((done.returncode, kept.read_text(), os.listdir(other)), (1, "kept", ["judge.lean"]))
+                    self.assertIn("in the place of Lean: ", done.stderr)
 
     def test_a_refused_file_says_which_command_wrote_it(self):
         """Lean refuses the file at `place`. Only for a file that a command writes does the message name the command."""
@@ -1537,6 +1581,15 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
         self.assertLess(said.index("THE EXAMPLE"), said.index(line))
         said, _ = self.judged({"f": (ADD, RET)}, "f", [], {**self.ANSWER, "meanings": []})
         self.assertNotIn("meaning of their own", said)
+
+    def test_the_answer_warns_of_sizeof_in_a_condition(self):
+        line = "\nATTENTION: A condition (`allowed`) uses `sizeOf`. In Lean that is not a number of bytes"
+        said, _ = self.judged({"f": (ADD, RET)}, "f", [], {**self.ANSWER, "size_of": True})
+        self.assertEqual(said.count(line), 1)
+        self.assertLess(said.index("THE EXAMPLE"), said.index(line))
+        self.assertNotIn("sizeOf", self.judged({"f": (ADD, RET)}, "f", [], {**self.ANSWER, "size_of": False})[0])
+        self.assertEqual(check.size_of_line({"size_of": True, "shape": {"size_of": True}}), "")               # shapes.py says it there.
+        self.assertIn(line, check.size_of_line({"size_of": True, "shape": {"size_of": False}}))               # Then it stands in the statement of a called function.
 
     def test_an_edited_memory_file_is_refused(self):
         for change in (lambda x: x.replace("⟨0, 8, 1, []⟩, ⟨8, 8, 1, []⟩", "⟨8, 8, 1, []⟩, ⟨0, 8, 1, []⟩"),        # two offsets exchanged

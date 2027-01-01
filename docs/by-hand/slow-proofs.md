@@ -1,4 +1,4 @@
-# When Lean does not come to an end: six causes, each with its cure
+# When Lean does not come to an end: seven causes, each with its cure
 
 Each was found by cutting a real proof until one line was left. The times are from one machine and only show the difference. None of the cures changes a statement. Causes 1 to 5 were found in proofs that the tool wrote; the same lines can stand in a proof by hand.
 
@@ -47,6 +47,12 @@ rw [← view] at mem rest h104
 - How to see it: the lines up to the return are quick, and `exact` at the return takes minutes.
 - One function with loads, stores and a call: 190 s, now 23 s. Most of it was ONE fact that was missing in the list behind `at`. So put every fact about memory that you need later into the list.
 - After `sub sp` this can still fail: Lean accepts the step, and then the kernel runs out of memory. Then state the lemma for variables instead of real states (`snap_regs` and `snap_memory` in [one](examples/one/Proof.lean)). In one example 131 s and 7 GB became 14 s and 0.3 GB.
+
+**7. Your files compile quickly, but `check` finds no end and says `not judged`.** A file that begins with `module` doesn't see the inside of every definition of the library. `check` sees all of them. So a `change` or `rfl` that Lean settles at once in your file can send the kernel into a very long computation in `check`. It can also use more and more memory, and then it looks as if the computer had too little.
+- How to find the theorem: copy the file under another name, in the same folder. In the copy delete the line `module` and the word `public` in front of `import`, and make `@[expose] public noncomputable section` a plain `noncomputable section`. Compile the copy. If this is the cause, Lean stops with `(kernel) deterministic timeout` and names the theorem. Try `Proof.lean` and each file of your own that it imports. Delete the copies afterwards.
+- We met it at `movk`. Slow: `change MoveWide.moveResult .MoveWideOp_K 0 65279 (rd64G 4 g) = _` on a goal with `moveWideG .MoveWideOp_K ⟨1,0,65279,4⟩ g`. Fast: `rw [movkX _ _ _ _ (by decide)]`, with the theorem `movkX` copied from [Values.lean](Values.lean).
+- For another definition: open it by name with `unfold`, and choose the branch of its `if` with `ite_eq_left rfl`, in place of `change` or `rfl`.
+- A function with 22 instructions: the theorem took 1.4 s with `module`. Without it Lean gave up after 63 s, and `check` was still at it after 14 minutes, with 14 GB. With this step opened by hand (`unfold`, then the branch) `check` came through all theorems in 113 s and 7.5 GB; it then refused that proof for the form of its statement, which has nothing to do with `movk`.
 
 **`(deterministic) timeout at whnf` at the word `theorem`, also in a loop that only reads:** run `python3 -B -m tools.open_door.states --function NAME --out work` after `paths`. What it adds and how you use it stands in the table of chapter 12 in [README.md](README.md).
 

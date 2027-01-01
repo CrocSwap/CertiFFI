@@ -111,7 +111,7 @@ def _slot(file):
 
 
 def reads(file, use, page):
-    """Whether an ADRP or ADR that gives the address `page`, with this `use` (shifted._find_adrp_use) loads the address of the guard: all 8 bytes of the slot."""
+    """Whether an ADRP or ADR that gives the address `page`, with this `use` (pages.uses) loads the address of the guard: all 8 bytes of the slot."""
     return use is not None and use[0] == "load" and use[2] == 8 and page + use[1] == slot(file)
 
 
@@ -164,13 +164,21 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
     r_at, r_kind, r_num, _ = hits[0]
     if kind == "add" and r_kind == RELATIVE and getattr(file, "taken", None) is not None:
         return address_alone(file, name, i, target, hits)
+    if kind == "load" and r_kind == GLOB_DAT and getattr(file, "outer", None) is not None:
+        from . import outer
+        try:
+            file.outer[target] = outer.place(file, target, width, file.outside_names)
+        except ValueError as why:
+            raise ValueError(f"instruction {i} of {name}: {why}") from None
+        return True
     if links is not None and r_kind == RELATIVE and kind == "load":
         goes = hits[0][3]
         if len(hits) != 1 or target != r_at or width != 8 or sum(r_at < start + size and start < r_at + 8 for start, size in file.written) != 1:
             raise ValueError(f"instruction {i} of {name} loads {width} bytes at {target:#x}, not just the address that the loader writes at {r_at:#x}")
         if not any(start <= r_at and r_at + 8 <= (start + room) // PAGE * PAGE for start, room in file.closed):
             raise ValueError(f"instruction {i} of {name} loads an address from {r_at:#x}, which can still be written when the program runs. Link it with -z relro -z now")
-        if not any(s <= goes < s + n for s, n in ranges):
+        from . import code_address
+        if not any(s <= goes < s + n for s, n in ranges) and not (file.numbers and code_address.whose(file, goes)):
             raise ValueError(f"instruction {i} of {name} loads the address {goes:#x} from {r_at:#x}" + (file.advice(goes, True) or f", {file.describe_target(goes, 1, ranges, name)}"))
         links[r_at] = goes
         return True
@@ -195,14 +203,14 @@ def address_alone(file, name, i, target, hits):
     if not _stays(file, at):
         raise ValueError(f"instruction {i} of {name} takes the address {at:#x}, where the loader writes an address and which can still be written when the program runs. "
                          "This is not supported yet")
-    file.taken[name, i] = at
+    file.taken[name, i, at] = at
     return True
 
 
 def alone_lines(taken):
     """What `listing`, `paths` and `check` say about `file.taken`."""
     return [f"ADDRESS ALONE: instruction {i} of {name} takes the address of {at:#x} in this file, where the loader writes 8 bytes before any code of this file runs. "
-            "Nothing was compared there, and the statement says nothing about what stands there." for (name, i), at in sorted(taken.items())]
+            "Nothing was compared there, and the statement says nothing about what stands there." for name, i, at in sorted(taken, key=lambda x: (str(x[0]), *x[1:]))]
 
 
 def fails(file, target):
@@ -223,14 +231,12 @@ def names(file, at, words):
     return {to: {FAIL} for i, word in enumerate(words) if (to := target(at, i, word)) is not None and fails(file, to)}
 
 
-def used(file, at, words, find):
-    """The slot, if the function reads it, or None. `find`: shifted._find_adrp_use."""
-    for i, word in enumerate(words):
-        if word & 0x1f000000 == 0x10000000:                 # ADRP, or ADR in its place: see check_adr
-            use = find(words, i, word & 31)
-            pg = page(at, i, word)
-            if use is not None and _overlapping_relocs(file, pg + use[1], use[2]) and reads(file, use, pg):
-                return slot(file)
+def used(file, at, words):
+    """The slot, if the function reads it, or None."""
+    from tools.open_door import pages
+    for _, pg, uses, _ in pages.all_uses(at, words):            # ADRP, or ADR in its place: see check_adr
+        if any(_overlapping_relocs(file, pg + use[1], use[2]) and reads(file, use, pg) for _, *use in uses):
+            return slot(file)
     return None
 
 
@@ -327,7 +333,7 @@ def fixed(data, codes, never, taken=()):
     `codes`: {function: (address, words)}. `taken`: (what, address, bytes) of all other memory of the file that the statement names. Without `--never __stack_chk_fail` nobody asks for a guard.
     The author never says where the slot is: a wrong one would be a condition on some other pointer. The guard itself lies in this file, too, and the claim wants it apart from all
     that the statement names. So check refuses where it isn't: else the theorem could be true and never speak about this program."""
-    from tools.open_door import constants, shifted
+    from tools.open_door import constants, pages
     if FAIL not in never:
         return None, [], None, False
     if constants.with_loader(data):
@@ -341,14 +347,13 @@ def fixed(data, codes, never, taken=()):
                 raise ValueError(f"{what} shares bytes with {thing} at {place:#x}. The claim wants them apart, so the result would not be about this program")
     reading = []
     for fn, (at, words) in codes.items():
-        for i, word in enumerate(words):
-            if word & 0x1f000000 != 0x10000000 or (use := shifted._find_adrp_use(words, i, word & 31)) is None:
-                continue
-            start = page(at, i, word)
-            if _overlaps(start + use[1], use[2], guard, 8):
-                raise ValueError(f"instruction {i} of {fn} takes the stack guard at {guard:#x} without the place that holds its address. This is not supported yet")
-            if _whole_slot(file, fn, i, use, start, "ADRP" if word >> 31 else "ADR") and fn not in reading:
-                reading.append(fn)
+        for i, start, uses, _ in pages.all_uses(at, words):
+            for n, (j, *use) in enumerate(uses):
+                here = i if n == 0 else j
+                if _overlaps(start + use[1], use[2], guard, 8):
+                    raise ValueError(f"instruction {here} of {fn} takes the stack guard at {guard:#x} without the place that holds its address. This is not supported yet")
+                if _whole_slot(file, fn, here, use, start, "ADRP" if words[i] >> 31 else "ADR") and fn not in reading:
+                    reading.append(fn)
     if not reading:
         raise ValueError(f"--never {FAIL}: no compared code loads the address of the stack guard from {slot_:#x} with ADRP or ADR and then LDR")
     return slot_, reading, guard, _stays(file, guard)

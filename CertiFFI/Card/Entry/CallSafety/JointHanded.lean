@@ -19,7 +19,7 @@ def handedAt (H : Header) (places : List (Place × Nat)) : H.Seen → H.Held →
   fun x m => places.flatMap fun p => blockAt p.2 (pointerIn H.blocks x.x m.blocks p.1)
 /-- Each place is an argument register or such a field, and none stands there twice. `check` asks the kernel for this. -/
 def handedSound (blocks : List Block) (places : List (Place × Nat)) : Bool :=
-  places.all (fun p => match p.1 with | .reg r => decide (r < 8) | .stored base o => blocks.any (Block.points base o) | _ => false) && ((places.map (·.1)).eraseDups.length == places.length)
+  places.all (fun p => match p.1 with | .reg r => decide (r < 8) | .stored base o => !base.hasStart && blocks.any (Block.points base o) | _ => false) && ((places.map (·.1)).eraseDups.length == places.length)
 
 /-! ## The two cases without a block -/
 theorem blockAt_null (n : Nat) : blockAt n (some 0#64) = [] := rfl
@@ -28,7 +28,7 @@ theorem handedAt_nil (H : Header) : handedAt H [] = fun _ _ => [] := rfl
 
 /-! ## The form and the memory -/
 theorem Place.absent_zero (s : State) : ∀ p : Place, p.absent s → p.address s = 0
-  | .reg _, h | .belowSP _, h | .stored _ _, h => h
+  | .reg _, h | .belowSP _, h | .start _, h | .stored _ _, h => h
   | .before p _, h | .after p _, h | .plus p _ _ _, h => ite_eq_left (Place.absent_zero s p h)
 theorem fieldIn_number {V : Bytes} {base : BitVec 64} {o : Nat} : ∀ {ps : List Part} {x : Contents ps}, Memory.Holds V base ps x → ps.any (Part.isPointer o) = true →
     fieldIn o ps x = some (number V (base + BitVec.ofNat 64 o) 8)
@@ -91,7 +91,7 @@ theorem handedAt_eq (H : Header) {places : List (Place × Nat)} (sound : handedS
       have low : r < 8 := of_decide_eq_true this
       show blockAt n (if h : r < 8 then some (argsOf s ⟨r, h⟩) else none) = _
       rw [dite_eq_left low]; rfl
-    | stored base o => exact fieldOf_address all this n
-    | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
+    | stored base o => exact fieldOf_address all (Bool.and_eq_true _ _ |>.mp this).2 n
+    | start _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

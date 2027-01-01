@@ -14,13 +14,15 @@ from . import check, paths, plain, steps
 from .test_shifted import program, RET
 
 WORDS = {   # each ends with a return
+    'signed': [0xd503233f, 0xa9bf7bfd, 0x910003fd, 0xa8c17bfd, 0xd50323bf],  # PACIASP, STP, MOV, LDP, AUTIASP
     'place': [0xf8617803, 0x8b010c04, 0x8b020842, 0x8b030042, 0xf8217802, 0xf9000483, 0xf9400000, 0xca000040],
     'turn': [0xb40001a2, 0xd1000443, 0xd2800026, 0x8b030004, 0x52800b45, 0xd503201f, 0xaa0203e0, 0xd1000442, 0xcb0000c0, 0x38626823, 0x4a050063, 0x38206883, 0xb5ffff42],
     'ready': [0xaa0003e2, 0xb9400400, 0x51000400, 0x6b00003f, 0x54000068, 0x52800000, 0xd65f03c0, 0x39406041, 0x52800020, 0x71001c3f, 0x54ffff80, 0xa9408440, 0xf9400421, 0xeb00003f, 0x1a9f87e0, 0x11000800],
     'frame': [0xa9be7bfd, 0x910003fd, 0xf9000bf3, 0xaa0003f3, 0xb9400660, 0xf9400bf3, 0xa8c27bfd],
     'draw': [0xa9400400, 0xb40000a1, 0x8b000800, 0xf1000421, 0x91000400, 0x54ffffa1],
 }
-CUTS = {'turn': ['--cut', '6'], 'draw': ['--cut', '2']}
+WORDS['signed_cuts'] = WORDS['signed']
+CUTS = {'signed_cuts': ['--cut', '1', '--cut', '4'], 'turn': ['--cut', '6'], 'draw': ['--cut', '2']}
 
 
 @functools.cache
@@ -68,6 +70,60 @@ class StepsTest(unittest.TestCase):
         for name, text in written(fn).items():
             (self.folder / name).write_text(edit(text))
 
+    def test_signed(self):
+        self.inputs_from('signed')
+        result = self.generate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        step = self.dest.read_text().split('theorem step ')[1]
+        head = step.split(':= by')[0]
+        self.assertIn('(sign : Pac.Signing (seeReset s).regs) (t : StateSnap)', head)
+        self.assertIn('(link0 : lr0 = Pac.linkAt s (t.g[30]) t.sp)', head)
+        self.assertIn('(user0 : ∀ i, Pac.topBit s ≤ i → (t.g[30]).getLsbD i = false)', head)
+        self.assertIn('(link4 : hi3 = Pac.linkAt s lr4 ((t.sp - 16#64) + 16#64))', head)
+        self.assertIn('(user4 : ∀ i, Pac.topBit s ≤ i → lr4.getLsbD i = false)', head)
+        self.assertNotIn('after', head)
+        self.assertIn('(fun u => atSnap s t u ∧ Pac.SameKey s u)', head)
+        self.assertIn(' v ∧ Pac.SameKey s v)', head)
+        self.assertIn('refine body l good det s P sign t lr0 lo3 hi3 lr4 ', step)
+
+    def test_signed_cuts(self):
+        # The middle path saves the signed word but neither signs nor checks it.
+        self.inputs_from('signed_cuts')
+        result = self.generate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        middle = self.dest.read_text().split('theorem step ')[2].split(':= by')[0]
+        self.assertIn('Pac.Signing', middle)
+        self.assertEqual(middle.count('Pac.SameKey'), 2)
+        self.assertNotIn('Pac.linkAt', middle)
+
+    def test_bad_signed_header(self):
+        original = written('signed')['Paths.lean']
+        link, user, span = re.findall(r'^    \((?:link0|user0|span1) : .*\n', original, re.M)
+        for old, new, reason in [
+                (link, '', 'conditions differ'),
+                (user, '', 'conditions differ'),
+                (user, user * 2, 'conditions differ'),
+                (link + user, user + link, 'out of order'),
+                (user + span, span + user, 'out of order'),
+                (span, '', 'conditions differ'),
+                (span, span.replace('span1', 'extra1') + span, 'conditions differ'),
+                ('(lr0 : BitVec 64) (lo3', '(lr0 : BitVec 32) (lo3', '64-bit link'),
+                ('lr0 = Pac.linkAt', 'lr0 ≠ Pac.linkAt', 'expected link0'),
+                ('lr4.getLsbD i = false', 'lr4.getLsbD i = true', 'expected user4'),
+                (' ∧ Pac.SameKey s u', '', 'Pac.SameKey'),
+                (' ∧ Pac.SameKey s v', '', 'Pac.SameKey'),
+                ('(sign : Pac.Signing (seeReset s).regs) ', '', 'Pac.SameKey')]:
+            with self.subTest(old=old, new=new):
+                self.inputs_from('signed')
+                self.dest.write_text('obsolete\n')
+                prefix, body = original.split('theorem body ', 1)
+                self.assertIn(old, body)
+                (self.folder / 'Paths.lean').write_text(prefix + 'theorem body ' + body.replace(old, new, 1))
+                result = self.generate()
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                self.assertIn(reason, result.stdout)
+                self.assertFalse(self.dest.exists())
+
     def test_path_header_spacing(self):
         for header in ['namespace path1 ', 'namespace  path1', 'namespace path1 -- exit']:
             with self.subTest(header=header):
@@ -85,6 +141,13 @@ class StepsTest(unittest.TestCase):
     def test_vector_sections(self):
         # The tool writes such a section for each vector instruction.
         self.inputs_from('turn', lambda s: s.replace('namespace path1\n', 'namespace vector38\nend vector38\nnamespace path1\n'))
+        result = self.generate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.dest.read_text().count('theorem step '), 4)
+
+    def test_single_sections(self):
+        # And one for a load with acquire, or a signed load that moves its pointer.
+        self.inputs_from('turn', lambda s: s.replace('namespace path1\n', 'namespace single7\nend single7\nnamespace path1\n'))
         result = self.generate()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.dest.read_text().count('theorem step '), 4)

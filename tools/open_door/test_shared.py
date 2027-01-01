@@ -2,12 +2,25 @@
 """Descriptions that several statements use, OpenDoor/Shared/X.lean: which files belong to a check, what is refused, and what the answer says. Without Lean; the judge's side is in tricks_shared.py."""
 import hashlib
 import pathlib
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from tools.open_door import check, joint, shared, tricks_shared
+from tools.open_door import check, joint, shared, tricks_examples, tricks_sealed, tricks_shared
 
 GOOD = "import CertiFFI.Card.Entry.CallSafety.JointClaim\n@[expose] public noncomputable section\nnamespace OpenDoor.Shared.{0}\ndef says : Nat := 0\nend OpenDoor.Shared.{0}\n"
+
+
+class Without_words(unittest.TestCase):
+    def test_the_trials_can_switch_the_list_of_words_off(self):
+        """Slow trials do that, and nobody sees before they run that `check` calls the list in another way now."""
+        self.assertEqual("axiom", check.refused("axiom a : False", but=("sorry",)))
+        for source in (tricks_examples.NO_WORDS, tricks_sealed.NO_WORDS):
+            front, end, _ = source.rpartition("sys.exit(")
+            self.assertTrue(end)
+            done = subprocess.run([sys.executable, "-B", "-c", front + "\nprint(check.refused('axiom a : False'), check.refused('axiom a : False', but=('sorry',)))"], cwd=check.ROOT, text=True, capture_output=True)
+            self.assertEqual(("None None\n", ""), (done.stdout, done.stderr))
 
 
 class Files(unittest.TestCase):

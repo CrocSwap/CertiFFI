@@ -58,7 +58,7 @@ def driver(lines):
     return "import json, pathlib, re, sys\nfrom tools.open_door import check\n" + lines + "\nsys.exit(check.command())\n"
 
 
-NO_WORDS = driver("check.refused = lambda *a: None")
+NO_WORDS = driver("check.refused = lambda *a, **more: None")
 CHANGED = """
 real = check.as_text
 def as_text(command, folder, modules, goal):

@@ -185,7 +185,7 @@ def cases():
         "two_answers": (stated(value="fun _ c m e => e = .returns ⟨c.x 0, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩ ∨ e = .returns ⟨c.x 1, (), ⟨(), ((), ()), m.vars, (), (), ()⟩, []⟩"), r"^accepted: .*one answer false"),
         "answer_of_itself": (stated(value="fun _ _ _ e => e = id e"), r"^accepted: .*one answer false"),
         "fixed": (stated(load=".fixed"), r"must say `\.anywhere`"),
-        "never_back": (stated(back=".never"), r"must say `\.back`"),
+        "never_back": (stated(back=".never"), r"says `\.never`: no call comes back\. Then the statement must say where each call ends, and no exit is given"),
         "premise": (stated(front="True → "), r"must be \S+CertifiedJoint, with nothing in front of it"),
         "other_code": (stated({"code": "OpenDoor.adjust.code"}), r"`code` in the header of \S+ must be OpenDoor\.tally\.code itself"),
         "code_moved": (stated({"code": "fun base => OpenDoor.tally.code (base + 4096)"}), r"`code` in the header of \S+ must be OpenDoor\.tally\.code itself"),

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from . import listing, paths, shifted
+from . import listing, pages, paths, shifted
 
 ADD, RET = 0x8B010000, 0xD65F03C0
 TEXT, DATA, SIZE = 0x1000, 0x10000000, 0x1000       # The code, the segment that can be written, and its bytes
@@ -47,6 +47,12 @@ def program(words=(ADD, RET), *, relocations=((FREE, RELATIVE, 0),), relr=(), ta
                 row(0, 3, 2, 0xb00, 0xb00, len(names), 0, 0, 1, 0) + b"".join(row(*s) for s in extra_sections))
     data[0:64] = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", kind, 183, 1, 0, 64, len(data), 0, 64, 56, len(heads), 64, 4 + len(extra_sections), 3)
     return bytes(data) + sections
+
+
+def first(words):
+    """The first use of the address that the first instruction takes, or None."""
+    found, _ = pages.uses(words, 0)
+    return found[0][1:] if found else None
 
 
 class Reader(unittest.TestCase):
@@ -246,8 +252,9 @@ class ConstantAddresses(unittest.TestCase):
                     shifted.function(program(words), "f")
                 self.assertEqual(str(stop.exception), OLD_ADR_MSG)
         store, no_such = ldr_vec(3, 0, 2, 0x800) & ~(1 << 22), ldr_vec(3, 0, 2, 0x800) | 1 << 23
-        for word in (store, no_such):                                     # str d0, and a number that is no instruction
-            self.refused("takes a page address", (adrp(2, 0), word, RET))
+        self.refused("takes a page address", (adrp(2, 0), no_such, RET))  # A number that is no instruction.
+        self.accepted((adrp(2, 0), store, RET))                           # str d0, as a store of an ordinary register: only into a named place. Whether it may be written is Lean's business.
+        self.refused(r"\(ADRP \+ store\) writes 8 bytes at 0x1800", (adrp(2, 0), store, RET), ranges=((self.TAB, 7),))
         page_data = (DATA - TEXT) >> 12
         self.refused("in writable memory", (adrp(2, page_data), ldr_vec(3, 0, 2, 0x500), RET))
 
@@ -306,7 +313,7 @@ class ConstantAddresses(unittest.TestCase):
     def test_what_may_stand_between_an_address_and_its_use(self):
         """gcc ends a signed function that jumps into another one with AUTIASP between ADRP and ADD. Its bits 16 to 20 are 3, but it names no x3."""
         autiasp, movi, call = 0xD50323BF, 0x4F000400, 0x94000000
-        use = lambda rd: shifted._find_adrp_use((adrp(rd, 0), between, add_imm(rd, rd, 0x800), RET), 0, rd)
+        use = lambda rd: first((adrp(rd, 0), between, add_imm(rd, rd, 0x800), RET))
         for between, free in ((autiasp, (0, 3, 13, 29)), (movi, (0, 1, 8)), (call, (19, 28))):
             for rd in free:
                 with self.subTest(between=hex(between), rd=rd):
@@ -352,7 +359,7 @@ class ConstantAddresses(unittest.TestCase):
     def test_a_number_between_adrp_and_use_is_no_register(self):
         """The bits of a number were read as registers: mov x2, #0x80 has the bits of x0 where other instructions have a register."""
         def use(rd, *between):
-            return shifted._find_adrp_use([0x90000000 | rd, *between, 0x91004000 | rd << 5 | rd], 0, rd)
+            return first([0x90000000 | rd, *between, 0x91004000 | rd << 5 | rd, RET])
         found = ("add", 16, 1)
         for rd, word in ((0, 0xd2801002),       # mov x2, #0x80
                          (1, 0xa94153f3),       # ldp x19, x20, [sp, #16]
@@ -388,11 +395,11 @@ class ConstantAddresses(unittest.TestCase):
                                 (0xa9015093, (19, 20, 4))):     # stp x19, x20, [x4, #16]
             for rd in registers:
                 self.assertNotEqual(use(rd, word), found, (hex(word), rd))
-        # Any other form: all four places count, as before. csel x3, x4, x2, eq: x2 is a register, and x0 only looks like one. add x3, x4, w2, uxtw: the same with x16.
+        # Any other form is decoded. csel x3, x4, x2, eq: x2 is a register, and x0 only looks like one. add x3, x4, w2, uxtw: the same with x16.
         self.assertIsNone(use(2, 0x9a820083))
-        self.assertIsNone(use(0, 0x9a820083))
+        self.assertEqual(use(0, 0x9a820083), found)
         self.assertIsNone(use(2, 0x8b224083))
-        self.assertIsNone(use(16, 0x8b224083))
+        self.assertEqual(use(16, 0x8b224083), found)
         # madd x3, x4, x2, x6: its neighbour with a register in bits 10-14.
         self.assertIsNone(use(6, 0x9b021883))
 
@@ -402,16 +409,16 @@ class ConstantAddresses(unittest.TestCase):
         # One and three instructions between ADRP x8 and its ADD / load use: accepted.
         self.accepted((adrp(8, 0), other, add_imm(8, 8, 0x800), RET))
         self.accepted((adrp(8, 0), other, other, other, ldr_uoff(1, 0, 8, 0x800), RET))
-        # The window: the last place in it accepted, the next one refused.
-        self.accepted((adrp(8, 0), *(other,) * (shifted.WINDOW - 1), add_imm(8, 8, 0x800), RET))
-        self.refused("takes a page address", (adrp(8, 0), *(other,) * shifted.WINDOW, add_imm(8, 8, 0x800), RET))
+        # However far away it stands.
+        self.accepted((adrp(8, 0), *(other,) * 40, add_imm(8, 8, 0x800), RET))
         # x8 overwritten between ADRP and use: refused.
         self.refused("takes a page address", (adrp(8, 0), add_imm(8, 2, 0), add_imm(8, 8, 0x800), RET))
         self.refused("takes a page address", (adrp(8, 0), ldr_uoff(3, 8, 2, 0), add_imm(8, 8, 0x800), RET))
-        # A branch between ADRP and use (B, B.eq, CBZ, TBZ): refused.
+        # A branch between ADRP and use (B, B.eq, CBZ, TBZ): every way is followed. Here both lead to the use, and in the second line one leads past it with the page in x8.
         for br in (0x14000001, 0x54000020, 0xB4000020, 0x36000020):
             with self.subTest(branch=hex(br)):
-                self.refused("takes a page address", (adrp(8, 0), br, add_imm(8, 8, 0x800), RET))
+                self.accepted((adrp(8, 0), br, add_imm(8, 8, 0x800), RET))
+                self.refused("takes a page address", (adrp(8, 0), br + (1 if br == 0x14000001 else 0x20), add_imm(8, 8, 0x800), RET))
         # A store of x8 (or through x8) between ADRP and use: refused.
         str_val = 0xF9000000 | (2 << 5) | 8          # str x8, [x2]
         str_base = 0xF9000000 | (8 << 5) | 2         # str x2, [x8]
@@ -431,7 +438,7 @@ class ConstantAddresses(unittest.TestCase):
             with self.subTest(pair=hex(pair)):
                 self.refused("takes a page address", (adrp(1, 0), pair, ldr_uoff(1, 0, 1, 0x800), RET))
         # All other words stay on the safe side: `ldr x0, [x2, x3]` has 26 in bits 10-14, so for ADRP x26 it is refused.
-        self.refused("takes a page address", (adrp(26, 0), 0xF8636840, ldr_uoff(1, 0, 26, 0x800), RET))
+        self.accepted((adrp(26, 0), 0xF8636840, ldr_uoff(1, 0, 26, 0x800), RET))          # ldr x0, [x2, x3] has the bits of x26 where other instructions have a register.
 
     def test_registers_that_stand_in_no_field(self):
         """casp x0, x1, x2, x3, [x4] writes x1, and its four places say 2, 4, 31 and 0."""

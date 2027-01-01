@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+- **`listing`, `paths` and `check` follow an address in the program file along every way through the code.** Until now
+  they judged only the first instruction that uses such an address. Now they judge each one, also behind a branch or a
+  call, and `ADDRESS ALONE` stands for each. If they can't follow what the code does with the address, they refuse the
+  function and name the instruction. No accepted proof was wrong because of this: Lean reads the code itself.
+- **`check --joint` takes functions that use `stderr`, `stdout` or `stdin`.** Give them with `--outer stderr`. A program
+  doesn't know where these variables lie; the loader writes their addresses into a table of the program. The statement
+  now names this place in the table and the variable behind it, and `check` compares the place with the program file.
+  Other variables of other files work, too, if the code only reads them and their symbol isn't weak. Next to an assumed
+  function that may change the memory of the C library, only these three are supported.
+- **Code may store, compare or hand on the address of a function of its own file.** Until now `listing`, `paths` and
+  `check --joint` refused such code if Linux may load the file at any address. No option is needed: `check` finds the
+  address and prints `ADDRESS OF A FUNCTION`. The statement doesn't know the load address, so by itself it can't say
+  which function it is. If an assumed function may get the address, a second line says what that adds to what you assume.
+- **`check` warns when a condition uses `sizeOf`.** In Lean that is not a number of bytes, and a limit on it can leave
+  out more calls than its author means. `check` accepts and refuses what it did before.
+- **`check --joint` takes a function that never comes back,** because each of its calls ends in a function such as
+  `exit`. Give those functions with `--exit` and write `.never` in place of `.back`. The result says that for
+  every covered call there is a run that gets there, with which arguments and with what in memory. That `exit` does
+  not come back stays assumed.
+  `paths` takes such a function, too, also if the call is its last instruction, and prints `NO END` for a place from
+  which no way leads to an end.
+- **New: `check --joint --form-only` reads a statement before there is a proof.** It says whether `check` can judge a
+  proof of this statement. Write `sorry` in place of the proof. It proves nothing and prints no verdict; the exit code
+  is 5.
+- **Repaired: `paths` wrote a check for vector registers that was false** if the function signs its return address and
+  uses vector registers. Lean refused the file. No accepted proof was wrong.
+- **`check --joint` takes `new`, `new[]` and `delete[]` of C++.** Plain `delete` was possible before. Give the names
+  in the file, for example `--assumed _Znwm`. What they do is assumed by their names; nobody has compared it with
+  their code. The result speaks only of calls in which memory was found: without memory `new` throws an exception, and
+  the statement says nothing of such a call, also if the function catches the exception and returns. If blocks of
+  `new` may go to `delete[]`, or the other way round, `check` prints `A PAIR THAT DOES NOT FIT`. Every other `new` and
+  `delete` is still refused, such as `new (std::nothrow)`, if it doesn't belong to a class.
+- **An exit (`--exit`) may be a function that the loader looks up only at the first call.** Until now the file had to
+  be linked with `-z now` for that. The statement ends before the loader's code runs, and `check` says so.
+- **`steps` takes functions that sign their return address.** Ubuntu builds nearly all its programs that way (`paciasp`,
+  `autiasp`), and `steps` refused each of their paths with "unsupported body signature". Now `pathK.step` has the same
+  conditions on the key and the link register x30 as `pathK.body`. For functions without a signature it writes the same
+  file as before.
+- **`memory` proves two more kinds of access itself.** One is a load of two registers that also moves its address
+  (`ldp x2, x3, [x0], #24`), forwards or backwards, in an array or a struct that may be read. The other is a load whose
+  index register picks one of 2 to 16 neighbouring fields of the same width in a struct; the goal then asks you to show
+  that the index is in range. A store with such an index is still refused.
+- **Two theorems for `movk` to copy: `movkX` and `movkW`,** in the handbook's `Values.lean`. Without them it was easy
+  to write a step that Lean accepts at once in a file with `module`, but that `check` doesn't get through.
+  The handbook now says how to find such a theorem (`slow-proofs.md`, cause 7), and `check` names that page when the
+  judging program ends without an answer.
+- **Eleven more functions of the C library have a reviewed description:** `strncmp`, `strncpy`, `memchr`, `strrchr`,
+  `strstr`, `strcspn`, `__strcpy_chk`, `__strcat_chk`, `__strncpy_chk` and `__memset_chk` in
+  `CertiFFI/Card/Entry/CallSafety/LibraryDescribedText.lean`, and `close` in `LibraryDescribedClose.lean` beside it.
+  They are assumptions: compared with the C standard, the LSB and POSIX, and tried on 1,200 different real calls each of
+  glibc 2.39, each made twice. Nobody has read glibc's machine code for this; `check` prints that with every result that
+  uses one of them, and what the caller owes. No pointer may be NULL, also for 0 bytes. `memchr` wants all n bytes to be
+  there, which is more than the C standard asks. The description of `close` doesn't say whether the number is free
+  afterwards or whether the data reached the file.
 - **Repaired: `check --joint` could print a comparison that it had not made.** If the code loads an address that the
   loader writes, the header has to name it in `links`. If it didn't, `check` accepted the proof all the same and
   printed under `PLACES OF THE LOADER` that the kernel had compared this address. The proved statement was right. This

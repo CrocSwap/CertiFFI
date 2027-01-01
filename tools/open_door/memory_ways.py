@@ -139,12 +139,20 @@ def position(a, x, back=0, var=False):
     return f"(itemAt s {arr} {atom(x)})"
 
 
+def block_address(name, offset):
+    if offset < 0:
+        return f"({name}Block.base s + BitVec.ofInt 64 ({offset}))"
+    return f"({name}Block.base s{f' + {offset}#64' if offset else ''})"
+
+
 def pointer(text):
     """("base", struct, offset), ("pos", array, index), or ("back", array, index, elements), if the text is the address of a thing."""
     if not bracketed(text):
         return None
     if m := re.fullmatch(r"\((\w+)Block\.base s(?: \+ (\d+)#64)?\)", text):
         return "base", m[1], int(m[2] or 0)
+    if m := re.fullmatch(r"\((\w+)Block\.base s \+ BitVec\.ofInt 64 \((-\d+)\)\)", text):
+        return "base", m[1], int(m[2])
     if m := re.fullmatch(r"\(itemAt s \((\w+)Array s\) (.*) - BitVec\.ofNat 64 \(\((\w+)Array s\)\.size \* (\d+)\)\)", text, re.S):
         if m[1] == m[3] and int(m[4]) > 0:
             x = m[2]
@@ -841,6 +849,65 @@ class Way:
         return (["selected"], f"{slot.table}Block.base s + BitVec.ofNat 64 (8 * Selection.ix.val)",
                 f"congr_two (fun x y => x + y) base{word} off{word}", f"{slot.table}_selected", f" {same}")
 
+    def indexed_fields(self, i, word, row, thing, start, size, rm, opt, shift, plain_byte, values, pre, lines, swapped, rn):
+        """Choose one ordinary field. The rules for a counted field are separate."""
+        w, a = self.w.writer, thing.name
+        fields = sorted((o, b, f) for f, b, o in thing.struct.fields if o >= start)
+        n = len(fields)
+        if row.tag.startswith("st"):
+            raise self.gap(word, f"an index into the struct {a} cannot be used for a store across named fields")
+        if (thing.fill or any((a, f) in self.m.position for _, _, f in fields)
+                or row.tag not in ("ldrReg", "ldrhReg", "ldrbReg")):
+            raise self.gap(word, f"an index into the struct {a} needs an ordinary unsigned load of a value field")
+        if start < 0 or not 2 <= n <= 16 or any(b != size or o != start + j * size for j, (o, b, _) in enumerate(fields)):
+            raise self.gap(word, f"an index into the struct {a} needs 2 to 16 consecutive fields of {size} bytes, from offset {start} to the end of the struct")
+        value = values.get(rn if swapped else rm)
+        if not value or self.pointer(value):
+            raise self.gap(word, f"x{rm} is not a known numeric index into {a}")
+        v, rule = atom(value), "index_offset"
+        if opt != 3:
+            ext, rule = ("setWidth", "index_low") if opt == 2 else ("signExtend", "index_signed")
+            v = f"(BitVec.{ext} 64 (BitVec.setWidth 32 {v}))"
+        base = f"{a}Block.base s" + (f" + {start}#64" if start else "")
+        if swapped:
+            lines += [f"have index{word} : {pre}.g[{rm}] = {base} := {self.read(i, rm)}",
+                      f"have off{word} : IsaWitness.Release.Export.KitL1.rd64G {rm} {pre}.g = {base} := (WordResult.read64 (g := {pre}.g) {rm} (by decide)).trans index{word}"]
+        elif plain_byte:
+            lines += [f"have index{word} : {pre}.g[{rm}] = {v} := {self.read(i, rm)}",
+                      f"have off{word} : IsaWitness.Release.Export.KitL1.rd64G {rm} {pre}.g = {v} <<< (0 : Nat) := ((WordResult.read64 (g := {pre}.g) {rm} (by decide)).trans index{word}).trans (BitVec.shiftLeft_zero _).symm"]
+        else:
+            lines.append(f"have off{word} : regOffsetG {rm} {opt} {shift} {pre}.g = {v} <<< ({shift} : Nat) := {rule} (rm := {rm}) (k := {shift}) (by decide) (by decide) rfl ({self.read(i, rm)})")
+        stride = 1 if shift else size
+        def index(x):
+            return f"{x}.toNat" if stride == 1 else f"({x}.toNat / {size})"
+        def bound(x):
+            return ("" if stride == 1 else f"{size} ∣ {x}.toNat ∧ ") + f"{index(x)} < {n}"
+        key = f"fields_{a}_{start}_{shift}"
+        if key not in w.part_rules:
+            fill = f" {w.fill_implicit()}" if w.fills else ""
+            hyp = f" {{y : {thing.struct.name}}} (some_ : m.{a} = some y)" if thing.null else ""
+            y = "y" if thing.null else f"m.{a}"
+            xs = "[" + ", ".join(f"{y}.{self.w.name(f)}" for _, _, f in fields) + "]"
+            choices = " ∨ ".join(f"v.toNat = {j * stride}" for j in range(n))
+            cases = " | ".join("e" for _ in fields)
+            branches = []
+            for j, (_, _, f) in enumerate(fields):
+                branches += [f"  · have eq : v = {j * stride}#64 := BitVec.eq_of_toNat_eq e",
+                             "    subst v",
+                             f"    exact load_{a}_{f} call now{' some_' if thing.null else ''} at_"]
+            assoc = "  rw [BitVec.add_assoc] at at_\n" if start else ""
+            w.part_rules["fields_get"] = """theorem fields_get {α : Type} (xs : List α) (d : α) (i : Nat) (h : i < xs.length) :
+    xs.getD i d = xs[i] := by simp [List.getD, h]"""
+            w.part_rules[key] = f"""theorem load_{key} (call : Call E s m0){fill} (now : {w.here()}){hyp} (v : BitVec 64) {{p : BitVec 64}}
+    (at_ : p = {base} + (v <<< ({shift} : Nat))) (hi : {bound("v")}) :
+    SpanAt (InAreas (touched s m0)) p {size} {size} ∧ ReadOK s V p {size} ({xs}.getD {index("v")} 0) := by
+{assoc}  have choices : {choices} := by omega
+  rcases choices with {cases}
+{chr(10).join(branches)}"""
+        raw = "([" + ", ".join(self.cur[a, f] for _, _, f in fields) + f"].getD {index(v)} 0)"
+        return (f"{base} + ({v} <<< ({shift} : Nat))", key, self.exists(thing) + f" {v}",
+                self.bind(f"in{word}", bound(v)), raw)
+
     def load(self, i, word, row, step, values, snap, g, base):
         rn, size, lanes, off, wb = step.access
         lanes = lanes if isinstance(lanes, tuple) else (lanes,)
@@ -913,8 +980,6 @@ class Way:
                 if (row.tag != "ldrReg" or where[2] or size != 8 or opt != 3 or shift != 3
                         or rm != self.m.indexed.reg or values.get(rm) != f"x{rm}" or self.path.words[0]):
                     raise self.gap(word, "use the original U64 index scaled by 8 from the start of the pointer table")
-            elif where[0] == "base" and not self.w.writer.thing(where[1]).struct.counts:
-                raise self.gap(word, f"an index into the struct {where[1]}. That is not supported yet")
             if opt not in (2, 3, 6) or rm == 31 or row.tag not in ("ldrReg", "ldrhReg", "ldrbReg", "ldrswReg", "ldrshReg", "ldrsbReg", "strReg", "strhReg", "strbReg"):
                 raise self.gap(word, "a load or a store with this kind of index register. Only ldr, ldrh, ldrb, ldrsw, ldrsh, ldrsb, str, strh and strb are supported yet, with an index of 64 bits or of 32 bits (uxtw, sxtw)")
             plain_byte = row.tag in ("ldrbReg", "strbReg") and (opt, row.fields[-3]) == (3, 0) and lanes[0] != 31       # its address has the register itself, not an extended one
@@ -934,13 +999,21 @@ class Way:
             raise self.gap(word, "--any-address for a store is not supported by memory yet")
         if loose and (thing in self.m.constants or thing.fill or selected or where[0].startswith("var_")):
             raise self.gap(word, "--any-address for a constant, a variable, an output area or a table of pointers is not supported")
-        inner = None
+        inner = choice = None
         if selected and off is None:
             fields, target, how, rule, extra = self.selected_address(i, word, rm, lines, g)
         elif where[0] in ("var_scalar", "var_struct", "var_array"):
             from tools.open_door import memory_variables
             target, how, rule, fields, extra, x = memory_variables.resolve_var_load(self, word, where, thing, off, size, lanes, store)
             a = where[1]
+        elif where[0] == "base" and off is None and not thing.struct.counts:
+            if by_index:
+                raise self.gap(word, "unsupported computed struct base")
+            target, rule, extra, in_proof, choice = self.indexed_fields(
+                i, word, row, thing, where[2], size, rm, opt, shift, plain_byte, values, pre, lines, swapped, rn)
+            how = f"congr_two (fun x y => x + y) base{word} off{word}"
+            if swapped:
+                how = f"({how}).trans ((BitVec.add_comm _ _).trans (congrArg (fun z => _ + z) (BitVec.shiftLeft_zero _).symm))"
         elif where[0] == "base" and (by_index or off is None):
             if moved or len(lanes) != 1 or (store and not thing.writes) or swapped or (by_index and off is None):
                 raise self.gap(word, "unsupported access to an array inside a struct")
@@ -993,7 +1066,7 @@ class Way:
             if where[2]:
                 how = f"({how}).trans (BitVec.add_assoc _ _ _)"
             if after:
-                how = f"base{word}.trans (BitVec.add_zero _).symm"
+                how = f"base{word}" if where[2] else f"base{word}.trans (BitVec.add_zero _).symm"
             if incoming is not None:
                 how = incoming_addr
             rule = "_".join([thing.name, *fields])
@@ -1130,7 +1203,7 @@ class Way:
         lines.append(f"have addr{word} : {address} = {target} := {how}")
         call = f"c.call {self.now}{extra} (p := {address}) addr{word}"
         indexed = where[0] not in ("base", "var_scalar", "var_struct")
-        if inner is not None:
+        if inner is not None or choice is not None:
             call += " " + in_proof
         fill_found = None
         if not store and indexed and getattr(thing, "fill", False):
@@ -1182,7 +1255,9 @@ class Way:
             lines.append(f"have acc{word} := load_{rule} {call}")
             raws, nice, proofs = [], [], []
             for j, rt in enumerate(lanes):
-                if inner is not None:
+                if choice is not None:
+                    raw, text, proof = self.shown(choice, size, sign_bits)
+                elif inner is not None:
                     raw = f"({atom(self.cur[thing.name, fields[0]])}.getD {inner} 0)"
                     raw, text, proof = self.shown(raw, size, sign_bits)
                 elif parts:
@@ -1240,6 +1315,15 @@ class Way:
 
     def move(self, word, row, where, thing, rn, wb, x, steps, target, result, g, store, lanes):
         """The address register behind a load or a store that moves it."""
+        if not store and len(lanes) == 2 and where[0] == "base":
+            offset = where[2] + wb
+            text = block_address(thing.name, offset)
+            proof = f"congrArg (fun z => z + BitVec.ofInt 64 ({wb})) base{word}"
+            if where[2]:
+                proof = f"({proof}).trans (BitVec.add_assoc _ _ _)"
+            if not offset:
+                proof = f"({proof}).trans (BitVec.add_zero _)"
+            return self.pair_move(rn, text, proof, steps, target, result)
         if where[0] not in ("pos", "back") or wb % thing.size or (wb < 0 and not self.whole(where[1])):
             raise self.gap(word, f"the address in x{rn} moves by {wb} bytes. Only whole elements of an array are supported, and backwards only in an array of the caller's that may be read")
         arr = self.array_expr(where[1])
@@ -1262,13 +1346,18 @@ class Way:
         if store:
             return [f"congrArg (fun z => {g}.setIfInBounds {rn} z) ({proof})"], f"({g}.setIfInBounds {rn} {text})", [(rn, text)]
         if len(lanes) == 2:
-            raise self.gap(word, "a load of two registers that also moves the address. That is not supported yet")
+            return self.pair_move(rn, text, proof, steps, target, result)
         (rt, value), = result
         first = re.fullmatch(r"congrArg \(fun z => .*?\) \((.*)\)", steps[0], re.S)
         inner = steps[0].split(" z) ", 1)[1]
         assert first and inner
         both = f"congr_two (fun x y => ({g}.setIfInBounds {rt} x).setIfInBounds {rn} y) {inner} ({proof})"
         return [both], f"(({g}.setIfInBounds {rt} {value}).setIfInBounds {rn} {text})", [(rt, value), (rn, text)]
+
+    def pair_move(self, rn, text, proof, steps, target, result):
+        # Paths writes both lanes first and the address last.
+        both = f"congr_two (fun (r : Vector (BitVec 64) 31) z => r.setIfInBounds {rn} z) ({steps[0]}) ({proof})"
+        return [both], f"({target}.setIfInBounds {rn} {text})", result + [(rn, text)]
 
     def value(self, word, thing, f, x, size, sign_bits=0):
         """What a load gives: as the memory says it, as the register shows it, and why both are the same."""
@@ -1335,6 +1424,8 @@ class Way:
             raise self.gap(word, f"the address of an element of {at[1]} as a number. If it goes into a field, write `position THING.FIELD in {at[1]}`; "
                                  "a result of this kind is not supported yet")
         off = at[2] if at[0] == "base" else 0
+        if off < 0:
+            raise self.gap(word, "a pointer before a struct cannot be returned or stored as a number")
         if at[0] == "base" and not off and thing.null:
             if none := next((n for n, v in self.known.items() if v == f"m.{thing.name} = none"), None):
                 return "0#64", f"({thing.name}_is c.call now).mpr {none}"
@@ -1511,6 +1602,10 @@ class Way:
             return f"(below s {self.w.stack} + BitVec.ofNat 64 {new_k})", f"FrameSlots.{how} rfl (by decide +kernel)"
         if tag == "addImm" and f[0] and not f[4] and f[2] < 31 and (at := pointer(values.get(f[2], ""))):
             if at[0] == "base":
+                if at[2] < 0:
+                    offset = at[2] + f[3]
+                    proof = "BitVec.add_assoc _ _ _" if offset else "(BitVec.add_assoc _ _ _).trans (BitVec.add_zero _)"
+                    return block_address(at[1], offset), proof
                 return f"({at[1]}Block.base s + {at[2] + f[3]}#64)", "rfl" if not at[2] else "BitVec.add_assoc _ _ _"
             size = self.w.writer.thing(at[1]).size
             if f[3] % size == 0:
@@ -2453,7 +2548,7 @@ class Ways:
     def text(self, cut, r):
         kind = self.kinds[cut][r]
         is_v = len(kind) > 1 and isinstance(kind[1], str) and kind[1][-1] != "'" and self.writer.thing(kind[1]).var
-        return {"base": lambda: f"({kind[1]}Block.base s{f' + {kind[2]}#64' if kind[2] else ''})", "start": lambda: position(kind[1], "0", var=is_v),
+        return {"base": lambda: block_address(kind[1], kind[2]), "start": lambda: position(kind[1], "0", var=is_v),
                 "end": lambda: position(kind[1], f"m0.{kind[1]}.length", var=is_v),
                 "pos": lambda: position(kind[1], self.var(r), var=is_v), "back_start": lambda: position(kind[1], "0", kind[2], var=is_v),
                 "back_pos": lambda: position(kind[1], self.var(r), kind[2], var=is_v), "stack": lambda: f"(below s {self.stack} + BitVec.ofNat 64 {kind[1]})",

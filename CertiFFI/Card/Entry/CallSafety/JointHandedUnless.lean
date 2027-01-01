@@ -33,7 +33,7 @@ theorem pointerIn_address {E : Env} {s : State} {blocks : List Block} {m : Ins b
   cases p with
   | reg r => exact .inr (dite_eq_left (of_decide_eq_true this))
   | stored base o =>
-    have e := fieldOf_address all this 0
+    have e := fieldOf_address all (Bool.and_eq_true _ _ |>.mp this).2 0
     show (fieldOf base o blocks m = none ∧ _) ∨ fieldOf base o blocks m = _
     revert e
     generalize (Place.stored base o).address s = z
@@ -46,7 +46,7 @@ theorem pointerIn_address {E : Env} {s : State} {blocks : List Block} {m : Ins b
     | some a =>
       intro e
       by_cases za : a = 0#64 <;> by_cases zz : z = 0#64 <;> simp_all [blockAt]
-  | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
+  | start _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
 /-- **What `check` prints is what the claim says.** The blocks are those at the addresses that stand at these places, without NULL and without each pointer that is the address of the named byte of a struct that is there. -/
 theorem handedUnless_eq (H : Header) {places : List (Place × Nat)} {buts : List (Place × Place × Nat)} (sound : unlessSound H.blocks places buts = true) {E : Env} {s : State} {m : H.Held} (all : All E s H.blocks m.blocks) (replies : List Reply) :
     handedUnless H places buts (H.seen s replies) m = places.flatMap fun p =>

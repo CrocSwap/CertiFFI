@@ -18,6 +18,10 @@ import them; nothing else is needed. A shared file imports only the library and 
 under OpenDoor.Shared.X. These files are compiled first, in a folder in which nothing else of the author stands. The answer names each with its sum, and says
 which descriptions of the header are taken from them as they stand.
 
+With --joint --form-only the check reads the form of the statement alone, before there is a proof: write `sorry` as the proof of `result`. It says whether the
+statement can be judged, prints it, and proves nothing. Its first and last line are `FORM ONLY: nothing is proved`, there is no verdict, and the exit code is 5. A
+form that is refused ends with code 1 and VERDICT: refused. Without the option `sorry` is refused everywhere.
+
 The exit code is 0 if the proof is accepted, 4 if it is accepted, but its statement rests on an assumption (CONDITIONAL),
 1 if it is refused or something went wrong, and 2 for wrong options. The last line says the same for scripts:
 VERDICT: checked, VERDICT: conditional or VERDICT: refused. VERDICT: not judged, also with code 1, means that Lean or
@@ -164,9 +168,11 @@ WRITTEN = ("@[expose] public noncomputable section", "attribute [local instance]
 ONLY = "This file may hold only what `paths` and `states` write, and theorems: it must not change how Lean reads a text or a number. Take the line out."
 
 
-def refused(text, words=REFUSED):
-    """The first word in `text` that `words` finds and that is no part of a name, or None."""
+def refused(text, words=REFUSED, but=()):
+    """The first word in `text` that `words` finds and that is no part of a name, or None. `but`: words that are let through."""
     for found in words.finditer(text):
+        if found[0] in but:
+            continue
         at = start = found.start()
         while at and text[at - 1] not in " \t\r\n":
             at -= 1
@@ -466,15 +472,25 @@ def shared_files(folder, files, functions):
     return done
 
 
+def size_of_line(result):
+    """The warning about `sizeOf` in a condition. For linked memory shapes.py has said it already, beside the numbers of the nodes."""
+    if not result.get("size_of") or (result.get("shape") or {}).get("size_of"):
+        return ""
+    return ("\nATTENTION: A condition (`allowed`) uses `sizeOf`. In Lean that is not a number of bytes: for a list or a structure it also adds up the numbers that stand in it. "
+            "So a limit on it can leave out a call only because a large number stands in its memory. Count with `length`. "
+            "If `sizeOf` stands there only as the measure by which Lean sees that a recursion ends, `sizeOf` itself leaves out nothing.\n")
+
+
 def unread(folder, name, files):
     """The Lean files in the folder of this function that are not among `files`."""
     return [str(file.relative_to(folder)) for file in sorted((folder / "OpenDoor" / name).rglob("*.lean")) if file not in files]
 
 
-def sources(folder, name, parts=PARTS):
+def sources(folder, name, parts=PARTS, gaps=False):
     """The files of a function, in the order in which Lean compiles them; Memory.lean of the command `memory` behind Paths.lean, if there is one. This is
     the only list: the refused words, the compiling and the judging program take the files from it.
-    An assumed callee has only the first two, and one that is assumed by its description (no `parts`) Memory.lean and Model.lean."""
+    An assumed callee has only the first two, and one that is assumed by its description (no `parts`) Memory.lean and Model.lean.
+    `gaps`: `sorry` is let through (--form-only), in Proof, Example and further files."""
     base = folder / "OpenDoor"
     files = [base / f"{name}.lean", *(base / name / f"{part}.lean" for part in parts if part not in ("Proof", "Example"))]
     memory = base / name / "Memory.lean"
@@ -492,7 +508,7 @@ def sources(folder, name, parts=PARTS):
         # The other one is the tactic `flat_NAME` of `states`, only in Paths.lean and only if its whole part is as `states` writes it.
         flat = states.flat_line("\n".join(lines), name) if steps and file.stem == "Paths" else None
         text = "\n".join(line for i, line in enumerate(lines) if i != flat and not (steps and passed_over(lines, i)))
-        if (file != files[0] or not parts) and (word := refused(text)):
+        if (file != files[0] or not parts) and (word := refused(text, but=("sorry",) if gaps and file.parent == base / name and file.stem not in ("Paths", "Memory") else ())):
             advice = " If it is a name of your own, rename it. That changes nothing in what you prove."
             if word == "macro_rules" and BOUNDS in text.split("\n"):
                 advice = (" The macro line that `paths` writes stands here in a place where it isn't allowed. Put it directly in front of a line that begins with `open `." if steps else
@@ -635,16 +651,16 @@ def vector_lines(claim, used, result):
             "- As a rule, a function that calls this one needs this claim text, too."]
 
 
-def limits(claim, assumed=(), shown=False, signed=False, room=(), system=(), exits=(), ends=()):
+def limits(claim, assumed=(), shown=False, signed=False, room=(), system=(), exits=(), ends=(), never=False):
     """What a proof by hand does not cover (D4482). `claim`: the name of the library's claim that the statement applies, or "".
     `shown`: the judge has checked that the conditions can hold together; "but_assumed": all but those about assumed functions.
     `room`: assumed functions at a fixed place, for which the example of the joint claim shows only that some instruction stands there. `system`: assumed functions that may make system calls.
-    `exits`: functions at whose first instruction the statement may end. `ends`: called functions that may end the program instead of coming back."""
+    `exits`: functions at whose first instruction the statement may end. `ends`: called functions that may end the program instead of coming back. `never`: no call comes back, each one ends at one of `exits`."""
     lines = ["WHAT THIS DOES NOT COVER. Say it in your answer, too:"]
     if claim.startswith(CLAIMS) and claim.endswith("Satisfiable"):
         lines.insert(0, "This statement says only that a start state exists. It says nothing about what the function does.")
     if claim in ONE_RUN:
-        end = f"to the return, with this result, or to {' or '.join(exits)}, with what the statement says there" if exits else "to the return, with this result"
+        end = f"to {' or '.join(exits)}, with what the statement says there" if never else f"to the return, with this result, or to {' or '.join(exits)}, with what the statement says there" if exits else "to the return, with this result"
         end += f", or to a call of {' or '.join(ends)} that does not come back" if ends else ""
         there = (f"there is a run from the first instruction {end}, whatever {listed(system)} answer{'s' if len(system) == 1 else ''} within {'its description' if len(system) == 1 else 'their descriptions'}, and without an interruption in the code "
                  "that was compared." if system else f"there is a run without interruption from the first instruction {end}.")
@@ -702,6 +718,8 @@ def shown_lines(result):
 
 
 CONDITIONAL = 4        # The exit code. 3 means PROVISIONAL in the tool for passes.
+FORM_ONLY = 5          # The exit code of --form-only if the form fits. Its first and last line, in place of a verdict:
+NOTHING_PROVED = "FORM ONLY: nothing is proved"
 REPEATED = "If the example above rests on the same assumption, it doesn't show that such a run exists."
 NOT_THIS_FILE = "This doesn't show that what is assumed is true for your program file."
 
@@ -1333,7 +1351,7 @@ def guards(data, edges, code):
     if not shifted.movable(data):
         return None, [], reaches
     file = shifted.File(data)
-    reading = [fn for fn, (at, words) in code.items() if stack_guard.used(file, at, words, shifted._find_adrp_use) is not None]
+    reading = [fn for fn, (at, words) in code.items() if stack_guard.used(file, at, words) is not None]
     return stack_guard.slot(file) if reading else None, reading, reaches
 
 
@@ -1342,7 +1360,8 @@ class NoAnswer(SystemExit):
     Lean's kernel gave up in it (also when it checks the author's own proof again), or the seal stopped Lean at a limit while it compiled a file. Everything else stays `refused`."""
 
 
-AGAIN = "This is no judgment on the proof. Possible reasons: it crashed, something ended it, or the computer had too little memory. Run it again; if it ends the same way, report it with this line."
+AGAIN = "This is no judgment on the proof. Possible reasons: it crashed, something ended it, or the computer had too little memory. Run it again. If it ends the same way, one theorem may be too slow here although your file compiles quickly: " \
+        "docs/by-hand/slow-proofs.md, cause 7, says how to find it. If that finds nothing, report it with this line."
 
 
 def how_it_ended(status):
@@ -1515,10 +1534,14 @@ def main():
                         help="a function that the code jumps into or calls, and at whose first instruction the statement may end (`exits` in the header), in the order of the statement; only with --joint")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a table or text of the program file that the statement names, in its order; NAME=ADDRESS:BYTES without a symbol")
+    parser.add_argument("--outer", action="append", default=[], metavar="NAME",
+                        help="a variable that the loader finds by its name, such as stderr; the same names as for paths")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
                         help="a variable of the program that the statement names, in its order; NAME=ADDRESS if the file has several of that name")
     parser.add_argument("--joint", action="store_true",
                         help="the statement is Claim.Joint.CertifiedJoint, the one claim that takes everything together. For a file at any address not needed beside --library, --variable, or --constant with --callee: there no other claim will do")
+    parser.add_argument("--form-only", action="store_true",
+                        help="read only the form of the statement, before there is a proof: write `sorry` as the proof of `result`. With --joint only. It proves nothing: exit code 5 if the form fits, 1 if it is refused")
     parser.add_argument("--result", choices=RESULTS, help="what the function returns by its declaration; needed if it uses vector registers")
     parser.add_argument("--lean", help="a command that runs lean with the library on its search path, in place of lake. It only says which lean and which library: options, programs and limits in it have no effect on the run. Put programs such as taskset or nice in front of python3")
     parser.add_argument("--not-sealed", action="store_true", help="run the code in these files with all your rights; only for files that you trust")
@@ -1526,6 +1549,10 @@ def main():
     parser.add_argument("--most-memory", type=int, default=12000, metavar="MB", help="in the seal, the memory that Lean can take for one file; 12000 if not given")
     parser.add_argument("--cores", type=int, default=1, choices=range(1, 65), metavar="N", help="let Lean's kernel check the theorems of the proof at the same time, on up to N cores; 1 if not given. More cores can need more memory")
     opts = parser.parse_args()
+    if opts.form_only:
+        if not opts.joint:
+            parser.error("--form-only is only for the joint claim. Give --joint, too")
+        print(NOTHING_PROVED, flush=True)
     with tempfile.TemporaryDirectory() as new:
         return checked(opts, pathlib.Path(new).resolve())
 
@@ -1571,6 +1598,8 @@ def checked(opts, place):
         return joint.answer(opts, folder, data, name, book)
     if named := [f"{x[0]}:{x[1]}" for x in opts.any_address if isinstance(x, tuple)]:
         raise SystemExit(f"ERROR: --any-address {named[0]}: a load in a called function can be given only together with --joint")
+    if opts.outer:
+        raise SystemExit("ERROR: --outer needs --joint: only the joint claim has room for a variable that the loader finds by its name")
     if opts.exit:
         raise SystemExit("ERROR: --exit needs --joint: only the joint claim has room for a function that may leave for good")
     modelled = assumed_by_description(folder, name, opts.assumed)
@@ -1728,6 +1757,7 @@ def checked(opts, place):
     if result.get("meanings"):
         print(f"\nATTENTION: The author has given signs or numbers a meaning of their own: {', '.join(result['meanings'])}. The text above may not show where. "
               "Read these definitions before you trust the statement.")
+    print(size_of_line(result), end="")
     # With --library and --assumed the lines behind the verdict say it, with the assumptions.
     if not library and not result.get("assumed") and not modelled:
         for line in shown_lines(result):
@@ -1904,7 +1934,7 @@ def strange_registers(found):
     return "".join("\n" + line for line in lines)
 
 
-def leave_out_lines(found, guarded=False, joint=False, errno=False):
+def leave_out_lines(found, guarded=False, joint=False, errno=False, never=False):
     """The lines directly below the verdict if the statement can leave out inputs. `found`: what judge.lean says about `allowed`, `inputs` and the fields of `blocks`.
     `guarded`: the claim is Memory.CertifiedGuarded, whose conditions get the argument registers and not the whole state."""
     named = {"allowed": "", "inputs": "limits for bits of the argument registers: ", "fields": "limits for fields that the caller gives: "}
@@ -1913,7 +1943,7 @@ def leave_out_lines(found, guarded=False, joint=False, errno=False):
     if not parts:
         return "".join("\n" + line for line in apart)
     several = len(parts) > 1
-    lines = [f"MAY LEAVE OUT INPUTS: the statement says nothing about a call that does not meet {'all of these conditions' if several else 'this condition'}, not even that the function returns:",
+    lines = [f"MAY LEAVE OUT INPUTS: the statement says nothing about a call that does not meet {'all of these conditions' if several else 'this condition'}, not even that the function {'gets to one of its exits' if never else 'returns'}:",
              *("  " + part for part in parts)]
     if any("Claim.arg" in part for part in parts):
         lines.append("  Here `Claim.arg 64 s 0` is the number in x0 when the function is called, all 64 bits of it; `Claim.arg 32 s 1` is the lower half of x1.")
@@ -1981,7 +2011,7 @@ def command():
         code = 1
     if code in (0, CONDITIONAL):
         print("Nobody has compared the statement with the request. Do that before you rely on this result.")
-    print("VERDICT: " + {0: "checked", CONDITIONAL: "conditional", 1: "refused" if answered else "not judged"}[code], flush=True)
+    print(NOTHING_PROVED if code == FORM_ONLY else "VERDICT: " + {0: "checked", CONDITIONAL: "conditional", 1: "refused" if answered else "not judged"}[code], flush=True)
     return code
 
 
