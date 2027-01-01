@@ -72,10 +72,13 @@ proved](docs/WHAT-IS-PROVED.md) has the exact claims and what is still open.
 
 - **It doesn't know what you meant.** A pass says that the code does what your description says. Somebody must read the
   description.
-- **It doesn't prove whole programs.** It checks single functions and small groups that call each other, only in static
-  Arm programs (AArch64) with fixed addresses. A proof by hand can also be about a program that uses
-  shared libraries, or about a shared library; that is never a pass. For functions that write a struct, the result is so
-  far only provisional.
+- **It doesn't prove whole programs.** It checks single functions and small groups that call each other. The tool itself
+  takes only static Arm programs (AArch64) with fixed addresses. For functions that write a struct, its result is so far
+  only provisional.
+- **For an ordinary program or a shared library there is no pass, but there is a second way.** Linux loads such files at
+  any address. You or your AI agent can prove a function of them by hand: our commands write a part of the proof, and a
+  check of ours judges it. Its answer is "checked", or "conditional" if the proof assumes what a called function does.
+  Start with [the handbook](docs/by-hand/README.md).
 - **It doesn't cover every computer.** For example, programs in a virtual machine are not covered, and most rented
   servers are virtual machines. Nor are processors with the feature FEAT_MTE2, or programs that have device memory
   mapped, such as that of a graphics card. The guide has [the full list](docs/MATRIX.md#what-a-pass-means-and-assumes).
