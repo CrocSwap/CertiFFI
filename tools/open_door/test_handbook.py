@@ -63,6 +63,22 @@ class Table(unittest.TestCase):
         self.assertIn("copy4", seen)
 
 
+class Index(unittest.TestCase):
+    """The row for the two commands of chapter 7, with a stand-in for them."""
+    def line(self, *answers):
+        with tempfile.TemporaryDirectory() as new:
+            run, given = handbook.Run(pathlib.Path(new), False, "lean", []), iter(answers)
+            with mock.patch.object(run, "tool", lambda *more, **wrap: next(given)), mock.patch("builtins.print"):
+                run.one("index", ())
+        return run.lines[0]
+
+    def test_it_is_green_only_if_both_commands_work(self):
+        self.assertEqual(self.line((0, "index: 9 names, core list: 3"), (0, "-- theorem\n1 found")), "ok  index | build and find: exit 0")
+        self.assertRegex(self.line((1, "ValueError: core.txt names what the library does not have")), "^RED index .*exit 1, 'ValueError: core.txt names")
+        self.assertTrue(self.line((0, "index: 9 names, core list: 3"), (0, "0 found")).startswith("RED index"))
+        self.assertTrue(self.line((0, ""), (1, "")).startswith("RED index"))
+
+
 class ByHand(unittest.TestCase):
     """The row for tools.walk_gen.safety.matrix --by-hand, with a small repository of its own and a stand-in for the tool."""
     def lines(self, answer="PASS  Demo.power.certified\nThe proof came from outside and was checked. The model was not judged.\n", status=0, dirty=False, repository=True, builds=None, linked=False):

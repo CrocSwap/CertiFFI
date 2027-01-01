@@ -5,6 +5,7 @@
 
 It copies the files, builds their programs with gcc, writes the listings and paths anew, and compiles all with Lean. With --whole, `check` runs on each example that has one.
 The row `power` runs the command of the page, tools.walk_gen.safety.matrix --by-hand, in a copy of the checkout. It needs git, no change that isn't committed, and a library that lake has built.
+The row `index` runs the two commands of chapter 7 and has no Lean file. It needs a library that lake has built.
 --wrap reaches only what starts Lean; to pin the rest, too, start this command itself with taskset.
 The list in NEWFOLDER/list.txt names each file with the sha256 of the bytes that ran. Exit 0: everything came out as the table below says, and each program is the one that its letter names.
 --wrap: put before each command that starts Lean, for example "taskset -c 3 nice -n 19". Given N times, N jobs run at once. Without --only, a file that is missing in the table makes it fail.
@@ -100,6 +101,7 @@ PAGES = {
     "steps": (("steps/Kinds.lean", "steps/Plain.lean", "steps/Whole.lean"), {"five": "--cut 1 --cut 2", "pick5": "--cut 1 --cut 2 --cut 3 --cut 4", "keep5": "--cut 1 --cut 2"}, ())}
 # Files that a person writes for tools.walk_gen.safety.matrix --by-hand. name: (program, the first line of its answer)
 MATRIX = {"power": ("power.elf", "PASS  Demo.power.certified")}
+INDEX = "index"
 FROM_OUTSIDE = "The proof came from outside and was checked."
 
 
@@ -274,11 +276,21 @@ class Run:
         good = status == 0 and said.split("\n")[0].strip() == first and FROM_OUTSIDE in said
         return [(ROOT / author, copy / author)], f"matrix --by-hand: exit {status}, {said.strip().split(chr(10))[0][:80]!r}", good, f"{elf} {hashlib.sha256(self.program(elf).read_bytes()).hexdigest()[:16]}, no letter"
 
+    def index(self, work, log, wrap):
+        """Build the index of lemmas and search it, as the page says. Nothing else notices a name in core.txt that the library doesn't have."""
+        status, said = self.tool(log, "index", "build", "--out", work / "index", wrap=wrap)
+        if not status:
+            status, said = self.tool(log, "index", "find", work / "index", "ret", "--core")
+        good = not status and re.search(r"^[1-9]\d* found", said, re.MULTILINE)
+        self.say(f"{'ok ' if good else 'RED'} index | build and find: exit {status}" + ("" if good else f", {(said.strip().splitlines() or ['nothing printed'])[-1][:160]!r}. See {log}"))
+
     def one(self, name, wrap):
         work, log = self.out / name, self.out / f"{name}.log"
         work.mkdir(parents=True)
         ran, note = [], ""
         try:
+            if name == INDEX:
+                return self.index(work, log, wrap)
             if name in MATRIX:
                 ran, how, good, note = self.matrix(name, work, log, wrap)
             elif name in RUNS:
@@ -331,7 +343,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, required=True, help="a new folder")
     ap.add_argument("--whole", action="store_true", help="run `check` where the example has one. About two hours on one core")
-    ap.add_argument("--only", nargs="+", choices=[*RUNS, *PAGES, *MATRIX], help="only these rows of the table")
+    ap.add_argument("--only", nargs="+", choices=[*RUNS, *PAGES, *MATRIX, INDEX], help="only these rows of the table")
     ap.add_argument("--wrap", action="append", help="put this before each command that starts Lean; once for each job at a time")
     opts = ap.parse_args(argv)
     from tools.open_door import check
@@ -344,7 +356,7 @@ def main(argv=None):
             run.say("RED " + fault)
     run.build()
     jobs = queue.Queue()
-    for name in opts.only or [*RUNS, *PAGES, *MATRIX]:
+    for name in opts.only or [*RUNS, *PAGES, *MATRIX, INDEX]:
         jobs.put(name)
 
     def work(wrap):

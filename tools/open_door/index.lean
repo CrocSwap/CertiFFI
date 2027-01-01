@@ -15,7 +15,9 @@ def covered (m : Name) : Bool :=
     `CertiFFI.Card.Rules.Release.Export.KitMemDefs,
     -- Facts about Arm alone stand in IsaWitness.
     `IsaWitness.Release.Export.KitMemDefs, `IsaWitness.Release.Export.Walk,
-    `IsaWitness.ModelIface.Step.Export.Pac, `IsaWitness.ModelIface.Step.Pac].any (·.isPrefixOf m)
+    `IsaWitness.ModelIface.Step.Export.Pac, `IsaWitness.ModelIface.Step.Pac, `IsaWitness.Release.Export.KitLoadVal].any (·.isPrefixOf m) ||
+  -- So are called the files there that hold facts of CertiFFI.Card.Entry.CallSafety.
+  m.toString.startsWith "IsaWitness.Release.Export.TwoRunEntryCallSafety"
 
 /-- Names that Lean makes by itself. -/
 def generated (env : Environment) (n : Name) : Bool :=
@@ -47,8 +49,10 @@ def conclusion (type : Expr) : MetaM (Array Name) :=
 def entry (n : Name) (m : Name) (ci : ConstantInfo) : CommandElabM Json := do
   let env ← getEnv
   let statement ← liftTermElabM <|
-    withOptions (fun o => (o.set `format.width (110 : Nat)).set `pp.proofs false) do
-      return (← PrettyPrinter.ppSignature n).fmt.pretty (width := 110)
+    -- Without the last two options Lean leaves out what is nested deep or comes late in a long statement, and writes `⋯` for it. So `⋯` stands for a proof.
+    withOptions (fun o => (((o.set `format.width (110 : Nat)).set `pp.proofs false).set `pp.deepTerms true).set `pp.maxSteps (1000000 : Nat)) do
+      try return (← PrettyPrinter.ppSignature n).fmt.pretty (width := 110)
+      catch why => return s!"{n} can't be printed: {← why.toMessageData.toString}"
   let head ← liftTermElabM <| conclusion ci.type
   let uses := ci.type.getUsedConstants.filter fun c => ((`CertiFFI).isPrefixOf c || (`IsaWitness.Release.Export).isPrefixOf c) && !c.isInternal
   let range := (← findDeclarationRanges? n).map (·.range)

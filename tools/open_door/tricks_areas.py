@@ -115,7 +115,7 @@ unsafe def main (args : List String) : IO Unit := do
   initSearchPath (← getBuildDir)
   let dir :: names := args | throw <| .userError "no folder"
   let (library, env, new, _) ← load dir [`OpenDoor.areas] fun m i => s!"{m} imports {i}"
-  let full := withNames library new
+  let full := withNames library env
   for name in names do
     let some (.defnInfo d) := env.find? (`OpenDoor.areas ++ name.toName) | throw <| .userError s!"no {name}"
     let mut e := d.value

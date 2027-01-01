@@ -3,6 +3,8 @@ module
 public import Lean.Replay
 public import Lean.Data.Json
 public import Lean.PrettyPrinter
+public import Lean.PrettyPrinter.Delaborator.Builtins
+public import Lean.Meta.Transform
 public import Lean.Util.CollectFVars
 public import Lean.Meta.Basic
 import LeanExport.Parse
@@ -370,33 +372,205 @@ def ownInstance (env : Environment) (e : Expr) (number : Bool := false) : Bool :
   | some ci => (env.getModuleIdxFor? m).isNone && ci.type.getForallBody.getAppFn.constName?.any counts
   | none => false
 
+/-- The first arguments of a function of the library, as its type has them. Numbers are their places. -/
+structure Params where
+  /-- Which arguments the type of each one mentions. -/
+  mentions : Array (Array Nat)
+  /-- Arguments in ( ) that are no proofs. Lean prints them. -/
+  printed : Array Bool
+  /-- Arguments in {} that are no proofs. Lean leaves them out. -/
+  hidden : Array Bool
+  /-- What a class finds from its other arguments (`outParam`): these places from those. -/
+  finds : Array (Array Nat × Array Nat)
+  /-- Which arguments the type of the result mentions. -/
+  result : Array Nat
+
+def Params.of (type : Expr) (count : Nat) : MetaM Params := Meta.forallBoundedTelescope type (some count) fun xs result => do
+  let decls ← xs.mapM (·.fvarId!.getDecl)
+  let proofs ← decls.mapM fun d => Meta.isProp d.type
+  let places (e : Expr) : Array Nat := (Array.range xs.size).filter fun j => e.containsFVar xs[j]!.fvarId!
+  let finds ← decls.filterMapM fun d => do
+    let some out := d.type.getAppFn.constName?.bind (getOutParamPositions? (← getEnv)) | return none
+    let parts := d.type.getAppArgs.zipIdx
+    return some ((parts.filter (!out.contains ·.2)).flatMap (places ·.1), (parts.filter (out.contains ·.2)).flatMap (places ·.1))
+  return { mentions := decls.map (places ·.type), finds, result := places result,
+           printed := (decls.zip proofs).map fun (d, proof) => d.binderInfo.isExplicit && !proof,
+           hidden := (decls.zip proofs).map fun (d, proof) => (d.binderInfo.isImplicit || d.binderInfo.isStrictImplicit) && !proof }
+
+/-- Which arguments a reader of the print knows. `tells i`: the print of argument `i` says its type. `said`: what stands around the whole says the type of the result. -/
+def Params.known (p : Params) (tells : Nat → Bool) (said : Bool) : Array Bool := Id.run do
+  let mut known := p.printed
+  if said then for j in p.result do known := known.set! j true
+  for _ in p.mentions do      -- Each round but the last finds one more.
+    for i in [0:p.mentions.size] do
+      if known[i]! && (!p.printed[i]! || tells i) then for j in p.mentions[i]! do known := known.set! j true
+    for (these, those) in p.finds do
+      if these.all (known[·]!) then for j in those do known := known.set! j true
+  return known
+
+structure SaidState where
+  params : Std.HashMap (Name × Nat) Params := {}
+  tells : Std.HashMap ExprStructEq Bool := {}
+  done : Std.HashMap (ExprStructEq × Bool) Expr := {}
+
+abbrev SaidM := StateRefT SaidState MetaM
+
+/-- The function at the head of `e`, if it is one of the library's with arguments, and what its type says of them. Numbers aside: `withHidden` has a rule for them. -/
+def libraryHead (env : Environment) (e : Expr) : SaidM (Option Params) := do
+  let .const c _ := e.getAppFn.consumeMData | return none
+  if e.getAppNumArgs == 0 || (env.getModuleIdxFor? c).isNone || [``OfNat.ofNat, ``Nat.cast, ``Int.cast].contains c then return none
+  if let some p := (← get).params[(c, e.getAppNumArgs)]? then return some p
+  let some known := env.toKernelEnv.find? c | return none
+  let p ← Params.of known.type e.getAppNumArgs
+  modify fun s => { s with params := s.params.insert (c, e.getAppNumArgs) p }
+  return some p
+
+/-- Whether the print of `e` says the type of `e`. `[]` and `none` don't, and `⟨1, _⟩ : Fin 7` doesn't. The types of variables and of the author's definitions are printed where these are. -/
+partial def tellsType (env : Environment) (e : Expr) : SaidM Bool := Meta.withIncRecDepth do
+  match e with
+  | .mdata _ b | .lam _ _ b _ | .letE _ _ _ b _ => tellsType env b
+  | .app .. =>
+    if let some yes := (← get).tells[(⟨e⟩ : ExprStructEq)]? then return yes
+    let yes ← match ← libraryHead env e with
+      | none => if e.getAppFn.consumeMData.isConst then pure true else tellsType env e.getAppFn
+      | some p => do
+        let args ← e.getAppArgs.mapM (tellsType env)
+        let known := p.known (fun i => args[i]!) false
+        pure (p.result.all (known[·]!))
+    modify fun s => { s with tells := s.tells.insert ⟨e⟩ yes }
+    return yes
+  | _ => return true
+
+/-- `e` with marks, so that each argument of a function of the library that Lean leaves out follows from what is printed: if one doesn't, Lean prints all of that function. `Fin.castLE {n m} (h : n ≤ m) (i : Fin n)` is
+printed as `i.castLE ⋯`, and nothing says what `m` is. An argument follows if the type of one that is printed mentions it and the print says that type, or if the type of one that follows mentions it, or the type of the whole (`said`).
+And each `fun` gets a mark, so that Lean prints the types of its variables: `fun x => ...` doesn't say them. -/
+partial def sayAll (env : Environment) (said : Bool) (e : Expr) : SaidM Expr := Meta.withIncRecDepth do
+  if let some new := (← get).done[((⟨e⟩ : ExprStructEq), said)]? then return new
+  let alone (e : Expr) : SaidM Expr := do sayAll env (← tellsType env e) e
+  let new ← match e with
+    | .mdata m b => return .mdata m (← sayAll env said b)
+    | .forallE n t b i => return .forallE n (← sayAll env true t) (← sayAll env true b) i
+    | .lam n t b i => return .mdata (KVMap.empty.setBool `pp.funBinderTypes true) (.lam n (← sayAll env true t) (← sayAll env said b) i)
+    | .letE n t v b nondep => return .letE n (← sayAll env true t) (← alone v) (← sayAll env said b) nondep
+    | .proj n i b => return .proj n i (← alone b)
+    | .app .. => do
+      let new := mkAppN (← if e.getAppFn.isConst then pure e.getAppFn else alone e.getAppFn) (← e.getAppArgs.mapM (sayAll env true))
+      let some p ← libraryHead env e | pure new
+      let args ← e.getAppArgs.mapM (tellsType env)
+      let known := p.known (fun i => args[i]!) said
+      pure (if (Array.range known.size).all fun i => known[i]! || !p.hidden[i]! then new else .mdata (KVMap.empty.setBool `pp.explicit true) new)
+    | _ => return e
+  modify fun s => { s with done := s.done.insert (⟨e⟩, said) new }
+  return new
+
+/-- The same for a whole text. `beside`: it is the value of a definition, and its type is printed beside it. So the variables in front need no mark. -/
+partial def sayWhole (env : Environment) (beside : Bool) (e : Expr) : SaidM Expr := do
+  if let (true, .lam n t b i) := (beside, e) then return .lam n (← sayAll env true t) (← sayWhole env beside b) i
+  sayAll env (← pure beside <||> tellsType env e) e
+
+/-- Whether Lean itself would put the instance `e` in a place for `type`. Only then may it be left out: who reads `x ≤ y` thinks of the order that belongs to the type.
+An instance that is a variable, or has one in it, may be left out only if the variable is bound in [ ]. Two proofs can't differ. -/
+def usualInstance (type e : Expr) : MetaM Bool := do
+  if ← Meta.isProp type then return true
+  let named ← (collectFVars {} e).fvarIds.anyM fun v => do
+    let d ← v.getDecl
+    return !d.binderInfo.isInstImplicit && (← Meta.isClass? d.type).isSome
+  if named then return false
+  tryCatchRuntimeEx (Meta.withNewMCtxDepth do
+    let some found ← Meta.synthInstance? type | return false
+    Meta.withReducibleAndInstances (Meta.isDefEq found e)) fun _ => return false
+
+/-- `e` without marks. -/
+partial def unmarked (e : Expr) : Expr := e.replace fun | .mdata _ b => some (unmarked b) | _ => none
+
+/-- Whether an argument in [ ] of the constant `c` is one that Lean would not put there itself. `seen`: the answers so far, for instances without variables, with the same variables in [ ] around them. -/
+def unusualInstance (env : Environment) (seen : IO.Ref (Std.HashMap (ExprStructEq × ExprStructEq) Bool)) (c : Name) (levels : List Level) (args : Array Expr) : MetaM Bool := do
+  let some ci := env.toKernelEnv.find? c | return false
+  let mut type := ci.type
+  for i in [0:args.size] do
+    let .forallE _ t b kind := type | break
+    type := b
+    unless kind.isInstImplicit do continue
+    let (wanted, given) := (unmarked ((t.instantiateLevelParams ci.levelParams levels).instantiateRevRange 0 i args), unmarked args[i]!)
+    let closed := !wanted.hasFVar && !given.hasFVar
+    if closed then if let some usual := (← seen.get)[((⟨wanted⟩ : ExprStructEq), (⟨given⟩ : ExprStructEq))]? then if usual then continue else return true
+    let usual ← usualInstance wanted given
+    if closed then seen.modify (·.insert (⟨wanted⟩, ⟨given⟩) usual)
+    unless usual do return true
+  return false
+
+/-- Whether one of the variables in front of `e` is bound in [ ]. -/
+def bindsInstance : Expr → Bool
+  | .lam _ _ b i | .forallE _ _ b i => i.isInstImplicit || bindsInstance b
+  | _ => false
+
+/-- `Meta.transform e post`, with a new memory behind each variable in [ ]: what Lean would take there itself can be another instance than outside. `post` gets a memory of its own, too. -/
+partial def transformApart (post : IO.Ref (Std.HashMap (ExprStructEq × ExprStructEq) Bool) → Expr → MetaM TransformStep) (e : Expr) : MetaM Expr := do
+  let inside (n : Name) (t b : Expr) (i : BinderInfo) : MetaM Expr := Meta.withLocalDecl n i t fun x => return (← transformApart post (b.instantiate1 x)).abstract #[x]
+  let seen ← IO.mkRef {}
+  Meta.transform e (post := post seen) (pre := fun e => do
+    unless bindsInstance e do return .continue
+    match e with
+    | .lam n t b i => return .done (.lam n (← transformApart post t) (← inside n t b i) i)
+    | .forallE n t b i => return .done (.forallE n (← transformApart post t) (← inside n t b i) i)
+    | _ => return .continue)
+
 /-- `e` with marks, so that Lean prints what it leaves out otherwise, for a number can stand there:
-the arguments in {} and [] of the author's constants, and of the library's if an instance of the author's is among them (`ownInstance`);
-the type of a number, if it isn't `Nat` or `Int`: `(9 : BitVec 3)` is 1, and Lean prints 9;
-all of a number that gets its value from an instance of the author's;
-the type of the variable behind `∃` and in `{x // p x}`: `∃ k : Fin 8, n = k` says that n is below 8, and Lean prints `∃ k, n = ↑k`.
-Names are looked up in the kernel's environment: if two files have a private one with the same short name, Lean's own table for printing has only one of them. -/
-def withHidden (env : Environment) (e : Expr) : CoreM Expr := Core.transform e (post := fun e => do
-  let .const c _ := e.getAppFn | return .done e
+the arguments in {} and [] of the author's constants, and of the library's if an instance is among them that is the author's (`ownInstance`) or that Lean would not take itself (`unusualInstance`), or if one of them doesn't follow from what is printed (`sayAll`);
+those of everything else that is applied: a variable, or what a function gives back. Lean sees such brackets also behind a name for the type, so its own list is asked here (`getParamKinds`);
+the type of a number, if it isn't `Nat`: `(9 : BitVec 3)` is 1, and Lean prints 9; `(2 - 3 : Int)` is below 0, and `2 - 3` isn't;
+all of a cast, if it isn't from `Nat` into `Int`: `↑n` is that one;
+all of a number that gets its value from such an instance;
+the types of the variables of each `fun` that isn't at the head of a definition, so also behind `∃` and in `{x // p x}`: `∃ k : Fin 8, n = k` says that n is below 8, and Lean prints `∃ k, n = ↑k`.
+Names are looked up in the kernel's environment: if two files have a private one with the same short name, Lean's own table for printing has only one of them.
+`beside`: `e` is the value of a definition, and its type is printed, too. `onlyApplied`: only the marks for what is applied and isn't a constant. -/
+def withHidden (env : Environment) (e : Expr) (beside onlyApplied : Bool := false) : MetaM Expr := do
+  let e ← if onlyApplied then pure e else (sayWhole env beside e).run' {}
+  e |> transformApart fun seen e => do
+  if e.getAppNumArgs == 0 then return .done e
+  let head := e.getAppFn.consumeMData
+  -- So many arguments have their brackets in the type of the constant as it is written. The rules for them are below.
+  let written := (head.constName?.bind env.toKernelEnv.find?).elim 0 (·.type.getForallBinderNames.length)
+  if written < e.getAppNumArgs then
+    let kinds ← PrettyPrinter.Delaborator.getParamKinds head e.getAppArgs
+    if kinds.size < e.getAppNumArgs || (kinds.extract written e.getAppNumArgs).any (!·.isRegularExplicit) then return .done (.mdata (KVMap.empty.setBool `pp.explicit true) e)
+  if onlyApplied then return .done e
+  let .const c levels := head | return .done e
+  let whole := Expr.mdata (KVMap.empty.setBool `pp.explicit true) e
+  if (env.getModuleIdxFor? c).isSome then if ← unusualInstance env seen c levels e.getAppArgs then return .done whole
   if [``OfNat.ofNat, ``Nat.cast, ``Int.cast].contains c && e.getAppNumArgs ≥ 3 then
     -- An instance of the author's gives the number another value, also in `Nat`.
-    if ownInstance env e.getAppArgs[if c == ``OfNat.ofNat then 2 else 1]! (number := true) then return .done (.mdata (KVMap.empty.setBool `pp.explicit true) e)
-    let t := e.getAppArgs[0]!
-    if t.isConstOf ``Nat || t.isConstOf ``Int then return .done e
-    return .done (.mdata (KVMap.empty.setBool (if c == ``OfNat.ofNat then `pp.numericTypes else `pp.explicit) true) e)
-  if [``Exists, ``Subtype].contains c && e.getAppNumArgs == 2 then return .done (.app e.appFn! (.mdata (KVMap.empty.setBool `pp.funBinderTypes true) e.appArg!))
-  if e.getAppNumArgs == 0 then return .done e
+    if ownInstance env e.getAppArgs[if c == ``OfNat.ofNat then 2 else 1]! (number := true) then return .done whole
+    if e.getAppArgs[0]!.isConstOf (if c == ``OfNat.ofNat then ``Nat else if c == ``Nat.cast then ``Int else .anonymous) then return .done e
+    return .done (if c == ``OfNat.ofNat then .mdata (KVMap.empty.setBool `pp.numericTypes true) e else whole)
   let rec hidden (own : Bool) : Expr → List Expr → Bool
     | .forallE _ _ b i, args => (if own then !i.isExplicit else i.isInstImplicit && args.head?.any (ownInstance env)) || hidden own b args.tail
     | _, _ => false
-  return .done (if (env.toKernelEnv.find? c).any (hidden (env.getModuleIdxFor? c).isNone ·.type e.getAppArgs.toList) then .mdata (KVMap.empty.setBool `pp.explicit true) e else e))
+  return .done (if (env.toKernelEnv.find? c).any (hidden (env.getModuleIdxFor? c).isNone ·.type e.getAppArgs.toList) then whole else e)
 
-/-- `hide`: as Lean prints it, without the arguments in {} and [] of the author's constants. A private name is printed whole, with its file: two files may use one name, and a public one may be the same. -/
-def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) (inside : Name := .anonymous) (hide : Bool := false) : IO String := do
-  let options := (({} : Options).set `pp.proofs false).set `pp.privateNames true
-  let ctx : Core.Context := { fileName := "", fileMap := default, maxHeartbeats := 0, options, currNamespace := inside }
-  let (text, _) ← ((do Meta.ppExpr (← if hide then pure e else withHidden env e) : MetaM Format).run' { lctx }).toIO ctx { env }
-  return text.pretty 110
+/-- So many parts of one term are printed at most. A longer one is refused. -/
+def longestPrint : Nat := 1000000
+
+/-- `hide`: as Lean prints it, without the arguments in {} and [] of the author's constants. A private name is printed whole, with its file: two files may use one name, and a public one may be the same.
+`beside`: `e` is the value of a definition whose type is printed, too. `what`: the name of what is printed, for a refusal.
+
+The reader must get the whole term, so nothing but a proof may be left out. Lean writes `⋯` for a part that it leaves out, and has three reasons (`omission` in Lean.PrettyPrinter.Delaborator.Basic):
+the part is nested deeper than 50, which `pp.deepTerms` turns off; the term has more parts than `pp.maxSteps`, and then this function refuses; or the part is a proof.
+Two variables where one stands inside the scope of the other get two names (`pp.safeShadowing`).
+It also refuses what Lean can't print at all. `Meta.ppExpr` would give a sentence about that in the place of the term. -/
+def shown (env : Environment) (e : Expr) (lctx : LocalContext := {}) (inside : Name := .anonymous) (hide beside : Bool := false) (what : String := "A part of your statement") : IO String := do
+  let options := ((((({} : Options).set `pp.proofs false).set `pp.privateNames true).set `pp.deepTerms true).set `pp.maxSteps longestPrint).set `pp.safeShadowing false
+  let ctx : Core.Context := { fileName := "", fileMap := default, maxHeartbeats := 0, maxRecDepth := 10000, options, currNamespace := inside }
+  let whole : PrettyPrinter.Delaborator.Delab := do
+    let text ← PrettyPrinter.Delaborator.delab
+    if (← get).steps ≥ longestPrint then throwError "it is too long"
+    return text
+  let print : MetaM FormatWithInfos := do PrettyPrinter.ppExprWithInfos (← withHidden env e beside (onlyApplied := hide)) (delab := whole)
+  let (text, _) ← try (print.run' { lctx }).toIO ctx { env } catch why =>
+    let said := (why.toString.splitOn "\n").headD ""
+    let reason := if said == "it is too long" then said else if why.toString.startsWith maxRecDepthErrorMessage then "it is nested too deep" else s!"Lean says: {said}"
+    fail s!"{what} can't be printed whole ({reason}), and a statement that nobody can read whole gets no verdict. Cut it into smaller definitions, each with a name of its own"
+  return text.fmt.pretty 110
 
 /-- One called function: name, address, words, alignments, and whether it brings a proof. -/
 abbrev Callee := String × Nat × List Nat × List Nat × Bool
@@ -1680,12 +1854,32 @@ def ownMeanings (library : Environment) (env : Kernel.Environment) (parts : Arra
       if !isMeaning place && !data.contains n && library.contains n && canDiffer env n && isClass library n then found := found.push s!"{n} in {place}"
   return found.foldl (fun acc x => if acc.contains x then acc else acc.push x) #[]
 
-/-- For printing only: the library with its notations, and the user's names with their types. -/
-def withNames (library : Environment) (new : Std.HashMap Name ConstantInfo) : Environment := Id.run do
+/-- For printing only: everything that the kernel has checked, with the notations of the library and the classes of the author (see `load`). To print `(g x).1` Lean needs the type of `g x`.
+If the type of `g` is a definition of the author's, Lean must be able to open it. -/
+def withNames (library : Environment) (env : Kernel.Environment) : Environment := Id.run do
+  -- `ofKernelEnv` would be shorter, but there Lean can't look for instances (`usualInstance`). Nothing is checked here: what can't be added is missing, and then `shown` refuses.
+  let add (full : Environment) (d : Declaration) : Option Environment := (full.addDeclCore 0 10000 d none (doCheck := false)).toOption
   let mut full := library
-  for (n, ci) in new do
-    let decl := Declaration.axiomDecl { name := n, levelParams := ci.levelParams, type := ci.type, isUnsafe := false }
-    if let .ok more := full.addDeclCore 0 0 decl none (doCheck := false) then full := more
+  let mut types : List InductiveVal := []
+  for ci in env.constants.foldStage2 (fun l _ ci => ci :: l) [] do
+    match ci with
+    | .defnInfo v => full := (add full (.defnDecl v)).getD full
+    | .thmInfo v => full := (add full (.thmDecl v)).getD full
+    | .opaqueInfo v => full := (add full (.opaqueDecl v)).getD full
+    | .axiomInfo v => full := (add full (.axiomDecl v)).getD full
+    | .inductInfo v => if v.all.head? == some v.name then types := v :: types
+    | _ => pure ()      -- Lean makes constructors and recursors with their type.
+  -- A type can mention another one, which must be there first.
+  for _ in [0:types.length] do
+    let mut later := []
+    for v in types do
+      let all := v.all.filterMap fun n => match env.find? n with | some (.inductInfo one) => some one | _ => none
+      let parts : List InductiveType := all.map fun one => { name := one.name, type := one.type, ctors := one.ctors.filterMap fun c => (env.find? c).map fun ci => { name := c, type := ci.type } }
+      match add full (.inductDecl v.levelParams v.numParams parts v.isUnsafe) with
+      | some more => full := more
+      | none => later := v :: later
+    if later.length == types.length then break
+    types := later
   return full
 
 def standard : List Name := [``propext, ``Classical.choice, ``Quot.sound]
@@ -1736,7 +1930,7 @@ unsafe def question (dir : System.FilePath) (mods : List Name) (code result canH
   let extra := axioms.filter fun a => !standard.contains a
   unless extra.isEmpty do fail s!"axioms beyond the standard ones in {result}: {extra.toList}"
   let (_, own) ← ownAssumptions env new v.type result
-  let (by', want, left) ← conditionsHold env new (withNames library new) code result canHold v.type (!own.isEmpty) false known
+  let (by', want, left) ← conditionsHold env new (withNames library env) code result canHold v.type (!own.isEmpty) false known
   return .mkObj [("shown_by", toJson by'), ("wanted", toJson want), ("left_out", toJson left), ("own", toJson own.size)]
 
 /-- What the statement `N.statement`, a proposition, leaves out, in the words that `check` gets, for tests. `check` never calls this. -/
@@ -1745,7 +1939,7 @@ unsafe def leftOutOnly (dir : System.FilePath) (mods : List Name) (n : Name) : I
   let some (.defnInfo d) := new[n ++ `statement]? | fail s!"{n}.statement is missing, or it is not a definition"
   everySlot env new n d.value
   let (slots, target) := behindSlot new n d.value.consumeMData
-  mayLeaveOut env new (withNames library new) slots (behindUser env new target)
+  mayLeaveOut env new (withNames library env) slots (behindUser env new target)
 
 /-- For tests, `--registers DIR MODULE,... [NAMESPACE ...]`: every claim of the library about a code, and every part of claims with `kept`, with the names of `kept` and of its results, behind the
 stroke those of its other numbers; and for each NAMESPACE what `registersNamed` says to the proposition `NAMESPACE.statement`, or if there is none to the theorem `NAMESPACE.result`. `check` never
@@ -1762,7 +1956,7 @@ unsafe def registersOnly (dir : System.FilePath) (mods : List Name) (names : Lis
       | some (.defnInfo d), _ => pure (n ++ `statement, d.value)
       | _, some (.thmInfo t) => pure (n ++ `result, t.type)
       | _, _ => fail s!"{n} has neither a definition statement nor a theorem result"
-    let said ← try registersNamed env new (withNames library new) [] type what catch e => pure (toJson e.toString)
+    let said ← try registersNamed env new (withNames library env) [] type what catch e => pure (toJson e.toString)
     return (n.toString, said)
   return .mkObj [("claims", .mkObj claims), ("answers", .mkObj answers)]
 
@@ -1772,7 +1966,7 @@ unsafe def assumptionsOf (dir : System.FilePath) (mods : List Name) (result : Na
   let some (.thmInfo v) := (if new.contains result then env.find? result else none) | fail s!"{result} is missing, or it is not a theorem"
   if v.type.getUsedConstants.contains (claimNs ++ `Anywhere) then fail s!"{result} speaks of every load address. This command does not know that form, `check` does"
   let (lctx, own) ← ownAssumptions env new v.type result
-  let full := withNames library new
+  let full := withNames library env
   return .mkObj [("own", toJson (← own.mapM fun (d, recorded) => do
     return Json.mkObj [("premise", toJson (← shown full d lctx)), ("recorded", toJson recorded)]))]
 
@@ -3964,7 +4158,7 @@ unsafe def anywhereForms (dir : System.FilePath) (mods : List Name) (address : N
           let some e := ci.value? | fail s!"{n} has no value"
           let (head, one) ← behindAnywhere env new code address words.length constants e n codes codes
           if let [_, example'] := asked.splitOn "+" then
-            _ ← conditionsHold env new (withNames library new) code n example'.toName one false false {} exampleBase
+            _ ← conditionsHold env new (withNames library env) code n example'.toName one false false {} exampleBase
           pure s!"accepted: {head}"
         else
           sameCode env n address words widths true
@@ -4010,7 +4204,7 @@ def headerFits (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
 unsafe def jointForms (dir : System.FilePath) (mods : List Name) (code : Name) (callees : List Name) (facts : JointFacts) (constants : List Bytes) (variables : List VariableOf)
     (names : List String) : IO Json := do
   let (library, env, new, _) ← load dir mods fun m i => s!"{m} imports {i}, which is not of the library and not in the list"
-  let full := withNames library new
+  let full := withNames library env
   .arr <$> names.toArray.mapM fun asked => do
     let n := asked.toName
     let said ← try
@@ -4167,9 +4361,9 @@ def shapeFacts (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
 /-- A definition of the user, as it is printed. -/
 def definitionText (new : Std.HashMap Name ConstantInfo) (full : Environment) (n : Name) : IO String := do
   let some ci := new[n]? | fail s!"{n} is missing"
-  let type ← shown full ci.type
+  let type ← shown full ci.type (what := n.toString)
   match ci with
-    | .defnInfo d => return s!"def {n} : {type} :=\n  {← shown full d.value}"
+    | .defnInfo d => return s!"def {n} : {type} :=\n  {← shown full d.value (beside := true) (what := n.toString)}"
     | .inductInfo _ => return s!"inductive or structure {n} : {type}"
     | .ctorInfo _ => return s!"constructor {n} : {type}"
     | .thmInfo _ => return s!"theorem {n} : {type}"
@@ -4241,7 +4435,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
   let theoremAt (n : Name) : IO TheoremVal := do
     let some (.thmInfo v) := (if new.contains n then env.find? n else none) | fail s!"{n} is missing, or it is not a theorem"
     return v
-  let mut full := withNames library new
+  let mut full := withNames library env
   -- `runs` must have no condition (also behind a definition of the user, and also `¬ P`), and must use `result`.
   let checkOne (n : Name) : IO (TheoremVal × TheoremVal × Array Name × NameSet) := do
     let result ← theoremAt (n ++ `result)
@@ -4553,7 +4747,7 @@ unsafe def judge (name : String) (dir : System.FilePath) (address : Nat) (words 
     let model := `OpenDoor ++ Name.mkSimple n ++ `model
     let some (.defnInfo d) := new[model]? | fail s!"{model} is missing, or it is not a definition"
     return Json.mkObj [("function", toJson n), ("address", toJson at'), ("stack", toJson stack), ("sites", toJson sites),
-      ("model", toJson s!"def {model} : {← shown full d.type} :=\n  {← shown full d.value}")]
+      ("model", toJson s!"def {model} : {← shown full d.type} :=\n  {← shown full d.value (beside := true)}")]
   let functions := (name, address, true) :: callees.map fun c => (c.1, c.2.1, c.2.2.2.2)
   return .mkObj <| [("guard", signs.elim .null fun s => Json.mkObj [("signs", toJson s)]), ("claim", toJson claim), ("may_leave_out", leaves), ("registers", registers), ("statement", toJson (← shown full result.type)), ("example", toJson (← shown full shownEx.type)),
     ("example_name", toJson shownEx.name.toString), ("assumed", toJson shownAssumed), ("own", toJson shownOwn), ("can_hold", toJson (shownBy == "can_hold")), ("shown_by", toJson shownBy), ("wanted", toJson wanted), ("left_out", toJson left), ("library", toJson shownLibrary), ("described", toJson shownDescribed),
@@ -4601,7 +4795,7 @@ unsafe def shapeOnly (dir : System.FilePath) (mods : List Name) (code stmt : Nam
   let (library, env, new, _) ← load dir mods fun m i => s!"{m} imports {i}, which is not of the library and not in the list"
   let some (.defnInfo d) := new[stmt]? | fail s!"{stmt} is missing, or it is not a definition"
   if (reaches env shapeNames.contains d.value).1.isNone then return .mkObj [("shape", "none")]
-  let registers ← registersNamed env new (withNames library new) [code] d.value stmt
+  let registers ← registersNamed env new (withNames library env) [code] d.value stmt
   return .mkObj [("shape", ← shapeFacts env new code d.value stmt), ("results", (registers.getObjVal? "results").toOption.getD .null)]
 
 /-- The question of `everySlot` alone, for tests: the theorems `N.result` of the namespaces, each with "" or the refusal. `check` never calls this. -/

@@ -2,13 +2,20 @@
 
 ## Unreleased
 
-- **Known fault: `check` can cut the statement that it prints,** and it gives its verdict all the same. In place of a part
-  that is nested very deeply, or that comes very late in a very long definition, it prints `⋯`, as for a proof. Where
-  Lean can't print a part, it prints `failed to pretty print`. Lean also leaves out some types, and some arguments in
-  other brackets than `( )`, where it takes them for clear, and nothing marks that. Lean has always checked the whole
-  statement, so no false proof was accepted because of this. But a reader can miss a condition.
-  [The handbook](docs/by-hand/README.md) says what to look for, under "The printed text can be cut". We are working on
-  the repair.
+- **Repaired: `check` could leave out a part of the statement that it prints,** and it gave its verdict all the same.
+  In place of a part that was nested very deeply, or that came very late in a very long definition, it printed `⋯`, as
+  for a proof. Where Lean couldn't print a part, it printed `failed to pretty print`. Some types, and some arguments in
+  other brackets than `( )`, were missing, and nothing marked that. Now `check` cuts nothing but proofs, and it prints
+  such a type or argument if it doesn't follow from the rest of the text. If it can't print a statement whole, it
+  refuses it and says why. So it can refuse a very long or very deeply nested statement that it accepted before. Lean
+  has always checked the whole statement, so no false proof was accepted because of this. But a reader could miss a
+  condition. If you rely on an older answer, run `check` again and read the new text. In the handbook's examples it is
+  12 % longer in all, and 31 % at most. [The handbook](docs/by-hand/README.md) says what is still left out, under "What
+  the printed text leaves out".
+- **Repaired: the command `index`.** `index build` stopped with an error about names that the library doesn't have. It
+  works again. And in the statements that it lists, `⋯` could stand for a part that was nested very deeply or came very
+  late. Now it stands only for a proof. Some types and arguments are still left out in this list, and nothing marks
+  that.
 - **`listing`, `paths` and `check` follow an address in the program file along every way through the code.** Until now
   they judged only the first instruction that uses such an address. Now they judge each one, also behind a branch or a
   call, and `ADDRESS ALONE` stands for each. If they can't follow what the code does with the address, they refuse the
