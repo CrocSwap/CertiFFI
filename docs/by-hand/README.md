@@ -697,6 +697,8 @@ Only the theorem `result` counts. A block that it does not use says nothing abou
 
 **The check protects against mistakes, not against an author who wants to deceive you.** It is made for honest authors, also careless ones. If you don't trust the author, the last line is not enough: read the printed statement and all definitions below it yourself, and compare them with what you asked for.
 
+**The printed text can be cut.** `⋯` usually stands for a proof. But `check` also prints it in place of a part that is nested very deeply, or that comes very late in a very long definition, and it gives its verdict all the same. `failed to pretty print` stands in place of a part that Lean couldn't print. Lean also leaves out some types, and some arguments in other brackets than `( )`, where it takes them for clear, and nothing marks that. They can matter: `fun x => ...` doesn't say that `x` is a `Fin 7`, and so is below 7. So before you rely on a result, read the definitions in the proof files, too, above all if you see `failed to pretty print`, or a `⋯` and can't tell that a proof belongs there.
+
 **Then read the statement that it prints, not your comments.** Is it about `code`? Does the model say what the person asked for? If the model calls itself, it is printed in Lean's inner form, with names such as `List.brecOn`, `_f` and `match_1`. Then compare the model in your `Proof.lean` instead: the command has compiled that file itself. The parts of `Works` have no names there. In this order they are:
 
 | Part | For example | It says |

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Known fault: `check` can cut the statement that it prints,** and it gives its verdict all the same. In place of a part
+  that is nested very deeply, or that comes very late in a very long definition, it prints `⋯`, as for a proof. Where
+  Lean can't print a part, it prints `failed to pretty print`. Lean also leaves out some types, and some arguments in
+  other brackets than `( )`, where it takes them for clear, and nothing marks that. Lean has always checked the whole
+  statement, so no false proof was accepted because of this. But a reader can miss a condition.
+  [The handbook](docs/by-hand/README.md) says what to look for, under "The printed text can be cut". We are working on
+  the repair.
 - **`listing`, `paths` and `check` follow an address in the program file along every way through the code.** Until now
   they judged only the first instruction that uses such an address. Now they judge each one, also behind a branch or a
   call, and `ADDRESS ALONE` stands for each. If they can't follow what the code does with the address, they refuse the
