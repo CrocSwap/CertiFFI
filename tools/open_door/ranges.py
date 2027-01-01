@@ -170,16 +170,24 @@ def choose(data, name):
             refuse(f"{where} a linker stub (@plt) at {at:#x}")
         return False
 
-    safe(start, "the range begins at")
+    from . import own_names
+    own = None                                                      # The linker's stub for a function of this file. Whether a claim has room for it is for shifted.File.called and stack_guard.check_adrp.
+    if file and end - start == own_names.SIZE:
+        try:
+            own = own_names.stub(file, start)
+        except ValueError as why:
+            refuse(why)
+    if not own:
+        safe(start, "the range begins at")
     if any(start <= pc < end for pc in (*picks, *chosen)):
         refuse("the range contains a chooser (GNU_IFUNC)")
     if start in entries:
         naming.extent(found, start)
         if any(f.address == start and f.size and f.size != end - start for group in found.values() for f in group):
             refuse(f"the range at {start:#x} has a different size from the named function")
-    if sections[index] in shifted.STUBS:
+    if sections[index] in shifted.STUBS and not own:
         refuse("the range contains a linker stub (@plt)")
-    name.found = confirmed(data, name, found, choosers)
+    name.found, name.stub = (None, own[1]) if own else (confirmed(data, name, found, choosers), None)
     for i, (word,) in enumerate(struct.iter_unpack("<I", data[pos:pos + end - start])):
         pc = start + 4 * i
         kind, to = destination(word, pc)

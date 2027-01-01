@@ -25,7 +25,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import alignment, code_address, constants, naming, outer, ranges, shifted, stack_guard, stubs, variables, vectors
+from . import alignment, code_address, constants, naming, outer, own_names, ranges, shifted, stack_guard, stubs, variables, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -80,7 +80,7 @@ def in_memory(data, sections, segments, name, at, stub):
     loader.check(data, name, at, words)
 
 
-def read(path, name, asked=(), never=(), places=(), selected=(), exits=(), skipped=None, taken=None, outer=None, outside=None):
+def read(path, name, asked=(), never=(), places=(), selected=(), exits=(), skipped=None, taken=None, outer=None, outside=None, own=None):
     """The digest of the file, the address of the function, its words, and the names at other addresses. `never`, `exits`: see shifted.alone. `places`: variables, by name. `selected`: the called functions that the caller names.
     `skipped`: optional set. It gets the calls to which no way leads, see shifted.File.skipped. `taken`: optional dict, see stack_guard.address_alone.
     `outer`: the names given with --outer. None: the command doesn't know the option, and every load of such an address is refused. `outside`: optional dict, gets {place: name}."""
@@ -92,8 +92,9 @@ def read(path, name, asked=(), never=(), places=(), selected=(), exits=(), skipp
         file.assumed = tuple(n for n in selected if naming.by_address(n))
         selected = [n for n in selected if not naming.by_address(n)]
         calls = [n for n in selected if n != name] if any(isinstance(n, naming.Span) for n in selected) else None      # A range has no name in the file, so the reader has to be told of it.
-        file.signed = file.late = True            # A listing judges nothing.
+        file.signed = file.late = file.anyone = True            # A listing judges nothing.
         file.taken = {} if taken is None else taken
+        file.own = {} if own is None else own
         file.numbers = True
         file.outer, file.outside_names = None if outer is None else {} if outside is None else outside, outer or ()
         at, words = file.function(name, calls, given, None, never, {}, True, exits)          # `calls` or not, a call through a register may stand there.
@@ -644,14 +645,14 @@ def effects(row):
     return found
 
 
-def joint_outer(args, selected):
+def joint_outer(args, selected, own=None):
     """{place: name} of the variables of --outer that the function loads. ValueError if one is missing, not given, or can't stand beside another."""
     data, found = Path(args.elf).read_bytes(), {}
     if not shifted.movable(data):
         if args.outer:
             raise ValueError("--outer is only for a file that Linux may load at any address. In this program the linker has fixed the addresses")
         return found
-    read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit, outer=args.outer, outside=found)
+    read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit, outer=args.outer, outside=found, own=own)
     outer.distances(found, shifted.raw_function(data, args.function)[1], args.outer)
     return found
 
@@ -751,7 +752,7 @@ def main(argv=None):
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="a called function described in the joint claim, NAME, NAME from \"SYMBOL\" or NAME at 0xADDRESS")
     parser.add_argument("--outer", action="append", default=[], metavar="NAME",
-                        help="a variable that the loader finds by its name, such as stderr. The code only reads it. For a file that Linux may load at any address")
+                        help="a variable that the loader finds by its name, such as stderr. The code only reads it. Or a function whose address the code loads as a number. For a file that Linux may load at any address")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
                         help="only for a file loaded at any address: a variable of the program that the function reads or changes; NAME=ADDRESS if the file has several of that name, NAME=ADDRESS:BYTES if unnamed")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
@@ -773,7 +774,7 @@ def main(argv=None):
         if callees or args.exit or assumed:
             from . import paths
             paths.reached(args.elf, args.function, callees, args.never, asked=args.constant, book=book, places=args.variable, library=None, outside={}, allow_never=shifted.movable(data), exits=args.exit, described=assumed, foreign=args.outer)
-        found_outside = joint_outer(args, selected)
+        found_outside = joint_outer(args, selected, found_own := {})
         report, text = describe(args.elf, args.function, args.any_address, args.constant, args.never, args.variable, selected, args.exit, args.outer)
         chosen = naming.lines(data, [args.function, *callees])
         chosen.extend(n.notice() for n in assumed if naming.by_address(n))
@@ -804,9 +805,11 @@ def main(argv=None):
     _, at, words, known = read(args.elf, args.function, args.constant, args.never, args.variable, selected, args.exit, skipped, taken, args.outer)
     if found_outside:
         print("\n".join(outer.lines(found_outside)))
+    if found_own:
+        print("\n".join(own_names.told(found_own)))
     if taken:
         print("\n".join(stack_guard.alone_lines(taken)))
-    if numbers := code_address.told(Path(args.elf).read_bytes(), {args.function: (at, words)}, assumed=args.assumed):
+    if numbers := code_address.told(Path(args.elf).read_bytes(), {args.function: (at, words)}, assumed=args.assumed, outside=outer.numbers(found_outside)):
         print("\n".join(numbers))
     if skipped := {i for fn, i in skipped if fn == args.function}:
         from . import paths

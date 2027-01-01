@@ -2,6 +2,7 @@
 """outer.py: variables that the loader finds by name (stderr)."""
 import contextlib
 import io
+import json
 import pathlib
 import tempfile
 import unittest
@@ -40,15 +41,52 @@ class Place(unittest.TestCase):
         self.refused("only the whole address of stderr", data, at=A + 4, width=4)
 
     def test_what_stands_there(self):
-        for info, why in ((0x12, "is a function, not"), (0x16, "memory of a thread"), (0x1A, "picks when it starts"), (0x21, "weak symbol"), (0x20, "weak symbol")):
+        for info, why in ((0x16, "memory of a thread"), (0x1A, "picks when it starts"), (0x21, "weak symbol"), (0x20, "weak symbol")):
             self.refused(why, with_symbols(("stderr", info, 8)))
         self.refused("stack guard", with_symbols(("stderr", 0x11, 8)), at=SLOT, named=("stderr", "__stack_chk_guard"))
 
+    def test_a_function_is_a_number(self):
+        for info, weak in ((0x12, False), (0x22, True)):
+            name = outer.place(with_symbols(("free", info, 0)), A, 8, ("free",))
+            self.assertEqual((name, type(name), name.here, name.weak), ("free", outer.Number, False, weak))
+        self.refused("give --outer free", with_symbols(("free", 0x12, 0)))
+        self.refused("can still be written", with_symbols(("free", 0x12, 0), places=[(OPEN, 4, 0)]), at=OPEN, named=("free",))
+        self.refused("addend", with_symbols(("free", 0x12, 0), places=[(A, 4, 8)]), named=("free",))
+        with mock.patch.object(outer, "entry", lambda *_: (2, 1, True, 0x1000, 40)):          # One that this file has itself: another file can take its place, and the number is any number.
+            self.assertTrue(outer.place(with_symbols(("free", 0x12, 0)), A, 8, ("free",)).here)
+
     def test_one_that_this_file_has(self):
-        """Weak or strong: its address may lead into this file, and moves with it. The statement takes it for something that stays."""
-        for binding in (1, outer.WEAK):
+        """Weak, strong or unique: its address may lead into this file, and moves with it. So it is a number, and the header can't name the variable behind it."""
+        for binding in (1, outer.WEAK, 10):
             with mock.patch.object(outer, "entry", lambda *_: (1, binding, True, OPEN, 40)):
-                self.refused("is a variable of this file itself", with_symbols(("shown", 0x11, 40)), named=("shown",))
+                name = outer.place(with_symbols(("shown", 0x11, 40)), A, 8, ("shown",))
+                self.assertEqual((name, type(name), name.here, name.variable), ("shown", outer.Number, True, True))
+                self.refused("give --outer shown", with_symbols(("shown", 0x11, 40)))
+        for kind in (6, 10):
+            with mock.patch.object(outer, "entry", lambda *_: (kind, 1, True, OPEN, 40)):
+                self.refused("--outer doesn't support that", with_symbols(("shown", 0x11, 40)), named=("shown",))
+
+    def test_a_number_keeps_its_mark_on_the_way_to_the_judge(self):
+        """From the symbol table to `outerCode`. Without the mark the judge would take the function for a variable of another file, and a header could name memory behind its address."""
+        with mock.patch.object(outer, "entry", lambda *_: (2, 1, False, OPEN, 0)):
+            name = outer.place(with_symbols(("free", 0x12, 0)), A, 8, ("free",))
+        text = joint.facts(None, False, {}, [], outer=outer.distances({A: name, A + 8: "stdout"}, A - 48, ("free", "stdout")))
+        told = json.loads(text[text.index("{"):])
+        self.assertEqual(([d for d, _ in told["outer"]], told["outerCode"]), ([48, 56], [48]))
+
+    def test_paths_sends_to_the_joint_claim(self):
+        self.assertTrue(paths.from_the_file(["free"], []))
+        self.assertTrue(paths.from_the_file([], ["ADDRESS OF A FUNCTION: instruction 0"]))
+        self.assertFalse(paths.from_the_file([], ["path0: from 0 to return at 3"]))
+        self.assertIn("the address of a function", paths.JOINT)
+
+    def test_what_is_said_of_its_own_variable(self):
+        shown = outer.Number("shown", here=True, variable=True)
+        line, = outer.lines({A: shown})
+        for part in ("holds the address of the variable shown", "any number may stand there", "the loader can take one of another file in its place", "give --variable shown in place of --outer shown"):
+            self.assertIn(part, line)
+        told = joint.facts(None, False, {}, [], outer=[(48, shown)])
+        self.assertIn('"outerCode":[48]', told)
 
     def test_the_entry(self):
         one = ("stderr", 0x11, 8)
@@ -86,6 +124,25 @@ class Together(unittest.TestCase):
         self.assertEqual(len(said), 2)
         self.assertIn("says nothing of what stderr holds", said[1])
         self.assertNotRegex(" ".join(said), "unchanged|as before|at the end")
+
+    def test_what_is_said_of_a_function(self):
+        free, mine, late = outer.Number("free"), outer.Number("mine", here=True), outer.Number("late", weak=True)
+        one, two, three = outer.lines({A: free, B: mine, B + 8: late})
+        for line in (one, two, three):
+            self.assertIn("any number may stand there", line)
+            self.assertNotIn("variable", line)
+        self.assertIn("can take one of another file in its place", two)
+        self.assertIn("the loader writes 0", three)
+        self.assertNotIn("the loader writes 0", one)
+        said = outer.checked({A: free}, [dict(name="free", distance=48, described=False, beside=[])])
+        self.assertEqual(said[1], "The kernel has compared the place for free with the file. In the statement it is written (first instruction + 48), and what stands there is a number.")
+        self.assertEqual(said[2], "ADDRESS OF free: if `allowed` or `value` leaves out one number here, it leaves out the calls in which the loader has written this number. Look at what they say of it.")
+        said = outer.checked({A: mine}, [dict(name="mine", distance=48, described=False, beside=[])])
+        self.assertIn("has written this number, for example one place at which Linux may load this file. Look", said[2])
+        outer.together({A: free, B: free}, ["free"])            # Two places with a number in each.
+        self.assertEqual(outer.numbers({A: free, B: "stderr", B + 8: free}), ["free"])
+        told = joint.facts(None, False, {}, [], outer=[(48, free), (56, "stderr")])
+        self.assertIn('"outer":[[48,"free"],[56,"stderr"]],"outerCode":[48]', told)
 
     def test_given_and_loaded(self):
         self.refused("no compared code loads the address of stdout", {A: "stderr"}, ["stderr", "stdout"])

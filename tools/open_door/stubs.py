@@ -26,9 +26,11 @@ class Stub:
     version: str | None         # What the file asks for: strlen of version GLIBC_2.17 from libc.so.6. None if it doesn't say.
     library: str | None
     late: bool = False          # The loader fills the slot only when the function is called for the first time.
+    own: int | None = None      # Where this file itself has a function of this name, if it has one. The slot may lead to it, or to one of an earlier file.
+    chosen = False              # As in `Inside`: a stub of this file's own chooser (GNU_IFUNC) is refused.
 
     def __str__(self):
-        return self.name + (f" (version {self.version} from {self.library})" if self.version else " (the file doesn't say from which library)")
+        return self.name + (f" (this file has a function of this name itself, at {self.own:#x})" if self.own is not None else f" (version {self.version} from {self.library})" if self.version else " (the file doesn't say from which library)")
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,11 @@ class Inside:
 
 # Functions of the file itself that may have the library's contract of the same name in a file that is loaded at any address.
 OWN = ("__errno_location",)
+
+
+def stands_here(one):
+    """Does this file have a function of this name whose code can be read? Of a Stub or an Inside. The slot of a stub can lead to another file all the same."""
+    return one.slot is None or getattr(one, "own", None) is not None
 
 
 def need(true, what):
@@ -97,6 +104,12 @@ def name(file, address):
         return None
     found = [stack_guard.symbol(file, number) for place, kind, number, _ in file.relocations if place == slot and kind in (stack_guard.JUMP_SLOT, stack_guard.GLOB_DAT)]
     return found[0] or None if len(found) == 1 else None
+
+
+def here(file, address):
+    """Is the stub at `address` for a function of this file itself?"""
+    from . import own_names
+    return any(place == file.stub_slot(address) and own_names.defines(file, number) for place, _, number, _ in file.relocations)
 
 
 def names(file, start, words):
@@ -168,12 +181,15 @@ def at(file, address, late=None):
     name = stack_guard.symbol(file, number)
     need(name, f"the entry for the loader at {slot:#x} has no name")
     info, other, section = struct.unpack("<BBH", file.bytes(file.tags[stack_guard.SYMTAB] + 24 * number + 4, 4))
-    need(not section, f"the stub at {address:#x} is for {name}, which this file defines itself, but another file may take over that name. This is not supported yet")
-    need(info >> 4 == 1, f"the stub at {address:#x} is for {name}, and the program also starts if no library has it (a weak symbol). This is not supported yet")
+    from . import own_names
+    own = own_names.assumed_here(file, address, number) if section else None                                                # The program, or a file loaded earlier, can put another one there.
+    need(section or info >> 4 == 1, f"the stub at {address:#x} is for {name}, and the program also starts if no library has it (a weak symbol). This is not supported yet")
     need(late or at_once(file), f"the loader looks for {name} only when it is called for the first time, and then its own code runs inside this call. Only the joint claim (--joint) has room for that. "
                         f"{CURE}")
     if late:
         first_call(file, slot, kind, other, name)
     need(late or any(start <= slot and slot + 8 <= (start + room) // PAGE * PAGE for start, room in file.closed),
          f"the slot {slot:#x} with the address of {name} can still be written when the program runs. Link it with -z relro -z now")
-    return Stub(name, address, slot, *version(file, number), late)
+    if own is not None and name not in getattr(file, "fronts", ()):           # A statement that ends in front of the stub says nothing about where it leads.
+        file.own[slot] = own
+    return Stub(name, address, slot, *((None, None) if section else version(file, number)), late, own and own.at)

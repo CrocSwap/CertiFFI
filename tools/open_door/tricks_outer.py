@@ -62,7 +62,7 @@ def cases(codes, places, far, back):
     empty = next(d for d in range(err + 8, err + 32, 8) if d != out)          # Here the file names no variable.
     (its, _), = places["hand_out"]
 
-    def stated(*blocks, arrays=(), facts=None, fn="which", assumed=None, name="stdout"):
+    def stated(*blocks, arrays=(), facts=None, fn="which", assumed=None, name="stdout", also=None):
         head = {"code": f"OpenDoor.{fn}.code", "blocks": f"[{', '.join(blocks)}]", "arrays": f"[{', '.join(arrays)}]", "inputs": "[⟨0, 0, 32, []⟩]" if fn == "which" else "[]", "kept": "18", "answer": ".bits 0 0 64" if fn == "which" else ".bits 0 0 32"}
         models = "()"
         if fn == "hand_out":          # `f` behind the pointer in x0, or malloc behind the variable `hooks`.
@@ -74,13 +74,15 @@ def cases(codes, places, far, back):
             entry = {"entry": f".at_ {f['start']:#x}", "room": "4096", "calls": str(f["calls"]), "jumps": str(f["jumps"])}
             head["assumed"] = f"[{record(entry | assumed)}]"
             models = "(fun _ _ _ => True, ())"
+        head |= also or {}
         said = f"def header_NAME : Header := {record(head)}\ndef NAME : Prop := CertifiedJoint header_NAME (Choice := Unit) .anywhere .back (fun _ => {models}) [] [] (fun _ _ => True) (fun _ _ => 4096) 4096 none (fun _ _ _ _ => True)\n"
         return fn, said, [(one, name)] if fn == "flush_out" else [(its, name)] if fn == "hand_out" else places["which"] if facts is None else facts
 
     four = [slot(err), variable(err), slot(out), variable(out)]
     form = r"in a form that is not supported\. Only `\.start d`"
-    unknown = lambda d: rf"says that {d} bytes after the first instruction stands the address of a variable of another file\. The program file does not say so, or no compared code loads it"
+    unknown = lambda d: rf"says that {d} bytes after the first instruction stands the address of something that the loader finds by its name\. The program file does not say so, or no compared code loads it"
     loud, quiet, calm = ({"outside": ".system .none", "says": ".described loud"}, {"says": ".described loud"}, {"says": ".described calm"})
+    elsewhere = r"in `coded`, `points`, `structs`, `lists`, `assumed` or the length of an array\. `Header\.sound` in the library is false for it"
     beside = rf"^accepted: .*, variables of other files \[{shown('stdout', one, 'true', 'fflush')}\]$"
     pointer, held = "the function whose address stands in x0", "the function whose address stands in the variable hooks"
     alone = lambda who: rf"may change the memory of the C library: {who}\. That they leave environ alone would be an assumption\. This check supports it only for stdin, stdout, stderr"
@@ -117,6 +119,16 @@ def cases(codes, places, far, back):
         "another_variable_beside_a_callback": (*beside_it(assumed=loud, name="environ"), alone(pointer)),
         "another_variable_beside_a_calm_callback": (*beside_it(assumed=calm, name="environ"), rf"^accepted: .*\[{shown('environ', its)}\]$"),
         "another_variable_beside_malloc_behind_a_variable": (*beside_it(assumed=malloc, name="environ"), alone(held)),
+        "a_function": (*stated(*four[2:], slot(err), facts=[(err, outer.Number("free")), (out, "stdout")]), rf"^accepted: .*\[{shown('free', err, 'false')}, {shown('stdout', out)}\]$"),
+        "memory_behind_a_function": (*stated(*four, facts=[(err, outer.Number("free")), (out, "stdout")]), rf"names memory behind the address {err} bytes after the first instruction\. The program file has the address of a function there"),
+        "an_array_behind_a_function": (*stated(slot(err), *four[2:], arrays=[f"⟨8, .stored (.start {err}) 0, .fixed 1, .read⟩"], facts=[(err, outer.Number("free")), (out, "stdout")]), rf"names memory behind the address {err} bytes after the first instruction\. The program file has the address of a function there"),
+        "without_the_place_of_a_function": (*stated(*four[2:], facts=[(err, outer.Number("free")), (out, "stdout")]), rf"leaves out the place {err} bytes after the first instruction\. The compared code loads the address of free from there"),
+        "a_coded_argument_behind_a_function": (*stated(slot(err), *four[2:], also={"coded": f"[⟨.stored (.start {err}) 0, fun _ => some 1⟩]"}, facts=[(err, outer.Number("free")), (out, "stdout")]), elsewhere),
+        "a_coded_argument_behind_a_variable": (*stated(*four, also={"coded": f"[⟨.stored (.start {err}) 0, fun _ => some 1⟩]"}), elsewhere),
+        "the_length_of_an_array_in_a_variable": (*stated(*four, arrays=[f"⟨1, .reg 1, .stored (.stored (.start {err}) 0) 0 4, .read⟩"]), elsewhere),
+        "the_place_as_a_pointer_into_the_file": (*stated(slot(err), *four[2:], also={"points": f"[(.stored (.start {err}) 0, {codes['which'][0]:#x})]"}, facts=[(err, outer.Number("free")), (out, "stdout")]), elsewhere),
+        "a_call_through_the_place": (*stated(slot(its), fn="hand_out", assumed=loud | {"entry": f".behind (.stored (.start {its}) 0)"}, name=outer.Number("free")), elsewhere),
+        "a_function_beside_an_assumed_one": (*stated(slot(one), fn="flush_out", assumed=loud, name=outer.Number("free")), rf"^accepted: .*\[{shown('free', one, 'false')}\]$"),
         "another_variable_beside_a_calm_one": (*stated(slot(one), variable(one), fn="flush_out", assumed=calm, name="environ"), rf"^accepted: .*\[{shown('environ', one)}\]$"),
     }
 
@@ -153,11 +165,11 @@ def main():
             raise SystemExit(f"NOT TRIED: {part.name} does not compile:\n{said[:4000]}")
     turns = {}
     for name, (fn, _, facts, _) in tried.items():
-        turns.setdefault((fn, tuple(facts), "malloc_behind" in name), []).append(name)
+        turns.setdefault((fn, tuple((d, one, isinstance(one, outer.Number)) for d, one in facts), "malloc_behind" in name), []).append(name)
     bad = 0
     for (fn, facts, held), names in turns.items():
         status, said = ask(command, folder, "--joint-forms", [*(f"OpenDoor.{x}" for x in codes), "OpenDoor.trials"], f"OpenDoor.{fn}.code", "",
-                           joint.facts(slot=None, signs=False, links={}, functions=far if fn == "flush_out" else [], moved=True, codes={fn: codes[fn]}, outer=facts, places=places_of if fn == "hand_out" else None), *([f"variable:hooks:{HOOKS}:8:rw"] if held else []), *(f"OpenDoor.trials.{name}" for name in names))
+                           joint.facts(slot=None, signs=False, links={}, functions=far if fn == "flush_out" else [], moved=True, codes={fn: codes[fn]}, outer=[(d, outer.Number(one) if code else one) for d, one, code in facts], places=places_of if fn == "hand_out" else None), *([f"variable:hooks:{HOOKS}:8:rw"] if held else []), *(f"OpenDoor.trials.{name}" for name in names))
         try:
             answers = {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
         except (ValueError, TypeError, IndexError):

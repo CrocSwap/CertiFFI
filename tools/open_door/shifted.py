@@ -132,7 +132,10 @@ class File:
         self.again = False                  # May a function call itself, also through others? Only the joint claim has room for that.
         self.signed = False                 # May a function that signs its return address use --constant or --variable? Only the joint claim has room for that.
         self.assumed = ()                   # Functions of this file that the joint claim assumes by a description. Their code is not read.
+        self.anyone = False                 # `listing` without names: a call of any function of this file through the linker's stub may stand there, see own_names.
         self.outer, self.outside_names = None, ()      # {place: name} for outer.place, and the names given with --outer. `outer` None, as in `check`: every such place is refused.
+        self.fronts = ()                   # The functions of --exit: the statement ends in front of their stubs.
+        self.own = None                    # {place: own_names.Own}. None: the command doesn't tell its reader, so it is refused.
         self.taken = None                  # {(function, instruction, place): place} for `stack_guard.address_alone`. None: the command doesn't tell its reader, so it is refused.
         self.numbers = False                # May code take the address of a function of this file as a number, see code_address.py? Only a command that tells its reader sets it.
         self.late = False                   # May the loader fill the slot of a called function at the first call? Only the joint claim has room for that.
@@ -398,6 +401,10 @@ class File:
         by_stub = slot in self.jump_slots or section in STUBS or target in known_stubs
         if by_stub and (library is None or library):
             return True
+        if by_stub and stubs.here(self, target):
+            other = stubs.name(self, target) or "a function without a name"
+            raise ValueError(f"{begin} {other} through the linker's stub at {target:#x}. This file defines {other} itself, but another file may take over that name. With the joint claim (--joint) you can describe what it does: give --assumed {other}. "
+                             f"Or prove its code: give --callee {other} and --callee '{other}_stub at {target:#x} to {target + 16:#x}'")
         need(not by_stub,
              f"{begin} a stub for another library (@plt) at {target:#x}. For a file that is loaded at any address, only a direct call of a function in the same file is supported")
         return False
@@ -422,11 +429,16 @@ class File:
         `tail`: the instruction is a plain B out of the function, a tail call: what it reaches returns to the caller of `name`.
         `library`: the functions of other libraries that may be called through a stub, None for any. For such a call the answer is a Stub."""
         begin, end = f"instruction {i} of {name} " + ("leaves the function by a plain branch (a tail call) to" if tail else "calls"), "For a file that is loaded at any address this is not supported yet"
+        from . import own_names
+        mine = [n for n in callees or () if isinstance(n, naming.Span) and n.at == target and self.own is not None and own_names.compared(self, n)]
+        if mine:
+            need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
+            return mine[0]
         if self.guard(target, begin, library):
             try:
                 stub = stubs.at(self, target)
             except ValueError as why:
-                raise ValueError(f"{begin} a function of another library: {why}") from None
+                raise ValueError(f"{begin} {'the linker' + chr(39) + 's stub of a function' if stubs.here(self, target) else 'a function of another library'}: {why}") from None
             need(library is None or any(stub.name == n for n in library if not naming.by_address(n)), f"{begin} {stub}, which was not given with --library. Give --library {stub.name} to allow this call")
             need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
             return stub
@@ -472,8 +484,10 @@ class File:
         at, size, section = self.resolve(name)
         naming.extent(naming.table(self.data)[0], at)
         need(section, f"{name} is not a function but a chooser (GNU_IFUNC): the loader calls it to learn which function runs")
-        need(self.section_names()[section] not in STUBS, f"{name} is a linker stub ({self.section_names()[section]}), not a function")
-        self.guard(at, f"the entry of {name} is")
+        from . import own_names
+        if not own_names.compared(self, name):          # The stub of a function of this file is code like any other. `alone` decides whether a command may take it.
+            need(self.section_names()[section] not in STUBS, f"{name} is a linker stub ({self.section_names()[section]}), not a function")
+            self.guard(at, f"the entry of {name} is")
         need(size, naming.no_length(name))
         need(size % 4 == 0 and at % 4 == 0, f"{name} does not consist of whole instructions")
         self.on_code_pages(name, at, size)

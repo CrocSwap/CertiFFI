@@ -41,17 +41,17 @@ WORKS = "Works f [] [] [] {inputs} [] false 18 .void [] {allowed} (fun _ _ _ => 
 CASES = {
     "no_condition": (WORKS.format(inputs="[]", allowed="(fun _ _ _ => True)"), {}),
     "no_condition_behind_a_name": (WORKS.format(inputs="[]", allowed="free"), {}),
-    "in_place": (WORKS.format(inputs="[]", allowed="(fun s _ _ => -1 ≤ (Claim.arg 64 s 0).toInt)"), {"allowed": "-1 ≤ (Claim.arg 64 s 0).toInt"}),
-    "behind_two_names": (WORKS.format(inputs="[]", allowed="allowed"), {"allowed": "-1 ≤ (Claim.arg 64 s 0).toInt"}),
+    "in_place": (WORKS.format(inputs="[]", allowed="(fun s _ _ => -1 ≤ (Claim.arg 64 s 0).toInt)"), {"allowed": "-(1 : Int) ≤ (Claim.arg 64 s 0).toInt"}),
+    "behind_two_names": (WORKS.format(inputs="[]", allowed="allowed"), {"allowed": "-(1 : Int) ≤ (Claim.arg 64 s 0).toInt"}),
     "two_conditions": (WORKS.format(inputs="[]", allowed="both"), {"allowed": "OpenDoor.w.least s ∧ Claim.arg 32 s 1 ≠ 0"}),
     "every_value_permitted": (WORKS.format(inputs="open_", allowed="free"), {}),
     "one_limit": (WORKS.format(inputs="closed", allowed="free"), {"inputs": "valid := [(1, 5)]"}),
-    "limit_and_condition": (WORKS.format(inputs="closed", allowed="allowed"), {"inputs": "valid := [(1, 5)]", "allowed": "-1 ≤ (Claim.arg 64 s 0).toInt"}),
+    "limit_and_condition": (WORKS.format(inputs="closed", allowed="allowed"), {"inputs": "valid := [(1, 5)]", "allowed": "-(1 : Int) ≤ (Claim.arg 64 s 0).toInt"}),
     "free_fields": ("Works f [] [Free] [] [] [] false 18 .void [] (fun _ _ _ => True) (fun _ _ _ => 0) none (fun _ _ _ => ((), ((), ()), ()))", {}),
     "limited_field": ("Works f [] [Free, Small] [] [] [] false 18 .void [] (fun _ _ _ => True) (fun _ _ _ => 0) none (fun _ _ _ => ((), ((), (), ()), ()))",
                       {"fields": "valid := [(1, 5)]"}),
-    "signed": (WORKS.format(inputs="[]", allowed="allowed").replace("Works", "WorksSigned", 1), {"allowed": "-1 ≤ (Claim.arg 64 s 0).toInt"}),
-    "with_a_table": (WORKS.format(inputs="[]", allowed="allowed").replace("Works f", "WorksWith [] 0 [⟨4096, [1]⟩] f", 1), {"allowed": "-1 ≤ (Claim.arg 64 s 0).toInt"}),
+    "signed": (WORKS.format(inputs="[]", allowed="allowed").replace("Works", "WorksSigned", 1), {"allowed": "-(1 : Int) ≤ (Claim.arg 64 s 0).toInt"}),
+    "with_a_table": (WORKS.format(inputs="[]", allowed="allowed").replace("Works f", "WorksWith [] 0 [⟨4096, [1]⟩] f", 1), {"allowed": "-(1 : Int) ≤ (Claim.arg 64 s 0).toInt"}),
     "a_claim_without_conditions": ("Claim.Scalar 64 f [] 1 0 (fun _ => 1) (fun s => Claim.arg 64 s 0)", {}),
 }
 

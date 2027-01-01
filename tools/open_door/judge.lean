@@ -2334,6 +2334,8 @@ structure JointFacts where
   own : List String
   /-- Each place of 8 bytes from which the compared code loads the address of a variable that the loader finds by its name (--outer, outer.py): its distance from the first instruction of the function, and the name. -/
   outer : List (Nat × String)
+  /-- The distances in `outer` at which the address of a FUNCTION stands, or of a variable that this file has itself. For the statement it is a number, so the header names only the place: memory behind it may lie in this file and move with it. -/
+  outerCode : List Nat
   /-- `check --form-only`: read the statement alone. The answer then carries another claim name, so nothing that asks for the claim takes it for a verdict. -/
   formOnly : Bool
   deriving Lean.FromJson
@@ -3721,8 +3723,12 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   unless fromStart.isEmpty || (facts.moved && jointOpen.contains `outer) do fail s!"{here "blocks"} has a place that is counted from the first instruction (`.start`). {if facts.moved then "That is not opened yet: this check doesn't support that part of the claim" else "That is only for a file that Linux may load at any address"}"
   for (d, reads) in fromStart do
     unless facts.outer.any (·.1 == d) do
-      fail s!"{here "blocks"} says that {d} bytes after the first instruction stands the address of a variable of another file. The program file does not say so, or no compared code loads it"
+      fail s!"{here "blocks"} says that {d} bytes after the first instruction stands the address of something that the loader finds by its name. The program file does not say so, or no compared code loads it"
     if reads && !fromStart.contains (d, false) then fail s!"{here "blocks"} names a variable by the address {d} bytes after the first instruction, but not the 8 bytes there (`.start {d}`)"
+    if reads && facts.outerCode.contains d then fail s!"{here "blocks"} names memory behind the address {d} bytes after the first instruction. The program file has the address of a function there, or of a variable of its own. For the statement that is only a number: name the 8 bytes (`.start {d}`) and nothing behind them"
+  -- The library's own rule for every other field. `Header.sound` asks for it, so without it there is no certificate; here it gets its reason.
+  unless facts.outer.isEmpty || sameType env (mkApp (mkConst (jointNs ++ `Header.otherNoStart)) (arg `H)) (mkConst ``Bool.true) do
+    fail s!"the header of {what} has a place that is counted from the first instruction (`.start`) in `coded`, `points`, `structs`, `lists`, `assumed` or the length of an array. `Header.sound` in the library is false for it, so this statement can have no proof. Only `blocks`, and the places of `arrays`, can have one"
   for (d, name) in facts.outer do
     unless fromStart.contains (d, false) do
       fail s!"{here "blocks"} leaves out the place {d} bytes after the first instruction. The compared code loads the address of {name} from there. Name it (`.start {d}`), even if no call that the statement covers comes to this load"
@@ -3999,10 +4005,11 @@ def jointShape (env : Kernel.Environment) (new : Std.HashMap Name ConstantInfo) 
   -- A variable of `outer` is no memory of the C library (`AwayFrom`). So the claim assumes of each assumed function that may change that memory that it leaves the variable alone. Without a description that says `library := false` a function counts as one of them.
   -- Those behind a pointer or a variable stand in `pointers`, not in `rooms`; the third part of an entry is `library`.
   let changers := (((rooms.map (·.1)).filter fun who => !errnos.contains (who, "same")) ++ (pointers.filter (·.2.2.1)).map (·.1)).eraseDups
-  for (_, name) in facts.outer do
-    unless changers.isEmpty || outerBeside.contains name do
+  -- Of these the header names only the place in the program's own table, which is closed after the start: there is nothing that could be left alone.
+  for (d, name) in facts.outer do
+    unless changers.isEmpty || outerBeside.contains name || facts.outerCode.contains d do
       fail s!"the compared code loads the address of {name}, which the loader finds by its name, and {here "assumed"} has functions that may change the memory of the C library: {", ".intercalate changers}. That they leave {name} alone would be an assumption. This check supports it only for {", ".intercalate outerBeside}"
-  let outer := facts.outer.map fun (d, name) => (name, d, fromStart.contains (d, true), changers)
+  let outer := facts.outer.map fun (d, name) => (name, d, fromStart.contains (d, true), if facts.outerCode.contains d then [] else changers)
   -- Each function in `system` has `outside := .system _`, and of exactly these the claim assumes `PagesStay`. joint.py prints it for each of them.
   unless lands.isEmpty || system.isEmpty || exits.isEmpty do
     fail s!"{here "lands"} names places for a jump through a register, {", ".intercalate system} may make system calls, and the header names exits. This check doesn't support all three together yet"

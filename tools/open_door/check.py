@@ -767,7 +767,7 @@ def library_calls(elf, name, chosen):
         names, stub = entries.get(at, set()), listing.linked._stub(data, sections, segments, picked, at)
         other = stubs.name(constants.Fixed(data), at) if constants.with_loader(data) and not stub else None
         if other is not None and (mine := sorted(wanted.keys() & {other, *names})):
-            raise SystemExit(f"ERROR: --library {mine[0]}: instruction {call['index']} of {name} calls the stub of {other}, a function of another library. This claim does not support that")
+            raise SystemExit(f"ERROR: --library {mine[0]}: instruction {call['index']} of {name} calls the stub of {other}, a function of another library. This claim does not support that. The joint claim takes this: check --joint, see docs/by-hand/joint-claim.md")
         mine = sorted(wanted.keys() & (set(stub) or names))
         if not mine:
             continue
@@ -775,7 +775,7 @@ def library_calls(elf, name, chosen):
             raise SystemExit(f"ERROR: --library: {' and '.join(mine)} are names of one address. Give one of them")
         given = mine[0]
         if call["tail"]:
-            raise SystemExit(f"ERROR: instruction {call['index']} of {name} goes to {given} by a plain branch (a tail call). That isn't supported here")
+            raise SystemExit(f"ERROR: instruction {call['index']} of {name} goes to {given} by a plain branch (a tail call). That isn't supported here. The joint claim takes this: check --joint, see docs/by-hand/joint-claim.md")
         if address <= at < address + 4 * len(words):
             raise SystemExit(f"ERROR: {given} lies inside {name}")
         try:
@@ -1535,7 +1535,9 @@ def main():
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a table or text of the program file that the statement names, in its order; NAME=ADDRESS:BYTES without a symbol")
     parser.add_argument("--outer", action="append", default=[], metavar="NAME",
-                        help="a variable that the loader finds by its name, such as stderr; the same names as for paths")
+                        help="a variable that the loader finds by its name, such as stderr, or a function whose address the code loads as a number; the same names as for paths")
+    parser.add_argument("--program", metavar="FILE",
+                        help="a program that uses this library. If the result assumes that no other file takes over a name of the library, look whether that is so when the loader starts this one program; only with --joint. The program is not started")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
                         help="a variable of the program that the statement names, in its order; NAME=ADDRESS if the file has several of that name")
     parser.add_argument("--joint", action="store_true",
@@ -1599,7 +1601,9 @@ def checked(opts, place):
     if named := [f"{x[0]}:{x[1]}" for x in opts.any_address if isinstance(x, tuple)]:
         raise SystemExit(f"ERROR: --any-address {named[0]}: a load in a called function can be given only together with --joint")
     if opts.outer:
-        raise SystemExit("ERROR: --outer needs --joint: only the joint claim has room for a variable that the loader finds by its name")
+        raise SystemExit("ERROR: --outer needs --joint: only the joint claim has room for a variable or function that the loader finds by its name")
+    if opts.program:
+        raise SystemExit("ERROR: --program needs --joint: only the joint claim has room for a name that another file may take over")
     if opts.exit:
         raise SystemExit("ERROR: --exit needs --joint: only the joint claim has room for a function that may leave for good")
     modelled = assumed_by_description(folder, name, opts.assumed)

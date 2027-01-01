@@ -45,6 +45,7 @@ class Span(Named):
         # `starts`: where a jump out may go besides. `described`: has the command an option for a function that is only described? `found`: what the unwind table says, see ranges.confirmed.
         # `marks`: names of the file in the range that don't say where a function begins and ends, as (address, name). `same`: those with exactly these ends that `choose` can't take, as (name, is it a function).
         self.end, self.starts, self.described, self.found, self.marks, self.same = end, frozenset(), False, None, (), ()
+        self.stub = None                    # The function of this file for which the linker made these four instructions, see own_names.stub.
         return self
 
     def notice(self):
@@ -53,6 +54,7 @@ class Span(Named):
             f" The file's unwind table doesn't confirm the start or the end: {self.found}." if self.same else f" Nothing in the file confirms the start or the end: {self.found}.")
         said += "".join(f" The file has the name {shown(text)} with the same start and end, but {'only in its table of exported names' if function else 'not as that of a function'}, so this command can't take it."
                         for text, function in self.same[:SHOWN])
+        said += f" This script has read all four instructions: they are the linker's stub for {self.stub}, a function of this file." if self.stub else ""
         said += "" if self.found is None else " Nothing here says which function of the source this is."
         if self.marks:
             said += " Names that don't tell where a function begins and ends stand in this range: " + ", ".join(f"{shown(text)} at {at:#x}" for at, text in self.marks[:SHOWN]) + (f" and {len(self.marks) - SHOWN} more" if len(self.marks) > SHOWN else "") + ". They can be functions of their own or marks inside of one."

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **`check --joint` takes variables and functions of a shared library whose names other files can see.** The code
+  reaches them through the loader's table, and the loader takes an earlier file's variable or function of the same name,
+  if there is one. For a variable give `--variable NAME`. For a function give `--assumed NAME` and describe it, or prove
+  it with `--callee NAME` and its stub as a range; `JointClaimStub.lean` has the rules for that proof. That a variable
+  or a proved function is the one of this file is an assumption: the result is conditional, and `check` prints it.
+  `--program FILE` looks whether an earlier file of one program has such a name. Still refused: `malloc` and its family,
+  variables of the C library, a name that the file has twice, and a variable with a second name.
+- **`paths` says where the address comes from when a function calls or jumps through a register.** For each such place a
+  line `ADDRESS IN A REGISTER` names the source: an argument, a field of a struct behind one, a variable of the program,
+  the table of the loader, the answer of an earlier call, an array. Where the joint claim can assume what the function
+  there does, the line says what to write for `entry`. The line only reads the code: `check` decides, and nothing is
+  proved by it.
+- **`check --joint` says what holds for a pointer to an assumed function if the pointer is 0:** nothing is assumed then, so
+  the proof had to show that no call goes there, or `allowed` leaves the case out. This was so before; now it is printed.
+- **Code may use the address of a function as a number in two more cases.** One is a function of the same file that has
+  no name there, as after `strip`: the unwind table must say that a function begins at this address. The other is an
+  address that the loader writes into the table of the file, such as that of `free`; give the function with `--outer`.
+  The statement then names the place in the table and can say that a field holds the number that stands there. It can't
+  say which function that is, and nothing behind the address is compared. If an assumed function may get such an
+  address, a line says what that adds to what you assume.
+- **Code may also store, compare or hand on the address of a variable of its own file that other files can see.** Give
+  the variable with `--outer`. The address is a number, as for a function. For code that reads or writes the
+  variable give `--variable` in place of `--outer`, see "Names that another file can take over" in the handbook.
 - **`check --joint` takes a helper that shows your function memory which was there before,** such as `find(table, key)`,
   which answers the address of an item. Write `lends` in its entry and name it in `listed`. Your function may read what
   was lent, but not write there. Assumed, and printed under `MEMORY THAT find LENDS`: that the memory was there before
@@ -30,6 +53,8 @@
     `Place.start` and `Root.file`, and this changelog didn't say so.
   - Other proofs about one program should need no change: we tried the examples of the handbook as they were, not the
     work of other people.
+- **Repaired: `check --joint --form-only` printed two of its notes with one letter on each line.** They are
+  `MAY LEAVE OUT INPUTS` and `AREAS MUST LIE APART`. What it judges is the same.
 - **Repaired: `memory` wrote a step that Lean refused** if the code stores a fixed number of 32, 16 or 8 bits on its own
   stack. No accepted proof was wrong.
 - **Repaired: Lean could refuse a statement that `check` offers you to copy.** If a theorem such as

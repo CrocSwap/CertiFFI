@@ -164,6 +164,20 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
     r_at, r_kind, r_num, _ = hits[0]
     if kind == "add" and r_kind == RELATIVE and getattr(file, "taken", None) is not None:
         return address_alone(file, name, i, target, hits)
+    if kind == "add" and r_kind == JUMP_SLOT and target == r_at and target in (getattr(file, "own", None) or {}):
+        return True             # The linker's stub also puts the address of the place into x16. That is a number; the statement names the place in `links`.
+    if kind == "load" and r_kind in (GLOB_DAT, JUMP_SLOT) and links is not None and getattr(file, "own", None) is not None and symbol(file, r_num) != GUARD:
+        from . import own_names
+        number = r_kind == GLOB_DAT and getattr(file, "outer", None) is not None and symbol(file, r_num) in file.outside_names        # Given with --outer: only a number.
+        if number and own_names.within(file, r_num, ranges):
+            raise ValueError(f"instruction {i} of {name}: {symbol(file, r_num)} is given with --outer, and the same variable with --variable or --constant. Give only one: --outer if the code uses the address only as a number, --variable if it reads or writes the variable, also if it uses the address as a number besides")
+        if not number and own_names.defines(file, r_num):
+            try:
+                file.own[target] = own_names.place(file, target, width, ranges)
+            except ValueError as why:
+                raise ValueError(f"instruction {i} of {name}: {why}") from None
+            links[target] = file.own[target][1]
+            return True
     if kind == "load" and r_kind == GLOB_DAT and getattr(file, "outer", None) is not None:
         from . import outer
         try:

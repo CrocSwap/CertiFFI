@@ -46,12 +46,17 @@ from walk_gen.safety.transfer import memory  # noqa: E402
 from walk_gen.encodings import decode  # noqa: E402
 from walk_gen.render import operand  # noqa: E402
 from walk_gen.safety.compose import ENCODINGS  # noqa: E402
-from tools.open_door import alignment, check, code_address, constants, cut_long, jump_table, listing, more_forms, naming, outer, ranges, shifted, stack_guard, stubs, vectors  # noqa: E402
+from tools.open_door import alignment, called_through, check, code_address, constants, cut_long, jump_table, listing, more_forms, naming, outer, own_names, ranges, shifted, stack_guard, stubs, vectors  # noqa: E402
 
 LIMIT = 64
 TOTAL_LIMIT = 400
-JOINT = ("Linux may load this file at any address, and the code uses a function whose behaviour is only assumed, a variable, an address of the file at a place that the loader writes, a call or jump through a register, or a call of itself. Only the joint claim (CertifiedJoint) has room for that. "
+JOINT = ("Linux may load this file at any address, and the code uses a function whose behaviour is only assumed, a variable, the address of a function, an address of the file at a place that the loader writes, a call or jump through a register, or a call of itself. Only the joint claim (CertifiedJoint) has room for that. "
          "Give `check` the same options and --joint.")
+
+
+def from_the_file(outside, lines):
+    """Does the code use an address of the file as a number, or a place that the loader writes (`outside`: the names after --outer)? Only the joint claim takes these."""
+    return bool(outside) or any(line.startswith(("LINK:", "ADDRESS ALONE:", "ADDRESS OF A FUNCTION:")) for line in lines)
 
 
 def segments(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
@@ -184,7 +189,8 @@ def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leavi
                 out.append(f"call at {i}: {rows[i].tag} {stub.name}, at {stub.at:#x} in the file. What it does is only assumed: {how}, and nobody compares its code. "
                            f"This step comes from that assumption. {'No way starts behind it' if rows[i].tag != 'bl' else f'The next way starts at {i + 1}'}")
                 continue
-            out.append(f"call at {i}: {rows[i].tag} {stub}, through the stub at {stub.at:#x}, which reads its address from {stub.slot:#x}. The code of {callee} is not in this file, so what it does "
+            unread = f"Another file can take over this name, and the code of {callee} is not compared" if getattr(stub, "own", None) is not None else f"The code of {callee} is not in this file"
+            out.append(f"call at {i}: {rows[i].tag} {stub}, through the stub at {stub.at:#x}, which reads its address from {stub.slot:#x}. {unread}, so what it does "
                        f"is only assumed: the statement must say it. This step comes from that assumption. " + (f"The next way starts at {i + 1}" if rows[i].tag == "bl" else
                        "No way starts behind it: the function ends with this jump. Its place stands in `jumps` of the assumption. For a function that may make system calls the step is HeapRest.tail in JointHeapTail.lean"))
             continue
@@ -260,6 +266,8 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
     through = shifted.File(data) if shifted.movable(data) else None
     if through:
         through.late = joint                # Only the joint claim asks for them.
+        if joint:
+            through.assumed, through.own, through.fronts = described, {}, tuple(n for n in exits if not naming.by_address(n))
 
     placed, exits_named = {n.target: n for n in exits if naming.by_address(n)}, [n for n in exits if not naming.by_address(n)]
     if both := sorted(placed.keys() & {n.target for n in described if naming.by_address(n)}):
@@ -407,6 +415,14 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
                 loose.append(c)
         called = {d for ds in (edges or {}).values() for d in ds}
         loose[:] = [c for c in loose if c not in called]
+    for stub in [c for c in order if through and own_names.compared(through, c)]:       # It jumps through a register to the function whose address stands in its place.
+        _, its, goes = own_names.stub(through, stub.at)
+        given = [c for c in (name, *callees) if c == its and not isinstance(c, naming.Named) or isinstance(c, naming.Named) and c.at == goes or c == its and through.resolve(c)[0] == goes]
+        if not given:
+            raise SystemExit(f"ERROR: --callee {naming.spelled(stub) if naming.by_address(stub) else stub}: this is the stub for {naming.shown(its)} of this file, at {goes:#x}. Give --callee {its}, too")
+        if given[0] not in order and given[0] != name:
+            visit(given[0], (name, stub, given[0]))
+            order.append(given[0])
     extra = [c for c in callees if c not in order]
     unused = [n for n in never if n not in {n for n, _ in left.values()}]
     if missing:
@@ -517,7 +533,7 @@ def switch(fn, i, tables):
 
 
 def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}, library=(), places=(), described=(), exits=(), foreign=()):
-    outside, links, leaving, stray, taken, told_outer = {}, {}, {}, {}, {}, []
+    outside, links, leaving, stray, taken, told_outer, numbers_outside = {}, {}, {}, {}, {}, [], []
     if foreign and not shifted.movable(pathlib.Path(elf).read_bytes()):
         raise ValueError("--outer is only for a file that Linux may load at any address. In this program the linker has fixed the addresses")
     order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving, stray=stray, foreign=foreign)
@@ -534,11 +550,11 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
         codes = [(fn, at, len(ws)) for fn in (*order, name) for at, ws in [file.read_one(fn)]]
         given = listing.ranges_of(data, asked, places, codes)
         file.assumed, file.again, file.signed, file.late = (*described, *(n for n in library if n in stubs.OWN)), True, True, True
-        file.taken, file.outer, file.outside_names, file.numbers = taken, {}, foreign, True
+        file.taken, file.outer, file.outside_names, file.numbers, file.own = taken, {}, foreign, True, {}
         found = {fn: file.function(fn, order, given, (*library, *described), never, links, True, exits) for fn in (*order, name)}
         all_told(file, stray)
         outer.distances(file.outer, file.read_one(name)[0], [*foreign])
-        told_outer = outer.lines(file.outer)
+        told_outer, numbers_outside = outer.lines(file.outer) + own_names.told(file.own), outer.numbers(file.outer)
         words = {fn: tuple(ws) for fn, (_, ws) in found.items()}
         graph = linked._calls(found, words, file.entries(), file.chooser_at, without, by_register)
         # A call or a jump through a register leaves the function, as one of a named function does.
@@ -611,7 +627,8 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     target.write_text(text, encoding="utf-8")
     used = frozenset(i for way in plan.paths for i in way.words) | apart
     warns = alignment.warnings(fn.rows, loose, listing.ANY_ADDRESS, used)
-    told = no_end + stray_lines(stray, (*never, *exits)) + told_outer + stack_guard.alone_lines(taken) + code_address.told(data, {f: (image[f].pc, image[f].words) for f in (name, *order)}, (*library, *described)) + [f"LINK: the loader writes an address into {slot:#x}: load address + {goes:#x}. The statement must name both numbers" for slot, goes in sorted(links.items())]
+    from_where = called_through.lines(fn.rows, fn.words, fn.pc, shifted.File(data) if shifted.movable(data) else None, {i: c for i, c in sites.items() if i not in behind}, {i: s.lands for i, s in switches.items() if isinstance(s, jump_table.Jump)}) if behind else []
+    told = no_end + from_where + stray_lines(stray, (*never, *exits)) + told_outer + stack_guard.alone_lines(taken) + code_address.told(data, {f: (image[f].pc, image[f].words) for f in (name, *order)}, (*library, *described), numbers_outside) + [f"LINK: the loader writes an address into {slot:#x}: load address + {goes:#x}. The statement must name both numbers" for slot, goes in sorted(links.items())]
     return told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving, switches, fn.pc, shifted.movable(data)) + vector_calls(name, sites, below) + warns, target
 
 
@@ -810,7 +827,7 @@ def main():
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
                         help="a function that this one jumps into or calls, and at whose first instruction the statement may end, such as abort, or 'NAME at 0xADDRESS' if the file has no name for it; only for the joint claim. Nothing is claimed about what runs there")
     parser.add_argument("--outer", action="append", default=[], metavar="NAME",
-                        help="a variable that the loader finds by its name, such as stderr. The code only reads it. For a file that Linux may load at any address")
+                        help="a variable that the loader finds by its name, such as stderr. The code only reads it. Or a function whose address the code loads as a number. For a file that Linux may load at any address")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
                         help="only for a file loaded at any address: a variable of the program that the function reads or changes; NAME=ADDRESS if the file has several of that name, NAME=ADDRESS:BYTES if unnamed")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
@@ -863,7 +880,7 @@ def main():
     through = any(shifted.through_register(word) for fn in (opts.function, *opts.callee) for word in listing.read(opts.elf, fn, opts.constant, opts.never, opts.variable, selected, opts.exit, outer=opts.outer)[2])
     # For a file with fixed addresses there is another way: a statement of one's own that names the code.
     through = through or shifted.movable(data) and any(stack_guard.target(at, i, word) == at for i, word in enumerate(words))
-    through = through or any(line.startswith(("LINK:", "ADDRESS ALONE:", "ADDRESS OF A FUNCTION:")) for line in lines)          # Only the joint claim takes a place that the loader writes.
+    through = through or from_the_file(opts.outer, lines)
     if shifted.movable(data):
         file = shifted.File(data)
         own_slot = stack_guard.used(file, at, words)

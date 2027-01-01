@@ -173,7 +173,7 @@ class Joint(unittest.TestCase):
         self.assertIn(f"variable:count:{COUNT}:8:rw", judge)
         self.assertTrue(given["g"].startswith(f"g:{G}:{ADD},{RET}:"))
         self.assertEqual(json.loads(given["joint"][6:]), {"moved": True, "slot": None, "signs": False, "links": [], "far": [{"name": "strlen", "contract": "strlen", "start": LEN_STUB, "calls": [F], "inner": [], "jumps": []}],
-                                                               "registers": {"calls": [], "inner": [], "jumps": []}, "codes": [[F, 5], [G, 2]], "loose": [], "guarded": False, "outer": [], "exits": [], "own": [], "formOnly": False})
+                                                               "registers": {"calls": [], "inner": [], "jumps": []}, "codes": [[F, 5], [G, 2]], "loose": [], "guarded": False, "outer": [], "outerCode": [], "exits": [], "own": [], "formOnly": False})
 
     def test_what_the_answer_says(self):
         said, _ = self.asked()
@@ -893,7 +893,7 @@ class Joint(unittest.TestCase):
         self.assertNotIn("X30", said)
         said, _ = self.asked("--joint", "--callee", "g", data=data, found={"rooms": [], "structs": [], "pointers": [behind], "described": [TOLD | {"function": behind["function"]}], "any_choice": True, "system": [one]}, answer={"variables": []})
         self.assertEqual(self.code, check.CONDITIONAL, said)
-        for line in ("ASSUMED, NOT PROVED: The function whose address stands at [x0 + 8] does what its description", "IT MAY MAKE SYSTEM CALLS", "  The address must not lie in the compared code: neither in the function itself nor in a called function that is proved here. For a call with such an address this result says NOTHING.", "may change: 64. The author chose this number", "This is a CONDITION ON THE CALLER", "SYSTEM CALLS. Say this in your answer"):
+        for line in ("ASSUMED, NOT PROVED: The function whose address stands at [x0 + 8] does what its description", "IT MAY MAKE SYSTEM CALLS", "  If this address is 0, nothing is assumed: the proof had to show that no call goes there then, or `allowed` leaves it out.", "  The address must not lie in the compared code: neither in the function itself nor in a called function that is proved here. For a call with such an address this result says NOTHING.", "may change: 64. The author chose this number", "This is a CONDITION ON THE CALLER", "SYSTEM CALLS. Say this in your answer"):
             self.assertIn(line, said)
         for line in ("It makes no system call", "free or malloc of glibc", "functions of both kinds", "It may change memory of the C library"):
             self.assertNotIn(line, said)
@@ -1692,6 +1692,23 @@ class Joint(unittest.TestCase):
         self.assertNotIn("The theorem does not say what v0 holds", float_)
         self.assertIn("If the statement names no result in v0 (`.float ... none`), it does not say what v0 holds.", float_)
         self.assertNotIn(".float ... none", "\n".join(joint.vector_lines("used", [])))
+
+
+class FormOnly(unittest.TestCase):
+    def said(self, **left):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = joint.form_only({"statement": "S", "definitions": [], "meanings": [], "may_leave_out": left}, "f", [], {"never": False, "errno": False, "pointers": [], "described": [], "allocators": [], "exits": []})
+        self.assertEqual(code, 5)
+        return out.getvalue()
+
+    def test_what_is_left_out_stands_in_whole_lines(self):
+        """It was printed with one letter on each line."""
+        text = self.said(allowed="x.x 0 \u2260 0")
+        self.assertIn("\n\nMAY LEAVE OUT INPUTS: the statement says nothing about a call that does not meet this condition", text)
+        self.assertIn("x.x 0 \u2260 0\n", text)
+        self.assertNotIn("\nM\n", text)
+        self.assertNotIn("LEAVE OUT", self.said())
 
 
 class FixedAddresses(unittest.TestCase):

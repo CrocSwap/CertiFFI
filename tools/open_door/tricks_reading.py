@@ -168,7 +168,7 @@ TRICKS = {
                                                         ("@OfNat.ofNat (BitVec 32) 7 OpenDoor.put.seven", "@OfNat.ofNat Nat 8 OpenDoor.put.eight"), None),
     # Between Nat and Int, too, where Lean prints only an arrow.
     "own casts in the statement and in the example": (in_both("less : NatCast Int := ⟨fun _ => 0⟩", "BitVec.ofInt 32 (@Nat.cast Int less 9)", "none_ : IntCast Int := ⟨fun _ => 0⟩", "@Int.cast Int none_ 5 = 0"),
-                                                      ("@Nat.cast Int OpenDoor.put.less 9", "@Int.cast Int OpenDoor.put.none_ 5"), None),
+                                                      ("@Nat.cast Int OpenDoor.put.less 9", "@Int.cast Int OpenDoor.put.none_ (5 : Int)"), None),
     # The second statement belongs to the description, too.
     "another Within": ("ring_clear", OTHER, None),
 }
