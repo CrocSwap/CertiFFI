@@ -61,7 +61,7 @@ theorem callJointSome {plan : AccessPlan} {E : Env} {scope : BitVec 64 → Prop}
       simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.vectors, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_none, Claim.Joint.Ends] at ends
       obtain ⟨n, d, ran, log, atRet, -, e, val, holds⟩ := ends low link
       refine ⟨n, d, ran, log.widen fun q hq => inside v enter q ?_, atRet, e, val, holds.2⟩
-      simpa only [Header.scope, quiet] using hq)
+      simpa only [Header.scopeAll, Header.scope, show H.lends = false by simp [Header.lends, alone.assumed], quiet] using hq)
   exact ⟨v, d, n, enter, done, body, log, atNext⟩
 
 /-- `callJointSome` for a callee whose claim names the number of its instructions: BL adds one. -/
@@ -89,7 +89,7 @@ theorem callJoint {plan : AccessPlan} {E : Env} {scope : BitVec 64 → Prop} {ba
   simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.vectors, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_some, Claim.Joint.Ends] at ends
   obtain ⟨d, ran, log, atRet, -, e, val, holds⟩ := ends low link
   refine ⟨d, ran, log.widen fun q hq => inside v enter q ?_, atRet, e, val, holds.2⟩
-  simpa only [Header.scope, quiet] using hq
+  simpa only [Header.scopeAll, Header.scope, show H.lends = false by simp [Header.lends, alone.assumed], quiet] using hq
 
 /-- What is left behind the call, in the words of the caller: `out` is its snapshot before the BL, `w` the one behind it. As `Left`, and besides variables, `errno`, arrays of structs and lists. `r`: what the model says. -/
 structure LeftJoint (H : Header) (at_ next : BitVec 64) (n : Nat) (own : Own) (h : Hidden H.guard) (m : H.Held) (v : State) (out w : StateSnap)

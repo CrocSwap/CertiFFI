@@ -20,6 +20,14 @@ def Header.ExampleMoves (H : Header) (k : Nat) (models : Models H.assumed) (allo
   H.InOneCall allowed stack handed load fun base E s own a x how h v => ∃ r z al p,
     H.ComesTo models base E s own k a x how h v ∧ H.Answered models base E s own h ∧ a.outside = .system (.moves r z al) ∧ arg 64 v r ≠ 0#64 ∧
       Fitting E (fun q => own.bytes h q ∨ own.Block h (arg 64 v r) q) own.errno v p (z.of v) al
+/-- `ExampleMoves` for a header in which a function lends memory: `check` asks for this form there, and refuses the other one. -/
+def Header.ExampleMovesLending (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
+  H.InOneCallLending allowed stack handed load id fun base E s own a x how h v => ∃ r z al p,
+    H.ComesTo models base E s own k a x how h v ∧ H.Answered models base E s own h ∧ a.outside = .system (.moves r z al) ∧ arg 64 v r ≠ 0#64 ∧
+      Fitting E (fun q => own.bytes h q ∨ own.Block h (arg 64 v r) q) own.errno v p (z.of v) al
+/-- `both_moves` and its conclusions hold for it through this. -/
+theorem Header.ExampleMovesLending.plain {H : Header} {k : Nat} {models : Models H.assumed} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : H.Seen → H.Held → List (BitVec 64 × Nat)} {load : Load}
+    (ex : H.ExampleMovesLending k models allowed stack handed load) : H.ExampleMoves k models allowed stack handed load := Header.InOneCallLending.plain ex
 
 /-- One call, one memory of the library, both answers; for a function that may not come back only the one with a block, for it never answers NULL. -/
 theorem both_moves (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))

@@ -38,12 +38,18 @@ def section_names(data, heads):
     return [strings[h[0]:strings.index(b"\0", h[0])].decode("ascii", "replace") for h in heads]
 
 
+def loaded(data):
+    """A program with fixed addresses that uses shared libraries, with all that the loader writes in it read and checked, as for a function with a name. None for every other file."""
+    from . import constants
+    return constants.Fixed(data) if constants.with_loader(data) else None
+
+
 def imported(data):
-    """The names that a file for any address wants from other libraries."""
-    if not shifted.movable(data):
-        return frozenset()
+    """The names that a file wants from other libraries."""
     try:
-        file = shifted.File(data)
+        file = shifted.File(data) if shifted.movable(data) else loaded(data)
+        if file is None:
+            return frozenset()
         return {stack_guard.symbol(file, number) for number in {n for _, _, n, _ in file.relocations if n}}
     except (ValueError, KeyError, IndexError, struct.error) as why:
         refuse(why)
@@ -101,7 +107,8 @@ def choose(data, name):
         file = shifted.File(data) if shifted.movable(data) else None
         if not file:
             from ..walk_gen.safety import linked
-            tables, segments = linked._tables(data)
+            started = loaded(data)
+            tables, segments = linked._tables(data, loader_read=started is not None)
     except (IndexError, ValueError, struct.error) as why:
         refuse(f"cannot read the range of {name}: {why}")
     # `found` and `choosers` have the names of one table only: a file can name a function in the table for other files alone, and `choose` can't take that name. A name without a type can be a function in
@@ -147,6 +154,16 @@ def choose(data, name):
                 refuse(flags.ifunc(naming.shown(sorted(picked)[0])))
             if at in chosen:
                 refuse(f"{where} the code at {at:#x}, a function chosen by the loader (GNU_IFUNC)")
+            if started:
+                from . import stubs
+                try:
+                    stub = stubs.name(started, at)
+                except ValueError as why:
+                    refuse(why)
+                if stub and out:
+                    return True
+                if stub:
+                    refuse(f"{where} a linker stub (@plt) at {at:#x}, for {naming.shown(stub)}")
             if any(label in shifted.STUBS and h[3] <= at < h[3] + h[5] for h, label in zip(heads, sections)):
                 refuse(f"{where} a linker stub (@plt) at {at:#x}")
         if any(n.endswith("@plt") for n in entries.get(at, ())):

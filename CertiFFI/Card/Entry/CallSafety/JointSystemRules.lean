@@ -272,9 +272,9 @@ theorem heapRest_call_described {k distance room callDist : Nat}
     (inCalls : callDist ∈ calls)
     (pcEq : pc = base + BitVec.ofNat 64 callDist)
     (site : Library.Site plan E targets s pc (base + BitVec.ofNat 64 distance) room out)
-    (holds : (⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d⟩ : Assumption).Holds
+    (holds : (⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d, []⟩ : Assumption).Holds
       model ⟨false, vectors, lib, .system .none, false, []⟩ base own E s fs fars touch k)
-    (hit : fars[k]? = some ((⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d⟩ : Assumption).far base own s))
+    (hit : fars[k]? = some ((⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d, []⟩ : Assumption).far base own s))
     (lasts : own.Steady) (starts : own.Starts [])
     (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
     (owes : ∀ v, PathCall.Entry E (base + BitVec.ofNat 64 distance) pc origin out v →
@@ -286,7 +286,7 @@ theorem heapRest_call_described {k distance room callDist : Nat}
       AfterHeap room out ((d.contract model lib base own h).Changes v) w →
       HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
-  let a : Assumption := ⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d⟩
+  let a : Assumption := ⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d, []⟩
   let us : Caller := ⟨false, vectors, lib, .system .none, false, []⟩
   have hplace : pc ∈ (a.far base own s).places .call := by
     rw [pcEq]

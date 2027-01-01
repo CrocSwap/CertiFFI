@@ -892,14 +892,14 @@ theorem quiet_views_record (H : Header) (a : Assumption) (model : a.says.Model)
     ∃ g z W r, NoNew a.says r ∧ (∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z →
       (∀ q, Untagged q → memory t q = W q) → a.says.Fits base own hist s t r model) ∧
       QuietView (a.contract model H.caller base own hist) E s g z W := by
-  obtain ⟨entry,room,calls,jumps,inner,keeps,o,w⟩ := a
+  obtain ⟨entry,room,calls,jumps,inner,keeps,o,w,lends⟩ := a
   cases w with
   | library => cases desc
   | dealing d may =>
     obtain ⟨g,z,W,r,n,v,f,_⟩ := dealing_views (x := model) member sound rfl fair owes.1 stays
     exact ⟨g,z,W,r,n,f,v⟩
   | described d =>
-    let a : Assumption := ⟨entry,room,calls,jumps,inner,keeps,o,.described d⟩
+    let a : Assumption := ⟨entry,room,calls,jumps,inner,keeps,o,.described d,lends⟩
     have said : a.says = .described d := rfl
     have due : (d.contract model H.library base own hist).Owes room E s := owes.1
     obtain ⟨m,finds,_⟩ := due.2.2

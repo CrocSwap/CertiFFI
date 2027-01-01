@@ -327,9 +327,10 @@ class File:
         place = f". The address is {target:#x}" + (", in " + " or ".join(f"`{name}` ({size} bytes)" for name, _, size in named) if named else "")
         if flags & W or any(start <= target < start + room for start, room in self.closed):
             option = f"--variable {named[0][0]}" if len(named) == 1 else "--variable with one of these names"
-            if not named and inside[0][0] in (".data", ".bss"):
+            unnamed = inside[0][0] in (".data", ".bss", ".data.rel.ro")          # Where variables.location takes one without a symbol.
+            if not named and unnamed:
                 option = f"--variable NAME={target:#x}:BYTES, with its number of bytes"
-            return f"{place}, in memory that is written" + (f". If it is a variable, give {option}" if joint and (named or inside[0][0] in (".data", ".bss")) else "")
+            return f"{place}, in memory that is written" + (f". If it is a variable, give {option}" if joint and (named or unnamed) else "")
         option = f"--constant {named[0][0]}" if len(named) == 1 else f"--constant NAME={target:#x}:BYTES, with its number of bytes" if not named else "--constant with one of these names"
         never = ". If only calls that your claim leaves out need it, such as the text of an error message, name what they call with --never" if joint else ""
         return f"{place}. If it is a table or text that is only read, give {option}{never}"
@@ -435,7 +436,7 @@ class File:
             names = [n for n in callees or () if isinstance(n, naming.Span) and n.at == target]
         manual = [n for n in self.assumed if naming.by_address(n) and n.target == target]
         need(names or manual, f"{begin} {target:#x}, an address without a function name in this file. "
-             f"To assume its behaviour in the joint claim, give --assumed 'NAME at {target:#x}'")
+             f"To assume its behaviour in the joint claim, give --assumed 'NAME at {target:#x}'. If it never comes back and the statement ends there, give --exit 'NAME at {target:#x}'")
         if manual:
             need(tail or i + 1 < count, f"instruction {i} of {name} is a call at the end of the function, so nothing comes back to it")
             return stubs.Inside(manual[0], target, False, self.begins(begin, target, manual[0], names) if tail else None)
@@ -662,7 +663,8 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
     called = []
     leaves = lambda i, word: word >> 26 == 0b000101 and not 0 <= i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000 < len(words)
     goes = lambda i, word: stack_guard.target(at, i, word | 1 << 31 if leaves(i, word) else word)      # BL and B differ in the highest bit.
-    into = lambda some: {i for i, word in enumerate(words) if some and file is not None and (to := goes(i, word)) is not None and {stubs.name(file, to), *file.known[0].get(to, ())} & set(some)}
+    into = lambda some: {i for i, word in enumerate(words) if some and file is not None and (to := goes(i, word)) is not None
+                         and ({stubs.name(file, to), *file.known[0].get(to, ())} & {n for n in some if not naming.by_address(n)} or any(naming.by_address(n) and n.target == to for n in some))}
     stops, ends = into(never), into(exits)
     lost = left_out(words, stops) if stops else frozenset()
     # `registers`: not for the older claims. The caller must tell the reader of each call in `skipped`, see paths.reached.

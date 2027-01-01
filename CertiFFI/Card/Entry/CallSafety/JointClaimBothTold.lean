@@ -282,7 +282,7 @@ theorem both_told : BothTold := by
   obtain ⟨base, plan, E, s, own, hid, m_held, ready, a, x, how, h, v, may, align,
     ⟨pick, nz, ⟨d_off, md, u_pre, passed, here, go, stays⟩, owed, owes⟩, ans, out_eq, canDeal⟩ := ex
   have mem : a ∈ H.assumed := List.mem_of_getElem? pick.get
-  obtain ⟨entry, room, cs, js, ins, ks, out_o, says⟩ := a
+  obtain ⟨entry, room, cs, js, ins, ks, out_o, says, lends⟩ := a
   change out_o = .system (.told may align) at out_eq
   subst out_eq
   cases says with
@@ -294,7 +294,7 @@ theorem both_told : BothTold := by
       simp only [Assumption.sound, Bool.and_eq_true] at ok
       exact eq_of_beq ok.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2
     subst may'
-    let a : Assumption := ⟨entry, room, cs, js, ins, ks, .system (.told may align), .dealing d may⟩
+    let a : Assumption := ⟨entry, room, cs, js, ins, ks, .system (.told may align), .dealing d may, lends⟩
     have mem_a : a ∈ H.assumed := mem
     have sound_a : Assumption.sound H a = true := sound a mem_a
     have fair_a : Says.Fair (.dealing d may) x := fair.pick pick

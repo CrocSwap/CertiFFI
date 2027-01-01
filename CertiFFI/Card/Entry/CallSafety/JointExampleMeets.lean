@@ -14,8 +14,8 @@ set_option autoImplicit false
 
 /-- The assumed functions behave as described in the call that starts in `s`: the one premise that the example doesn't show. -/
 def Header.Behave (H : Header) (models : Models H.assumed) (base : BitVec 64) (stack : H.Seen → H.Held → Nat) (E : Env) (s : State) (own : Own) (h : Hidden H.guard) (m : H.Held) (handed : List (BitVec 64 × Nat)) : Prop :=
-  EachFrom (fun k a value => a.Holds value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s)
-    (H.scope (H.allAreas base s h (stack (H.seen s) m) m ++ H.errnoArea own) handed) k) 0 H.assumed models
+  EachFrom (fun k a value => a.HoldsLent value H.caller base own E s (H.code base :: H.reaches base) (H.fars base own s)
+    (H.scope (H.allAreas base s h (stack (H.seen s) m) m ++ H.errnoArea own) handed) (H.writes own (H.allAreas base s h (stack (H.seen s) m) m ++ H.errnoArea own) handed) k) 0 H.assumed models
 
 /-- ONE call at a load address of which the claim speaks. With `P` in place of what the claim promises, the conclusion of the certificate can be applied to it as soon as the assumed functions behave. -/
 theorem Example.meets {H : Header} {load : Load} {full : Bool} {used : Option Nat} {ends : Option (Fin H.exits.length)} {models : Models H.assumed} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {maxStack : Nat}

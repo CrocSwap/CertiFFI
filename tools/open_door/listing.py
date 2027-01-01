@@ -747,7 +747,7 @@ def main(argv=None):
     parser.add_argument("--never", action="append", default=[], metavar="NAME",
                         help="only for a file loaded at any address: a called function that does not come back; code that leads only to its call may take any address")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
-                        help="a function that this one jumps into or calls, and at whose first instruction the statement may end, as for paths; needed only beside --callee")
+                        help="a function that this one jumps into or calls, and at whose first instruction the statement may end, as for paths, NAME or 'NAME at 0xADDRESS'; needed only beside --callee")
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="a called function described in the joint claim, NAME, NAME from \"SYMBOL\" or NAME at 0xADDRESS")
     parser.add_argument("--outer", action="append", default=[], metavar="NAME",
@@ -760,6 +760,7 @@ def main(argv=None):
     try:
         data = args.elf.read_bytes()
         assumed = naming.descriptions(data, args.assumed)
+        args.exit = naming.exits(data, args.exit)
         args.function, callees, _, book = naming.take(data, args.function, args.callee, described=assumed)
         from tools.open_door import joint
         joint.only_open(shifted.movable(data), args.never, (), args.variable, args.exit, args.outer)

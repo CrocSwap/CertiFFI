@@ -18,7 +18,9 @@ import sys
 
 from . import check, handbook
 
-TRIALS = {"copy_text": ["gives_malloc"], "more": ["moves_realloc"], "enlarge": ["told_grow", "hands_0"]}
+TRIALS = {"copy_text": ["gives_malloc"], "more": ["moves_realloc"], "more_array": ["moves_reallocarray"], "size_of": ["lent_find"], "copy_size": ["lent_find", "told_make"], "enlarge": ["told_grow", "hands_0"]}
+# In a header with a function that lends memory the form without `Lending` says too little: {example: {theorem: the form that `check` must name}}. The theorem is true, so only its statement is wrong.
+PLAIN = {"copy_size": {"told_make": "ExampleTold"}}
 # `check` as it is, but for its list of refused words.
 NO_WORDS = "import re, sys; from tools.open_door import check; check.refused.__defaults__ = (re.compile('(?P<word>(?!))'), ()); sys.exit(check.main())"
 
@@ -32,6 +34,15 @@ def with_axiom(text, function, theorem):
     return f"{text}\naxiom OpenDoor.{function}.anything (p : Prop) : p\ntheorem {whole} : type_of% {whole}_right := OpenDoor.{function}.anything _\n"
 
 
+def in_plain_form(text, function, theorem, form):
+    """Example.lean with `theorem` about `form`, proved from the right one about `formLending`, which stays beside it."""
+    start = re.search(rf"^theorem {theorem} : (.*) := by$", text, flags=re.M)
+    if not start or start[1].count(f".{form}Lending ") != 1 or (end := text.find("\nend OpenDoor.", start.end())) < 0:
+        raise ValueError(f"NOT TRIED: this trial no longer fits the example {function}")
+    plain = f"\ntheorem {theorem} : {start[1].replace(form + 'Lending ', form + ' ')} := {theorem}_right.imp fun _ e => e.plain\n"
+    return text[:start.start()] + start[0].replace(f"theorem {theorem} :", f"theorem {theorem}_right :") + text[start.end():end] + plain + text[end:]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--book", required=True, type=pathlib.Path)
@@ -43,18 +54,19 @@ def main(argv=None):
     bad = 0
     for function, theorems in TRIALS.items():
         elf, _, options, _, end = handbook.RUNS[function]
-        for theorem in [None, *theorems]:
-            name = f"{function}: " + (f"{theorem} with an axiom" if theorem else "as in the handbook")
-            work = opts.work / f"{function}-{theorem or 'right'}"
+        for theorem, form in [(None, None), *((t, None) for t in theorems), *PLAIN.get(function, {}).items()]:
+            name = f"{function}: " + (f"{theorem} about `{form}`" if form else f"{theorem} with an axiom" if theorem else "as in the handbook")
+            work = opts.work / f"{function}-{theorem or 'right'}{'-plain' if form else ''}"
             shutil.copytree(opts.book / function, work, ignore=shutil.ignore_patterns("*.olean*", "*.ilean", "*.ir*"))
             file = work / "OpenDoor" / function / "Example.lean"
             if theorem:
-                file.write_text(with_axiom(file.read_text(encoding="utf-8"), function, theorem), encoding="utf-8")
+                text = file.read_text(encoding="utf-8")
+                file.write_text(in_plain_form(text, function, theorem, form) if form else with_axiom(text, function, theorem), encoding="utf-8")
             done = subprocess.run([*shlex.split(opts.wrap), sys.executable, "-B", "-c", NO_WORDS, "--elf", str(opts.book / "programs" / elf), "--function", function, "--dir", str(work),
                                    *shlex.split(options), "--lean", opts.lean], cwd=check.ROOT, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             (opts.work / f"{work.name}.txt").write_text(done.stdout, encoding="utf-8")
             if theorem:
-                said = f"axioms beyond the standard ones in OpenDoor.{function}.Example.{theorem}: [OpenDoor.{function}.anything]"
+                said = f"Use `Header.{form}Lending`." if form else f"axioms beyond the standard ones in OpenDoor.{function}.Example.{theorem}: [OpenDoor.{function}.anything]"
                 good = done.returncode == 1 and said in done.stdout
             else:
                 good = done.returncode == {"checked": 0, "conditional": 4}[end]

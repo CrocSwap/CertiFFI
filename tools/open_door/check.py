@@ -1531,7 +1531,7 @@ def main():
     parser.add_argument("--library", action="append", default=[], metavar="NAME",
                         help="memcpy, memset or memcmp of the C library, whose contract the statement assumes; NAME=memcpy for another name")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
-                        help="a function that the code jumps into or calls, and at whose first instruction the statement may end (`exits` in the header), in the order of the statement; only with --joint")
+                        help="a function that the code jumps into or calls, and at whose first instruction the statement may end (`exits` in the header), in the order of the statement; NAME, or 'NAME at 0xADDRESS' if the file has no name for it; only with --joint")
     parser.add_argument("--constant", action="append", default=[], metavar="NAME",
                         help="a table or text of the program file that the statement names, in its order; NAME=ADDRESS:BYTES without a symbol")
     parser.add_argument("--outer", action="append", default=[], metavar="NAME",

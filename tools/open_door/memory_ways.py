@@ -252,6 +252,22 @@ def prepare_writer(writer, program, sites=()):
                       f"outArray {t.name} has fixed length {t.length[0]}; element-by-element filling without a loop supports at most 16 elements")
 
 
+def with_bounds(proof):
+    """Write the bound of each register in the steps for arithmetic. Without it Lean searches all facts of the way for a proof that 5 < 31:
+    about one second for each register, six times for each instruction in a way of a hundred instructions. And let simp itself see that two
+    register numbers differ: a proof of its own for each pair costs more the longer the way is."""
+    out, inside = [], False
+    for line in proof:
+        start = line.lstrip()
+        inside = start.startswith("have stepEq :=") or inside and not start.startswith("have h := stepEq")
+        if inside:
+            line = re.sub(r"\b(baseRegs|r)\[(\d+)\](?!')", r"(\1[\2]'(by decide))", line)
+        elif re.match(r"have arg\d+_\d+ : ", start):
+            line = re.sub(r"simp \(disch := decide \+kernel\) only \[(write\d[^]]*)\]$", r"simp only [\1, ne_eq, Nat.reduceEqDiff, not_false_eq_true]", line)
+        out.append(line)
+    return out
+
+
 class Way:
     """The memory along one way. It takes the place of the struct loads in scalar.reduce."""
     same_file = True
@@ -1442,7 +1458,8 @@ class Way:
     def low(self, text, bits):
         """The low bits of a register, and a proof of `text.extractLsb' 0 bits = …`."""
         if m := re.fullmatch(r"(\d+)#64", text):
-            return f"{int(m[1]) % (1 << bits)}#{bits}", "by decide"
+            value = f"{int(m[1]) % (1 << bits)}#{bits}"
+            return value, f"show BitVec.extractLsb' 0 {bits} {text} = {value} by decide"   # `Eq.trans` alone does not tell Lean the value
         if bits == 32 and text in self.long:
             short, used = self.narrow(self.long[text])
             more = f"(narrow32 _).trans (by simp only [{', '.join([*used, 'narrow32'])}] <;> rfl)" if short != self.long[text] else "narrow32 _"
@@ -2707,7 +2724,9 @@ def From{cut} {bp}(plan : AccessPlan) (E : Env) (s : State) (m0 : Mem) (r : {sel
                     f"  exact ({proof}).trans ({chosen})"]
 
         entry = Entry({r: self.text(cut, r) for r in regs}, {r: f"h{r}" for r in regs} | ({31: "sp"} if self.framed else {}), "t", "t.g", None, True)
-        return reduce(self.program, index, words, entry, way, decisions=decision, plain=way.plain, bti=True), way, entry
+        done = reduce(self.program, index, words, entry, way, decisions=decision, plain=way.plain, bti=True)
+        done.proof[:] = with_bounds(done.proof)
+        return done, way, entry
 
     def matrix_read(self, way, full):
         """Specialize a straight-line word lookup to the entry registers and the natural index."""

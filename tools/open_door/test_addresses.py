@@ -102,7 +102,7 @@ class AddressTests(unittest.TestCase):
         self.commands("bump", "--variable", f"mine={self.limit-4:#x}:4", refusal="loader")
         segments = subprocess.check_output(["readelf", "-lW", self.plain], text=True)
         relro = next(int(line.split()[2],16) for line in segments.splitlines() if line.strip().startswith("GNU_RELRO"))
-        self.commands("bump", "--variable", f"mine={relro:#x}:4", refusal="RELRO")
+        self.commands("bump", "--variable", f"mine={relro:#x}:4", refusal="one .data")
 
 
 if __name__ == "__main__":

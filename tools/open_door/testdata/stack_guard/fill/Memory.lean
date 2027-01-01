@@ -217,17 +217,17 @@ theorem way1 (c : Ctx (base := base) plan E s m0) {r : Mem} {m : Mem} {x1 : BitV
   have write0 : (path1.after2 (image base) t).g = t.g.setIfInBounds 3 v2 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = BitVec.setWidth 64 ((BitVec.setWidth 32 baseRegs[2]) <<< (3 : Nat)) from (congrArg (BitVec.setWidth 64) (Scalar.shiftAlias (IsaWitness.Release.Export.KitL1.operandG 32 2 baseRegs) (IsaWitness.Release.Export.KitL1.operandG 32 3 baseRegs) ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 29 28 true (by decide) rfl (by apply BitVec.eq_of_toNat_eq; decide +kernel)) :))
+        (show _ = BitVec.setWidth 64 ((BitVec.setWidth 32 (baseRegs[2]'(by decide))) <<< (3 : Nat)) from (congrArg (BitVec.setWidth 64) (Scalar.shiftAlias (IsaWitness.Release.Export.KitL1.operandG 32 2 baseRegs) (IsaWitness.Release.Export.KitL1.operandG 32 3 baseRegs) ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 29 28 true (by decide) rfl (by apply BitVec.eq_of_toNat_eq; decide +kernel)) :))
       have h := stepEq t.g
       rw [arg0_2] at h
       exact congrArg (fun z => t.g.setIfInBounds 3 z) h
   let v3 : BitVec 64 := x1 >>> (BitVec.toNat v2 % 64)
-  have arg1_1 : (path1.after2 (image base) t).g[1]'(by decide) = x1 := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, h1]
-  have arg1_3 : (path1.after2 (image base) t).g[3]'(by decide) = v2 := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg1_1 : (path1.after2 (image base) t).g[1]'(by decide) = x1 := by simp only [write0, Vector.getElem_setIfInBounds_ne, h1, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg1_3 : (path1.after2 (image base) t).g[3]'(by decide) = v2 := by simp only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have write1 : (path1.after3 (image base) t).g = (path1.after2 (image base) t).g.setIfInBounds 3 v3 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[1] >>> (BitVec.toNat baseRegs[3] % 64) from (Scalar.variableStep baseRegs .ShiftType_LSR (VariableShift.Lsrv.operands ⟨1,3,1,3⟩)).trans (Scalar.lsrValue (IsaWitness.Release.Export.KitL1.rd64G 1 baseRegs) ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs).toNat % 64)))
+        (show _ = (baseRegs[1]'(by decide)) >>> (BitVec.toNat (baseRegs[3]'(by decide)) % 64) from (Scalar.variableStep baseRegs .ShiftType_LSR (VariableShift.Lsrv.operands ⟨1,3,1,3⟩)).trans (Scalar.lsrValue (IsaWitness.Release.Export.KitL1.rd64G 1 baseRegs) ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs).toNat % 64)))
       have h := stepEq (path1.after2 (image base) t).g
       rw [arg1_1] at h
       rw [arg1_3] at h
@@ -246,21 +246,21 @@ theorem way1 (c : Ctx (base := base) plan E s m0) {r : Mem} {m : Mem} {x1 : BitV
   have now4 : FillHere s m0 m (ys_b ++ [(BitVec.setWidth 8 v3)]) (path1.after4 (image base) t).V := acc4.2.2
   have write2 : (path1.after4 (image base) t).g = (path1.after3 (image base) t).g := by rw [path1.after4]
   let v5 : BitVec 64 := x2 + 1#64
-  have arg3_2 : (path1.after4 (image base) t).g[2]'(by decide) = x2 := by simp (disch := decide +kernel) only [write2, write1, write0, Vector.getElem_setIfInBounds_ne, h2]
+  have arg3_2 : (path1.after4 (image base) t).g[2]'(by decide) = x2 := by simp only [write2, write1, write0, Vector.getElem_setIfInBounds_ne, h2, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have write3 : (path1.after5 (image base) t).g = (path1.after4 (image base) t).g.setIfInBounds 2 v5 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[2] + 1#64 from Transfer.addImm baseRegs (site (image base) 5) (path1.after4 (image base) t).sp 2 2 1 (by decide))
+        (show _ = (baseRegs[2]'(by decide)) + 1#64 from Transfer.addImm baseRegs (site (image base) 5) (path1.after4 (image base) t).sp 2 2 1 (by decide))
       have h := stepEq (path1.after4 (image base) t).g
       rw [arg3_2] at h
       exact congrArg (fun z => (path1.after4 (image base) t).g.setIfInBounds 2 z) h
   let f6 : BitVec 4 := FlagValue.arithmetic true v5 8#64
-  have arg4_2 : (path1.after5 (image base) t).g[2]'(by decide) = v5 := by simp (disch := decide +kernel) only [write3, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg4_2 : (path1.after5 (image base) t).g[2]'(by decide) = v5 := by simp only [write3, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have flags6 : ((path1.after6 (image base) t).fl.getD 0#4) = f6 := by
     change _ = FlagValue.arithmetic true v5 8#64
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = FlagValue.arithmetic true baseRegs[2] 8#64 from (show (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1,31,2,8,0⟩ (snapRegs (site (image base) 6) baseRegs (path1.after5 (image base) t).sp 0#4)).2 = FlagValue.arithmetic true baseRegs[2] 8#64 by rfl))
+        (show _ = FlagValue.arithmetic true (baseRegs[2]'(by decide)) 8#64 from (show (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1,31,2,8,0⟩ (snapRegs (site (image base) 6) baseRegs (path1.after5 (image base) t).sp 0#4)).2 = FlagValue.arithmetic true (baseRegs[2]'(by decide)) 8#64 by rfl))
       have h := stepEq (path1.after5 (image base) t).g
       rw [arg4_2] at h
       exact h
@@ -302,17 +302,17 @@ theorem way2 (c : Ctx (base := base) plan E s m0) {r : Mem} {m : Mem} {x1 : BitV
   have write0 : (path2.after2 (image base) t).g = t.g.setIfInBounds 3 v2 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = BitVec.setWidth 64 ((BitVec.setWidth 32 baseRegs[2]) <<< (3 : Nat)) from (congrArg (BitVec.setWidth 64) (Scalar.shiftAlias (IsaWitness.Release.Export.KitL1.operandG 32 2 baseRegs) (IsaWitness.Release.Export.KitL1.operandG 32 3 baseRegs) ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 29 28 true (by decide) rfl (by apply BitVec.eq_of_toNat_eq; decide +kernel)) :))
+        (show _ = BitVec.setWidth 64 ((BitVec.setWidth 32 (baseRegs[2]'(by decide))) <<< (3 : Nat)) from (congrArg (BitVec.setWidth 64) (Scalar.shiftAlias (IsaWitness.Release.Export.KitL1.operandG 32 2 baseRegs) (IsaWitness.Release.Export.KitL1.operandG 32 3 baseRegs) ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).1 ((Bitfield.masks (⟨0,0,29,28,2,3⟩ : MaskImmediate.Fields)).get (by decide +kernel)).2 29 28 true (by decide) rfl (by apply BitVec.eq_of_toNat_eq; decide +kernel)) :))
       have h := stepEq t.g
       rw [arg0_2] at h
       exact congrArg (fun z => t.g.setIfInBounds 3 z) h
   let v3 : BitVec 64 := x1 >>> (BitVec.toNat v2 % 64)
-  have arg1_1 : (path2.after2 (image base) t).g[1]'(by decide) = x1 := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, h1]
-  have arg1_3 : (path2.after2 (image base) t).g[3]'(by decide) = v2 := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg1_1 : (path2.after2 (image base) t).g[1]'(by decide) = x1 := by simp only [write0, Vector.getElem_setIfInBounds_ne, h1, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg1_3 : (path2.after2 (image base) t).g[3]'(by decide) = v2 := by simp only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have write1 : (path2.after3 (image base) t).g = (path2.after2 (image base) t).g.setIfInBounds 3 v3 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[1] >>> (BitVec.toNat baseRegs[3] % 64) from (Scalar.variableStep baseRegs .ShiftType_LSR (VariableShift.Lsrv.operands ⟨1,3,1,3⟩)).trans (Scalar.lsrValue (IsaWitness.Release.Export.KitL1.rd64G 1 baseRegs) ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs).toNat % 64)))
+        (show _ = (baseRegs[1]'(by decide)) >>> (BitVec.toNat (baseRegs[3]'(by decide)) % 64) from (Scalar.variableStep baseRegs .ShiftType_LSR (VariableShift.Lsrv.operands ⟨1,3,1,3⟩)).trans (Scalar.lsrValue (IsaWitness.Release.Export.KitL1.rd64G 1 baseRegs) ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs).toNat % 64)))
       have h := stepEq (path2.after2 (image base) t).g
       rw [arg1_1] at h
       rw [arg1_3] at h
@@ -331,21 +331,21 @@ theorem way2 (c : Ctx (base := base) plan E s m0) {r : Mem} {m : Mem} {x1 : BitV
   have now4 : FillHere s m0 m (ys_b ++ [(BitVec.setWidth 8 v3)]) (path2.after4 (image base) t).V := acc4.2.2
   have write2 : (path2.after4 (image base) t).g = (path2.after3 (image base) t).g := by rw [path2.after4]
   let v5 : BitVec 64 := x2 + 1#64
-  have arg3_2 : (path2.after4 (image base) t).g[2]'(by decide) = x2 := by simp (disch := decide +kernel) only [write2, write1, write0, Vector.getElem_setIfInBounds_ne, h2]
+  have arg3_2 : (path2.after4 (image base) t).g[2]'(by decide) = x2 := by simp only [write2, write1, write0, Vector.getElem_setIfInBounds_ne, h2, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have write3 : (path2.after5 (image base) t).g = (path2.after4 (image base) t).g.setIfInBounds 2 v5 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[2] + 1#64 from Transfer.addImm baseRegs (site (image base) 5) (path2.after4 (image base) t).sp 2 2 1 (by decide))
+        (show _ = (baseRegs[2]'(by decide)) + 1#64 from Transfer.addImm baseRegs (site (image base) 5) (path2.after4 (image base) t).sp 2 2 1 (by decide))
       have h := stepEq (path2.after4 (image base) t).g
       rw [arg3_2] at h
       exact congrArg (fun z => (path2.after4 (image base) t).g.setIfInBounds 2 z) h
   let f6 : BitVec 4 := FlagValue.arithmetic true v5 8#64
-  have arg4_2 : (path2.after5 (image base) t).g[2]'(by decide) = v5 := by simp (disch := decide +kernel) only [write3, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg4_2 : (path2.after5 (image base) t).g[2]'(by decide) = v5 := by simp only [write3, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have flags6 : ((path2.after6 (image base) t).fl.getD 0#4) = f6 := by
     change _ = FlagValue.arithmetic true v5 8#64
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = FlagValue.arithmetic true baseRegs[2] 8#64 from (show (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1,31,2,8,0⟩ (snapRegs (site (image base) 6) baseRegs (path2.after5 (image base) t).sp 0#4)).2 = FlagValue.arithmetic true baseRegs[2] 8#64 by rfl))
+        (show _ = FlagValue.arithmetic true (baseRegs[2]'(by decide)) 8#64 from (show (IsaWitness.Release.Export.KitL1.addSubImmU true ⟨1,31,2,8,0⟩ (snapRegs (site (image base) 6) baseRegs (path2.after5 (image base) t).sp 0#4)).2 = FlagValue.arithmetic true (baseRegs[2]'(by decide)) 8#64 by rfl))
       have h := stepEq (path2.after5 (image base) t).g
       rw [arg4_2] at h
       exact h

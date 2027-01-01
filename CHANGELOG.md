@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **`check --joint` takes a helper that shows your function memory which was there before,** such as `find(table, key)`,
+  which answers the address of an item. Write `lends` in its entry and name it in `listed`. Your function may read what
+  was lent, but not write there. Assumed, and printed under `MEMORY THAT find LENDS`: that the memory was there before
+  your function was called, and that no later call changes or frees it.
+- **`check --joint` takes `reallocarray`,** with `--library reallocarray`. All that holds for `realloc` holds for it; the
+  new size is the product of its second and third argument, and a product that doesn't fit into 64 bits leaves only NULL
+  as the answer.
+- **`check --joint` takes a list of calls (`listed`) beside a helper that deals with blocks of memory (`.dealing`).** The
+  list may name other functions, such as one that prints a warning, but not the helper itself. `check` says what that
+  leaves open: when the helper was called, what it answered, and so also whether the function makes use of a success.
+- **`check --joint` takes variables and exits that have no name in the file.** For a function that ends the program
+  write `--exit 'NAME at 0xADDRESS'` with a name of your own. A variable given by address may now hold addresses that
+  the loader writes before the program starts. Name, address and size are then the word of a person, and `check` prints
+  that.
+- **`listing`, `paths` and `check --joint` take a function without a name in one more kind of file:** a program with
+  fixed addresses that uses shared libraries. Give its first address and the address just past its end, as before.
+- **`memory` writes proofs that Lean reads much faster when a way through the function is long.** They now say at each
+  register what Lean had to find out again at every instruction. Claims, models and the statements of the ways are the
+  same. You need not write an older proof again for this.
+- **Changed: some older proofs need a small change.**
+  - An `Assumption` has a new last field, `lends`. Who wrote one as a bare list `⟨...⟩` adds `[]` at its end. With field
+    names, as in the handbook, nothing changes.
+  - In a proof about all programs, not about one: `Known` has a new case for `reallocarray`. The bytes that the steps
+    may touch are now called `Header.scopeAll`, and what is assumed of a called function is now `Assumption.HoldsLent`;
+    `scopeAll_own` and `HoldsLent.holds` lead back to the old forms. The version before had already added the cases
+    `Place.start` and `Root.file`, and this changelog didn't say so.
+  - Other proofs about one program should need no change: we tried the examples of the handbook as they were, not the
+    work of other people.
+- **Repaired: `memory` wrote a step that Lean refused** if the code stores a fixed number of 32, 16 or 8 bits on its own
+  stack. No accepted proof was wrong.
+- **Repaired: Lean could refuse a statement that `check` offers you to copy.** If a theorem such as
+  `Example.gives_malloc` is missing, `check` prints its statement. It began with `∃ c, ...`, without the type of `c`. Now
+  the type stands there, too, as in `∃ (c : Unit), ...`. What `check` accepts is the same as before.
 - **Repaired: `check` could leave out a part of the statement that it prints,** and it gave its verdict all the same.
   In place of a part that was nested very deeply, or that came very late in a very long definition, it printed `⋯`, as
   for a proof. Where Lean couldn't print a part, it printed `failed to pretty print`. Some types, and some arguments in

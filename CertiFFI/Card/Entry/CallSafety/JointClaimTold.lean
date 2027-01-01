@@ -40,6 +40,13 @@ def Says.CanDeal (E : Env) (base : BitVec 64) (own : Own) (h : History) (v : Sta
 def Header.ExampleTold (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
   H.InOneCall allowed stack handed load fun base E s own a x how h v => ∃ may align,
     H.ComesTo models base E s own k a x how h v ∧ H.Answered models base E s own h ∧ a.outside = .system (.told may align) ∧ a.says.CanDeal E base own h v align x
+/-- `ExampleTold` for a header in which a function lends memory: `check` asks for this form there, and refuses the other one. -/
+def Header.ExampleToldLending (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
+  H.InOneCallLending allowed stack handed load id fun base E s own a x how h v => ∃ may align,
+    H.ComesTo models base E s own k a x how h v ∧ H.Answered models base E s own h ∧ a.outside = .system (.told may align) ∧ a.says.CanDeal E base own h v align x
+/-- `both_told` and its conclusions hold for it through this. -/
+theorem Header.ExampleToldLending.plain {H : Header} {k : Nat} {models : Models H.assumed} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : H.Seen → H.Held → List (BitVec 64 × Nat)} {load : Load}
+    (ex : H.ExampleToldLending k models allowed stack handed load) : H.ExampleTold k models allowed stack handed load := Header.InOneCallLending.plain ex
 
 /-- One call, one memory of the library, both answers; for a function that may not come back only the one with a block, for without memory it need not answer. Proved: `both_told` in JointClaimBothTold.lean. -/
 def BothTold : Prop := ∀ (H : Header) (load : Load) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)),

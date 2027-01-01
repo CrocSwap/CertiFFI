@@ -1358,6 +1358,24 @@ class OwnValueTests(unittest.TestCase):
         self.assertIn("(next : From4 plan E s m0 r m (0#32) (BitVec.setWidth 32 x1))", heads(text2)["way0"])
         self.assertIn("(WriteGen.two_w rfl ", text2)
 
+    def test_32bit_store_of_a_fixed_number(self):
+        # mov w1, #24; str w1, [sp, #4]; bl zero_count; ldr w0, [sp, #4]
+        text = self.text([*self.SUB[:3], 0x52800301, 0xB90007E1, self.SUB[4], 0xB94007E0, *self.SUB[6:]])
+        self.assertIn("(next : From5 plan E s m0 r m (24#32))", heads(text)["way0"])
+        # Lean must see which numbers are compared: a bare `by decide` in this place left them open.
+        self.assertIn(".trans (show BitVec.extractLsb' 0 32 24#64 = 24#32 by decide))", text)
+
+    def test_registers_are_read_with_their_bound(self):
+        # add x0, x0, x2 behind two loads: without the bound Lean looks for it again at each reading, which cost more than all the rest.
+        text = self.text([*self.SUB[:3], 0xF90007E1, 0xB90007E1, self.SUB[4], 0xF94007E0, 0xB94007E2, 0x8B020000, *self.SUB[6:]])
+        self.assertIn("baseRegs[0]'(by decide)", text)
+        self.assertNotRegex(text, r"baseRegs\[\d+\](?!')")
+        lookups = [line for line in text.splitlines() if re.match(r" *have arg\d+_\d+ :", line) and "write" in line]
+        self.assertTrue(lookups)
+        for line in lookups:
+            self.assertIn("by simp only [write", line)
+            self.assertIn("ne_eq, Nat.reduceEqDiff, not_false_eq_true", line)
+
     def test_32bit_store_of_callee_saved_is_always_own(self):
         # Clean x19 stored as w19 is kept as an own value, not a caller save.
         text = self.text([*self.SUB[:3], 0xB90007F3, self.SUB[4], 0xB94007E0, *self.SUB[6:]])

@@ -779,7 +779,7 @@ class CheckTests(unittest.TestCase):
                  or "theorem result : CertifiedWith " in p.with_name("Proof.lean").read_text(encoding="utf-8")
                  or "theorem result : CertifiedJoint " in p.read_text(encoding="utf-8")
                  or "theorem result : ShapeCertified " in p.read_text(encoding="utf-8")]
-        self.assertEqual(len(found), 55)
+        self.assertEqual(len(found), 59)
         self.assertEqual(sorted(found), sorted(p.parent.name for p in (check.ROOT / "docs/by-hand/examples").glob("*/Proof.lean")))
 
     def test_the_names_of_the_claims_exist(self):

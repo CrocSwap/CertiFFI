@@ -262,6 +262,9 @@ def cases():
         "others_before": several("among_others", [pointer, strlen, own_third, put_fourth], [ANY, "()", f"{PUT}Model", f"{PUT}Model"], (f"reviewed [{at('fputc', 3)}]", "pointers [")),
         "others_before_exchanged": several("among_others", [pointer, strlen, put_third, own_fourth], [ANY, "()", f"{PUT}Model", f"{PUT}Model"], (f"reviewed [{at('fputc', 2)}]", "pointers [")),
         "others_between": several("among_others", [own_third, pointer, strlen, put_fourth], [f"{PUT}Model", ANY, "()", f"{PUT}Model"], (f"reviewed [{at('fputc', 3)}]", "pointers [")),
+        # What the author says it lends, nobody has reviewed: then the whole entry counts as the author's. Without `lends` it is reviewed.
+        "listed_alone": several("fputc*1", [put], [f"{PUT}Model"], ("reviewed [fputc]", "not listed []"), more={"listed": "[0]"}),
+        "lends": several("fputc*1", [{"says": f".described {put}", "lends": "[{ at_ := .result, size := 24, align := 8 }]"}], [f"{PUT}Model"], ("!reviewed [", "fputc at position 0 lends ["), more={"listed": "[0]"}),
         # Refused.
         "common_place": several("fputc*2", [put, {"says": f".described {put}", "calls": f"[{PLACE:#x}, {PLACE + 4:#x}]"}], [f"{PUT}Model"] * 2, f"has two entries for fputc, and the call at {PLACE:#x} is named twice"),
         "place_twice_in_one": several("fputc*2", [put, {"says": f".described {put}", "calls": f"[{PLACE + 4:#x}, {PLACE + 4:#x}]"}], [f"{PUT}Model"] * 2, f"the call at {PLACE + 4:#x} is named twice"),

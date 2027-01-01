@@ -78,6 +78,7 @@ TRIALS = {
     "said_type": ("(x : Nat) : List Nat := [x + 1]", "fun x => [x + 1]", 0),
     "pasted_var": ("(g : Hides) (m : Nat) : Prop := @g 7 m", "fun g m => @g 7 m", 0),      # The text that `check` offers to an author must compile.
     "pasted_plain": ("(g : {n : Nat} → Nat → Prop) (m : Nat) : Prop := @g 7 m", "fun g m => @g 7 m", 0),
+    "pasted_exists": ("(g : Nat → Prop) : Prop := ∃ _ : Unit, g 7", re.compile(r"^fun g => ∃ \(\w+ : Unit\), g 7$"), 0),
     "open_result": ("(R : Kept) : Prop := ∃ y, R.val y", re.compile(r"^fun R => ∃ \(?y.*, .*R.* y$"), 0),
     # Two variables must not get one name: the body uses the second.
     "names_fun": ("(n : Nat) : Prop := (fun (_ _ : Nat) => ‹Nat› = 3) = fun _ _ => n = 3", re.compile(r"\(fun \((\w+) : Nat\) \((?!\1 )(\w+) : Nat\) => \2 = 3\)"), 0),

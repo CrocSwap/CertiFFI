@@ -66,10 +66,31 @@ def Header.InOneCall (H : Header) (allowed : H.Seen → H.Held → Prop) (stack 
   ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
     H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧ ∃ a x how h v, shown base E s own a x how h v
 
+/-- FOR A HEADER IN WHICH A FUNCTION LENDS MEMORY (`lends`): all that was lent in the calls `h` of the example is as the claim assumes it (`LentWell`), each at the return of its own call. Otherwise the call that the example shows could be one that only a false answer before it leads to. -/
+def Header.LentBefore (H : Header) (own : Own) (writes : History → BitVec 64 → Prop) (h : History) : Prop :=
+  ∀ c k, (c :: k) <:+ h → ∀ a, H.assumed[c.number]? = some a → ∀ b ∈ a.lent c.back, LentWell own (c :: k) (writes (c :: k)) c.back b
+/-- `InOneCall`, and what was lent before is as the claim assumes it. `which`: the library's memory that `shown` speaks of, made out of `own`; what was lent is asked for THAT one. `own` alone could be chosen empty after the first call where nothing in `shown` ties it. -/
+def Header.InOneCallLending (H : Header) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load) (which : Own → Own)
+    (shown : BitVec 64 → Env → State → Own → (a : Assumption) → a.says.Model → How → History → State → Prop) : Prop :=
+  ∃ (base : BitVec 64) (plan : AccessPlan) (E : Env) (s : State) (own : Own) (hid : Hidden H.guard) (m : H.Held),
+    H.Ready allowed stack (H.handed (handed (H.seen s) m)) base plan E s own hid m load ∧
+      ∃ a x how h v, shown base E s own a x how h v ∧ H.LentBefore (which own) (H.writes (which own) (H.allAreas base s hid (stack (H.seen s) m) m ++ H.errnoArea own) (H.handed (handed (H.seen s) m))) h
+/-- So everything that follows from `InOneCall` follows here, too. -/
+theorem Header.InOneCallLending.plain {H : Header} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : H.Seen → H.Held → List (BitVec 64 × Nat)} {load : Load} {which : Own → Own}
+    {shown : BitVec 64 → Env → State → Own → (a : Assumption) → a.says.Model → How → History → State → Prop} (ex : H.InOneCallLending allowed stack handed load which shown) : H.InOneCall allowed stack handed load shown :=
+  let ⟨base, plan, E, s, own, hid, m, ready, a, x, how, h, v, is, _⟩ := ex; ⟨base, plan, E, s, own, hid, m, ready, a, x, how, h, v, is⟩
+
 /-- See the head of this file. `Own.calm`: before the call the library's memory is that of the start. -/
 def Header.ExampleGives (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
   H.InOneCall allowed stack handed load fun base E s own a x how h v => ∃ z al p,
     H.ComesTo models base E s (own.calm own.comes) k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧ Fitting E (own.bytes []) own.errno v p (z.of v) al
+/-- `ExampleGives` for a header in which a function lends memory: `check` asks for this form there, and refuses the other one. -/
+def Header.ExampleGivesLending (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
+  H.InOneCallLending allowed stack handed load (fun own => own.calm own.comes) fun base E s own a x how h v => ∃ z al p,
+    H.ComesTo models base E s (own.calm own.comes) k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧ Fitting E (own.bytes []) own.errno v p (z.of v) al
+/-- `new_answer` and `both_answers` hold for it through this. -/
+theorem Header.ExampleGivesLending.plain {H : Header} {k : Nat} {models : Models H.assumed} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : H.Seen → H.Held → List (BitVec 64 × Nat)} {load : Load}
+    (ex : H.ExampleGivesLending k models allowed stack handed load) : H.ExampleGives k models allowed stack handed load := Header.InOneCallLending.plain ex
 
 /-! ## From one memory of the library to another with the same start -/
 theorem Passed.other {H : Header} {base : BitVec 64} {E : Env} {s u : State} {own : Own} (own' : Own) {h : History}
@@ -156,6 +177,14 @@ def Header.ExampleGivesBeside (H : Header) (k : Nat) (models : Models H.assumed)
   H.InOneCall allowed stack handed load fun base E s own a x how h v => ∃ z al p,
     H.ComesTo models base E s (own.calm own.comes) k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧ Fitting E (own.bytes []) own.errno v p (z.of v) al ∧
       ∀ q, Claim.bytes p (max 1 (z.of v)) q → ¬ H.Slot base q
+/-- `ExampleGivesBeside` for a header in which a function lends memory: `check` asks for this form there, and refuses the other one. -/
+def Header.ExampleGivesBesideLending (H : Header) (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat)) (load : Load := .anywhere) : Prop :=
+  H.InOneCallLending allowed stack handed load (fun own => own.calm own.comes) fun base E s own a x how h v => ∃ z al p,
+    H.ComesTo models base E s (own.calm own.comes) k a x how h v ∧ H.AsDescribed models base E own h ∧ a.outside = .system (.gives z al) ∧ Fitting E (own.bytes []) own.errno v p (z.of v) al ∧
+      ∀ q, Claim.bytes p (max 1 (z.of v)) q → ¬ H.Slot base q
+/-- `new_answer_beside` and `both_answers_beside` hold for it through this. -/
+theorem Header.ExampleGivesBesideLending.plain {H : Header} {k : Nat} {models : Models H.assumed} {allowed : H.Seen → H.Held → Prop} {stack : H.Seen → H.Held → Nat} {handed : H.Seen → H.Held → List (BitVec 64 × Nat)} {load : Load}
+    (ex : H.ExampleGivesBesideLending k models allowed stack handed load) : H.ExampleGivesBeside k models allowed stack handed load := Header.InOneCallLending.plain ex
 
 /-- For every header, also one with `slots`: these places stay the library's in every history. An allocator with the word "or it does not come back" never answers NULL, so there only the new block is said to be possible. -/
 theorem new_answer_beside (H : Header) {load : Load} (k : Nat) (models : Models H.assumed) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat) (handed : H.Seen → H.Held → List (BitVec 64 × Nat))

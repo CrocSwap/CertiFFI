@@ -454,6 +454,75 @@ theorem HeapRest.calloc {k distance : Nat} {f : Far} {c : Library.Contract} {tar
           exact allZ i (by simp [Size.of, av0, av1]; exact hi)
       exact onNew v t record w m av0 av1 (by rw [regs]; rfl) fresh zeros after' stays'
 
+/-- `realloc` and `reallocarray`, `z` says how many bytes, `n` is that number at this call. The two splits are those of `HeapRest.realloc`. -/
+theorem HeapRest.moves {z : Size} {n : Nat} {k distance : Nat} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+    {p : BitVec 64}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Library.Site plan E targets s pc target room out)
+    (hit : fars[k]? = some f) (entry : f.entry = .at_ distance) (aim : f.target = target)
+    (same : f.own = own) (kind : f.outside = .system (.moves 0 z)) (place : pc ∈ f.places .call)
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (d : own.Tidy h) (within : own.Within h)
+    (is : ∀ v, Says.IsWith c ⟨fun _ _ _ => True, fun _ => own.bytes h, fun _ _ => True⟩ own h (.system (.moves 0 z)) v)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .call pc target h v →
+      Owed E s (.at_ distance) .call target room v → c.Owes room E v →
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
+      Behaves f.outside false .call c E room v own h ∧
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
+    (arg0 : out.g[0] = p) (amount : ∀ v, PathCall.Entry E target pc origin out v → z.of v = n)
+    (nz : n ≠ 0) (due : p = 0#64 ∨ own.Ours h p)
+    (onNull : ∀ v t record w, PathCall.Entry E target pc origin out v → arg 64 v 0 = p →
+      w.g[0] = 0#64 → arg 64 t 0 = 0#64 → own.Same h (⟨k, v, t, record⟩ :: h) →
+      StaysFor (own.Block h p) v t →
+      StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
+      (∀ q, own.Block h p q → (memory v q).isSome = true → memory t q = memory v q) →
+      AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w)
+    (onNew : ∀ v t record w m, PathCall.Entry E target pc origin out v → arg 64 v 0 = p → w.g[0] = arg 64 t 0 →
+      own.New (⟨k, v, t, record⟩ :: h) (fun q => own.bytes h q ∨ own.Block h p q)
+        (fun r j => own.given h r j ∧ r ≠ p) t (arg 64 t 0) n m →
+      (∀ j, own.given h p j → ∀ i < min j n, (memory v (p + BitVec.ofNat 64 i)).isSome = true →
+        w.V (arg 64 t 0 + BitVec.ofNat 64 i) = memory v (p + BitVec.ofNat 64 i)) →
+      AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out := by
+  have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
+    (ent.regs.regs 0 (by decide) (by decide)).trans arg0
+  refine HeapRest.callStays good det site hit entry aim same place clear d within assume ?_ ?_
+  · intro v ent
+    have av0 : arg 64 v 0 = p := a0 ent
+    have owesB : own.OwesBlock h v (.system (.moves 0 z)) := by
+      refine ⟨?_, ?_⟩
+      · rwa [amount v ent]
+      · rwa [av0]
+    refine ⟨(is v).owes room E trivial owesB, by rw [kind]; exact owesB, ?_⟩
+    intro q ch
+    rw [kind]
+    rcases (is v).changes q ch with lib | taken
+    · exact .inl lib
+    · exact .inr (.inl taken)
+  · intro v t record w ent _ go regs mem after stays
+    have av0 : arg 64 v 0 = p := a0 ent
+    rw [kind] at go stays
+    have takenIff : ∀ q, own.Taken h v (.system (.moves 0 z)) q ↔ p ≠ 0#64 ∧ own.Block h p q := by
+      intro q; change arg 64 v 0 ≠ 0#64 ∧ own.Block h (arg 64 v 0) q ↔ _; rw [av0]
+    have after' : AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w :=
+      after.weaken fun q ch => by
+        rcases (is v).changes q ch with lib | taken
+        · exact .inl lib
+        · exact .inr ((takenIff q).mp taken)
+    have stays' : StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t :=
+      stays.weaken fun q hq => hq.imp_left fun ⟨h1, h2⟩ => ⟨h1, fun ht => h2 ((takenIff q).mp ht)⟩
+    rcases go with ⟨zero, sameH, stayOld, copyOld⟩ | ⟨⟨m, fresh⟩, copied⟩
+    · have whole_ := (StaysFor.ofWalks ent.snap.1).trans stayOld
+      have stayOld := d.block_stays stayOld (p := p)
+      rw [av0] at copyOld
+      exact onNull v t record w ent av0 (by rw [regs]; exact zero) zero sameH stayOld whole_ copyOld after' stays'
+    · rw [amount v ent, av0] at fresh copied
+      exact onNew v t record w m ent av0 (by rw [regs]; rfl) fresh (fun j g i hi there => by rw [mem]; exact copied j g i hi there) after' stays'
+
 /-- `realloc(x0, x1)`: requires `sz ≠ 0` and `p = 0 ∨ own.Ours h p`; splits into NULL (old block
 kept with `StaysFor` and unchanged contents) and a new `Usable` block with copied prefix. -/
 theorem HeapRest.realloc {k distance : Nat} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
@@ -489,44 +558,62 @@ theorem HeapRest.realloc {k distance : Nat} {f : Far} {c : Library.Contract} {ta
       StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
       HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
-  have a0 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
-    (ent.regs.regs 0 (by decide) (by decide)).trans arg0
   have a1 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
     (ent.regs.regs 1 (by decide) (by decide)).trans arg1
-  refine HeapRest.callStays good det site hit entry aim same place clear d within assume ?_ ?_
-  · intro v ent
-    have av0 : arg 64 v 0 = p := a0 ent
-    have av1 : arg 64 v 1 = sz := a1 ent
-    have owesB : own.OwesBlock h v (.system (.moves 0 (.reg 1))) := by
-      refine ⟨?_, ?_⟩
-      · show (arg 64 v 1).toNat ≠ 0; rwa [av1]
-      · rwa [av0]
-    refine ⟨(is v).owes room E trivial owesB, by rw [kind]; exact owesB, ?_⟩
-    intro q ch
-    rw [kind]
-    rcases (is v).changes q ch with lib | taken
-    · exact .inl lib
-    · exact .inr (.inl taken)
-  · intro v t record w ent _ go regs mem after stays
-    have av0 : arg 64 v 0 = p := a0 ent
-    have av1 : arg 64 v 1 = sz := a1 ent
-    rw [kind] at go stays
-    have takenIff : ∀ q, own.Taken h v (.system (.moves 0 (.reg 1))) q ↔ p ≠ 0#64 ∧ own.Block h p q := by
-      intro q; change arg 64 v 0 ≠ 0#64 ∧ own.Block h (arg 64 v 0) q ↔ _; rw [av0]
-    have after' : AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w :=
-      after.weaken fun q ch => by
-        rcases (is v).changes q ch with lib | taken
-        · exact .inl lib
-        · exact .inr ((takenIff q).mp taken)
-    have stays' : StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t :=
-      stays.weaken fun q hq => hq.imp_left fun ⟨h1, h2⟩ => ⟨h1, fun ht => h2 ((takenIff q).mp ht)⟩
-    rcases go with ⟨zero, sameH, stayOld, copyOld⟩ | ⟨⟨m, fresh⟩, copied⟩
-    · have whole_ := (StaysFor.ofWalks ent.snap.1).trans stayOld
-      have stayOld := d.block_stays stayOld (p := p)
-      rw [av0] at copyOld
-      exact onNull v t record w av0 av1 (by rw [regs]; exact zero) zero sameH stayOld whole_ copyOld after' stays'
-    · rw [Size.of, av0, av1] at fresh copied
-      exact onNew v t record w m av0 av1 (by rw [regs]; rfl) fresh (fun j g i hi there => by rw [mem]; exact copied j g i hi there) after' stays'
+  exact HeapRest.moves good det site hit entry aim same kind place clear d within is assume arg0
+    (fun v ent => by show (arg 64 v 1).toNat = _; rw [show arg 64 v 1 = sz from a1 ent]) nz due
+    (fun v t record w ent a0 => onNull v t record w a0 (a1 ent)) (fun v t record w m ent a0 => onNew v t record w m a0 (a1 ent))
+
+/-- `reallocarray(x0, x1, x2)`: as `realloc`, with x1 times x2 bytes. The product is a natural number, so nothing is lost in it. -/
+theorem HeapRest.reallocarray {k distance : Nat} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+    {p cnt sz : BitVec 64}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Library.Site plan E targets s pc target room out)
+    (hit : fars[k]? = some f) (entry : f.entry = .at_ distance) (aim : f.target = target)
+    (same : f.own = own) (kind : f.outside = .system (.moves 0 (.times 1 2))) (place : pc ∈ f.places .call)
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (d : own.Tidy h) (within : own.Within h)
+    (is : ∀ v, Says.IsWith c (Known.contract own h .reallocarray) own h (.system (.moves 0 (.times 1 2))) v)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .call pc target h v →
+      Owed E s (.at_ distance) .call target room v → c.Owes room E v →
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
+      Behaves f.outside false .call c E room v own h ∧
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k, v, t, record⟩ f.outside)
+    (arg0 : out.g[0] = p) (arg1 : out.g[1] = cnt) (arg2 : out.g[2] = sz)
+    (nz : cnt.toNat * sz.toNat ≠ 0) (due : p = 0#64 ∨ own.Ours h p)
+    (onNull : ∀ v t record w, arg 64 v 0 = p → arg 64 v 1 = cnt → arg 64 v 2 = sz →
+      w.g[0] = 0#64 → arg 64 t 0 = 0#64 → own.Same h (⟨k, v, t, record⟩ :: h) →
+      StaysFor (own.Block h p) v t →
+      StaysFor (fun q => ¬ own.bytes h q ∨ Claim.bytes own.errno 4 q) origin t →
+      (∀ q, own.Block h p q → (memory v q).isSome = true → memory t q = memory v q) →
+      AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w)
+    (onNew : ∀ v t record w m, arg 64 v 0 = p → arg 64 v 1 = cnt → arg 64 v 2 = sz → w.g[0] = arg 64 t 0 →
+      own.New (⟨k, v, t, record⟩ :: h) (fun q => own.bytes h q ∨ own.Block h p q)
+        (fun r j => own.given h r j ∧ r ≠ p) t (arg 64 t 0) (cnt.toNat * sz.toNat) m →
+      (∀ j, own.given h p j → ∀ i < min j (cnt.toNat * sz.toNat), (memory v (p + BitVec.ofNat 64 i)).isSome = true →
+        w.V (arg 64 t 0 + BitVec.ofNat 64 i) = memory v (p + BitVec.ofNat 64 i)) →
+      AfterHeap room out (fun q => own.bytes h q ∨ (p ≠ 0#64 ∧ own.Block h p q)) w →
+      StaysFor (fun q => (¬ own.bytes h q ∧ ¬ (p ≠ 0#64 ∧ own.Block h p q)) ∨ Claim.bytes own.errno 4 q) origin t →
+      HeapRest plan E scope fars own Done s t (⟨k, v, t, record⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out := by
+  have a1 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
+    (ent.regs.regs 1 (by decide) (by decide)).trans arg1
+  have a2 := fun {v} (ent : PathCall.Entry E target pc origin out v) =>
+    (ent.regs.regs 2 (by decide) (by decide)).trans arg2
+  exact HeapRest.moves good det site hit entry aim same kind place clear d within is assume arg0
+    (fun v ent => by show (arg 64 v 1).toNat * (arg 64 v 2).toNat = _; rw [show arg 64 v 1 = cnt from a1 ent, show arg 64 v 2 = sz from a2 ent]) nz due
+    (fun v t record w ent a0 => onNull v t record w a0 (a1 ent) (a2 ent)) (fun v t record w m ent a0 => onNew v t record w m a0 (a1 ent) (a2 ent))
+
+/-- A product that doesn't fit into 64 bits, or that is larger than any block: then NULL is the only answer that the claim allows. So nobody need describe what `reallocarray` does with a product that is too large. -/
+theorem reallocarray_too_large {c : Call} (go : own.GoesOn h c (.system (Known.blocks .reallocarray)))
+    (large : 2^55 < (arg 64 c.first 1).toNat * (arg 64 c.first 2).toNat) : arg 64 c.back 0 = 0#64 := by
+  rcases go with ⟨zero, _⟩ | ⟨⟨m, fresh⟩, _⟩
+  · exact zero
+  · have size := fresh.size
+    change (arg 64 c.first 1).toNat * (arg 64 c.first 2).toNat ≤ m ∧ _ at size
+    omega
 
 /-- `free(x0)`: requires `p = 0 ∨ own.Ours h p`, reclaims the block (if non-null), and changes
 only `own.bytes h`, the freed block, and the callee's stack. -/

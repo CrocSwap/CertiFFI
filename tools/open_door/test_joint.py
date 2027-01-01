@@ -25,9 +25,9 @@ ALL = {"outer", "slots", "described.mayEnd", "fixed", "anywhere", "unalignedLoad
        "kept", "answer", "results", "vectors", "listed", "structs", "lists", "handed", "handed.unless", "handed.computed", "handed.array", "handed.each", "handed.node", "structs.more", "structs.is", "structs.endsAt", "structs.until", "structs.texts", "structs.gone", "structs.buffers", "arrays.before", 
        "arrays.after", "arrays.stored", "arrays.belowSP", "arrays.plus", "arrays.wide", "arrays.stop", "arrays.limit", "arrays.more", "length.fixed", "length.reg", "length.endAt", "length.sum", "length.stored", 
        "length.computed", "length.upTo", "length.given", "length.asMany", "length.anywhere", "answer.void", "answer.bits", "answer.wide", "answer.input", "answer.elementAt", "answer.found", 
-       "answer.both", "answer.either", "assumed.more", "assumed.twice", "assumed.jumps", "assumed.inner", "assumed.keepsAt", "assumed.behind", "assumed.behindVar", "assumed.described", "assumed.dealing", "described.oneHeap", "assumed.system", "choice", "errno", "described.errno", "described.vars", "described.blocks", "described.arrays", "described.float", "described.library", "described.inputs", "described.answer", "described.allowed", 
+       "answer.both", "answer.either", "assumed.more", "assumed.twice", "assumed.jumps", "assumed.inner", "assumed.keepsAt", "assumed.behind", "assumed.behindVar", "assumed.described", "assumed.dealing", "assumed.lends", "described.oneHeap", "assumed.system", "choice", "errno", "described.errno", "described.vars", "described.blocks", "described.arrays", "described.float", "described.library", "described.inputs", "described.answer", "described.allowed", 
        "use.read", "use.update", "use.fill", "changed.fixed", "changed.reg", "changed.sum", "changed.computed", "changed.asMany", "counted.reg",
-       "known.strlen", "known.strcmp", "known.strchr", "known.memcmp", "known.memmove", "known.memcpy", "known.memset", "known.errnoLocation", "known.free", "known.malloc", "known.calloc", "known.realloc", "gives", "gives.listed", "gives.exits", "gives.own", "gives.moves", "moves.exits", "handed.exits", "gives.exits.anywhere"}
+       "known.strlen", "known.strcmp", "known.strchr", "known.memcmp", "known.memmove", "known.memcpy", "known.memset", "known.errnoLocation", "known.free", "known.malloc", "known.calloc", "known.realloc", "known.reallocarray", "gives", "gives.listed", "gives.exits", "gives.own", "gives.moves", "moves.exits", "handed.exits", "gives.exits.anywhere"}
 
 
 def setUpModule():
@@ -38,7 +38,7 @@ def setUpModule():
 
 
 READ_OPENED = joint.opened
-TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None, "shared": None}
+TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None, "shared": None, "lends": []}
 FOUND = {"outer": [], "holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "never": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "also_takes": [], "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
 ANSWER = {"claim": joint.CLAIM, "statement": "S", "example": "E", "example_name": "OpenDoor.f.Example.runs", "definitions": [], "meanings": [], "axioms": ["propext"], "may_leave_out": {}, "variables": [True]}
 OPTIONS = ("--library", "strlen", "--callee", "g", "--variable", "count")
@@ -841,14 +841,14 @@ class Joint(unittest.TestCase):
         with mock.patch.object(joint, "CONTRACTS", {}):                                          # The call goes to a stub: its code stands in another file.
             said, _ = self.asked("--joint", "--callee", "g", "--assumed", "strlen", "--variable", "count", found=strlen)
         self.assertIn("NOT CHECKED: the statement assumes that strlen leaves x9 unchanged (`keeps`). A plain look at strlen speaks against it or can't tell: its code does not stand in this file under this name: the call goes to a stub, or the code is chosen when the program starts.", said)
-        for one in [{k: v for k, v in TOLD.items() if k != left_out} for left_out in ("keeps", "format", "saved", "shared")] + [TOLD | {"saved": 3}, TOLD | {"shared": {"file": "Debug", "says": "a", "model": "b", "adds": [["room", "512"]]}}]:          # `saved` is only for a reviewed function with a `va_list`.
+        for one in [{k: v for k, v in TOLD.items() if k != left_out} for left_out in ("keeps", "format", "saved", "shared", "lends")] + [TOLD | {"saved": 3}, TOLD | {"shared": {"file": "Debug", "says": "a", "model": "b", "adds": [["room", "512"]]}}]:          # `saved` is only for a reviewed function with a `va_list`.
             self.assertIn("did not answer for everything", self.asked(*options, found={"rooms": rooms, "described": [one]})[0])
         with self.assertRaisesRegex(SystemExit, "it is not given with --assumed and called by its name"):         # Behind a pointer or a variable. The judge refuses it, too.
             joint.kept_lines([TOLD | {"function": "the function whose address stands in x1", "keeps": [2]}], [], {}, b"")
 
     def test_functions_that_no_description_fits(self):
         for name, why in (("execve", "does not come back"), ("_exit", "does not come back"), ("__stack_chk_fail", "does not come back"), ("__assert_fail", "does not come back"), ("fork@plt", "come back twice"), ("_setjmp", "come back twice"),
-                          ("__libc_fork", "come back twice"), ("daemon", "come back twice"), ("errx", "does not come back"), ("dlclose", "which memory the program has"), ("pthread_create@GLIBC_2.34", "second thread"), ("mmap64", "which memory the program has"), ("munmap", "which memory"), ("malloc", "hands out a new block .*give --library malloc"), ("realloc", "makes a block of memory larger or smaller.*give --library realloc"), ("reallocarray", "hands out or takes back blocks"),
+                          ("__libc_fork", "come back twice"), ("daemon", "come back twice"), ("errx", "does not come back"), ("dlclose", "which memory the program has"), ("pthread_create@GLIBC_2.34", "second thread"), ("mmap64", "which memory the program has"), ("munmap", "which memory"), ("malloc", "hands out a new block .*give --library malloc"), ("realloc", "makes a block of memory larger or smaller.*give --library realloc"), ("reallocarray", "makes a block of memory larger or smaller.*give --library reallocarray"), ("strdup", "hands out or takes back blocks"),
                           ("__libc_free", "takes back a block .*give --library free"), ("_ZdlPvm", "hands out or takes back blocks")):
             with self.assertRaisesRegex(SystemExit, f"--assumed {re.escape(name)}: .*{why}.*Only the name was looked at, not the code"):
                 joint.refuse_unfit([name])
@@ -1178,8 +1178,10 @@ class Joint(unittest.TestCase):
             joint.refuse_unfit(["free@plt"])
         with self.assertRaisesRegex(SystemExit, "it makes a block of memory larger or smaller.*give --library realloc"):
             joint.refuse_unfit(["realloc"])
-        with self.assertRaisesRegex(SystemExit, "not opened yet"):
+        with self.assertRaisesRegex(SystemExit, "it makes a block of memory larger or smaller.*give --library reallocarray"):
             joint.refuse_unfit(["reallocarray"])
+        with self.assertRaisesRegex(SystemExit, "not opened yet"):
+            joint.refuse_unfit(["posix_memalign"])
 
     def test_words_for_a_function_that_deals_with_blocks(self):
         options, rooms = ("--joint", "--library", "strlen", "--assumed", "g", "--variable", "count"), [{"function": "strlen", "room": 512}, {"function": "g", "room": 32}]
@@ -1214,6 +1216,20 @@ class Joint(unittest.TestCase):
         self.assertEqual((asked(None).count(new), asked(None).count(before)), (0, 1))
         for more in ({"system": []}, {"handed": [{"place": "x0", "size": 4}]}):
             self.assertRegex(asked({"takes": [], "align": 1}, **more), "NOT CHECKED: the judging program")
+
+    def test_words_for_a_list_of_calls_beside_functions_that_deal_with_blocks(self):
+        self.assertEqual(joint.dealers_in_list(["grow"], []), [])
+        self.assertEqual(joint.dealers_in_list([], ["warn"]), [])
+        self.assertEqual(joint.dealers_in_list(["grow", "drop", "grow"], ["warn"]), [
+            f"The list of calls doesn't say when {who} was called between them, nor what it answered. If the end or a listed call depends on such an answer, `value` can only allow each of the possible ends. If {who} can fail, a function that always ends as if it had failed can then meet the same statement." for who in ("grow", "drop")])
+        # malloc in the list, and a helper that isn't: both lines stand there.
+        self.assertIn("THE LIST OF CALLS names malloc.", joint.replies_lines(["malloc"], ["grow"], ["malloc", "grow"])[0])
+        self.assertEqual(len(joint.dealers_in_list(["grow"], ["malloc"])), 1)
+        self.assertEqual(joint.unlisted_words(["warn"], []), "The list `listed` in the header could say it.")
+        self.assertEqual(joint.unlisted_words(["grow"], ["grow"]), "The list `listed` in the header can't name grow yet, for its description deals with blocks.")
+        self.assertEqual(joint.unlisted_words(["grow", "drop"], ["grow", "drop"]), "The list `listed` in the header can't name grow and drop yet, for their descriptions deal with blocks.")
+        self.assertEqual(joint.unlisted_words(["warn", "grow"], ["grow"]),
+                         "The list `listed` in the header could say it of the others. The list `listed` in the header can't name grow yet, for its description deals with blocks.")
 
     def test_words_for_several_functions_that_deal_with_blocks(self):
         one = lambda who, *places: {"function": who, "deals": {"takes": [*places], "align": 8}}
@@ -1283,6 +1299,35 @@ class Joint(unittest.TestCase):
             self.assertIn(words, new)
         self.assertNotIn("Example.gives_realloc", new)
         self.assertNotIn(grows, "\n".join(joint.fresh_lines(["malloc"], None, {"malloc": 1})))
+
+    def test_words_for_lent_memory(self):
+        pieces = [{"place": "the address in x0", "size": 24, "align": 8}, {"place": "the address in the 8 bytes at byte 16 of piece 0", "size": 16, "align": 1}]
+        said = "\n".join(joint.lent_lines([TOLD | {"function": "find", "lends": pieces}], "size_of", ["find", "strlen"], {"find": 2}))
+        for words in ("PIECE 0: 24 bytes from the address in x0 on, a multiple of 8. x0 is the answer of this call. If it is 0, nothing is lent.",
+                      "PIECE 1: 16 bytes from the address in the 8 bytes at byte 16 of piece 0 on. If that address is 0, or that piece is not there, this one is not there either.",
+                      "IT WAS THERE ALREADY BEFORE size_of WAS CALLED, AND IT IS NO BLOCK THAT size_of HAS GIVEN BACK BEFORE.",
+                      "NOT COVERED: a call of size_of in which find makes or moves this memory, for example because it sets up its table at the first use, or adds what it does not find. The result says nothing about such a call.",
+                      "WHAT STANDS IN IT nobody promises.", "NO LATER CALL CHANGES OR FREES IT: assumed of every function that size_of calls after find", "The assumed functions that size_of calls: find and strlen.",
+                      "Look at each of them, and say it in your answer.", "at 1 of 2 places where find is called"):
+            self.assertIn(words, said)
+        self.assertEqual(joint.lent_lines([TOLD | {"lends": []}], "size_of"), [])
+
+    def test_words_for_reallocarray_of_the_c_library(self):
+        said, plain = "\n".join(joint.realloc_lines("reallocarray", 4608, True, contract="reallocarray")), "\n".join(joint.realloc_lines("realloc", 4608, True))
+        for words in ("ASSUMED, NOT PROVED: reallocarray does what the claim says of `reallocarray` (`Known` and `Own.GoesOn` in ", "It gets the old block in x0 and the new number of bytes as a product: x1 times x2. Either it answers",
+                      "PROVED at each call: x1 times x2 is not 0, and x0 is NULL or the address of a block that is given out at that moment. reallocarray with size 0 is not covered, also not with NULL.",
+                      "The product counts whole, also if it doesn't fit into 64 bits. No block can be that large, so then NULL is the only answer left."):
+            self.assertIn(words, said)
+            self.assertNotIn(words, plain)
+        # What was read of it is not what was read of realloc, so each has its own sentence.
+        self.assertIn("IT MAY MAKE SYSTEM CALLS. One reader, not the one who wrote it, has compared it with the machine code of reallocarray in glibc 2.39 (Ubuntu, 0f1905dc), but not with that of realloc, to which it jumps. For another library or version somebody has to look again.", said)
+        self.assertNotIn(joint.READ_ONCE, said)
+        self.assertIn(joint.READ_ONCE, plain)
+        new = "\n".join(joint.fresh_lines(["reallocarray"], {"function": "free", "argument": 0}, {"reallocarray": 1}))
+        for words in ("A block from reallocarray begins with the old bytes", " That holds for a block from reallocarray, too, also if it stays where it was and only grows.", "Example.moves_reallocarray"):
+            self.assertIn(words, new)
+        self.assertNotIn("Example.gives_reallocarray", new)
+        self.assertEqual((joint.CONTRACTS["reallocarray"], "reallocarray" in joint.BLOCKS), ("reallocarray", True))
 
     def test_null_or_a_block(self):
         self.assertIn("does not say that NULL comes only when no memory was to be had", joint.several_line(["malloc"]))
@@ -1610,7 +1655,7 @@ class Joint(unittest.TestCase):
         node = {"kind": "node", "list": 0, "field": 16, "equals": ["x1", None]}
         said = "\n".join(joint.handed_lines([node], {"function": "free", "argument": 0}, True, True, (), [one]))
         for words in ("MAY BE GIVEN BACK to `free`, by this rule at most one block: the FIRST node of the list whose 8 bytes at offset 16 at the call equal x1, with all its 24 bytes. If no node fits, this rule names no block. If several fit, only the first. If x1 is 0, this rule names no block",
-                      "a block of its own from this library's `malloc`, `calloc` or `realloc`, not yet given back", "If it is given back, what the statement names as its contents afterwards means NOTHING", "or it lies wholly inside the bytes named above", "THE HEAP IS IN ORDER"):
+                      "a block of its own from this library's `malloc`, `calloc`, `realloc` or `reallocarray`, not yet given back", "If it is given back, what the statement names as its contents afterwards means NOTHING", "or it lies wholly inside the bytes named above", "THE HEAP IS IN ORDER"):
             self.assertIn(words, said)
         self.assertNotIn("named below", said)
         # Beside it blocks that are named by one pointer each, and a function of the caller that takes them back.
@@ -1994,8 +2039,9 @@ class Exits(unittest.TestCase):
         (self.dir / "OpenDoor/f").mkdir(parents=True, exist_ok=True)
         for part in check.PARTS:
             (self.dir / f"OpenDoor/f/{part}.lean").write_text("-- nothing\n")
-        with contextlib.suppress(ValueError, TypeError):
-            (self.dir / "OpenDoor/f.lean").write_text(listing.describe(elf, "f", exits=["g", "strlen"])[1])
+        with contextlib.suppress(ValueError, TypeError, SystemExit):
+            exits = naming.exits(data, [x for option, x in zip(options, options[1:]) if option == "--exit" and " at " in x]) or ["g", "strlen"]
+            (self.dir / "OpenDoor/f.lean").write_text(listing.describe(elf, "f", exits=exits)[1])
         answer = ANSWER | {"variables": [], "joint": FOUND | {"rooms": [], "counted": False, "exits": [{"function": n, "registers": rs} for n, rs in told]} | found}
         argv, out = ["check", "--elf", str(elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean", "--joint", *options], io.StringIO()
         with mock.patch.object(check, "run", side_effect=compiler(answer)) as run, mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
@@ -2016,6 +2062,52 @@ class Exits(unittest.TestCase):
                 self.assertNotIn("If this pointer leads to", said)
         self.assertIn("--exit strlen: the loader fills the slot 0x10000830 of strlen at the first call, and it doesn't lead to the linker's table before that", self.moved(file(self.LAST(LEN_STUB), now=False), "--exit", "strlen")[1])
         self.assertIn("--exit h: no jump to it and no call of it in f", self.moved(file((ADD, RET)), "--exit", "h")[1])
+
+    def test_an_exit_without_a_symbol(self):
+        def nameless(words):
+            data = bytearray(file(words))
+            begin, = struct.unpack_from("<Q", data, 0x28)
+            table, room = struct.unpack_from("<QQ", data, begin + 2 * 64 + 24)
+            for at in range(table, table + room, 24):
+                if struct.unpack_from("<Q", data, at + 8)[0] == G:
+                    struct.pack_into("<H", data, at + 6, 0)                 # No longer defined in this file.
+            return bytes(data)
+        for words, how in ((self.LAST(G), "calls it (BL)"), ((self.CBZ, RET, 0x14000000 | (G - F - 8) // 4), "jumps there (B)")):
+            with self.subTest(how):
+                self.assertIn(f"give --exit 'NAME at {G:#x}'", self.moved(nameless(words))[1])
+                code, said, facts = self.moved(nameless(words), "--exit", f"stop at {G:#x}", told=(("stop", [[0, 64]]),))
+                self.assertEqual((code, facts and facts["exits"]), (0, [{"name": "stop", "start": G}]), said)
+                for line in (f"EXIT 0: stop at base + {G:#x}. The kernel has compared", how, f"A person chose the name stop and the address {G:#x}. No symbol table confirms this choice",
+                             "That stop never comes back is the word of this person", "What happens there is not said."):
+                    self.assertIn(line, said)
+                self.assertNotIn("comes from its symbol table", said.split("EXIT 0")[1].split("PROVED for a call")[0])
+        last = nameless(self.LAST(G))
+        for why, data, text in ((r"abort is the name of a function of the C or C\+\+ library, and nothing in the file says that it stands at", last, f"abort at {G:#x}"),
+                                ("_Unwind_Resume is the name of a function of the C", last, f"_Unwind_Resume at {G:#x}"),
+                                ("belongs to g. Use the function's name instead of an address", file(self.LAST(G)), f"stop at {G:#x}"),
+                                (r"belongs to g\. Use", file(self.LAST(G)), f"stop at {G + 4:#x}"),
+                                ("the file has something else named f", last, f"f at {G:#x}"),
+                                ("is not a multiple of 4", last, f"stop at {G + 2:#x}"),
+                                (r"stands the stub of strlen\. Give --exit strlen", file(self.LAST(LEN_STUB)), f"stop at {LEN_STUB:#x}"),
+                                ("an address without a function name in this file", last, f"stop at {G + 4:#x}"),
+                                ("write NAME, or 'NAME at 0xADDRESS'", last, f"stop from {G:#x}")):
+            with self.subTest(text=text, why=why):
+                self.assertRegex(self.moved(data, "--exit", text)[1], why)
+        once = "each name and each address only once"
+        self.assertIn(once, self.moved(last, "--exit", f"stop at {G:#x}", "--exit", f"halt at {G:#x}")[1])
+        for first, second in ((f"stop at {G:#x}", f"stop at {G + 4:#x}"), ("stop", f"stop at {G:#x}"), (f"stop at {G:#x}", "stop")):        # One name for two places.
+            self.assertIn(once, self.moved(last, "--exit", first, "--exit", second)[1])
+        for option, other, why in (("--assumed", f"help at {G + 4:#x}", "help is given with --assumed and once more|help is given with --exit and with"), ("--callee", "help", "help is given with --exit and with"),
+                                   ("--library", "help", "help is given with --exit and with"), ("--never", "help", "help is given with --exit and with")):
+            self.assertRegex(self.moved(last, "--exit", f"help at {G:#x}", option, other)[1], why)
+        # `helper` is imported, and its stub is called; the person gives the same name to another address.
+        both = nameless((self.CBZ, bl(F + 4, LEN_STUB), bl(F + 8, G))).replace(b"\0strlen\0", b"\0helper\0")
+        self.assertIn("helper is also the name of a stub. Choose another name for --exit", self.moved(both, "--exit", f"helper at {G:#x}")[1])
+        self.assertIn(f"{G:#x} is given with --exit and with --assumed", self.moved(last, "--exit", f"stop at {G:#x}", "--assumed", f"halt at {G:#x}")[1])
+        with mock.patch("tools.open_door.exceptions.pieces", return_value=[(G - 8, G + 8, True)]):
+            self.assertIn("lies inside the piece of code from", self.moved(last, "--exit", f"stop at {G:#x}")[1])
+        with mock.patch("tools.open_door.exceptions.pieces", side_effect=ValueError("broken")):
+            self.assertIn("The file's unwind table can't be read (broken)", self.moved(last, "--exit", f"stop at {G:#x}", told=(("stop", [[0, 64]]),))[1])
 
     def test_an_exit_through_a_stub_that_the_loader_fills_at_the_first_call(self):
         """The statement ends in front of the stub. So the header needs no `slots`, and the answer must not say that the function itself is reached."""
@@ -2055,7 +2147,7 @@ class Exits(unittest.TestCase):
                 step()
 
     def test_beside_new_blocks_at_any_address(self):
-        why = "In a program that can be loaded at any address, --exit is not supported yet beside malloc, calloc, realloc or free of the C library"
+        why = "In a program that can be loaded at any address, --exit is not supported yet beside malloc, calloc, realloc, reallocarray or free of the C library"
         for one in ("malloc", "calloc", "realloc", "free"):
             with self.subTest(one), self.assertRaisesRegex(SystemExit, why):
                 joint.only_open(True, (), [one], (), ["g"])

@@ -6,6 +6,7 @@ from unittest import mock
 from . import check, exceptions, listing, memory, naming, paths, ranges, shifted
 from .test_choices import Commands, TOP
 from .test_open_door import ADD, PAGE, PC, RET, program
+from . import test_shared_libraries as shared
 from .test_shifted import GOT, TEXT, b_to, bl, multi_program, plt_stub
 
 
@@ -294,3 +295,69 @@ class RangeTests(Commands):
                     for false in ("No name in the file", "Nothing in the file", "don't tell where"):
                         self.assertNotIn(false, said)
                     self.assertIn("has an entry with the same start and end" if table else "doesn't confirm the start or the end: it has no unwind table", said)
+
+
+class RangesInAProgramWithALoader(Commands):
+    """Fixed addresses and shared libraries. The names are gone, as after `strip`."""
+    def write(self, words=(ADD, RET), **how):
+        raw = shared.program(words, **how)
+        row = struct.pack("<BBHQQ", 0x12, 0, 1, TEXT, 4 * len(words))
+        self.assertEqual(raw.count(row), 1)
+        at = raw.index(row) - 4
+        self.elf.write_bytes(raw[:at] + bytes(24) + raw[at + 24:])
+
+    def test_a_function_without_a_name(self):
+        self.write()
+        report = self.all_three(span("n", TEXT, 8))
+        self.assertEqual((report["address"], len(report["instructions"])), (TEXT, 2))
+
+    CALL = (0xA9BF7BFD, 0x910003FD, bl(TEXT + 8, shared.STUB), 0xA8C17BFD, RET)
+
+    def test_a_call_of_the_library(self):
+        name = span("n", TEXT, 20)
+        self.write(self.CALL)
+        self.command(listing, name, "--assumed", "puts", fails="at the first call, and it doesn't lead to the linker's table")
+        self.write(self.CALL, closed=((shared.DATA, 1 << 16),))
+        now = self.elf.read_bytes().replace(struct.pack("<QQ", 3, GOT), struct.pack("<QQ", 24, 0))          # As with -z now.
+        self.elf.write_bytes(now)
+        self.command(listing, name, "--assumed", "puts")
+        self.command(paths, name, "--assumed", "puts")
+        self.command(paths, name, "--assumed", "strlen", fails="no call of it in n")
+        self.command(paths, name, fails="puts at instruction 2")
+
+    def test_a_slot_that_the_loader_fills_twice(self):
+        """Nobody can say then which function the stub leads to."""
+        self.write(self.CALL, closed=((shared.DATA, 1 << 16),), relocations=((shared.SLOT, shared.GLOB_DAT, 1, 0),))
+        now = self.elf.read_bytes().replace(struct.pack("<QQ", 3, GOT), struct.pack("<QQ", 24, 0))
+        self.elf.write_bytes(now)
+        for module in (listing, paths):
+            self.command(module, span("n", TEXT, 20), "--assumed", "puts", fails="--assumed puts: no call of it in n")
+            self.command(module, span("n", TEXT, 20), "--assumed", f"p at {shared.STUB:#x}", fails="is a stub for another library")
+        self.command(paths, span("n", TEXT, 20), fails=f"{shared.STUB:#x} at instruction 2")
+
+    def test_an_exit_of_a_function_that_never_returns(self):
+        """The call of the exit is the last instruction: nothing stands behind it, and only --exit says that the function ends there. The unwind table must confirm the end of the range."""
+        name = span("n", TEXT, 12)
+        self.write((0xA9BF7BFD, 0x910003FD, bl(TEXT + 8, shared.STUB)), closed=((shared.DATA, 1 << 16),))
+        self.elf.write_bytes(self.elf.read_bytes().replace(struct.pack("<QQ", 3, GOT), struct.pack("<QQ", 24, 0)))          # As with -z now.
+        self.command(paths, name, "--exit", "puts", fails="does not leave the function")
+        with mock.patch.object(ranges, "confirmed", return_value=True):
+            said = self.command(paths, name, "--exit", "puts")
+            self.assertIn("exit at 2: a call (BL) of puts at", said)
+            for more in ((), ("--assumed", "puts"), ("--never", "puts")):
+                with self.subTest(more):
+                    self.command(paths, name, *more, fails="missing RET: n")
+            self.command(paths, name, "--exit", "strlen", fails="--exit strlen: no jump to it and no call of it in n")
+
+    def test_a_stub_is_no_function(self):
+        self.write()
+        for module in (listing, paths):
+            self.command(module, span("n", shared.STUB, 16), fails="linker stub")
+
+    def test_what_the_loader_writes_is_still_read(self):
+        for why, how in (("which is code or not in a segment that can be written", dict(relocations=((TEXT, shared.GLOB_DAT, 1, 0),))),
+                         ("relocation", dict(relocations=((shared.FREE, 9999, 1, 0),)))):
+            self.write(**how)
+            for module in (listing, paths):
+                with self.subTest(why=why, module=module.__name__):
+                    self.command(module, span("n", TEXT, 8), fails=why)

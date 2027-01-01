@@ -352,7 +352,7 @@ theorem success (offers : ∀ f : Known, f.sound = true → Offers f) (H : Heade
       Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧
       (pool own h).Allowed own.errno ⟨k,v,t,.none⟩ (amount v (.system b)) (.system b) ∧
       a.says.Fits base own h v t .none x ∧ arg 64 t 0 = p := by
-  obtain ⟨e, room, cs, js, ins, ks, out, says⟩ := a
+  obtain ⟨e, room, cs, js, ins, ks, out, says, lends⟩ := a
   change out = .system b at sys
   subst out
   cases says with
@@ -480,11 +480,15 @@ theorem calloc : Offers .calloc := by
   exact zeros
 
 /-- All reads use the incoming memory, even when the two blocks overlap. -/
-theorem realloc : Offers .realloc := by
+theorem moved (z : Size) (g : Known) (blocks : g.blocks = .moves 0 z)
+    (is : ∀ own h, g.contract own h = ⟨fun _ _ _ => True, fun _ => own.bytes h, fun _ _ => True⟩) : Offers g := by
   classical
   intro own h E v k p noNull f
+  rw [blocks] at f
+  unfold Plan
+  rw [is, blocks]
   let old := arg 64 v 0
-  let n := (Size.reg 1).of v
+  let n := z.of v
   let L := (pool own h).put old
   change Fitting E L.bytes own.errno v p n at f
   let before (i : Nat) := memory v (old + BitVec.ofNat 64 i)
@@ -512,12 +516,15 @@ theorem realloc : Offers .realloc := by
     obtain ⟨use, bytes⟩ := get t mem walk
     have ne : arg 64 t 0 ≠ 0 := eq ▸ f.some
     refine ⟨trivial, ?_⟩
-    simp only [Known.blocks, Heap.Allowed, ite_eq_right ne]
+    simp only [Heap.Allowed, ite_eq_right ne]
     refine ⟨fits (L := L) f eq use, ?_⟩
     intro j given i hi read
     have yes : copy i := ⟨⟨j, given, (Nat.lt_min.mp hi).1⟩, read⟩
     rw [eq, bytes i (Nat.lt_min.mp hi).2]
     exact ite_eq_left yes
+
+theorem realloc : Offers .realloc := moved (.reg 1) _ rfl fun _ _ => rfl
+theorem reallocarray : Offers .reallocarray := moved (.times 1 2) _ rfl fun _ _ => rfl
 
 theorem customGive (z : Size) (al : Align) (zeros e : Bool) : Offers (.allocator (.gives z al) zeros e) := by
   intro own h E v k p _ f
@@ -580,6 +587,7 @@ theorem plans (calloc : Offers .calloc) (realloc : Offers .realloc) (f : Known) 
   | malloc => exact malloc req
   | calloc => exact calloc own h E v k p no req
   | realloc => exact realloc own h E v k p no req
+  | reallocarray => exact reallocarray own h E v k p no req
   | allocator b zeros e =>
     cases b with
     | none | takes | told => exact False.elim req

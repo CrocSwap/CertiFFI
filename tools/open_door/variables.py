@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Variables of a program, read with the standard library alone.
-In a movable file an unnamed writable variable can be given by address and size.
+In a movable file a variable without a name can be given by address and size. It may be one that is only read.
 
 A named variable is one symbol of type OBJECT with a size, in .data or .bss, or in .rodata if it is only read. A variable that is written must lie in a segment that can be
 written, and share no 64 KiB page with another segment or with memory that the program closes after its start (RELRO). What is not clear is refused, with a sentence that says why:
@@ -43,6 +43,10 @@ class Variable:
     can_write: bool
     written: bool | None = None
     manual: bool = False
+    filled: tuple = ()                # (address, length) of what the loader writes into it before the program starts
+    closed: bool = False              # It lies whole in RELRO: closed for writing after the start.
+    beside: bool = False              # It only shares a 64 KiB page with RELRO: nobody says whether it is closed.
+    until: int | None = None          # Only for `manual`: up to here the file shows nothing else.
 
 
 def rights(flags):
@@ -152,6 +156,9 @@ class MovedFile(StaticFile):
         self.symtabs = [s for s in file.sections if s[1] == SHT_SYMTAB]
         self.written = file.written
         self.copied = {at for at, kind, _, _ in file.relocations if kind == shifted.COPY}
+        # What the loader may write while the program runs, at the first use of a function or of a thread's variable. Normally all of it lies in .got.
+        self.later = [(at, shifted.SIZES[kind]) for at, kind, _, _ in file.relocations if kind in (1026, 1031)]
+        self.later += [(file.tags[tag], size) for tag, size in ((shifted.PLTGOT, 24), (shifted.TLSDESC_GOT, 8)) if tag in file.tags]
 
     def symbol(self, name, address=None):
         if self.symtabs:
@@ -185,16 +192,21 @@ def _on_its_pages(file, at, size):
 
 
 def location(file, name, at, size):
-    """A manually named variable must occupy unclaimed writable bytes in one section."""
+    """A manually named variable must occupy unclaimed bytes in one section: .data or .bss, or .data.rel.ro, which can only be read.
+    The loader may have written addresses into it, as into a variable with a name: nothing is said about its content. Each such word lies in it whole or not at all."""
     need(isinstance(file, MovedFile), f"{name}: NAME=ADDRESS:BYTES is only for a file loaded at any address")
     need(at is not None and at > 0 and size > 0 and at + size <= END, f"{name}: give a positive address and size ending at or below 2^54")
-    need(not _overlaps_relro(file, at, size), f"{name} at {at:#x} lies in or shares a page with RELRO")
     sections = [i for i, h in enumerate(file.sections) if h[2] & SHF_ALLOC and at < h[3] + h[5] and h[3] < at + size and h[5]]
-    need(len(sections) == 1 and file.section_names[sections[0]] in (".data", ".bss"),
-         f"{name} ({at:#x}, {size} bytes) must lie inside one .data or .bss section")
+    need(len(sections) == 1 and file.section_names[sections[0]] in (".data", ".bss", ".data.rel.ro"),
+         f"{name} ({at:#x}, {size} bytes) must lie inside one .data, .bss or .data.rel.ro section")
+    for start, length in file.later:
+        need(at + size <= start or start + length <= at, f"{name} overlaps {length} bytes at {start:#x}, which the loader may write while the program runs")
     for start, length in file.written:
-        need(at + size <= start or start + length <= at,
-             f"{name} overlaps {length} bytes written by the loader at {start:#x}")
+        if at + size <= start or start + length <= at:
+            continue
+        need(start not in file.copied, f"{name} overlaps a variable of another library at {start:#x}: the loader makes a copy of it in this file, and the library uses the copy, too. This is not supported yet")
+        need(at <= start and start + length <= at + size,
+             f"{name} overlaps only a part of the {length} bytes that the loader writes at {start:#x}. Give the address and size of the whole variable")
     for symbol, kind, start, length, index in naming.definitions(file):
         if symbol and not (kind == STT_NOTYPE and symbol.startswith("$")) and index < SHN_LORESERVE and at < start + max(1, length) and start < at + size:
             raise ValueError(f"{name} overlaps the symbol {naming.shown(symbol)} at {start:#x}. Give the variable by name")
@@ -235,6 +247,7 @@ def one(file, name, written=None, address=None, length=None):
              f"{name} goes beyond the file bytes of its load segment")
 
     in_relro = _overlaps_relro(file, at, size)
+    whole = any(start <= at and at + size <= start + room for start, room in file.closed)
     near = _on_its_pages(file, at, size)
     need(all(load[4] & R for load in near), f"{name} shares a page of {PAGE} bytes with a segment that cannot be read, so it may be that it cannot be read")
     shared = len(near) != 1
@@ -255,7 +268,7 @@ def one(file, name, written=None, address=None, length=None):
         and not shared
     )
 
-    if written is True or length is not None:
+    if written is True or length is not None and not (in_relro or is_relro_sec):          # In RELRO it can be read, as with a name: `can_write` is false.
         need(not is_rodata, f"{name} lies in {sec_name}, which is read-only and cannot be written")
         need(not (is_relro_sec or in_relro),
              f"{name} lies in or shares a {PAGE}-byte page with RELRO ({sec_name}), which cannot be written")
@@ -267,8 +280,26 @@ def one(file, name, written=None, address=None, length=None):
         need(is_data_or_bss or is_rodata or is_relro_sec,
              f"{name} lies in section {sec_name}, not in .data, .bss or .rodata")
 
+    filled = tuple(sorted({(start, n) for start, n in file.written if at < start + n and start < at + size})) if isinstance(file, MovedFile) else ()
+    until = min([sh_addr + sh_size, *(start for symbol, kind, start, _, index in naming.definitions(file)
+                                      if symbol and not (kind == STT_NOTYPE and symbol.startswith("$")) and index == shndx and start >= at + size)]) if length is not None else None
     return Variable(name=name, at=at, size=size, section=sec_name, flags=flags,
-               can_write=can_write, written=written, manual=length is not None)
+               can_write=can_write, written=written, manual=length is not None, filled=filled, closed=whole, beside=in_relro and not whole, until=until)
+
+
+def filled_lines(found):
+    """What the loader has written into the variables before the program starts."""
+    out = []
+    for v in found:
+        if v.filled:
+            places = ", ".join(f"{start:#x}" for start, _ in v.filled[:4]) + (f" and {len(v.filled) - 4} more" if len(v.filled) > 4 else "")
+            out.append(f"  {v.name}: the loader writes {sum(n for _, n in v.filled)} bytes into it before the program starts, at {places}. If this is an address of the file, it moves with the load address: "
+                       "a condition in `allowed` that gives it as a fixed number can hold for one load address only.")
+        if v.closed:
+            out.append(f"  {v.name}: closed for writing after the start (RELRO).")
+        if v.beside:
+            out.append(f"  {v.name}: it shares a 64 KiB page with memory that is closed after the start (RELRO), so the statement may only read it.")
+    return out
 
 
 def read(data, wanted, codes=()):
@@ -306,11 +337,13 @@ def lines(found, written):
     """What `check` says about the variables. `written`: for each one whether the statement says that it may change (judge.lean has read it there)."""
     if not found:
         return []
-    notices = [f"  A person chose the name {v.name}, the address {v.at:#x} and the size ({v.size} bytes). No symbol table confirms this choice." for v in found if v.manual]
+    notices = [f"  A person chose the name {v.name}, the address {v.at:#x} and the size ({v.size} bytes). No symbol table confirms this choice. "
+               f"No symbol and no end of the section comes before {v.until:#x}, but that is no sign that the variable is that long." for v in found if v.manual]
     return ["VARIABLES OF THE PROGRAM. The kernel compared the names, addresses and sizes with the statement." if notices else
             "VARIABLES OF THE PROGRAM. This script read name, address and size from the symbol table, and the kernel compared them with the statement:",
             *notices,
             *(f"  {v.name} at {v.at:#x}, {v.size} byte{'s' if v.size != 1 else ''}, {v.section}, {'may change' if w else 'only read'}" for v, w in zip(found, written, strict=True)),
+            *filled_lines(found),
             "The statement holds for every content of them that its own condition on the call (`allowed`) permits. It does not show the following. Say it in your answer:",
             "- It holds only if nothing else changes them during the call: no other thread, no signal handler, no device. A run that is interrupted is not covered;",
             "- What they contain when the program starts, and whether a content can occur;",

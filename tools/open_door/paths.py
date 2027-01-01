@@ -261,6 +261,9 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
     if through:
         through.late = joint                # Only the joint claim asks for them.
 
+    placed, exits_named = {n.target: n for n in exits if naming.by_address(n)}, [n for n in exits if not naming.by_address(n)]
+    if both := sorted(placed.keys() & {n.target for n in described if naming.by_address(n)}):
+        raise SystemExit(f"ERROR: {both[0]:#x} is given with --exit and with --assumed")
     manual = {n.target: n for n in described if naming.by_address(n)}
     ordinary = [n for n in described if not naming.by_address(n)]
     if both := set(manual.values()) & {name, *callees, *never, *(library or ())}:
@@ -292,10 +295,12 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
                         by_stub[call["index"]] = found
                 except ValueError as why:
                     raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: {why}") from None
+        if twice := sorted({by_stub[i].name for i in by_stub} & {*placed.values()}):
+            raise SystemExit(f"ERROR: {twice[0]} is also the name of a stub. Choose another name for --exit")
         beyond = frozenset()
         if stray is not None and shifted.movable(pathlib.Path(elf).read_bytes()):
             words, ending = [int(row["word"], 16) for row in report["instructions"]], {*never, *exits}
-            own = lambda i, at, names: {*names, hex(at), *([by_stub[i].name] if i in by_stub else [])}
+            own = lambda i, at, names: {*names, hex(at), *([by_stub[i].name] if i in by_stub else []), *([placed[at]] if at in placed else [])}
             beyond = shifted.strays(words, frozenset(c["index"] for c in report["calls"] if own(c["index"], c["address"], c["names"]) & {*ending, stack_guard.FAIL}))
             bare = shifted.strays(words)
             known, start = listing.read(elf, fn, asked, never, places, (*callees, *manual.values()), exits, outer=foreign)[3] if beyond else {}, report["address"]
@@ -316,7 +321,7 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
                 by_stub[call["index"]] = stubs.Inside(entry, entry.target, False)
             elif call["index"] in by_stub and by_stub[call["index"]].name in manual.values():
                 raise SystemExit(f"ERROR: {by_stub[call['index']].name} is also the name of a stub. Choose another name for --assumed")
-            if out := [n for n in exits if n in names or call["index"] in by_stub and by_stub[call["index"]].name == n]:
+            if out := [n for n in exits_named if n in names or call["index"] in by_stub and by_stub[call["index"]].name == n] + [n for at, n in placed.items() if at == call["address"]]:
                 if len(out) > 1:
                     raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: {' and '.join(out)} are names of one address. Give one of them with --exit")
                 if naming.called(call, callees, book or {}):
@@ -423,6 +428,8 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
     for n in exits:
         if len(found := sorted({at for other, at in leaving.values() if other == n})) > 1:
             raise SystemExit(f"ERROR: --exit {n}: the code goes to two functions of this name, at {' and '.join(map(hex, found))}. This is not supported yet")
+        if naming.by_address(n):                # naming.exits has looked at its place already.
+            continue
         # Nobody reads the code of an exit. So this is the only place where its pages, or its stub, are looked at. The statement ends in front of the stub, so the loader may fill its slot at the first call.
         if through:
             try:
@@ -777,7 +784,7 @@ def closest(rows, loose=(), never=(), library=()):
 def go_on(rows, elf, name, out, loose=(), callees=(), never=(), library=(), tails=(), asked=(), described=(), exits=(), places=(), needs=False, foreign=()):
     """The last line: the files that are still to be written, an example, and the command that checks them, with the same options. `needs`: only the joint claim has room for this code or these options."""
     joint = bool(described or exits or needs)
-    same = [str(x) for option, values in (("--any-address", loose), ("--callee", map(naming.spelled, callees)), ("--never", never), ("--library", library), ("--exit", exits), ("--constant", asked), ("--variable", places), ("--outer", foreign)) for v in values for x in (option, v)]
+    same = [str(x) for option, values in (("--any-address", loose), ("--callee", map(naming.spelled, callees)), ("--never", never), ("--library", library), ("--exit", map(naming.spelled, exits)), ("--constant", asked), ("--variable", places), ("--outer", foreign)) for v in values for x in (option, v)]
     command = shlex.join(["python3", "-B", "-m", "tools.open_door.check", "--elf", str(elf), "--function", naming.spelled(name), "--dir", str(out), *same, *(x for n in described for x in ("--assumed", naming.spelled(n))), *(["--joint"] if joint else [])])
     return (f"Go on: write {pathlib.Path(out) / 'OpenDoor' / name / 'Proof.lean'} and Example.lean, see chapters 4{', 6 to 10 and 13' if library else ' and 6 to 10'} of "
             f"docs/by-hand/README.md. The closest finished example is in docs/by-hand/examples/{closest(rows, loose, never, library)}."
@@ -801,7 +808,7 @@ def main():
     parser.add_argument("--assumed", action="append", default=[], metavar="NAME",
                         help="only for the joint claim: a called function that your statement describes by NAME, NAME from \"SYMBOL\" or NAME at 0xADDRESS (chapter 'assumed functions'); the ways end at its call, and what it does is only assumed")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
-                        help="a function that this one jumps into or calls, and at whose first instruction the statement may end, such as abort; only for the joint claim. Nothing is claimed about what runs there")
+                        help="a function that this one jumps into or calls, and at whose first instruction the statement may end, such as abort, or 'NAME at 0xADDRESS' if the file has no name for it; only for the joint claim. Nothing is claimed about what runs there")
     parser.add_argument("--outer", action="append", default=[], metavar="NAME",
                         help="a variable that the loader finds by its name, such as stderr. The code only reads it. For a file that Linux may load at any address")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
@@ -812,6 +819,7 @@ def main():
     opts = parser.parse_args()
     data = opts.elf.read_bytes()
     opts.assumed = naming.descriptions(data, opts.assumed)
+    opts.exit = naming.exits(data, opts.exit)
     opts.function, opts.callee, _, book = naming.take(data, opts.function, opts.callee, described=opts.assumed)
     if stack_guard.FAIL in opts.callee:
         raise SystemExit(f"ERROR: --callee {stack_guard.FAIL}: {stack_guard.FAIL} cannot be given with --callee; use --never {stack_guard.FAIL}")

@@ -176,7 +176,7 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
         if len(hits) != 1 or target != r_at or width != 8 or sum(r_at < start + size and start < r_at + 8 for start, size in file.written) != 1:
             raise ValueError(f"instruction {i} of {name} loads {width} bytes at {target:#x}, not just the address that the loader writes at {r_at:#x}")
         if not any(start <= r_at and r_at + 8 <= (start + room) // PAGE * PAGE for start, room in file.closed):
-            raise ValueError(f"instruction {i} of {name} loads an address from {r_at:#x}, which can still be written when the program runs. Link it with -z relro -z now")
+            raise ValueError(f"instruction {i} of {name} loads an address from {r_at:#x}, which can still be written when the program runs. Link it with -z relro -z now" + file.advice(r_at, True))
         from . import code_address
         if not any(s <= goes < s + n for s, n in ranges) and not (file.numbers and code_address.whose(file, goes)):
             raise ValueError(f"instruction {i} of {name} loads the address {goes:#x} from {r_at:#x}" + (file.advice(goes, True) or f", {file.describe_target(goes, 1, ranges, name)}"))
@@ -201,8 +201,8 @@ def address_alone(file, name, i, target, hits):
     if len(hits) != 1 or target != at or sum(at < start + size and start < at + 8 for start, size in file.written) != 1:
         raise ValueError(f"instruction {i} of {name} takes the address {target:#x}, which is not the beginning of one place that the loader writes once ({at:#x})")
     if not _stays(file, at):
-        raise ValueError(f"instruction {i} of {name} takes the address {at:#x}, where the loader writes an address and which can still be written when the program runs. "
-                         "This is not supported yet")
+        raise ValueError(f"instruction {i} of {name} takes the address {at:#x}, where the loader writes an address and which can still be written when the program runs"
+                         + (file.advice(at, True) or ". This is not supported yet"))
     file.taken[name, i, at] = at
     return True
 

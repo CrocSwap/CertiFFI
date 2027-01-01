@@ -177,7 +177,7 @@ theorem way0 (c : Ctx plan E s m0) {r : BitVec 64} {m : Mem}
   have write0 : (path0.after0 img t).g = t.g.setIfInBounds 2 (itemAt s dArray 0) := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[0] from Transfer.copyX baseRegs 0 2 (by decide))
+        (show _ = (baseRegs[0]'(by decide)) from Transfer.copyX baseRegs 0 2 (by decide))
       have h := stepEq t.g
       rw [arg0_0] at h
       exact congrArg (fun z => t.g.setIfInBounds 2 z) h
@@ -188,13 +188,13 @@ theorem way0 (c : Ctx plan E s m0) {r : BitVec 64} {m : Mem}
       have h := stepEq (path0.after0 img t).g
       exact congrArg (fun z => (path0.after0 img t).g.setIfInBounds 0 z) h
   let f2 : BitVec 4 := FlagValue.arithmetic true (itemAt s dArray 0) (itemAt s dArray m0.d.length)
-  have arg2_1 : (path0.after1 img t).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, h1]
-  have arg2_2 : (path0.after1 img t).g[2]'(by decide) = (itemAt s dArray 0) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg2_1 : (path0.after1 img t).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, h1, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg2_2 : (path0.after1 img t).g[2]'(by decide) = (itemAt s dArray 0) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have flags2 : ((path0.after2 img t).fl.getD 0#4) = f2 := by
     change _ = FlagValue.arithmetic true (itemAt s dArray 0) (itemAt s dArray m0.d.length)
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = FlagValue.arithmetic true baseRegs[2] baseRegs[1] from (show (AddSubShift.result true true ⟨1,0,1,0,2,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true baseRegs[2] baseRegs[1] by change FlagValue.arithmetic true baseRegs[2] (baseRegs[1] <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
+        (show _ = FlagValue.arithmetic true (baseRegs[2]'(by decide)) (baseRegs[1]'(by decide)) from (show (AddSubShift.result true true ⟨1,0,1,0,2,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true (baseRegs[2]'(by decide)) (baseRegs[1]'(by decide)) by change FlagValue.arithmetic true (baseRegs[2]'(by decide)) ((baseRegs[1]'(by decide)) <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
       have h := stepEq (path0.after1 img t).g
       rw [arg2_1] at h
       rw [arg2_2] at h
@@ -232,7 +232,7 @@ theorem way1 (c : Ctx plan E s m0) {r : BitVec 64} {m : Mem}
   have write0 : (path1.after0 img t).g = t.g.setIfInBounds 2 (itemAt s dArray 0) := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[0] from Transfer.copyX baseRegs 0 2 (by decide))
+        (show _ = (baseRegs[0]'(by decide)) from Transfer.copyX baseRegs 0 2 (by decide))
       have h := stepEq t.g
       rw [arg0_0] at h
       exact congrArg (fun z => t.g.setIfInBounds 2 z) h
@@ -243,13 +243,13 @@ theorem way1 (c : Ctx plan E s m0) {r : BitVec 64} {m : Mem}
       have h := stepEq (path1.after0 img t).g
       exact congrArg (fun z => (path1.after0 img t).g.setIfInBounds 0 z) h
   let f2 : BitVec 4 := FlagValue.arithmetic true (itemAt s dArray 0) (itemAt s dArray m0.d.length)
-  have arg2_1 : (path1.after1 img t).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, h1]
-  have arg2_2 : (path1.after1 img t).g[2]'(by decide) = (itemAt s dArray 0) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg2_1 : (path1.after1 img t).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, h1, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg2_2 : (path1.after1 img t).g[2]'(by decide) = (itemAt s dArray 0) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have flags2 : ((path1.after2 img t).fl.getD 0#4) = f2 := by
     change _ = FlagValue.arithmetic true (itemAt s dArray 0) (itemAt s dArray m0.d.length)
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = FlagValue.arithmetic true baseRegs[2] baseRegs[1] from (show (AddSubShift.result true true ⟨1,0,1,0,2,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true baseRegs[2] baseRegs[1] by change FlagValue.arithmetic true baseRegs[2] (baseRegs[1] <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
+        (show _ = FlagValue.arithmetic true (baseRegs[2]'(by decide)) (baseRegs[1]'(by decide)) from (show (AddSubShift.result true true ⟨1,0,1,0,2,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true (baseRegs[2]'(by decide)) (baseRegs[1]'(by decide)) by change FlagValue.arithmetic true (baseRegs[2]'(by decide)) ((baseRegs[1]'(by decide)) <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
       have h := stepEq (path1.after1 img t).g
       rw [arg2_1] at h
       rw [arg2_2] at h
@@ -293,24 +293,24 @@ theorem way2 (c : Ctx plan E s m0) {r : BitVec 64} {m : Mem} {x0 : BitVec 64} {x
   have perm4 : ReadOK s t.V ((baseOf (t).g (t).sp 2)) 8 (m.d[x2]) := acc4.2
   have write0 : (path2.after4 img t (m.d[x2])).g = ((t.g.setIfInBounds 3 (m.d[x2])).setIfInBounds 2 (itemAt s dArray (x2 + 1))) := congr_two (fun x y => (t.g.setIfInBounds 3 x).setIfInBounds 2 y) (Transfer.loadX _) ((congrArg (fun z => z + BitVec.ofInt 64 (8)) base4).trans (itemAt_add s dArray x2 1))
   let v5 : BitVec 64 := x0 + (m.d[x2])
-  have arg1_0 : (path2.after4 img t (m.d[x2])).g[0]'(by decide) = x0 := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, h0]
-  have arg1_3 : (path2.after4 img t (m.d[x2])).g[3]'(by decide) = (m.d[x2]) := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg1_0 : (path2.after4 img t (m.d[x2])).g[0]'(by decide) = x0 := by simp only [write0, Vector.getElem_setIfInBounds_ne, h0, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg1_3 : (path2.after4 img t (m.d[x2])).g[3]'(by decide) = (m.d[x2]) := by simp only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have write1 : (path2.after5 img t (m.d[x2])).g = (path2.after4 img t (m.d[x2])).g.setIfInBounds 0 v5 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[0] + baseRegs[3] from (show (AddSubShift.result false false ⟨1,0,3,0,0,0⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).1 = baseRegs[0] + baseRegs[3] by change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G 0 baseRegs) (AddSubImm.opnd2 false ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs) <<< (0 : Nat))) (AddSubImm.cin false)).1 = _; rw [IsaWitness.Release.Export.KitL1.awc_add64, BitVec.shiftLeft_zero] <;> rfl))
+        (show _ = (baseRegs[0]'(by decide)) + (baseRegs[3]'(by decide)) from (show (AddSubShift.result false false ⟨1,0,3,0,0,0⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).1 = (baseRegs[0]'(by decide)) + (baseRegs[3]'(by decide)) by change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G 0 baseRegs) (AddSubImm.opnd2 false ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs) <<< (0 : Nat))) (AddSubImm.cin false)).1 = _; rw [IsaWitness.Release.Export.KitL1.awc_add64, BitVec.shiftLeft_zero] <;> rfl))
       have h := stepEq (path2.after4 img t (m.d[x2])).g
       rw [arg1_0] at h
       rw [arg1_3] at h
       exact congrArg (fun z => (path2.after4 img t (m.d[x2])).g.setIfInBounds 0 z) h
   let f6 : BitVec 4 := FlagValue.arithmetic true (itemAt s dArray m0.d.length) (itemAt s dArray (x2 + 1))
-  have arg2_1 : (path2.after5 img t (m.d[x2])).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, h1]
-  have arg2_2 : (path2.after5 img t (m.d[x2])).g[2]'(by decide) = (itemAt s dArray (x2 + 1)) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg2_1 : (path2.after5 img t (m.d[x2])).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, h1, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg2_2 : (path2.after5 img t (m.d[x2])).g[2]'(by decide) = (itemAt s dArray (x2 + 1)) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have flags6 : ((path2.after6 img t (m.d[x2])).fl.getD 0#4) = f6 := by
     change _ = FlagValue.arithmetic true (itemAt s dArray m0.d.length) (itemAt s dArray (x2 + 1))
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = FlagValue.arithmetic true baseRegs[1] baseRegs[2] from (show (AddSubShift.result true true ⟨1,0,2,0,1,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true baseRegs[1] baseRegs[2] by change FlagValue.arithmetic true baseRegs[1] (baseRegs[2] <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
+        (show _ = FlagValue.arithmetic true (baseRegs[1]'(by decide)) (baseRegs[2]'(by decide)) from (show (AddSubShift.result true true ⟨1,0,2,0,1,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true (baseRegs[1]'(by decide)) (baseRegs[2]'(by decide)) by change FlagValue.arithmetic true (baseRegs[1]'(by decide)) ((baseRegs[2]'(by decide)) <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
       have h := stepEq (path2.after5 img t (m.d[x2])).g
       rw [arg2_1] at h
       rw [arg2_2] at h
@@ -355,24 +355,24 @@ theorem way3 (c : Ctx plan E s m0) {r : BitVec 64} {m : Mem} {x0 : BitVec 64} {x
   have perm4 : ReadOK s t.V ((baseOf (t).g (t).sp 2)) 8 (m.d[x2]) := acc4.2
   have write0 : (path3.after4 img t (m.d[x2])).g = ((t.g.setIfInBounds 3 (m.d[x2])).setIfInBounds 2 (itemAt s dArray (x2 + 1))) := congr_two (fun x y => (t.g.setIfInBounds 3 x).setIfInBounds 2 y) (Transfer.loadX _) ((congrArg (fun z => z + BitVec.ofInt 64 (8)) base4).trans (itemAt_add s dArray x2 1))
   let v5 : BitVec 64 := x0 + (m.d[x2])
-  have arg1_0 : (path3.after4 img t (m.d[x2])).g[0]'(by decide) = x0 := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, h0]
-  have arg1_3 : (path3.after4 img t (m.d[x2])).g[3]'(by decide) = (m.d[x2]) := by simp (disch := decide +kernel) only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg1_0 : (path3.after4 img t (m.d[x2])).g[0]'(by decide) = x0 := by simp only [write0, Vector.getElem_setIfInBounds_ne, h0, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg1_3 : (path3.after4 img t (m.d[x2])).g[3]'(by decide) = (m.d[x2]) := by simp only [write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have write1 : (path3.after5 img t (m.d[x2])).g = (path3.after4 img t (m.d[x2])).g.setIfInBounds 0 v5 := by
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = baseRegs[0] + baseRegs[3] from (show (AddSubShift.result false false ⟨1,0,3,0,0,0⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).1 = baseRegs[0] + baseRegs[3] by change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G 0 baseRegs) (AddSubImm.opnd2 false ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs) <<< (0 : Nat))) (AddSubImm.cin false)).1 = _; rw [IsaWitness.Release.Export.KitL1.awc_add64, BitVec.shiftLeft_zero] <;> rfl))
+        (show _ = (baseRegs[0]'(by decide)) + (baseRegs[3]'(by decide)) from (show (AddSubShift.result false false ⟨1,0,3,0,0,0⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).1 = (baseRegs[0]'(by decide)) + (baseRegs[3]'(by decide)) by change (ArmFull.Functions.AddWithCarry (IsaWitness.Release.Export.KitL1.rd64G 0 baseRegs) (AddSubImm.opnd2 false ((IsaWitness.Release.Export.KitL1.rd64G 3 baseRegs) <<< (0 : Nat))) (AddSubImm.cin false)).1 = _; rw [IsaWitness.Release.Export.KitL1.awc_add64, BitVec.shiftLeft_zero] <;> rfl))
       have h := stepEq (path3.after4 img t (m.d[x2])).g
       rw [arg1_0] at h
       rw [arg1_3] at h
       exact congrArg (fun z => (path3.after4 img t (m.d[x2])).g.setIfInBounds 0 z) h
   let f6 : BitVec 4 := FlagValue.arithmetic true (itemAt s dArray m0.d.length) (itemAt s dArray (x2 + 1))
-  have arg2_1 : (path3.after5 img t (m.d[x2])).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, h1]
-  have arg2_2 : (path3.after5 img t (m.d[x2])).g[2]'(by decide) = (itemAt s dArray (x2 + 1)) := by simp (disch := decide +kernel) only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self]
+  have arg2_1 : (path3.after5 img t (m.d[x2])).g[1]'(by decide) = (itemAt s dArray m0.d.length) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, h1, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
+  have arg2_2 : (path3.after5 img t (m.d[x2])).g[2]'(by decide) = (itemAt s dArray (x2 + 1)) := by simp only [write1, write0, Vector.getElem_setIfInBounds_ne, Vector.getElem_setIfInBounds_self, ne_eq, Nat.reduceEqDiff, not_false_eq_true]
   have flags6 : ((path3.after6 img t (m.d[x2])).fl.getD 0#4) = f6 := by
     change _ = FlagValue.arithmetic true (itemAt s dArray m0.d.length) (itemAt s dArray (x2 + 1))
     as_aux_lemma =>
       have stepEq := fun (baseRegs : Vector (BitVec 64) 31) =>
-        (show _ = FlagValue.arithmetic true baseRegs[1] baseRegs[2] from (show (AddSubShift.result true true ⟨1,0,2,0,1,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true baseRegs[1] baseRegs[2] by change FlagValue.arithmetic true baseRegs[1] (baseRegs[2] <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
+        (show _ = FlagValue.arithmetic true (baseRegs[1]'(by decide)) (baseRegs[2]'(by decide)) from (show (AddSubShift.result true true ⟨1,0,2,0,1,31⟩ (IsaWitness.Release.Export.KitL1.onGpr baseRegs)).2 = FlagValue.arithmetic true (baseRegs[1]'(by decide)) (baseRegs[2]'(by decide)) by change FlagValue.arithmetic true (baseRegs[1]'(by decide)) ((baseRegs[2]'(by decide)) <<< (0 : Nat)) = _; rw [BitVec.shiftLeft_zero]))
       have h := stepEq (path3.after5 img t (m.d[x2])).g
       rw [arg2_1] at h
       rw [arg2_2] at h

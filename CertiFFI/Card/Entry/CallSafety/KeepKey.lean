@@ -60,8 +60,8 @@ theorem callJointKeepKey {plan : AccessPlan} {E : Env} {scope : BitVec 64 → Pr
   have ends := cert.2 (Claim.planOf (H.code at_ :: H.reaches at_)) (only E (H.code at_ :: H.reaches at_) (Layout.pc base t i + 4#64)) v
     (Claim.only_loaded placed) (only_safe_signed good back) (Claim.only_det det) (Claim.only_at live enter.regs.cursor) own h m
     (by rw [none']; exact premises_plan alone (given v enter keyV))
-  have wide : ∀ q, H.scope (H.allAreas at_ v h (stack (H.seen v) m) m ++ H.errnoArea own) [] [] q → scope q := fun q hq =>
-    inside v enter q (by simpa only [Header.scope, quiet] using hq)
+  have wide : ∀ q, H.scopeAll (H.allAreas at_ v h (stack (H.seen v) m) m ++ H.errnoArea own) [] [] q → scope q := fun q hq =>
+    inside v enter q (by simpa only [Header.scopeAll, Header.scope, show H.lends = false by simp [Header.lends, alone.assumed], quiet] using hq)
   have done : ∃ n, (∀ k, steps.map (fun f => f (H.seen v) m) = some k → n = k) ∧
       Claim.Returns (Claim.planOf (H.code at_ :: H.reaches at_)) (only E (H.code at_ :: H.reaches at_) (Layout.pc base t i + 4#64)) v scope n
         fun z => Learned H at_ stack value own h m v z ∧ Pac.SameKey v z := by

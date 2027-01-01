@@ -39,7 +39,7 @@ def cases(functions):
         text = []
         for name, x, says, changed in zip("abc", (size, new, copy), contracts, (first, second, third)):
             entry = {"entry": f".at_ {x['start']:#x}", "room": "512", "calls": "[" + ", ".join(map(hex, x["calls"])) + "]", "says": f".library .{says}"}
-            entry |= {"malloc": {"outside": ".system (.gives (.reg 0))"}, "calloc": {"outside": ".system (.gives (.times 0 1))"}, "realloc": {"outside": ".system (.moves 0 (.reg 1))"}, "free": {"outside": ".system (.takes 0)"}}.get(says, {})
+            entry |= {"malloc": {"outside": ".system (.gives (.reg 0))"}, "calloc": {"outside": ".system (.gives (.times 0 1))"}, "realloc": {"outside": ".system (.moves 0 (.reg 1))"}, "reallocarray": {"outside": ".system (.moves 0 (.times 1 2))"}, "free": {"outside": ".system (.takes 0)"}}.get(says, {})
             text += [f"def {name}_NAME : Assumption := {record(entry | changed)}"]
         head = {"code": "fun _ => OpenDoor.copy_text.code", "arrays": "[⟨1, .reg 0, .upTo [(0, 0)] none, .read⟩]", "free18": "true", "kept": "18", "answer": ".bits 0 0 64", "assumed": "[a_NAME, b_NAME, c_NAME]"} | header
         return "\n".join(text) + (f"\ndef header_NAME : Header := {record(head)}\n"
@@ -47,7 +47,7 @@ def cases(functions):
 
     outside = lambda how: {"outside": how}
     malloc, calloc = (rf"`outside` of {n} in .* must be `\.system \(\.gives {re.escape(how)}\)`" for n, how in (("malloc", "(.reg 0)"), ("calloc", "(.times 0 1)")))
-    closed = r"functions that hand out new blocks of memory are not opened yet, but for malloc, calloc and realloc given with --library"
+    closed = r"functions that hand out new blocks of memory are not opened yet, but for malloc, calloc, realloc and reallocarray given with --library"
     new_from = lambda n: rf"^accepted: .*, new blocks from \[\({n}, 1\)\]$"
     described = "{ inputs := [⟨0, 0, 64, []⟩], answer := .void, allowed := fun _ _ => True, library := true }"
     any_ = "((fun _ _ _ => True), (), (), ())"
@@ -70,6 +70,8 @@ def cases(functions):
     # realloc of the C library: its form is the library's own, letter by letter for the kernel.
     realloc = r"`outside` of realloc in .* must be `\.system \(\.moves 0 \(\.reg 1\)\)`: the contract of realloc makes the block in x0 larger or smaller, to as many bytes as x1 says"
     with_realloc, three = dict(contracts=("strlen", "realloc", "memcpy")), dict(contracts=("free", "realloc", "malloc"))
+    array = r"`outside` of reallocarray in .* must be `\.system \(\.moves 0 \(\.times 1 2\)\)`: the contract of reallocarray makes the block in x0 larger or smaller, to x1 times x2 bytes"
+    with_array = dict(contracts=("strlen", "reallocarray", "memcpy"))
     beside = lambda first="": dict(contracts=(first, "realloc", "memcpy"))
     jumps = "[" + ", ".join(map(hex, new["calls"])) + "]"               # As `return realloc(p, n);` ends: the judge is told that these places are jumps.
     return {
@@ -121,6 +123,25 @@ def cases(functions):
             "realloc_as_free": (stated(contracts=("strlen", "free", "memcpy")), r"another contract than that of realloc"),
             "realloc_as_own_allocator": (stated(second=moves()), r"says that realloc is an allocator of the program's own, but it is given with --library"),
             "realloc_own_description": (stated(second={"says": f".described {described}"}, models="((), (fun _ _ _ => True), (), ())"), r"gives realloc a description of the author's own, but it is given with --library"),
+        },
+        ("strlen", "reallocarray", "memcpy"): {
+            "array": (stated(**with_array), new_from("reallocarray")),
+            "array_written_out": (stated(second=outside(".system (.moves 0 (.times 1 2 64 64) .c)"), **with_array), new_from("reallocarray")),
+            "array_handed": (stated(handed=handed, **with_array), r"^accepted: .*, handed \[\(x0, 0\)\], taken by \(some \(reallocarray, 0\)\), new blocks from \[\(reallocarray, 1\)\]$"),
+            "array_size_of_realloc": (stated(second=outside(".system (.moves 0 (.reg 1))"), **with_array), array),
+            "array_size_of_calloc": (stated(second=outside(".system (.moves 0 (.times 0 1))"), **with_array), array),
+            "array_other_order": (stated(second=outside(".system (.moves 0 (.times 2 1))"), **with_array), array),
+            "array_size_of_32_bits": (stated(second=outside(".system (.moves 0 (.times 1 2 32 64))"), **with_array), array),
+            "array_other_block": (stated(second=outside(".system (.moves 1 (.times 1 2))"), **with_array), array),
+            "array_aligned": (stated(second=outside(".system (.moves 0 (.times 1 2) (.every 16))"), **with_array), array),
+            "array_gives": (stated(second=outside(".system (.gives (.times 1 2))"), **with_array), array),
+            "array_none": (stated(second=outside(".system .none"), **with_array), array),
+            "array_quiet": (stated(second=outside(".quiet"), **with_array), array),
+            "array_as_realloc": (stated(**with_realloc), r"another contract than that of reallocarray"),
+            "array_as_own_allocator": (stated(second=moves(size=".times 1 2")), r"says that reallocarray is an allocator of the program's own, but it is given with --library"),
+        },
+        ("strlen", "reallocarray", "memcpy", "exit"): {
+            "array_and_exit": (stated(header=leaves, **with_array), r"reallocarray moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),
         },
         ("strlen", "realloc", "memcpy", "exit"): {
             "realloc_and_exit": (stated(header=leaves, **with_realloc), r"realloc moves a block \(`\.moves`\), and the header names exits\. This check doesn't support both together yet"),

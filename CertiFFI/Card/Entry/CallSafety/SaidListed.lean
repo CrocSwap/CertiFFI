@@ -861,7 +861,7 @@ theorem fromWorksJoint {models : Models H.assumed}
       H.Premises models base allowed stack ap E s own hid m hs →
       let all := H.allAreas base s hid (stack (H.seen s) m) m ++ H.errnoArea own
       Ends H.vectors.any (H.fars base own s) (!H.exits.isEmpty) (H.lands.map (base + BitVec.ofNat 64 ·))
-        (steps.map fun k => k (H.seen s) m) ap (fun _ => E) s (H.scope all hs)
+        (steps.map fun k => k (H.seen s) m) ap (fun _ => E) s (H.scopeAll all hs)
         fun full h _ => full = true → Results H j base own E h d := by
   intro load safe det atStart own hid m hs prem all
   have execution := W.2 ap E s load safe det atStart own hid m prem

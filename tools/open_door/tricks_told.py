@@ -80,6 +80,12 @@ def cases(sites):
         one = lambda name: ((system, ".system (.takes 0)"), (f".dealing {name}_says_NAME [old]", f".described {name}_says_NAME"), (model, plain))
         return second(swap(stated("reset", drop=only | drop, grow=only | grow, **more), *one("drop")), *one("grow"))
 
+    def beside(numbers, drop={}):
+        """`reset` in which drop deals with no blocks, grow does, and the list of calls names these positions."""
+        return swap(stated("reset", drop={"oneHeap": None} | drop, grow={"oneHeap": None}, header={"listed": numbers}), (system, ".system .none"), (".dealing drop_says_NAME [old]", ".described drop_says_NAME"), (model, plain))
+
+    free_listed = swap(stated("reset", header={"listed": "[0]"}), (system, ".system (.takes 0)"), (".dealing drop_says_NAME [old]", ".library .free"), (model, "()"))
+    malloc_listed = swap(stated("reset", header={"listed": "[0]"}), (system, ".system (.gives (.reg 0))"), (".dealing drop_says_NAME [old]", ".library .malloc"), (model, "()"))
     last, outer, wide, moved = (stated(fn, header={"vectors": ".used", "arrays": f"[{WHOLE}, ⟨1, .reg 1, .fixed 16, .fill⟩]"} if fn == "wide" else {}) for fn in ("last", "outer", "wide", "moved"))
     two = sites["enlarge"]["grow"]["calls"]
     entries = swap(twice_alone, (f"calls := [{', '.join(map(hex, two))}]", f"calls := [{two[0]:#x}]"), ("\ndef header_NAME", f"\ndef other_NAME : Assumption := {{ grow_NAME with calls := [{two[1]:#x}] }}\ndef header_NAME"), ("assumed := [grow_NAME]", "assumed := [grow_NAME, other_NAME]"),
@@ -102,7 +108,7 @@ def cases(sites):
             "dealing_but_gives": (swap(twice_alone, (system, f".system {does}")), must),
             "other_places": (swap(twice_alone, (system, ".system (.told [.reg 0] 16)")), r"names other places for the blocks that grow may take back"),
             "align_3": (swap(enlarge, (system, ".system (.told [old] 3)")), r"each new block stands at a multiple of 3\. This claim knows only 1, 2, 4, 8 and 16"),
-            "listed": (stated("enlarge", header={"listed": "[0]"}), r"grow deals with blocks of memory, and `listed` in .* names calls"),
+            "listed": (stated("enlarge", header={"listed": "[0]"}), r"grow deals with blocks of memory and is named in `listed` in .*: number 0\."),
             "two_entries": (entries, r"has two entries for grow\. That is supported only for a function that neither hands out nor takes back blocks"),
             "beside_buffers": (stated("enlarge", header={"structs": buffers}, handed=""), r"has buffers behind the fields \(`buffers`\), and the statement speaks of blocks of the heap, too\. Both together are not opened yet"),
             "beside_a_list": (stated("enlarge", header={"lists": chain}, handed=""), r"names a list, and grow deals with blocks of memory \(`\.dealing`\)\. This check doesn't support both together"),
@@ -130,6 +136,12 @@ def cases(sites):
             "grow_silent": (stated("reset", grow={"oneHeap": None}), r"knows only one heap, .* The description of grow must say"),
             "drop_silent": (stated("reset", drop={"oneHeap": None}), r"knows only one heap, .* The description of drop must say"),
             "one_heap_beside": (swap(reset, (system, ".system .none"), (".dealing drop_says_NAME [old]", ".described drop_says_NAME"), (model, plain)), r"the description of drop in .* says `oneHeap := true`"),
+            "listed_beside": (beside("[0]"), r"^accepted: .*not listed \[grow\].*" + deals("grow", 1)),
+            "listed_may_end_beside": (beside("[0]", {"mayEnd": "true"}), r"^accepted: (?=.*, may end the program \[drop\]).*not listed \[grow\].*" + deals("grow", 1)),
+            "listed_the_dealer": (beside("[1]"), r"grow deals with blocks of memory and is named in `listed` in .*: number 1\."),
+            "listed_both": (beside("[0, 1]"), r"grow deals with blocks of memory and is named in `listed` in .*: number 1\."),
+            "listed_one_of_two_dealers": (stated("reset", header={"listed": "[0]"}), r"drop deals with blocks of memory and is named in `listed` in .*: number 0\."),
+            "listed_and_reads_dealt": (swap(beside("[0]"), (f"none {model}", "none (fun _ x _ _ => ∀ r ∈ x.replies, r.dealt.gone = [])")), r"reads which blocks a listed call has handed out or taken back \(`Reply\.dealt`\)"),
             "both_take": (takers(), r"^accepted: .*taken by \(some \(drop, 0\)\), and by \[\(grow, 0\)\]"),
             "both_take_drop_silent": (takers(drop={"oneHeap": None}), r"drop and grow both take blocks back\. .* The description of drop must say, too"),
             "both_take_grow_silent": (takers(grow={"oneHeap": None}), r"drop and grow both take blocks back\. .* The description of grow must say, too"),
@@ -143,7 +155,12 @@ def cases(sites):
             "free_and_a_taker": (swap(takers(), (".described drop_says_NAME", ".library .free"), (plain, "()")), r"^accepted: .*taken by \(some \(free, 0\)\), and by \[\(grow, 0\)\]"),
             "free_and_a_taker_silent": (swap(takers(grow={"oneHeap": None}), (".described drop_says_NAME", ".library .free"), (plain, "()")), r"free and grow both take blocks back.*Only one such function is supported"),
             "free_beside": (swap(reset, (system, ".system (.takes 0)"), (".dealing drop_says_NAME [old]", ".library .free"), (model, "()")), r"^accepted: .*" + deals("grow", 1)),
+            "free_listed_beside": (free_listed, r"^accepted: .*not listed \[grow\].*" + deals("grow", 1)),
             "free_beside_silent": (swap(stated("reset", grow={"oneHeap": None}), (system, ".system (.takes 0)"), (".dealing drop_says_NAME [old]", ".library .free"), (model, "()")), r"knows only one heap, .* The description of grow must say"),
+        },
+        ("reset", "drop", "malloc"): {
+            "malloc_listed_beside": (malloc_listed, r"^accepted: .*not listed \[grow\].*" + deals("grow", 1)),
+            "malloc_listed_and_the_dealer": (swap(malloc_listed, ("listed := [0]", "listed := [0, 1]")), r"grow deals with blocks of memory and is named in `listed` in .*: number 1\."),
         },
     }
 

@@ -128,7 +128,8 @@ theorem Own.OwesBlock.taken_whole {o : Outside} (due : own.OwesBlock h v o) (tid
     | moves => exact tidy.block_whole due.2 hit.2
     | told => obtain ⟨x,mx,_,b⟩ := hit; exact tidy.block_whole (due.1 x mx) b
 
-theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+/-- `HeapRest.call`, with one more fact `Also` about the return that an assumption gives: for a function that lends memory what `HoldsLent` says of it. -/
+theorem HeapRest.call_also {k distance : Nat} {Also : State → State → Dealt → Prop} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
     (good : E.Safe) (det : CodeDet E.code)
     (site : Library.Site plan E targets s pc target room out)
     (hit : fars[k]? = some f) (entry : f.entry = .at_ distance) (aim : f.target = target)
@@ -139,12 +140,12 @@ theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targe
       Owed E s (.at_ distance) .call target room v → c.Owes room E v →
       (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
       Behaves f.outside false .call c E room v own h ∧
-        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k,v,t,record⟩ f.outside)
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k,v,t,record⟩ f.outside ∧ Also v t record)
     (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v ∧
       own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q →
         own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
     (rest : ∀ v t record w, PathCall.Entry E target pc origin out v → c.Gives v t →
-      own.GoesOn h ⟨k,v,t,record⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
+      own.GoesOn h ⟨k,v,t,record⟩ f.outside → Also v t record → w.g = t.regs.gpr → w.V = memory t →
       AfterHeap room out (c.Changes v) w →
       HeapRest plan E scope fars own Done s t (⟨k,v,t,record⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
@@ -175,7 +176,7 @@ theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targe
     · exact .inl ⟨fun b => no (within _ b), fun b => no (block.taken_whole d b)⟩
     · exact .inr err))
   let w : StateSnap := ⟨t.regs.gpr, out.sp, none, memory t⟩
-  refine rest v t record w ev back.gives (update t record ret) rfl rfl ⟨rfl, ?_, ?_⟩ t
+  refine rest v t record w ev back.gives (update t record ret).1 (update t record ret).2 rfl rfl ⟨rfl, ?_, ?_⟩ t
     ⟨passed, low_trans (low_trans prev.floats (low_run ent.run)) back.float, continue_⟩
     (link ▸ ready) ⟨.refl _, rfl, back.sp.trans height, trivial, fun _ _ => rfl⟩
   · intro j hj ge ne
@@ -188,6 +189,30 @@ theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targe
     unfold Library.Stack
     rw [height]
     exact far
+
+theorem HeapRest.call {k distance : Nat} {f : Far} {c : Library.Contract} {targets : List (BitVec 64)}
+    (good : E.Safe) (det : CodeDet E.code)
+    (site : Library.Site plan E targets s pc target room out)
+    (hit : fars[k]? = some f) (entry : f.entry = .at_ distance) (aim : f.target = target)
+    (same : f.own = own) (place : pc ∈ f.places .call)
+    (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
+    (d : own.Tidy h) (within : own.Within h)
+    (assume : ∀ v, Comes (.system .none) fars own E s (.at_ distance) .call pc target h v →
+      Owed E s (.at_ distance) .call target room v → c.Owes room E v →
+      (∀ q, c.Changes v q → own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q) →
+      Behaves f.outside false .call c E room v own h ∧
+        ∀ t record, Returns f.outside E v t record own h → own.GoesOn h ⟨k,v,t,record⟩ f.outside)
+    (owes : ∀ v, PathCall.Entry E target pc origin out v → c.Owes room E v ∧
+      own.OwesBlock h v f.outside ∧ ∀ q, c.Changes v q →
+        own.bytes h q ∨ own.Taken h v f.outside q ∨ scope h q)
+    (rest : ∀ v t record w, PathCall.Entry E target pc origin out v → c.Gives v t →
+      own.GoesOn h ⟨k,v,t,record⟩ f.outside → w.g = t.regs.gpr → w.V = memory t →
+      AfterHeap room out (c.Changes v) w →
+      HeapRest plan E scope fars own Done s t (⟨k,v,t,record⟩ :: h) (pc + 4#64) w) :
+    HeapRest plan E scope fars own Done s origin h pc out :=
+  HeapRest.call_also (Also := fun _ _ _ => True) good det site hit entry aim same place clear d within
+    (fun v came due owe changes => ⟨(assume v came due owe changes).1, fun t record ret => ⟨(assume v came due owe changes).2 t record ret, trivial⟩⟩) owes
+    fun v t record w ent gives goes _ => rest v t record w ent gives goes
 
 theorem heap_low {b : BitVec 64} (low : b.toNat + n ≤ 2^55) {i : Nat} (hi : i < n) :
     Untagged (b + BitVec.ofNat 64 i) := by

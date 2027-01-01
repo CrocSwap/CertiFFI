@@ -111,13 +111,16 @@ def definitions(file):
             yield strings[label:end].decode("utf-8", "surrogateescape"), info & 15, at, length, section
 
 
-def check_entry(file, name):
-    """Check the entry instruction's location, never infer the length of the function."""
+def check_entry(file, name, leaves=False):
+    """Check the entry instruction's location, never infer the length of the function. `leaves`: it is given with --exit."""
     from . import constants, joint, shifted, stubs
     from .shifted import need
     at = name.target
     need(at % 4 == 0, f"{at:#x} is not a multiple of 4")
-    joint.refuse_unfit([name])
+    if leaves:
+        need(not joint.known_word(name), f"{name} is the name of a function of the C or C++ library, and nothing in the file says that it stands at {at:#x}. Choose a name of your own")
+    else:
+        joint.refuse_unfit([name])
     need(name not in joint.CONTRACTS, f"{name} names a library contract. Use --library for that contract or choose another name")
     # The judge knows a reviewed description by the name alone. Here a person chose the name, so nobody has read the code at this address.
     need(name not in joint.LISTED, f"{name} is a function of the C library with a reviewed description, and nothing in the file says that it stands at {at:#x}. Choose a name of your own")
@@ -133,13 +136,15 @@ def check_entry(file, name):
     need(file.bytes(at, 4) == file.data[pos:pos + 4], f"the file's section table and its load segments show different code at {at:#x}")
     if shifted.movable(file.data) or constants.with_loader(file.data):
         if stub := stubs.name(file, at):
+            need(not leaves, f"at {at:#x} stands the stub of {shown(stub)}. Give --exit {shown(stub)}")
             joint.refuse_unfit([shown(stub)])
         file.guard(at, "the address is")
     need(sec and sec not in shifted.STUBS and file.stub_slot(at) is None, f"{at:#x} is a linker stub or cannot be distinguished from one")
     known = sorted({n for n, typ, start, size, _ in definitions(file)
                     if n and (typ in (FUNCTION, CHOOSER, 1) or typ == 0 and not n.startswith("$"))
                     and start <= at < start + max(size, 1)})
-    joint.refuse_unfit(list(map(shown, known)))
+    if not leaves:
+        joint.refuse_unfit(list(map(shown, known)))
     if isinstance(name, Alias):
         # Keep both readers' checks on the symbol, its extent and its mapping.
         if shifted.movable(file.data):
@@ -154,6 +159,33 @@ def check_entry(file, name):
         need(start == at and name.symbol in known, f"{name.symbol} does not begin at {at:#x}")
     elif known:
         raise ValueError(f"{at:#x} belongs to {' or '.join(map(shown, known))}. Use the function's name instead of an address")
+
+
+def exits(data, texts):
+    """Read the joint claim's --exit options: NAME, or 'NAME at 0xADDRESS' for a function without a symbol, which becomes an Entry."""
+    from . import constants, shifted
+    out, file = [], None
+    for text in texts:
+        match = None if isinstance(text, Entry) else re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*) +at +0x([0-9a-fA-F]{1,16})", text)
+        if match is None and not isinstance(text, Entry):
+            if " " in text:
+                raise SystemExit(f"ERROR: --exit {shown(text)}: write NAME, or 'NAME at 0xADDRESS' for a function without a symbol")
+            if any(by_address(n) and str(n) == text for n in out):
+                raise SystemExit(f"ERROR: --exit {shown(text)}: choose a name and give each name and each address only once")
+            out.append(text)
+            continue
+        name = text if match is None else Entry(match[1], int(match[2], 16))
+        if name == "_" or any(str(n) == str(name) or by_address(n) and n.target == name.target for n in out):        # One name for two places would mean two things in the answer.
+            raise SystemExit(f"ERROR: --exit {spelled(name)}: choose a name and give each name and each address only once")
+        try:
+            file = file or constants.opened(data)
+            check_entry(file, name, leaves=True)
+            if shifted.movable(data):
+                name.unread = file.begins("the code leaves to", name.target, name, ())
+        except (ValueError, IndexError, struct.error) as why:
+            raise SystemExit(f"ERROR: --exit {spelled(name)}: {why}") from None
+        out.append(name)
+    return out
 
 
 def descriptions(data, texts):

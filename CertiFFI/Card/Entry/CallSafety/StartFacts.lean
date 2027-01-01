@@ -132,7 +132,7 @@ def oldSound (maxStack : Nat) : Bool :=
     H.data.all fun c => decide (c.at_ + c.bytes.length ≤ l.1) || decide (l.1 + 8 ≤ c.at_)) &&
   (match H.guard with | none => true | some slot => guardedSound slot H.data && H.vars.all (fun v => v.apart slot 8) && H.links.all fun l => decide (l.1 + 8 ≤ slot) || decide (slot + 8 ≤ l.1)) &&
   nullableSound H.arrays H.nullable && codedSound true H.blocks H.arrays H.inputs H.coded && H.points.all (fun p => pointerAt H.blocks H.arrays p.1 && decide (0 < p.2) && decide (p.2 < 2^54)) && ((H.points.map (·.1)).eraseDups.length == H.points.length) &&
-  H.assumed.all (oldAssumption H) && H.oneFamily && H.heapSaid &&
+  H.assumed.all (oldAssumption H) && H.oneFamily && (H.heapSaid && H.lendsListed && H.assumed.all Assumption.lendsSound) &&
   H.startsClear && entriesSound H.assumed &&
   ((H.assumed.flatMap fun a => a.everywhere).eraseDups.length == (H.assumed.flatMap fun a => a.everywhere).length) &&
   H.exitsTold && H.exits.all (fun e => decide (0 < e.distance) && decide (e.distance < 2^54) && e.distance % 4 == 0 && tellable e.said && e.said.sound []) && ((H.exits.map (·.distance)).eraseDups.length == H.exits.length) &&

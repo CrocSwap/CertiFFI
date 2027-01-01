@@ -141,7 +141,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
     ∃ t r, Library.Returned v.regs.gpr[30] v.regs.SP_EL0 t ∧
       Kept a.outside H.signs how (a.contract x H.caller base own h) E a.room v t own h ∧ ReplyOK v t b ∧
       a.says.Fits base own h v t r x ∧ RecordOK own h v t r b := by
-  obtain ⟨e, room, cs, js, ins, ks, out, says⟩ := a
+  obtain ⟨e, room, cs, js, ins, ks, out, says, lends⟩ := a
   change out = .system b at sys
   subst out
   cases says with
@@ -163,7 +163,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
       have tests := ok.2.1.1.1.1.1.1.1.1.1.1.1.1
       have same : more = may := eq_of_beq tests.1.1.2
       subst more
-      let a : Assumption := ⟨e,room,cs,js,ins,ks,.system (.told may align),.dealing d may⟩
+      let a : Assumption := ⟨e,room,cs,js,ins,ks,.system (.told may align),.dealing d may,lends⟩
       obtain ⟨g,z,W,r,n,view,deal,unchanged⟩ :=
         dealing_views (a := a) (x := x) (d := d) (may := may) mem sound rfl fair due.1 stays
       obtain ⟨t,u⟩ := state_can safe o view.writable (g := g) view.saved (some z)
@@ -231,6 +231,9 @@ theorem calloc : Plan (Known.calloc.contract own h) Known.calloc.blocks E v :=
   unchanged 0 fun _ eq _ _ => ⟨Or.inl eq, eq⟩
 
 theorem realloc : Plan (Known.realloc.contract own h) Known.realloc.blocks E v :=
+  unchanged 0 fun _ eq mem walk => ⟨trivial, eq, mem, walk⟩
+
+theorem reallocarray : Plan (Known.reallocarray.contract own h) Known.reallocarray.blocks E v :=
   unchanged 0 fun _ eq mem walk => ⟨trivial, eq, mem, walk⟩
 
 theorem free : Plan (Known.free.contract own h) Known.free.blocks E v :=
@@ -378,6 +381,7 @@ theorem plans : Plans := by
     | moves => exact ⟨eq, mem, walk⟩
   | calloc => exact calloc
   | realloc => exact realloc
+  | reallocarray => exact reallocarray
   | free => exact free
   | errnoLocation => exact errnoLocation err
   | strlen => exact strlen due
