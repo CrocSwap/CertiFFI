@@ -60,6 +60,8 @@ def cases(name: str, typ: str, values) -> str:
 
 
 def operand(row) -> str:
+    if row.tag == "brk":
+        return f".more (.brk ⟨{row.fields[0]}⟩)"
     if not row.fields:
         return f".{row.tag}"
     args = ", ".join(map(str, row.fields))

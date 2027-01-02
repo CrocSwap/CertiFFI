@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Calculations with one floating-point number, for proofs by hand:** `paths` writes the steps of `fadd`, `fsub`, `fdiv`,
+  `scvtf`, `ucvtf` and of `fcvt` between 32 and 64 bits. The steps hold only if FPCR is zero (so: rounding to nearest), and
+  say nothing about the flags in FPSR. Other calculations, such as `fmul` and `fmadd`, still have no step. No finished
+  example calculates with them yet.
+- **Code with a `brk` behind a call that never comes back.** Compilers write `brk` for `__builtin_trap()`. `listing`
+  names it, but it has no step. `paths` can take the function if it sees that no way through the code leads to the `brk`;
+  give the function in front of it with `--never` or `--exit`.
+- **More loads and stores on the stack:** `stur` and `ldur` near `sp` at an offset that is no multiple of the size, in
+  normal memory, with `--any-address`, and `ldr xzr, [sp]`, with which compilers touch the stack.
+- **If you name functions that the code doesn't call,** with `--callee`, `--assumed`, `--library`, `--never` or `--exit`,
+  `paths` names them all in one message, no longer one in each run.
 - **`check --joint` takes variables and functions of a shared library whose names other files can see.** The code
   reaches them through the loader's table, and the loader takes an earlier file's variable or function of the same name,
   if there is one. For a variable give `--variable NAME`. For a function give `--assumed NAME` and describe it, or prove

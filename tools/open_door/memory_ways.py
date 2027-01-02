@@ -2008,6 +2008,8 @@ class Ways:
         length = size * len(lanes)
         if k < 0 or k + length > N:
             raise gap(f"the function uses {N - k} bytes of its own stack here, and the description says stack {N}")
+        if k % size and row.tag in ("ldur", "stur"):
+            raise gap(f"{row.tag} of {size} bytes at sp {'+' if off > 0 else '-'} {abs(off)}: this address is no multiple of {size}. That is not supported yet")
         if k % size:
             raise gap(f"a place of the own stack that is not a multiple of {size}. That is not supported yet")
         places = [k + size * j for j in range(len(lanes))]

@@ -55,9 +55,7 @@ def access(row, *, frame=False):
     wide = frame == OPEN_FRAME
     # The rules of STUR and of STRB with an index register hold for the zero register, too. Only proofs by hand use that.
     zero = rt == 31 and (row.tag in ("strPost", "strU", "strhU", "strbU", "strbPost", "strbPre", "strhPre", "strhPost") or wide and row.tag in ("stur", "strbReg", "strPre"))
-    if wide and rn == 31 and row.tag in ("ldur", "stur") and off % size:
-        raise Unsupported(f"{row.tag} of {size} bytes at sp {'+' if off > 0 else '-'} {abs(off)}: this address is no multiple of {size}. "
-                          "The chip allows that, but the library has no rule for it yet")
+    zero |= wide and rn == 31 and row.tag == "ldrU" and rt == 31
     link = rn == 31 and (row.fields == LINK.get(row.tag) or wide and (row.tag in ("strPre", "strPost") or row.tag in LINK and rt != 31))
     slot = frame and ((size == 8 or wide and size == 4) and (link or row.tag in ("ldrU", "strU", "ldur", "stur")) or wide and size in (1, 2) and row.tag in ("ldrbU", "strbU", "ldrhU", "strhU"))
     if row.tag in LINK and (rn == 31 or row.tag == "strPre" and not wide) and not (frame and link):
@@ -167,6 +165,13 @@ def step(row, word, *, pre, post, address, addr_eq, span, perm, data=None,
     write = data is None
     fields = "⟨" + ",".join(map(str, row.fields)) + "⟩"
     method = "LdrPostNormal" if row.tag == "ldrPost" else row.tag[0].upper() + row.tag[1:]
+    if frame == OPEN_FRAME and not byte_aligned and rn == 31 and row.tag in ("ldur", "stur") and off % size:
+        raise Unsupported(f"{row.tag} of {size} bytes at sp {'+' if off > 0 else '-'} {abs(off)}: this address is no multiple of {size}. "
+                          f"The chip allows that in normal memory with alignment checking off. Give --any-address {word} to listing, paths and check")
+    if row.tag == "ldrU" and row.fields[-1] == 31:
+        if byte_aligned:
+            raise Unsupported("LDR to the zero register uses the aligned rule. Omit --any-address here")
+        method = "LdrUXzr"
     if byte_aligned:
         if row.tag not in LOOSE_LOADS | LOOSE_INDEXED | LOOSE_STORES | {"ldrU", "ldrPost"}:
             raise Unsupported("byte alignment requires a load of 2, 4 or 8 bytes with a constant offset or an index register, LDR with post-increment, or a store of 2, 4 or 8 bytes with a constant offset")

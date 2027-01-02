@@ -583,6 +583,13 @@ IsaWitness.Release.Export.FpLowerFacts	route	Import only, no vocabulary or citat
 IsaWitness.Release.Export.FpSticky	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FpStickyDefs	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.FpStop	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpValueProduct	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpValueSinglePrecision	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpValueSingleProduct	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpValueSingleSum	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpValueSingleUnary	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpValueSum	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.FpValueUnary	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.GcsCallsPT	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.GprLoadAccess	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.HostRegime	route	Import only, no vocabulary or citation grant
@@ -835,6 +842,7 @@ IsaWitness.Release.Export.TwoRunEntryCallSafetyLibraryByHand	route	Import only, 
 IsaWitness.Release.Export.TwoRunFetchProjection	route	Import only, no vocabulary or citation grant (D2799 interrupt cards)
 IsaWitness.Release.Export.TwoRunFetchReadyPre	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunFetchWord	route	Import only, no vocabulary or citation grant
+IsaWitness.Release.Export.TwoRunFpValueGeneral	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunKitLoadExact	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunLdpDischarged	route	Import only, no vocabulary or citation grant
 IsaWitness.Release.Export.TwoRunLdpReadFactsDef	route	Import only, no vocabulary or citation grant

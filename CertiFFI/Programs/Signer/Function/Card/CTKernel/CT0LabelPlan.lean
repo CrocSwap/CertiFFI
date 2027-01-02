@@ -86,6 +86,7 @@ def permitted (L : Labels) (t : Text) (k : Nat) : Bool :=
   | .branch a b => ok (L.pubAt a.toNat) && ok (L.pubAt b.toNat)
   | .indirect _ => ok (L.pubAt t.count)
   | .jumpReg _ | .callReg _ _ => false
+  | .trap => false
   | .call _ _ => ok (L.childMask k)
 
 def checkTarget (L : Labels) (t : Text) (k : Nat) : Bool :=

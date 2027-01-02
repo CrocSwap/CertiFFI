@@ -810,6 +810,8 @@ IsaWitness.Forms.Impl.Forms.ScalarFP.Fcsel.body	IsaWitness.Forms.ScalarFP.Data3
 IsaWitness.Forms.Impl.Forms.ScalarFP.Fcsel.data	IsaWitness.Forms.ScalarFP.Table0
 IsaWitness.Forms.Impl.Forms.ScalarFP.Fcsel.valid	IsaWitness.Forms.ScalarFP.Data3
 IsaWitness.Forms.Impl.Forms.ScalarFP.Fcvt.data	IsaWitness.Forms.ScalarFP.Table0
+IsaWitness.Forms.Impl.Forms.ScalarFP.Fcvt.Raw.Fields	IsaWitness.Forms.ScalarFP.Data0
+IsaWitness.Forms.Impl.Forms.ScalarFP.Fcvt.reservedFree	IsaWitness.Forms.ScalarFP.Data2
 IsaWitness.Forms.Impl.Forms.ScalarFP.Fcvt.tail	IsaWitness.Forms.ScalarFP.Data6
 IsaWitness.Forms.Impl.Forms.ScalarFP.Fcvt.valid	IsaWitness.Forms.ScalarFP.Data6
 IsaWitness.Forms.Impl.Forms.ScalarFP.Fcvtas.data	IsaWitness.Forms.ScalarFP.Table0

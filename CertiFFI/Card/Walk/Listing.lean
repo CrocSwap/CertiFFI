@@ -37,6 +37,7 @@ inductive MoreOp where
   | ldapr : LoadStore.Ordered.LDAPR.Fields → MoreOp
   | dmb : IsaWitness.Forms.Impl.Forms.System.Dmb.Fields → MoreOp
   | isb : IsaWitness.Forms.Impl.Forms.System.Isb.Fields → MoreOp
+  | brk : IsaWitness.Forms.Impl.Forms.System.Brk.Fields → MoreOp
   | ld1 : SimdStructure.Ld1.Fields → MoreOp
   | ld1MultiplePost : SimdStructure.Ld1MultiplePost.Fields → MoreOp
   | ld1Lane : SimdStructure.Ld1Lane.Fields → MoreOp
@@ -97,6 +98,7 @@ def MoreOp.form : MoreOp → Form
   | .ldapr _ => LoadStore.Ordered.LDAPR.form
   | .dmb _ => IsaWitness.Forms.Impl.Forms.System.Dmb.form
   | .isb _ => IsaWitness.Forms.Impl.Forms.System.Isb.form
+  | .brk _ => IsaWitness.Forms.Impl.Forms.System.Brk.form
   | .ld1 _ => SimdStructure.Ld1.form
   | .ld1MultiplePost _ => SimdStructure.Ld1MultiplePost.form
   | .ld1Lane _ => SimdStructure.Ld1Lane.form
@@ -157,6 +159,7 @@ def MoreOp.encode : MoreOp → BitVec 32
   | .ldapr x => LoadStore.Ordered.LDAPR.encode x
   | .dmb x => IsaWitness.Forms.Impl.Forms.System.Dmb.encode x
   | .isb x => IsaWitness.Forms.Impl.Forms.System.Isb.encode x
+  | .brk x => IsaWitness.Forms.Impl.Forms.System.Brk.encode x
   | .ld1 x => SimdStructure.Ld1.encode x
   | .ld1MultiplePost x => SimdStructure.Ld1MultiplePost.encode x
   | .ld1Lane x => SimdStructure.Ld1Lane.encode x
@@ -217,6 +220,7 @@ def MoreOp.align : MoreOp → Nat
   | .ldapr x => IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.LDAPR.dsz x)
   | .dmb _ => 1
   | .isb _ => 1
+  | .brk _ => 1
   | .ld1 _ => 1
   | .ld1MultiplePost _ => 1
   | .ld1Lane _ => 1
@@ -742,6 +746,7 @@ inductive Flow (α : Type) where
   -- Register branches carry no destination. The BLR link is not a successor.
   | jumpReg (rn : BitVec 5)
   | callReg (rn : BitVec 5) (link : α)
+  | trap
   deriving DecidableEq
 
 def Flow.map {α β : Type} (f : α → β) : Flow α → Flow β
@@ -752,12 +757,14 @@ def Flow.map {α β : Type} (f : α → β) : Flow α → Flow β
   | .indirect r => .indirect r
   | .jumpReg r => .jumpReg r
   | .callReg r link => .callReg r (f link)
+  | .trap => .trap
 
 def Flow.backEdge (i : Nat) : Flow Int → Bool
   | .jump j | .branch j _ => decide (0 ≤ j ∧ j ≤ i)
   | _ => false
 
 def Op.indices (i : Nat) : Op → Flow Int
+  | .more (.brk _) => .trap
   | .br x => .jumpReg x.Rn
   | .blr x => .callReg x.Rn (i + 1)
   | .ret x => .indirect x.Rn
@@ -772,6 +779,7 @@ def Op.indices (i : Nat) : Op → Flow Int
 
 /-- Use the same branch address calculation as the Table step rules. -/
 def Op.destinations (pc : BitVec 64) : Op → Flow (BitVec 64)
+  | .more (.brk _) => .trap
   | .br x => .jumpReg x.Rn
   | .blr x => .callReg x.Rn (pc + 4)
   | .ret x => .indirect x.Rn
@@ -838,7 +846,7 @@ def Site.reaches (s t : Site) : Bool :=
   match s.outgoing with
   | .next a | .jump a | .call a _ => a == t.pc
   | .branch a b => a == t.pc || b == t.pc
-  | .indirect _ | .jumpReg _ | .callReg _ _ => false
+  | .trap | .indirect _ | .jumpReg _ | .callReg _ _ => false
 
 def returnsViaLR (s : Site) : Bool :=
   decide (s.index < s.text.count ∧ s.outgoing = .indirect 30)

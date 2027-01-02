@@ -116,6 +116,8 @@ def scalar_imports(program):
     if "clz" in tags:
         imports.append("CertiFFI.Card.Walk.OpStepClz")
     pairs = [step.word for block in program.blocks for step in block.steps if step.tag in loop_pair.TAGS]
+    if "ldrU" in tags and any(r.tag == "ldrU" and r.fields[-1] == 31 for r in program.rows):
+        imports.append("CertiFFI.Card.Walk.OpStepXzr")
     if pairs and program.open_frame and any(loop_pair.moved(program.rows[i]) for i in pairs):
         imports.append("CertiFFI.Card.Walk.OpStepPairMoved")
     if tags & {"rbit", "rev16", "andsImm", "smulh", "eonShift"}:
@@ -215,9 +217,11 @@ def by_hand_gap(i, row, name="the function"):
     return gap
 
 
-def check_rows(rows):
+def check_rows(rows, *, extra=None):
     for i, row in enumerate(rows):
         try:
+            if row is not None and row.tag == "brk" and extra and extra(i, row.word) == row:
+                continue
             if row is None or decode("input", i, row.word, ENCODINGS) != row:
                 raise ValueError("missing or stale decoded row")
         except ValueError as exc:

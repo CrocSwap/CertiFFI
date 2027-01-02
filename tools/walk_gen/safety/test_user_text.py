@@ -91,7 +91,7 @@ class ImportTests(unittest.TestCase):
             # Likewise only for proofs by hand: CLZ (compose._step), pairs that move an ordinary pointer (open_frame), and
             # loads with an index register and stores at any address. In a certificate only `ldr` with a fixed offset can
             # be byte aligned (table_lookup.plan).
-            "CertiFFI.Card.Walk.OpStepClz", "CertiFFI.Card.Walk.OpStepPairMoved",
+            "CertiFFI.Card.Walk.OpStepClz", "CertiFFI.Card.Walk.OpStepPairMoved", "CertiFFI.Card.Walk.OpStepXzr",
             "CertiFFI.Card.Walk.IndexedAnyAddress", "CertiFFI.Card.Walk.StoreAnyAddress"}
         self.assertGreater(len(written - other), 40)
         self.assertEqual(written - other - allowed, set())

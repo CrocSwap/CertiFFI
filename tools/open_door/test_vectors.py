@@ -548,8 +548,8 @@ class VectorTests(unittest.TestCase):
 class Compare(unittest.TestCase):
     """FCMP and FCMPE for doubles write the flags and nothing else."""
     KNOWN = {0x1E602020: ("fcmp", ["d1", "d0"]), 0x1E602030: ("fcmpe", ["d1", "d0"]), 0x1E6023E8: ("fcmp", ["d31"]), 0x1E602018: ("fcmpe", ["d0"])}
-    # fcmp s1, s2; fcmp h1, h2; fccmp d1, d2, #0, eq; fcsel d1, d2, d3, eq; fadd d1, d2, d3; fcmp d0, #0.0 with Rm = 1
-    OTHERS = 0x1E222020, 0x1EE22020, 0x1E620420, 0x1E630C41, 0x1E632841, 0x1E612008
+    # fcmp s1, s2; fcmp h1, h2; fccmp d1, d2, #0, eq; fcsel d1, d2, d3, eq; fcmp d0, #0.0 with Rm = 1
+    OTHERS = 0x1E222020, 0x1EE22020, 0x1E620420, 0x1E630C41, 0x1E612008
     STP, NE = 0xA9BE7BFD, 0x54000041    # stp x29, x30, [sp, #-32]!; b.ne two instructions on
 
     def test_names(self):
@@ -583,8 +583,8 @@ class Convert(unittest.TestCase):
         row = vectors.decode(0, 0x5E61DBE7)                                             # scvtf d7, d31
         self.assertEqual((row.form, vectors.registers(row), vectors.memory(row), vectors.operand(row)), ("scvtf", ["d7", "d31"], None, ".plain 0x5e61dbe7#32"))
         self.assertIn("scalarResult x 7 (doubleOfInt (readDouble x.v 31).toInt)", vectors.step(0, row))
-        # scvtf s0, s0; scvtf d0, x0; scvtf d0, w0; ucvtf d0, d0; scvtf v0.2d, v0.2d; fcvtzs d0, d0; scvtf d0, d0, #1
-        for word in (0x5E21D800, 0x9E620000, 0x1E620000, 0x7E61D800, 0x4E61D800, 0x5EE1B800, 0x5F7FE400):
+        # scvtf s0, s0; ucvtf d0, d0; scvtf v0.2d, v0.2d; fcvtzs d0, d0; scvtf d0, d0, #1
+        for word in (0x5E21D800, 0x7E61D800, 0x4E61D800, 0x5EE1B800, 0x5F7FE400):
             self.assertIsNone(vectors.decode(0, word), hex(word))
 
     def test_flags_stay(self):

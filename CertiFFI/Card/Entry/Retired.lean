@@ -135,6 +135,7 @@ def moreShape : Listing.MoreOp → Shape
   | .ldapr x => .memory ⟨x.Rn,0,IsaWitness.Forms.Impl.LdstKit.dbytes (LoadStore.Ordered.LDAPR.dsz x),false,none⟩
   | .dmb _ => .noData
   | .isb _ => .noData
+  | .brk _ => .unsupported
   | .ld1 x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld1.operands x) false
   | .ld1MultiplePost x => Shape.multiple x.rn (SimdStructure.memorySize x.q x.size) (SimdStructure.Ld1MultiplePost.operands x) false
   | .ld1Lane x => Shape.lanes x.rn 1 (SimdStructure.Ld1Lane.operands x)

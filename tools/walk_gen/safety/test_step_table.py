@@ -22,7 +22,8 @@ WALK = Path(__file__).resolve().parents[3] / "CertiFFI/Card/Walk"
 # `more` holds the forms of `MoreOp`. They are for proofs by hand; the generator refuses them.
 NO_STEP = {"br", "blr", "more"}
 # The steps of OpStepPairMoved.lean have no row in TABLE: `loop_pair.moved` chooses them, only for the paths of a proof by hand.
-PAIRS_BY_HAND = {"stepLdpPostX", "stepLdpPostW", "stepLdpPreW", "stepStpPostW"}
+# Nor has the step of OpStepXzr.lean (LDR to the zero register, from the stack): `loop_memory.step` chooses it, only for the paths of a proof by hand.
+PAIRS_BY_HAND = {"stepLdpPostX", "stepLdpPostW", "stepLdpPreW", "stepStpPostW", "stepLdrUXzr"}
 # Names in the library for instructions with vector registers. The certificate tool refuses them all; see tools/open_door/vectors.py.
 VECTORS = {"ldpV", "ldpVPost", "stpV", "ldrVPost", "strVPost", "strVReg", "vec", "plain"}
 

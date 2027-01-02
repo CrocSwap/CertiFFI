@@ -20,7 +20,7 @@ import re
 import struct
 import sys
 
-from ..walk_gen.encodings import decode, protection
+from ..walk_gen.encodings import Row, decode, protection
 from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
@@ -143,6 +143,13 @@ def printed(name):
     return name if re.fullmatch(r"[A-Za-z0-9_.$@]+", name) else repr(name).replace(" ", r"\x20")
 
 
+def extra(i, word):
+    """Additional forms for proofs by hand. BRK ends a way and has no step."""
+    if word & 0xffe0001f == 0xd4200000:
+        return Row(word, "brk", (word >> 5 & 0xffff,), "trap", ())
+    return vectors.decode(i, word)
+
+
 def rows_of(name, words):
     """The decoded instructions, None for a word that the library cannot name, and what is missing."""
     rows, gaps = [], []
@@ -151,7 +158,9 @@ def rows_of(name, words):
             row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
             memory(row)
         except ValueError:
-            if (row := vectors.decode(i, word)) is not None:
+            if (row := extra(i, word)) is not None:
+                if row.tag == "brk":
+                    gaps.append((i, "step", f"BRK #{row.fields[0]} raises a breakpoint exception. No way through it can be proved"))
                 rows.append(row)
                 continue
             known = protection(word)
@@ -204,7 +213,7 @@ class Facts:
                 targets = (i + 1,)
             else:
                 # The last instruction goes on to the next address, unless it is a plain jump or a return.
-                past = i + 1 == n and row.tag not in ("jump", "br", "ret")
+                past = i + 1 == n and row.tag not in ("jump", "br", "ret", "brk")
                 targets = tuple(j for j in dict.fromkeys(row.targets) if 0 <= j < n) + (n,) * past
                 # The next address is the last target. A branch that is taken can go to the same address: that is a way out like any other.
                 self.tails += [(i, j) for j in (row.targets[:-1] if past else row.targets) if not 0 <= j < n]
@@ -540,7 +549,12 @@ theorem aligned_except : ((List.range listing.count).all fun i =>
     {fits}) = true := {all_aligned}"""
     if pieces:
         pieces = f"/-! {PIECE} instructions at a time: they are these words, and each row fits its word. -/\n{pieces}\n\n"
-    table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {operand(row)}" for i, (w, row) in enumerate(zip(words, rows)))
+    def show(row):
+        if isinstance(row, vectors.ScalarFpRow):
+            return row.form + " " + ", ".join(vectors.registers(row))
+        return operand(row)
+
+    table = "\n".join(f"  {i:4} {pc + 4*i:#x}  {w:#010x}  {show(row)}" for i, (w, row) in enumerate(zip(words, rows)))
     return f"""/- Written by tools/open_door/listing.py. Do not edit.
 Function {name} of the program file with sha256
 {digest}.
@@ -662,6 +676,12 @@ def describe(path, name, loose=(), asked=(), never=(), places=(), selected=(), e
     digest, pc, words, names = read(path, name, asked, never, places, selected, exits, outer=outer)
     rows, gaps = rows_of(name, words)
     loose = any_address(rows, loose)
+    for i, row in enumerate(rows):
+        if row is not None and row.tag in ("ldur", "stur") and i not in loose:
+            rn, size, _, off, _ = memory(row)
+            if rn == 31 and off % size:
+                gaps.append((i, "paths", f"SP must be 16-byte aligned. The offset {off} is no multiple of {size}. "
+                             f"Give --any-address {i} to listing, paths and check for this access in normal memory"))
     report = dict(schema=SCHEMA, kind="reading aid, not a pass", file=dict(name=Path(path).name, sha256=digest),
                   function=name, address=pc, instructions=[], gaps=[dict(index=i, blocks=b, why=w) for i, b, w in gaps],
                   steps=None, loop=None, calls=[], accesses=[], forms=[], lean=None)
@@ -744,7 +764,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, required=True, metavar="DIR",
                         help="the files are DIR/OpenDoor/NAME.lean and DIR/OpenDoor/NAME.json")
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
-                        help="the load at instruction N may start at any address, not only at a multiple of its size; may be repeated")
+                        help="the load or store at instruction N may start at any byte of normal memory. Repeat for each such instruction. The joint claim refuses it for `ldp`")
     parser.add_argument("--never", action="append", default=[], metavar="NAME",
                         help="only for a file loaded at any address: a called function that does not come back; code that leads only to its call may take any address")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",

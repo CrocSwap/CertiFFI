@@ -77,6 +77,8 @@ def segments(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
                 raise SystemExit(f"ERROR: instruction {words[-1]} leads out of the function")
             elif i in words:
                 raise SystemExit(f"ERROR: instructions {i} to {words[-1]} form a loop without a cut: add --cut {i}")
+            elif rows[i].tag == "brk":
+                raise SystemExit(f"ERROR: instruction {i}: BRK #{rows[i].fields[0]} raises a breakpoint exception. There is no step")
             elif rows[i].tag == "ret":
                 found.append(Path("straight", (*words, i), edges))
             elif rows[i].flow not in ("next", "jump", "branch"):
@@ -143,7 +145,7 @@ def program(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
         raise ValueError("a vector instruction or a single one inside a way, or one that was not read from its word")
     # Here another instruction stands in its place, which does the same to the flags: a NOP, or for a comparison one that writes them.
     rows = tuple(decode("paths", i, SETS_FLAGS if vectors.is_compare(row) else NOP, ENCODINGS) if i in apart else row for i, row in enumerate(rows))
-    check_rows(rows)
+    check_rows(rows, extra=listing.extra)
     ways = segments(rows, cuts, calls, never, left)
     if apart:       # The return itself is no step of a way, so nothing is left of a way that has only the return.
         ways = tuple(way for way in ways if isinstance(way, Segment) or len(way.words) > 1 or way.words[0] - 1 not in apart)
@@ -230,7 +232,7 @@ def unfit_stub(file, functions, wanted):
     return ""
 
 
-def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, edges=None, library=(), outside=None, places=(), allow_never=True, described=(), exits=(), leaving=None, loose=None, again=None, stray=None, foreign=None):
+def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, edges=None, library=(), outside=None, places=(), allow_never=True, described=(), exits=(), leaving=None, loose=None, again=None, stray=None, foreign=None, traps=None):
     """The functions that `name` reaches, the deepest first, and its calls {number: name}, by BL or by a jump at the end. With callees every one of them
     must be named, and nothing else. Without callees every call of `name` is left out. A call of a function in `never` is left out, too. Third result: the calls left out,
     {(function, number): (name, address)}. An address without a name is given as the number that the messages print.
@@ -286,11 +288,12 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
             if not callees and not ((never or exits or described or library) and shifted.movable(pathlib.Path(elf).read_bytes())):
                 return      # The loader says more about it.
             raise SystemExit(f"ERROR: {fn}: {exc}") from None
-        if text is None and not callees:
-            return
+        if text is None and not (callees or never or described):
+            return      # The step proofs name the instruction, and why it has none.
         if text is None:
-            raise SystemExit(f"ERROR: the library has no name for an instruction of {fn}, so there is no listing, "
-                             "and its calls can't be read")
+            row = next(r for r in report["instructions"] if r["op"] is None)
+            raise SystemExit(f"ERROR: {fn}, instruction {row['index']} ({row['word']}): the library has no name for an instruction of {fn}, "
+                             "so there is no listing, and its calls can't be read")
         if manual:
             for entry in manual.values():
                 if any(row["address"] == entry.target for row in report["instructions"]):
@@ -405,6 +408,28 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
                 visit(callee, (*path, callee))
                 order.append(callee)
 
+        if traps is not None and any(r["op"] == "brk" for r in report["instructions"]):
+            # A plain omitted call may return. Only explicit --never and --exit sites can hide BRK.
+            # Check here before the image loader can report a missing RET instead.
+            stops = {i: callee for (caller, i), (callee, _) in left.items()
+                     if caller == fn and ((caller, i) in leaving or callee in never and (caller, i) not in outside)}
+            unseen = shifted.strays([int(r["word"], 16) for r in report["instructions"]], stops)
+            for r in report["instructions"]:
+                if r["op"] != "brk":
+                    continue
+                why = (f"{fn}, instruction {r['index']} ({r['word']}): BRK #{r['fields'][0]} raises a breakpoint exception. "
+                       "There is no step")
+                if r["index"] not in unseen:
+                    jump = next((x["index"] for x in report["instructions"] if int(x["word"], 16) & 0xFFFFFC1F == 0xD61F0000), None) if not unseen else None
+                    raise SystemExit(f"ERROR: {why}. A way to it cannot be ruled out, counting ordinary calls as returning"
+                                     + (f". Instruction {jump} jumps through a register, and nobody here knows where to: --never does not help" if jump is not None else ""))
+                if not any(x["op"] == "ret" for x in report["instructions"]) and not any(c["tail"] for c in report["calls"]) and not any((fn, i) in leaving for i in stops):
+                    raise SystemExit(f"ERROR: {why}. No return remains for a proof after leaving out calls to {', '.join(stops.values())}")
+                excluded = "; ".join(f"{option}: " + ", ".join(at) for option, at in (
+                    ("--never", [f"{n} at {i}" for i, n in sorted(stops.items()) if (fn, i) not in leaving]),
+                    ("--exit", [f"{n} at {i}" for i, n in sorted(stops.items()) if (fn, i) in leaving])) if at)
+                traps.append(f"OUT: {why}. No way to it is covered" + (f" ({excluded})" if stops else ""))
+
     visit(name, (name,))
     if loose is not None:
         # First the outermost: one that another of them calls is not loose.
@@ -427,20 +452,31 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
     unused = [n for n in never if n not in {n for n, _ in left.values()}]
     if missing:
         raise SystemExit(missing[0])
+    unfit = lambda n: through and unfit_stub(through, [name, *order], n)
+    met = {s.name for s in outside.values()}
+    useless = [*(f"--callee {naming.spelled(n)}" for n in extra), *(f"--assumed {naming.spelled(n)}" for n in described if n not in met),
+               *(f"--library {n}" for n in library or () if n not in met and not unfit(n)), *(f"--never {n}" for n in unused),
+               *(f"--exit {n}" for n in exits if n not in {n for n, _ in leaving.values()} and not unfit(n))]
+
+    def others(first):
+        """The further options that nothing in the code needs, so that one run names them all."""
+        rest = [x for x in useless if x != first]
+        return f". The same is true of {', '.join(rest)}: leave out all of them" if rest else ""
+
     if extra:
-        raise SystemExit(f"ERROR: --callee {extra[0]}: {name} does not reach it")
+        raise SystemExit(f"ERROR: --callee {extra[0]}: {name} does not reach it" + others(f"--callee {naming.spelled(extra[0])}"))
     if idle := [n for n in described if n not in {s.name for s in outside.values()}]:
-        raise SystemExit(f"ERROR: --assumed {naming.spelled(idle[0])}: no call of it in {', '.join([name, *order])}")
+        raise SystemExit(f"ERROR: --assumed {naming.spelled(idle[0])}: no call of it in {', '.join([name, *order])}" + others(f"--assumed {naming.spelled(idle[0])}"))
     if idle := [n for n in library or () if n not in {s.name for s in outside.values()}]:
         if through and (why := unfit_stub(through, [name, *order], idle[0])):
             raise SystemExit(f"ERROR: --library {idle[0]}: {why}")
-        raise SystemExit(f"ERROR: --library {idle[0]}: no call of it {'through a stub ' if through else ''}in {', '.join([name, *order])}")
+        raise SystemExit(f"ERROR: --library {idle[0]}: no call of it {'through a stub ' if through else ''}in {', '.join([name, *order])}" + others(f"--library {idle[0]}"))
     if unused:
-        raise SystemExit(f"ERROR: --never {unused[0]}: no call of it in {', '.join([name, *order])}")
+        raise SystemExit(f"ERROR: --never {unused[0]}: no call of it in {', '.join([name, *order])}" + others(f"--never {unused[0]}"))
     if idle := [n for n in exits if n not in {n for n, _ in leaving.values()}]:
         if through and (why := unfit_stub(through, [name, *order], idle[0])):
             raise SystemExit(f"ERROR: --exit {idle[0]}: {why}")
-        raise SystemExit(f"ERROR: --exit {idle[0]}: no jump to it and no call of it in {', '.join([name, *order])}")
+        raise SystemExit(f"ERROR: --exit {idle[0]}: no jump to it and no call of it in {', '.join([name, *order])}" + others(f"--exit {idle[0]}"))
     for n in exits:
         if len(found := sorted({at for other, at in leaving.values() if other == n})) > 1:
             raise SystemExit(f"ERROR: --exit {n}: the code goes to two functions of this name, at {' and '.join(map(hex, found))}. This is not supported yet")
@@ -521,7 +557,7 @@ def by_register(i, word):
     """The second decoder for the step proofs: vector instructions, and calls and jumps to an address in a register, whose steps nobody writes here."""
     if shifted.through_register(word):
         return decode("paths", i, word, ENCODINGS, allow_dit_sys=True)
-    return vectors.decode(i, word)
+    return listing.extra(i, word)
 
 
 def switch(fn, i, tables):
@@ -533,10 +569,10 @@ def switch(fn, i, tables):
 
 
 def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}, library=(), places=(), described=(), exits=(), foreign=()):
-    outside, links, leaving, stray, taken, told_outer, numbers_outside = {}, {}, {}, {}, {}, [], []
+    outside, links, leaving, stray, taken, told_outer, numbers_outside, traps = {}, {}, {}, {}, {}, [], [], []
     if foreign and not shifted.movable(pathlib.Path(elf).read_bytes()):
         raise ValueError("--outer is only for a file that Linux may load at any address. In this program the linker has fixed the addresses")
-    order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving, stray=stray, foreign=foreign)
+    order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving, stray=stray, foreign=foreign, traps=traps)
     final = {}
     for fn, i in leaving:
         final.setdefault(fn, []).append(i)
@@ -562,7 +598,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
         image = {fn: replace(linked._function(fn, found[fn][0], words[fn], (*graph[fn], *behind[fn]), True, by_register), calls=tuple(graph[fn])) for fn in found}
     else:
         through = any(shifted.through_register(word) for fn in (*order, name) for word in listing.read(elf, fn, asked, never, places, callees, outer=foreign)[2])
-        image = ranges.load_image(linked, elf, [*order, name], frozenset(x[1] for x in (*gone.values(), *stray.values())), by_hand=True, other=by_register if through else vectors.decode,
+        image = ranges.load_image(linked, elf, [*order, name], frozenset(x[1] for x in (*gone.values(), *stray.values())), by_hand=True, other=by_register if through else listing.extra,
                                   leaves=shifted.through_register if through else None, ends=final, loader_read=constants.with_loader(pathlib.Path(elf).read_bytes()))
     for f in (name, *order):
         naming.agree(data, f, image[f].pc, len(image[f].words))
@@ -588,7 +624,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     switches = {i: switch(fn, i, tables) for i in behind if fn.rows[i].tag == "br"}
     cuts = sorted({0, *cuts, *(j for s in switches.values() if isinstance(s, jump_table.Jump) for j in s.lands)} | calls | {i + 1 for i in calls if (i in apart or fn.rows[i].tag in ("bl", "blr")) and i + 1 < len(fn.rows)})
     mine = {i: other for (caller, i), (other, *_) in stray.items() if caller == name}
-    if mine:
+    if mine or leaving and any(row.tag == "brk" for row in fn.rows):
         # No way of a proof starts behind a call that doesn't come back, if it would lead only to code that is not reached. A cut that the user gave stays.
         ends = {i for i, row in enumerate(fn.rows) if row.tag in ("bl", "jump") and (i in gone or i in leaving)}
         beyond = shifted.strays(fn.words, frozenset(ends))
@@ -629,7 +665,7 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     warns = alignment.warnings(fn.rows, loose, listing.ANY_ADDRESS, used)
     from_where = called_through.lines(fn.rows, fn.words, fn.pc, shifted.File(data) if shifted.movable(data) else None, {i: c for i, c in sites.items() if i not in behind}, {i: s.lands for i, s in switches.items() if isinstance(s, jump_table.Jump)}) if behind else []
     told = no_end + from_where + stray_lines(stray, (*never, *exits)) + told_outer + stack_guard.alone_lines(taken) + code_address.told(data, {f: (image[f].pc, image[f].words) for f in (name, *order)}, (*library, *described), numbers_outside) + [f"LINK: the loader writes an address into {slot:#x}: load address + {goes:#x}. The statement must name both numbers" for slot, goes in sorted(links.items())]
-    return told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving, switches, fn.pc, shifted.movable(data)) + vector_calls(name, sites, below) + warns, target
+    return traps + told + over_calls(name, {i: c for i, c in sites.items() if i not in outside}, signers) + out_of(fn.rows, name, gone, left, data, addresses, never) + table(fn.rows, plan.paths, sites, signers, name in signers, outside, leaving, switches, fn.pc, shifted.movable(data)) + vector_calls(name, sites, below) + warns, target
 
 
 def all_told(file, stray):
@@ -748,7 +784,7 @@ def out_of(rows, name, gone, left, data, addresses, never):
     if out:
         first = left[0][0][-1]
         give = None if never else naming.hint(data, addresses[first], (name,))
-        ways = ([give] if give else []) + ([f"--cut {first}"] if first else [])
+        ways = [] if gone[first] in never else ([give] if give else []) + ([f"--cut {first}"] if first else [])
         out.append(f"There is no theorem for a run of {name} that takes a way left out. Your statement must exclude such runs by "
                    "a condition, or your proof must show that the branch is not taken."
                    + (f" For the call at {first}, give " + " or ".join(ways) + "." if ways else ""))
@@ -815,7 +851,7 @@ def main():
     parser.add_argument("--cut", action="append", default=[], type=int, metavar="N", help="end the paths at instruction N and start new ones there; needed once in every loop; may be repeated")
     parser.add_argument(cut_long.OPTION, action="store_true", help=cut_long.HELP)
     parser.add_argument("--any-address", action="append", default=[], type=int, metavar="N",
-                        help="the load at instruction N may start at any address; give listing and check the same numbers")
+                        help="the load or store at instruction N may start at any byte of normal memory. Repeat for each such instruction. The joint claim refuses it for `ldp`")
     parser.add_argument("--callee", action="append", default=[], metavar="NAME",
                         help="a function that this one reaches by BL, also through others; give each one once")
     parser.add_argument("--never", action="append", default=[], metavar="NAME",

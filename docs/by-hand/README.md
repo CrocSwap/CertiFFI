@@ -355,6 +355,11 @@ You don't need to write a step for each instruction yourself. The library has ab
 
 **An instruction that `paths` does not take.** `listing` says at once: "`paths` does not write the step proof for this instruction with these operands". The same instruction can be fine with other operands. `ldr x2, [x0, #8]` is, `ldr xzr, [x0, #8]` is not. Don't edit the generated files to get around it.
 
+**`brk`.** Compilers write it for `__builtin_trap()`, and often behind a call that never comes back. `listing` names it, but it has no step, so no proof can go through it. `paths` takes the function only if no way through the code leads to the `brk`:
+
+- It stands behind a call that never comes back. Name that function with `--never`, or with `--exit` if the statement ends there. An ordinary call counts as one that comes back.
+- It is not enough that your condition excludes it. In `if (!p) __builtin_trap();` a way leads to the `brk`, and `paths` refuses the function, also if you require that `p` isn't NULL.
+
 ### Loads at any address
 
 `listing` and `paths` ask for an address that is a multiple of the size. That is right for fields of a struct. Code that reads files or messages often loads a number from any address, for example with `memcpy`. Then give `listing`, `paths` and `check` the number of the instruction that loads or stores, as the listing counts them:

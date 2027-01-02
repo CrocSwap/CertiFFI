@@ -7,7 +7,7 @@ step theorem for each (STEPS). MOVI fills a register with a constant (SimdMoves.
 that work on registers only are in vector_forms.py.
 
 FCMP and FCMPE compare two doubles, or a double with zero, and write only the flags (SimdCompare.lean). SCVTF Dd, Dn turns the signed
-integer of 64 bits in a vector register into a double (SimdConvert.lean). The steps of these three need FPCR = 0.
+integer of 64 bits in a vector register into a double (SimdConvert.lean). These steps and SCALAR_FP need FPCR = 0.
 
 LD1 to LD4, ST1 to ST4, and some rare instructions on ordinary registers, which stand alone like these, are in more_forms.py."""
 from dataclasses import dataclass
@@ -49,8 +49,27 @@ ADD = (0x0E208400, 0xBF20FC00, ((30, 1), (22, 2), (16, 5), (5, 5), (0, 5)), ".pl
 # FCMP and FCMPE for doubles: rm, rn, with zero. Bit 4 is set for FCMPE. Single and half precision have other bits 23 and 22.
 COMPARE = {"fcmp": 0x1E602000, "fcmpe": 0x1E602010}
 COMPARE_MASK, COMPARE_FIELDS = 0xFFE0FC17, ((16, 5), (5, 5), (3, 1))
-# SCVTF Dd, Dn: rn, rd. The integer of 64 bits stands in a vector register. SCVTF from X or W is another instruction and has no name here.
+# SCVTF Dd, Dn: rn, rd. The integer of 64 bits stands in a vector register.
 CONVERT, CONVERT_MASK, CONVERT_FIELDS = 0x5E61D800, 0xFFFFFC00, ((5, 5), (0, 5))
+# Result, then operands in assembly order. Bits outside the mask are Rn, Rd and (for binary operations) Rm.
+SCALAR_FP = {
+    (0x1E220000, 0xFFFFFC00): ("scvtf", "sw"),
+    (0x1E620000, 0xFFFFFC00): ("scvtf", "dw"),
+    (0x9E220000, 0xFFFFFC00): ("scvtf", "sx"),
+    (0x9E620000, 0xFFFFFC00): ("scvtf", "dx"),
+    (0x1E230000, 0xFFFFFC00): ("ucvtf", "sw"),
+    (0x1E630000, 0xFFFFFC00): ("ucvtf", "dw"),
+    (0x9E230000, 0xFFFFFC00): ("ucvtf", "sx"),
+    (0x9E630000, 0xFFFFFC00): ("ucvtf", "dx"),
+    (0x1E624000, 0xFFFFFC00): ("fcvt", "sd"),
+    (0x1E22C000, 0xFFFFFC00): ("fcvt", "ds"),
+    (0x1E202800, 0xFFE0FC00): ("fadd", "sss"),
+    (0x1E602800, 0xFFE0FC00): ("fadd", "ddd"),
+    (0x1E203800, 0xFFE0FC00): ("fsub", "sss"),
+    (0x1E603800, 0xFFE0FC00): ("fsub", "ddd"),
+    (0x1E201800, 0xFFE0FC00): ("fdiv", "sss"),
+    (0x1E601800, 0xFFE0FC00): ("fdiv", "ddd"),
+}
 PREFIX = "vector "      # So that no other part of the tool takes the tag for that of an ordinary instruction.
 SINGLE = "single "      # The same for the rare instructions on ordinary registers.
 
@@ -74,6 +93,11 @@ class SingleRow(ApartRow):
     """It uses ordinary registers only, see SINGLES in more_forms.py."""
 
 
+@dataclass(frozen=True)
+class ScalarFpRow(VectorRow):
+    letters: str = ""
+
+
 class Entry:
     """What `step_table.TABLE` gives for an ordinary instruction."""
     mode, flags_in, flags_out = "vector", False, False
@@ -81,6 +105,8 @@ class Entry:
     @staticmethod
     def reads(row, mem):
         """The ordinary registers that it reads."""
+        if isinstance(row, ScalarFpRow) and row.letters[1] in "xw":
+            return frozenset([row.fields[0]]) - {31}
         if has_more(row):
             return more_forms.reads(row.form, row.fields)
         if mem:
@@ -124,7 +150,7 @@ def is_compare(row):
 
 
 def is_convert(row):
-    return is_vector(row) and row.form == "scvtf"
+    return is_vector(row) and row.word & CONVERT_MASK == CONVERT
 
 
 def is_pair(form):
@@ -172,6 +198,12 @@ def constant(fields):
 
 def decode(i, word):
     """The instruction, or None if it is none of the forms here."""
+    for (base, mask), (form, letters) in SCALAR_FP.items():
+        if word & mask == base:
+            fields = (word >> 5 & 31, word & 31)
+            if len(letters) == 3:
+                fields = (word >> 16 & 31, *fields)
+            return ScalarFpRow(word, PREFIX + form, fields, "next", (i + 1,), letters=letters)
     if word & CONVERT_MASK == CONVERT:
         return VectorRow(word, PREFIX + "scvtf", tuple(word >> start & (1 << width) - 1 for start, width in CONVERT_FIELDS), "next", (i + 1,))
     for form, base in COMPARE.items():
@@ -203,6 +235,9 @@ def decode(i, word):
 
 
 def registers(row):
+    if isinstance(row, ScalarFpRow):
+        return [letter + ("zr" if letter in "xw" and r == 31 else str(r))
+                for letter, r in zip(row.letters, reversed(row.fields))]
     if has_more(row):
         return more_forms.registers(row.form, row.fields)
     if is_convert(row):
@@ -271,6 +306,8 @@ def step(i, row):
         return add_step(i, row)
     if is_compare(row):
         return compare_step(i, row)
+    if isinstance(row, ScalarFpRow):
+        return scalar_fp_step(i, row)
     if is_convert(row):
         return convert_step(i, row)
     if row.form not in FORMS:
@@ -341,6 +378,8 @@ def imports(rows):
     for row in filter(is_apart, rows):
         if has_more(row):
             names |= more_forms.imports([row.form])
+        elif isinstance(row, ScalarFpRow):
+            names.add("SimdArithmetic")
         elif row.form in FORMS:
             names |= {"SimdAdd"} if moves_base(row.form) or indexed(row) else set()
         else:
@@ -410,6 +449,44 @@ theorem step {{img : Image}} {{plan : AccessPlan}} {{E : Env}}
     SimdRecord.Contract plan E P 1 (site img {i}) (site img {i + 1})
       (SimdRecord.atFp s x) (SimdRecord.atFp s (SimdRecord.scalarResult x {rd} (doubleOfInt (readDouble x.v {rn}).toInt))) :=
   SimdRecord.scvtfVecDFormula (w := 0x{row.word:08x}#32) ⟨1, {rn}, {rd}⟩ ⟨good, det, l.planAt {i} (by decide), l.code {i} (by decide), ⟨_, l.code {i + 1} (by decide)⟩,
+    by simp [Layout.pc, BitVec.add_assoc], by decide +kernel⟩ x (by decide +kernel) (by decide +kernel) rfl
+
+end vector{i}
+"""
+
+
+def scalar_fp_step(i, row):
+    """FPCR zero. Each formula returns the low lane, with all higher bits cleared by scalarResult."""
+    n, d = row.fields[-2:]
+    fmt = row.letters[0].upper()
+    ft = int(fmt == "D")
+    word = f"(w := 0x{row.word:08x}#32)"
+    name = f"{row.form}{fmt}Formula"
+    if row.letters[1] in "xw":
+        sf = int(row.letters[1] == "x")
+        call = f"{name} {word} ⟨{sf}, {ft}, {n}, {d}⟩"
+        size = "doubleword" if sf else "word"
+        cast = "toInt" if row.form == "scvtf" else "toNat"
+        convert = "doubleOfInt" if ft else "floatOfInt"
+        answer = f"{convert} (intSrc .{size} x.core.g {n}).{cast}"
+    elif row.form == "fcvt":
+        call = (f"{name} {word} ⟨⟨{1 - ft}, {ft}, {n}, {d}⟩, "
+                "by unfold IsaWitness.Forms.Impl.Forms.ScalarFP.Fcvt.reservedFree; decide +kernel⟩")
+        answer = f"floatToDouble (readFloat .single x.v {n})" if ft else f"doubleToFloat (readDouble x.v {n})"
+    else:
+        m = row.fields[0]
+        call = f"{name} {word} ⟨{ft}, {m}, {n}, {d}⟩"
+        read, kind = ("readDouble", "double") if ft else ("readFloat .single", "float")
+        op = {"fadd": "Add", "fsub": "Sub", "fdiv": "Div"}[row.form]
+        answer = f"{kind}{op} ({read} x.v {n}) ({read} x.v {m})"
+    return f"""namespace vector{i}
+open IsaWitness.Release.Export.FpValue IsaWitness.Release.Export.FpValueSingle in
+theorem step {{img : Image}} {{plan : AccessPlan}} {{E : Env}}
+    (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (s : State) (P : BitVec 64 → Prop) (x : Simd.Snap) :
+    SimdRecord.Contract plan E P 1 (site img {i}) (site img {i + 1})
+      (SimdRecord.atFp s x) (SimdRecord.atFp s (SimdRecord.scalarResult x {d} ({answer}))) :=
+  SimdRecord.{call} ⟨good, det, l.planAt {i} (by decide), l.code {i} (by decide), ⟨_, l.code {i + 1} (by decide)⟩,
     by simp [Layout.pc, BitVec.add_assoc], by decide +kernel⟩ x (by decide +kernel) (by decide +kernel) rfl
 
 end vector{i}
