@@ -136,6 +136,7 @@ def fixtures():
         Path(version + '.map').write_text(version + ' { global: pick; };')
         library(version + '.so', BODY if version == 'NEW' else 'int pick(void){return 1;}', '-Wl,--version-script=' + version + '.map')
     add('versions', 'OLD.so', 'NEW.so')
+    add('versions_then_plain', 'OLD.so', 'early.so', 'weak.so', 'NEW.so')
     library('split.so', '''
         extern int old_pick(void);
         __asm__(".symver old_pick,pick@OLD");
@@ -204,6 +205,52 @@ class Cases(unittest.TestCase):
             p.taken(p.order('split', 'split.so'), ['pick'])
         with self.assertRaises(p.Unsure):
             p.taken(p.order('alone', 'target.so'), ['missing'])
+
+    def test_every_file_that_may_supply_a_name(self):
+        """The loader passes over OLD.so here, because NEW.so wants pick in version NEW. Versions are not compared, so both files must be named, and never only the wrong one."""
+        at = lambda *names: [str(Path(name).absolute()) for name in names]
+        self.assertEqual(p.possible(p.order('before', 'target.so'), 'pick'), (at('early.so'), False))
+        self.assertEqual(p.possible(p.order('inmain', 'target.so'), 'pick'), (at('inmain'), False))          # This program has a version table, but its pick has no version.
+        self.assertEqual(p.possible(p.order('behind', 'target.so'), 'pick'), ([], True))
+        self.assertEqual(p.possible(p.order('versions', 'NEW.so'), 'pick'), (at('OLD.so'), True))
+        self.assertEqual(p.possible(p.order('versions_then_plain', 'NEW.so'), 'pick'), (at('OLD.so', 'early.so'), False))          # Never passed over: the list ends there.
+
+    def test_rare_version_records(self):
+        """The loader passes over pick in this old.so, although pick has no version there: version 1 isn't the one of the file itself. Seen with LD_DEBUG."""
+        Path('other.map').write_text('OLD { global: other; };')
+        library('mixed.so', 'int pick(void){return 1;} int other(void){return 2;}', '-Wl,--version-script=other.map')
+        program('mixed', MAIN, ORIGIN, 'mixed.so', 'NEW.so')
+        self.assertEqual(p.possible(p.order('mixed', 'NEW.so'), 'pick'), ([str(Path('mixed.so').absolute())], False))
+        record = Edit('mixed.so')
+        first = record.get('Q', record.tags[0x6ffffffc] + 8)
+        for offset, value in ((2, 0), (4, 0x8001)):          # Not BASE; or the hidden bit.
+            e = Edit('mixed.so')
+            e.put('H', first + offset, value)
+            Path('rare').mkdir(exist_ok=True)
+            e.save('rare/mixed.so')
+            with self.assertRaisesRegex(p.Unsure, 'Unsupported version record'):
+                p.order('mixed', 'NEW.so', ['rare'])
+
+    def test_unique_names(self):
+        """Of a unique name the process keeps the one that is looked up first, and that can be the one of a LATER file which searches itself first. Seen with LD_DEBUG."""
+        text = '__asm__(".globl u\\n.type u, %gnu_unique_object\\n.data\\n.balign 4\\nu: .word 1\\n.size u, 4\\n.text\\n"); extern int u; int get(void){return u;}'
+        for name in ('u1.so', 'u2.so', 'u3.so'):
+            library(name, text)
+        e = Edit('u3.so')
+        e.put('QQ', e.tags[0], 16, 0)          # DT_SYMBOLIC
+        e.save('u3.so')
+        for name, libraries in (('usual', ('u1.so', 'u2.so')), ('later', ('u1.so', 'u3.so'))):
+            program(name, MAIN, ORIGIN, *libraries)
+        self.assertEqual(p.taken(p.order('usual', 'u1.so'), ['u']), {})
+        self.assertEqual(p.taken(p.order('usual', 'u2.so'), ['u']), {'u': str(Path('u1.so').absolute())})
+        for lib in ('u1.so', 'u3.so'):
+            for ask in (p.taken, p.possible):
+                with self.assertRaisesRegex(p.Unsure, r'^u is a unique name, of which the process keeps only one, and \S*/u[13]\.so may look for its own first\.$'):
+                    ask(p.order('later', lib), 'u')
+        library('common.so', text.replace('gnu_unique_object', 'object'))          # Here u is an ordinary name, but the loader comes to the one of u1.so, and from there to the table of the unique names.
+        program('mixed_kinds', MAIN, ORIGIN, 'u1.so', 'common.so', 'u3.so')
+        with self.assertRaisesRegex(p.Unsure, r'^u is a unique name, .*/u3\.so may look for its own first\.$'):
+            p.possible(p.order('mixed_kinds', 'common.so'), 'u')
 
     def test_copy_and_undefined_value(self):
         self.assertIn('R_AARCH64_COPY', run('readelf', '-Wr', 'copy').stdout)

@@ -103,8 +103,9 @@ theorem start_kept {H : Header} {maxStack d : Nat} {b : Block} (ok : H.sound max
     ∀ q, bytes ((Place.start d).address s) 8 q → memory t q = memory s q := by
   have starts := (Bool.and_eq_true _ _ |>.mp ok).1
   have meet := (Bool.and_eq_true _ _ |>.mp starts).2
-  have bs := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp
-    (Bool.and_eq_true _ _ |>.mp starts).1).1).1
+  have all := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp
+    (Bool.and_eq_true _ _ |>.mp starts).1).1).2
+  have bs := (Bool.and_eq_true _ _ |>.mp all).1
   have rule := List.all_eq_true.mp bs b mem
   rw [place] at rule
   simp only [Place.hasStart, Bool.not_true, Bool.false_or, Bool.and_eq_true,

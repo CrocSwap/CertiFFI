@@ -19,7 +19,7 @@ SINGLES = {
     0xF9800040: ("prfmImm", 0, 1, {2}, set(), []), 0xF8A36840: ("prfmReg", 0, 1, {2, 3}, set(), []),
     0x69408440: ("ldpswOffset", 8, 4, {2}, {0, 1}, ["x0", "x1"]), 0x69C08440: ("ldpswPre", 8, 4, {2}, {0, 1, 2}, ["x0", "x1"]), 0x68C08440: ("ldpswPost", 8, 4, {2}, {0, 1, 2}, ["x0", "x1"]),
     0x38801C20: ("ldrsbPre", 1, 1, {1}, {0, 1}, ["x0"]), 0x78801C20: ("ldrshPre", 2, 2, {1}, {0, 1}, ["x0"]), 0xB8801C20: ("ldrswPre", 4, 4, {1}, {0, 1}, ["x0"]),
-    0x9BA28C20: ("umsubl", 0, 1, {1, 2, 3}, {0}, ["x0"]),
+    0x9BA28C20: ("umsubl", 0, 1, {1, 2, 3}, {0}, ["x0"]), 0xD53BD040: ("mrs", 0, 1, set(), {0}, ["x0"]),       # mrs x0, tpidr_el0
 }
 # word: name, bytes, whether the pointer moves, the first and the last register
 STRUCTURES = {
@@ -40,7 +40,7 @@ STRUCTURES = {
 NAMELESS = {
     0x4C40C020: "a reserved opcode", 0x0C408C20: "ld2 with .1d", 0x4C608020: "bit 21 set", 0x4D404420: "a halfword with an odd size", 0x4D409420: "a doubleword with s = 1",
     0x4D408820: "a word with size 2", 0x4D40D020: "ld1r with s = 1", 0x4D00C020: "a store that repeats", 0xC85FFC20: "ldaxr", 0xC8007C20: "stxr", 0xC8DF7C20: "ldlar", 0xD5033B9F: "dsb",
-    0xF8A3685F: "rprfm", 0x69400441: "ldpsw with x1 twice", 0x69C08400: "ldpsw that moves x0 and loads it", 0x38801C00: "ldrsb that moves x0 and loads it", 0x69C087E0: "ldpsw that moves sp",
+    0xF8A3685F: "rprfm", 0xD53BD060: "mrs x0, tpidrro_el0", 0xD53B4200: "mrs x0, nzcv", 0xD53BD05F: "mrs xzr, tpidr_el0", 0x69400441: "ldpsw with x1 twice", 0x69C08400: "ldpsw that moves x0 and loads it", 0x38801C00: "ldrsb that moves x0 and loads it", 0x69C087E0: "ldpsw that moves sp",
 }
 
 
@@ -63,7 +63,7 @@ class MoreForms(unittest.TestCase):
             return listing.describe(elf, "f")
 
     def test_every_form_has_a_word_here(self):
-        self.assertEqual(18, len(more_forms.SINGLES))
+        self.assertEqual(19, len(more_forms.SINGLES))
         self.assertEqual(40, len(more_forms.STRUCTURES))
         self.assertEqual({*more_forms.SINGLES, *more_forms.STRUCTURES}, {found[0] for found in [*SINGLES.values(), *STRUCTURES.values()]})
 
@@ -76,7 +76,7 @@ class MoreForms(unittest.TestCase):
                 self.assertEqual((reads, writes, False, False), (entry.reads(row, mem), entry.writes(row, mem), entry.flags_in, entry.flags_out))
                 self.assertEqual(size, mem[1] * len(mem[2]) if mem else 0)
                 self.assertEqual(name.startswith("st"), vectors.is_store(row))
-                self.assertIn(f".more (.{name} ⟨", vectors.operand(row))
+                self.assertIn(f".{name} ⟨" if name == "mrs" else f".more (.{name} ⟨", vectors.operand(row))
 
     def test_the_offset_and_the_moved_pointer(self):
         at = lambda word: vectors.memory(*rows(word))[3:]
@@ -112,8 +112,13 @@ class MoreForms(unittest.TestCase):
         records = "".join((library / f"{f}.lean").read_text() for f in ("RecordHint", "RecordSigned", "RecordOrdered", "RecordStructure"))
         for name in (*more_forms.SINGLES, *more_forms.STRUCTURES):
             self.assertRegex(words, rf"(?m)^\s*\| {name}\b", name)
-            self.assertRegex(records, rf"(?m)^theorem {name} ", name)
+            if name != "mrs":                   # Its step stands in ThreadSteps.lean and takes no record from these files.
+                self.assertRegex(records, rf"(?m)^theorem {name} ", name)
         used = "".join(vectors.step(0, *rows(word)) for word in (*SINGLES, *STRUCTURES))
+        thread = (library / "ThreadSteps.lean").read_text()
+        for name in ("stepThread", "threadSite"):
+            self.assertIn(f"Claim.Joint.{name} ", used)
+            self.assertRegex(thread, rf"(?m)^theorem {name}\b", name)
         for file, lead in (("SingleSteps", "SingleSteps"), ("StructureSteps", "MoreSteps")):
             text = (library / f"{file}.lean").read_text()
             for name in set(re.findall(rf"\b{lead}\.(\w+)", used)) - {*more_forms.SINGLES, *more_forms.STRUCTURES}:

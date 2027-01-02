@@ -25,7 +25,7 @@ from ..walk_gen.render import cases
 from ..walk_gen.safety import linked, loader
 from ..walk_gen.safety.compose import BY_HAND, ENCODINGS, SIGNING, Gap, step_at
 from ..walk_gen.safety.loop_memory import OPEN_FRAME
-from . import alignment, code_address, constants, naming, outer, own_names, ranges, shifted, stack_guard, stubs, variables, vectors
+from . import alignment, code_address, constants, jump_table, naming, outer, own_names, ranges, shifted, stack_guard, stubs, variables, vectors
 from .vectors import entry_of, is_store, is_vector, memory, operand
 
 SCHEMA = 2
@@ -155,6 +155,8 @@ def rows_of(name, words):
     rows, gaps = [], []
     for i, word in enumerate(words):
         try:
+            if word & 0xffffffe0 == 0xd53bd040:         # mrs xN, tpidr_el0: a step by hand, see more_forms.py
+                raise ValueError
             row = decode(name, i, word, ENCODINGS, allow_dit_sys=True)
             memory(row)
         except ValueError:
@@ -193,7 +195,9 @@ class Facts:
     """What a plain reading of the decoded instructions shows. Every path of the control flow counts, also one
     that no input takes."""
 
-    def __init__(self, rows):
+    def __init__(self, rows, lands=None, every_call=False):
+        """`lands`: {`br` of a `switch`: the instructions to which it jumps}, see `switches`. Without it the code behind such a jump counts as not reached.
+        `every_call`: if there is a jump through a register, name also the calls in code that no way reaches here. It may have been left unread, or its table may be given too short."""
         self.rows, n = rows, len(rows)
         self.next, self.calls, self.tails, self.outside = {}, [], [], []
         reached, todo = set(), [0]
@@ -211,18 +215,32 @@ class Facts:
                 targets = (i + 1,)
             elif row.tag == "blr":
                 targets = (i + 1,)
+            elif i in (lands or {}):
+                targets = tuple(dict.fromkeys(lands[i]))
             else:
-                # The last instruction goes on to the next address, unless it is a plain jump or a return.
-                past = i + 1 == n and row.tag not in ("jump", "br", "ret", "brk")
-                targets = tuple(j for j in dict.fromkeys(row.targets) if 0 <= j < n) + (n,) * past
-                # The next address is the last target. A branch that is taken can go to the same address: that is a way out like any other.
-                self.tails += [(i, j) for j in (row.targets[:-1] if past else row.targets) if not 0 <= j < n]
+                targets = tuple(j for j in dict.fromkeys(row.targets) if 0 <= j < n) + (n,) * self.past(i)
+                self.tails += self.leaving(i)
             self.next[i] = targets
             todo += targets
         self.reached = sorted(reached)
         self.ends = [i for i in self.reached if rows[i].tag == "ret"] + [i for i, _ in self.tails]
         self.steps()
         self.origins()
+        if every_call and any(rows[i].tag == "br" for i in self.reached):
+            for i in sorted(set(range(n)) - set(self.reached)):
+                if rows[i].tag == "bl":
+                    self.calls.append((i, rows[i].targets[0]))
+                elif rows[i].tag != "blr":
+                    self.tails += self.leaving(i)
+
+    def past(self, i):
+        """Does instruction i go on to the address behind the function? The last one does, unless it is a plain jump or a return."""
+        return i + 1 == len(self.rows) and self.rows[i].tag not in ("jump", "br", "ret", "brk")
+
+    def leaving(self, i):
+        """The branches of instruction i that lead out of the function. The next address is the last target. A branch that is taken can go to the same address: that is a way out like any other."""
+        targets = self.rows[i].targets
+        return [(i, j) for j in (targets[:-1] if self.past(i) else targets) if not 0 <= j < len(self.rows)]
 
     def steps(self):
         """Instructions on the shortest and the longest path. No longest path if there is a loop."""
@@ -671,6 +689,20 @@ def joint_outer(args, selected, own=None):
     return found
 
 
+def switches(data, name, pc, rows, asked):
+    """{`br`: the instructions to which it jumps}, for each jump through a table that the user names with --constant and that `jump_table` can read.
+    One that it can't read, or whose table doesn't fit, is left out here: `paths` says why."""
+    jumps = [i for i, row in enumerate(rows) if row.tag == "br"]
+    tables = [(c.name, c.at, c.raw) for c in constant_ranges(data, asked, [(name, pc, len(rows))])] if jumps and asked else []
+    found = {}
+    for i in jumps if tables else ():
+        try:
+            found[i] = jump_table.read(rows, pc, i, tables, Facts.writes).lands
+        except (jump_table.Unread, ValueError):
+            pass
+    return found
+
+
 def describe(path, name, loose=(), asked=(), never=(), places=(), selected=(), exits=(), outer=None):
     """The JSON report and the Lean text, or None if the function cannot be written as a listing."""
     digest, pc, words, names = read(path, name, asked, never, places, selected, exits, outer=outer)
@@ -693,14 +725,19 @@ def describe(path, name, loose=(), asked=(), never=(), places=(), selected=(), e
                                                    next=list(row.targets)) | effects(row)))
     if None in rows:
         return report, None
-    f = Facts(rows)
-    called = lambda sites: [dict(index=i, address=pc + 4*j, names=sorted(map(printed, names.get(pc + 4*j, ()))), tail=t) for t, s in sites for i, j in s]
+    # In a file that Linux may load at any address, each call in the code needs an option, whether a way leads there or not (shifted.alone).
+    data = Path(path).read_bytes()
+    lands = switches(data, name, pc, rows, asked)
+    f = Facts(rows, lands, shifted.movable(data))
+    called = lambda sites: [dict(index=i, address=pc + 4*j, names=sorted(map(printed, names.get(pc + 4*j, ()))), tail=t) | ({} if i in f.next else dict(unreached=True)) for t, s in sites for i, j in s]
     report.update(
         steps=dict(shortest=f.shortest, longest=f.longest, without_called_functions=bool(f.calls or f.tails)), loop=f.loop and dict(zip(("from", "to"), f.loop)),
         unreached=[i for i in range(len(rows)) if i not in f.next],
         calls=called([(False, f.calls), (True, f.tails)]),
         accesses=[dict(index=a["index"], store=a["store"], address_from=sorted(a["source"])) for a in f.accesses],
         forms=forms(f), lean=f"{name}.lean")
+    if lands:                                              # Only then, too.
+        report["switches"] = [dict(index=i, lands=sorted(set(to))) for i, to in lands.items()]
     if report["calls"]:
         naming.check_calls(Path(path).read_bytes(), report["calls"])
     if len(rows) in f.next.get(len(rows) - 1, ()):          # Only then: every other report has no such key.
@@ -780,7 +817,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         data = args.elf.read_bytes()
-        assumed = naming.descriptions(data, args.assumed)
+        assumed = naming.descriptions(data, args.assumed, (args.function, *args.callee))
         args.exit = naming.exits(data, args.exit)
         args.function, callees, _, book = naming.take(data, args.function, args.callee, described=assumed)
         from tools.open_door import joint

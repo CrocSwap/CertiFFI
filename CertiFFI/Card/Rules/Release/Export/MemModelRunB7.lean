@@ -62,7 +62,13 @@ def SeqRunMemBOutside {real : Type} [Sail.SailReal real]
 /-- **Option B Stage 2 (B7b) Release consumer theorem**: discharges `O-RunChain` for every cycle
 outside the carved-out vDSO seqlock read sections `inSec` FROM `ConformsRunV2BOutside` +
 `SeqlockReadOnly` (no `RunChainObligation` hypothesis). Cycles inside `inSec` are covered by the
-named pass-level premise `Conformance.SeqlockPassEquiv`. -/
+named pass-level premise `Conformance.SeqlockPassEquiv`.
+
+Known defect: `ConformsRunV2BOutside` orders every step of the kernel with the steps of all threads outside
+the sections `inSec`, also for memory that the kernel doesn't touch. As we read its manual, Arm doesn't
+promise that. Besides, in our model each piece of a store is written exactly once; Arm allows a store made of
+several pieces to run again. On a real chip the assumption can therefore be false, and then this theorem says
+nothing. See "Known defect" in the newest `docs/TRUST-BASE.md` of IsaWitness. -/
 theorem seqAArch64_memory_of_run_B_outside {real : Type} [Sail.SailReal real]
     (C : ChipMemConfig)
     (inSec : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)

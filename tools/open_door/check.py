@@ -24,9 +24,12 @@ form that is refused ends with code 1 and VERDICT: refused. Without the option `
 
 The exit code is 0 if the proof is accepted, 4 if it is accepted, but its statement rests on an assumption (CONDITIONAL),
 1 if it is refused or something went wrong, and 2 for wrong options. The last line says the same for scripts:
-VERDICT: checked, VERDICT: conditional or VERDICT: refused. VERDICT: not judged, also with code 1, means that Lean or
+VERDICT: checked, VERDICT: conditional or VERDICT: refused. If the user has written the statement and it is not one of the forms of the
+library, the code is 6, and the last line is VERDICT: statement by the user, checked. If the statement says that the function can arrive at a trap (--trap),
+the code is 7, and the last line is VERDICT: can arrive at a trap, checked, or VERDICT: no covered call returns, checked. With 6 and 7 the line ends with "conditional"
+in place of "checked" if the statement rests on an assumption. VERDICT: not judged, also with code 1, means that Lean or
 the judging program ended before there was an answer: that is no judgment on the proof. If the two don't agree, or the line is missing, nothing was
-checked. None of these codes means a pass of the tool. Codes 0 and 4 mean that judge.lean has found:
+checked. None of these codes means a pass of the tool. Codes 0, 4, 6 and 7 mean that judge.lean has found:
 
 * a new kernel accepts every declaration of these files, and of Memory.lean if there is one, on top of the library;
 * OpenDoor.NAME.code holds the address and the instructions of the function in the program file, decoded as the library
@@ -185,7 +188,7 @@ HEAD = re.compile(r"\s*(?:(?:module|prelude)\b|(?:public\s+)?(?:meta\s+)?import\
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 JUDGE = pathlib.Path(__file__).resolve().with_name("judge.lean")
 sys.path.insert(0, str(ROOT))
-from tools.open_door import constants, exceptions, listing, more_forms, naming, sealed, shapes, shifted, stack_guard, states, stubs, variables, vectors  # noqa: E402
+from tools.open_door import constants, exceptions, listing, more_forms, naming, sealed, shapes, shifted, stack_guard, states, stubs, trap_ends, variables, vectors  # noqa: E402
 from tools.walk_gen.encodings import PROTECTION  # noqa: E402
 from tools.walk_gen.safety.certification import BOUNDS  # noqa: E402
 
@@ -718,10 +721,27 @@ def shown_lines(result):
 
 
 CONDITIONAL = 4        # The exit code. 3 means PROVISIONAL in the tool for passes.
+# 7: the function can arrive at a trap (trap_ends.CODE).
 FORM_ONLY = 5          # The exit code of --form-only if the form fits. Its first and last line, in place of a verdict:
+OWN_STATEMENT = 6      # The exit code if the statement is not one of the library's claims, with an assumption or without.
 NOTHING_PROVED = "FORM ONLY: nothing is proved"
 REPEATED = "If the example above rests on the same assumption, it doesn't show that such a run exists."
 NOT_THIS_FILE = "This doesn't show that what is assumed is true for your program file."
+
+
+class Own(int):
+    """The exit code for a statement that the user has written. `conditional`: it rests on an assumption."""
+
+    def __new__(cls, conditional):
+        code = super().__new__(cls, OWN_STATEMENT)
+        code.conditional = bool(conditional)
+        return code
+
+    def lines(self):
+        """The origin of the statement and the verdict. They say where the statement comes from, not how good it is."""
+        return ("STATEMENT: written by the user, not one of the forms of CertiFFI. Lean accepts its proof for the compared code"
+                + (", under the assumptions named above." if self.conditional else "."),
+                f"VERDICT: statement by the user, {'conditional' if self.conditional else 'checked'}")
 
 
 def call_lines(name, gone, book={}):
@@ -806,7 +826,7 @@ def nobody_proved(names):
             f". Nobody has proved the assumptions about {listed(names)}. If one of them is false") + ", this result says NOTHING."
 
 
-SYSTEM = ("mrs", "msr", "msrImm", "sb")
+SYSTEM = ("mrs", "msr", "msrImm", "sb")      # Not the read of the thread register: this is a single instruction, see more_forms.py.
 MOST_FUNCTIONS = 400        # that `look` reads behind one assumed function
 
 
@@ -1538,6 +1558,10 @@ def main():
                         help="a variable that the loader finds by its name, such as stderr, or a function whose address the code loads as a number; the same names as for paths")
     parser.add_argument("--program", metavar="FILE",
                         help="a program that uses this library. If the result assumes that no other file takes over a name of the library, look whether that is so when the loader starts this one program; only with --joint. The program is not started")
+    parser.add_argument("--trap", action="append", default=[], metavar="N", type=int,
+                        help="a brk of the function itself, by the number of the instruction, as an end of the statement (`exits` and `traps` in the header), in the order of the statement, behind those of --exit. Only with --joint. Exit code 7")
+    parser.add_argument("--thread", action="append", default=[], metavar="NAME=DISTANCE:SIZE",
+                        help="a variable that each thread has for itself: a block at `.thread DISTANCE`, so many bytes behind the thread register. NAME is compared with the program file if the file says where it stands. Only with --joint")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
                         help="a variable of the program that the statement names, in its order; NAME=ADDRESS if the file has several of that name")
     parser.add_argument("--joint", action="store_true",
@@ -1582,7 +1606,7 @@ def checked(opts, place):
     opts.elf.parent.mkdir()
     opts.elf.write_bytes(data)
     folder.mkdir()
-    chosen = naming.descriptions(data, opts.assumed) if opts.joint else opts.assumed          # `NAME at 0xADDRESS`, `NAME from "SYMBOL"`: only the joint claim has room for them.
+    chosen = naming.descriptions(data, opts.assumed, (opts.function, *opts.callee)) if opts.joint else opts.assumed          # `NAME at 0xADDRESS`, `NAME from "SYMBOL"`: only the joint claim has room for them.
     name, opts.callee, plain, book = naming.take(data, opts.function, opts.callee, [n for n in chosen if not naming.by_address(n)], [n for n in chosen if naming.by_address(n)])
     plain = iter(plain)
     opts.assumed = [n if naming.by_address(n) else next(plain) for n in chosen]
@@ -1604,6 +1628,10 @@ def checked(opts, place):
         raise SystemExit("ERROR: --outer needs --joint: only the joint claim has room for a variable or function that the loader finds by its name")
     if opts.program:
         raise SystemExit("ERROR: --program needs --joint: only the joint claim has room for a name that another file may take over")
+    if opts.trap:
+        raise SystemExit("ERROR: --trap needs --joint: only the joint claim has room for a run that ends at a brk")
+    if opts.thread:
+        raise SystemExit("ERROR: --thread needs --joint: only the joint claim has room for a variable of the thread")
     if opts.exit:
         raise SystemExit("ERROR: --exit needs --joint: only the joint claim has room for a function that may leave for good")
     modelled = assumed_by_description(folder, name, opts.assumed)
@@ -1645,6 +1673,7 @@ def checked(opts, place):
             raise SystemExit(f"ERROR: {why}") from None
         raise SystemExit(f"ERROR: {why}. This check must be sure what the loader writes into this program. A program linked with -static -no-pie needs no loader") from None
     followed = follow(opts.elf, opts.assumed, names, opts.never, book)
+    traps = []
     if modelled:
         from tools.open_door import memory_ways
         try:
@@ -1654,10 +1683,11 @@ def checked(opts, place):
         except ValueError as why:
             raise SystemExit(f"ERROR: {name}: {why}") from None
         order, gone, edges = [], {}, {}
+        paths.reached(opts.elf, name, [], (), list(modelled), traps=traps)       # Only for the lines about a BRK.
     else:
         modelled = {}
         edges = {}
-        order, _, gone = paths.reached(opts.elf, name, names, opts.never, opts.assumed, opts.constant, book=book, edges=edges)
+        order, _, gone = paths.reached(opts.elf, name, names, opts.never, opts.assumed, opts.constant, book=book, edges=edges, traps=traps)
     if opts.library and names:
         raise SystemExit("ERROR: --library doesn't go together with --callee or --assumed yet")
     used = [f for f in [name, *names] if uses_vectors(data, f, opts.constant, order)]
@@ -1730,6 +1760,8 @@ def checked(opts, place):
     for line in landing_lines(data):
         print(f"\n{line}")
     print(f"\nTHE STATEMENT, OpenDoor.{name}.result:\n{result['statement']}")
+    for line in traps:
+        print(f"\n{line}")
     if result.get("shape"):
         print("\n" + "\n".join(shapes.lines(result["shape"], (result.get("may_leave_out") or {}).get("allowed"))))
     elif result["claim"] == CLAIMS + "Memory.ShapeCertified":
@@ -1774,7 +1806,7 @@ def checked(opts, place):
     print(f"\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
     claim = (f"The statement applies {result['claim']} of the library. It holds only under the conditions of that claim. "
              "Read \"What a pass means and assumes\" in docs/MATRIX.md." if result["claim"] else
-             "The statement is not one of the library's claims about this code. Nobody has checked what it leaves out.")
+             "The user wrote this statement. What it says is printed above, whole.\nTO LOOK UP in the statement: does it say that the function returns? That other memory is as before? What is in the registers that a caller relies on?")
     strange = strange_registers(result.get("registers") or {})
     leaves = strange + leave_out_lines(result.get("may_leave_out") or {}, result["claim"] == CLAIMS + "Memory.CertifiedGuarded")
     guard = [] if slot is None else stack_guard.lines(name, slot, result["guard"]["signs"], direct_guarders)
@@ -1795,7 +1827,7 @@ def checked(opts, place):
         print("Shown by Example.can_hold: a state exists in which all assumptions, and all conditions before the end of the statement, hold together. "
               "A condition inside the end isn't covered. "
               "It does not show that the assumptions hold for the code in this program file.")
-        print(f"Nobody has compared the statement with the request. Nobody has checked what it leaves out.\nThe kernel has compared "
+        print(f"Nobody has compared the statement with the request.\n{claim}\nThe kernel has compared "
               f"OpenDoor.{name}.code with the {len(words)} instructions at {address:#x}, and each assumption's address and calls, with the program file, "
               f"sha256 {hashlib.sha256(data).hexdigest()}.")
         for line in [*loader_lines(data, name), *register_lines(data, [name])]:
@@ -1874,7 +1906,7 @@ def checked(opts, place):
         result["claim"], result.get("assumed") or library or own or modelled, result.get("shown_by") in ("can_hold", "certified") or result.get("shown_by") == "but_assumed" and "but_assumed",
         any(c.get("claim") in SIGNED or c.get("signs") for c in result.get("callees", ())) or bool((result.get("guard") or {}).get("signs")))))
 
-    return CONDITIONAL if conditional else 0
+    return Own(conditional) if not result["claim"] else CONDITIONAL if conditional else 0
 
 
 def area_lines(found):
@@ -2013,9 +2045,12 @@ def command():
     if why is not None:
         print(FOREIGN.sub("> ", why), file=sys.stderr, flush=True)
         code = 1
-    if code in (0, CONDITIONAL):
+    if code in (0, CONDITIONAL, OWN_STATEMENT, trap_ends.CODE):
         print("Nobody has compared the statement with the request. Do that before you rely on this result.")
-    print(NOTHING_PROVED if code == FORM_ONLY else "VERDICT: " + {0: "checked", CONDITIONAL: "conditional", 1: "refused" if answered else "not judged"}[code], flush=True)
+    if code == OWN_STATEMENT:
+        print("\n".join(code.lines()), flush=True)
+        return code
+    print(NOTHING_PROVED if code == FORM_ONLY else "VERDICT: " + (code.words if code == trap_ends.CODE else {0: "checked", CONDITIONAL: "conditional", 1: "refused" if answered else "not judged"}[code]), flush=True)
     return code
 
 

@@ -180,7 +180,7 @@ def main():
     # The judge is told of an exit only for the trial that needs one.
     leaves = {name: x for name, x in more.items() if name == "variable_exit_and_malloc"}
     hooks = (f"variable:hooks:{HOOKS}:24:rw",)
-    for group, variables, exits in ((tried, (), ()), ({name: x for name, x in more.items() if name not in leaves}, hooks, ()), (leaves, hooks, [{"name": "quit", "start": 0x6c0}])):
+    for group, variables, exits in ((tried, (), ()), ({name: x for name, x in more.items() if name not in leaves}, hooks, ()), (leaves, hooks, [{"name": "quit", "start": 0x6c0, "trap": False}])):
         if not group:
             continue
         status, said = ask(command, folder, "--joint-forms", ["OpenDoor.visit", "OpenDoor.helper", "OpenDoor.trials"], "OpenDoor.visit.code", "OpenDoor.helper.code",

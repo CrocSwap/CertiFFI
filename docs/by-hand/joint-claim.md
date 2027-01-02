@@ -80,6 +80,18 @@ The end of an array of structs (`.endsAt`): `(x2 + 16)` on the page of `check` m
 
 Two functions that call each other: `check` takes them with `--callee`, but no real proof has gone through yet. `paths` does not take `--callee` there; write the steps of each function by itself.
 
+### A function that can arrive at a trap
+
+Compilers write `brk` for `__builtin_trap()` and for checks that failed. The statement may say of a call that it ARRIVES AT such an instruction. Example: [TrapNext](../../CertiFFI/Card/Tests/JointClaim/TrapNext).
+
+- Give the number of the instruction with `--trap`, to `paths` and `check`. Name the place in `exits`, and the number of this exit in `traps`.
+- `value` gives `.leaves` for a call that arrives there, and `.returns` for the others. Lean asks in the field `exact` for a proof that `value` allows only one of the two for each covered call. If it hangs on the answer of an assumed function, this function must stand in `listed`.
+- `value` also says what then stands in the memory that the statement names. If you don't want to say it, put the number of the exit in `untold`; `check` then prints that it is not described.
+- `returns` needs an example call that comes back, `leaves` one that arrives at the trap. If no covered call comes back, write `.never`.
+- **What you have then:** the call gets to the `brk`, before it is carried out. What happens from there on is not part of the result. Linux normally ends the program.
+- The exit code is 7, with or without assumptions, and the last line is `VERDICT: can arrive at a trap, checked` or `VERDICT: no covered call returns, checked`. It ends with `conditional` in place of `checked` if the statement rests on an assumption. It is not a pass. Without `--trap`, `paths` leaves the way to the `brk` out, and your statement must exclude these calls.
+- Not yet: a `brk` in a called function; traps in a function that gets or gives back blocks; and a `brk` in a function that uses vector registers, itself or in a function that it calls. Lean then refuses the file of `paths` at `theorem keeps`.
+
 ### Blocks that a number or an array names
 
 Many programs don't keep the size of a block, or the pointer to its start. They work it out: the block begins `8 * n` bytes before the pointer, or it has `24 * 2^n` bytes, with `n` in a struct. For them there is `handedFrom` in place of `handedAt`; import `CertiFFI.Card.Entry.CallSafety.JointHandedFrom`. Its list has five kinds of entries:
@@ -120,7 +132,7 @@ What the result then says, and what it only assumes, `check` prints under BLOCKS
 
 - Describe the helper with `.described` and `answer := .bits 0 0 64`. In its entry of `assumed` write `lends := [{ at_ := .result, size := 24, align := 8 }]`: if x0 is not 0, 24 bytes from there on can be read, and the address is a multiple of 8. `.result 0 16` begins 16 bytes before the address in x0, `.result 8` 8 bytes behind it.
 - `.behind 0 8` is a second piece: it begins where the pointer leads that stands at byte 8 of piece 0. If that pointer is 0, the piece isn't there. You can go on from piece to piece, but each one must be written down: a list of any length is not possible this way.
-- Name the helper in `listed`. Then `value` can read what was lent: `r.lent header 0 16 4` is the number in the 4 bytes at byte 16 of piece 0, as they stood when that call came back. It is `none` if the piece isn't there, so write `∃ size, r.lent header 0 16 4 = some size ∧ ...`. Nothing is promised about the bytes themselves.
+- Name the helper in `listed`. Then `value` can read what was lent: `r.lent header 0 16 4` is the number in the 4 bytes at byte 16 of piece 0, as they stood when that call came back. It is `none` if the piece isn't there, so write `∃ size, r.lent header 0 16 4 = some size ∧ ...`. In another form, for example behind "if" or in front of an arrow, the statement can be empty for calls in which the piece isn't there, and `check` doesn't tell you. Nothing is promised about the bytes themselves.
 - **The memory must have been there before your function was called.** If the helper makes the item during this call of your function, the result says nothing about that call. That leaves out a helper that adds what it doesn't find, and one that sets up its table at the first use.
 - **No later call may change or free the item.** Each description says what its function changes, and everything else counts as unchanged. So if your function calls `find` and then `remove` or `update`, this form is wrong for it. `check` names all functions that your function calls, but it can't see what they do: look at each one.
 - Your function can't write there. A proof of code that stores into lent memory can't be finished.
@@ -150,7 +162,19 @@ What the result then says, and what it only assumes, `check` prints under BLOCKS
 - **Not beside an array with `.anywhere`.** `check` refuses the two together.
 - **With `coded` alone** both lists may stay empty, as in older proofs. Then `check` prints the loads from the option, and no line of the claim names them. In a new statement fill the list.
 - **A store may cross from one field into the next**, as in [clear2](examples/clear2): say of both fields what they hold afterwards. A store that changes a byte of memory which your header gives only for reading makes the statement false: [Border.lean](Border.lean) proves it for the code of `clear2`.
-- **Interrupted runs.** The library's theorems about them can't be used for a function that names a load of 2 bytes or any store here. The joint claim doesn't speak of interrupted runs in any case.
+- **Interrupted runs.** The library's theorems about them can't be used for a function that names a load of 2 bytes or any store here. They can't be used for a function that reads the thread register either: `retryable` is false for it. The joint claim doesn't speak of interrupted runs in any case.
+
+## A variable that each thread has for itself
+
+`__thread int depth;` in a program with fixed addresses stands at a fixed distance from the thread register (TPIDR_EL0). Write the place as `.thread 16`, here 16 bytes behind the register, and describe the variable as a block of its own. Example: [ThreadEnter](../../CertiFFI/Card/Tests/JointClaim/ThreadEnter).
+
+- Give `--thread depth=16:4` to `check`: the name, the distance and the size. `check` compares them with the file: 16 bytes, rounded up to the alignment of the thread segment, plus the value of the symbol. In a shared library it can't compare them, and says so.
+- Name the whole variable. A field of a struct is refused.
+- The block holds one number, or one row of numbers of the same size, and it can't be NULL. No other place may begin at a pointer that stands in such a variable.
+- **Assumed, and printed:** that the system has put the variable of this thread there, that it lies apart from all other memory of the statement, and that programs may read the thread register.
+- If the function reads the thread register again behind an assumed call, write `threadKept := true`. Then the result assumes that no assumed function changes the register. Not yet for functions that make system calls.
+- The result is no statement about several threads that run at once.
+- Not yet: variables whose distance is known only when the file is loaded (`tlsdesc`, or a distance read from memory), and functions that use vector registers, or take or return a `double` or `float`.
 
 ## A pointer into a file that Linux may load anywhere
 
@@ -175,7 +199,7 @@ Without `points`, or with fixed addresses, the proof of `allowed` stands there a
 - Functions that no description fits: those that come back twice (`fork`, `setjmp`), start a thread, or change which memory the program has (`mmap`, `munmap`).
 - Functions that throw a C++ exception, by their name (`__cxa_throw`, `std::__throw_...`), can't be described: they don't come back. For each compared function `check` also names every `catch` block and every cleanup that belongs to one of its calls, if a called function is only assumed. The result says nothing about a call that throws. If the file's tables for exceptions can't be read, `check` says that it hasn't looked.
 - For a described function: an array that it changes and whose length stands in memory (`.upTo`, `.stored`, `.computed` with `.stored`), where the function might overwrite it (open for `.stored`, and for `.computed` with `.stored`, if the count lies in a block of the same description that the function only reads, `.read`, and that is never NULL), or hangs on a second pointer (`.endAt`), a table at any address (`.anywhere`), and memory that it leaves in an unknown state (`.scratch`). Of results in floating point only a `double` is open. A description of your own also can't have an argument in a floating-point register, a text that may be NULL (`nullable`), or a record that tells its own length (`coded`). It may name a variable of the program (`vars`), if the header has the same one, with the same name, address, size and fields; it may change it only if the header says so, too.
-- `lands` and `exits` together with a function that may make system calls. And a statement with `lands` or `exits` can't name the number of instructions (`steps`).
+- `lands` and `exits` together with a function that may make system calls. And a statement with `lands`, `exits` or a variable of the thread can't name the number of instructions (`steps`).
 
 `check` names the piece that it refuses. For a function that never comes back it tells you to use `--never` or `--exit`.
 
@@ -187,7 +211,19 @@ A function may take the address of a place in its own file where the loader writ
 
 **The address of a function as a number.** Your code may store, compare or hand on the address of a function of its own file. No option is needed. The statement doesn't know the load address, so it doesn't say which function it is. In `value` you can say that the number fits: there is a page address `b` so that the field holds `b + 0x5c0`. If an argument holds the address of another function or constant of the file (`points` in the header), the statement can say more: the field holds that argument plus the difference. If the file has no name for the function, as after `strip`, the unwind table of the file must say that a function begins there; then `check` prints `the function without a name at 0x...`. Examples: [FunctionAddress](../../CertiFFI/Card/Tests/JointClaim/FunctionAddress).
 
-**The address of a function from the loader's table.** In a file that Linux can load at any address, code loads the address of a library function, such as `free`, from a place in the table of its own file. In a shared library it often does the same for a function of its own that other files can see. Give the name with `--outer free` to `listing`, `paths` and `check`, and name the place in `blocks`: `.start d`, 8 bytes, only read. `listing --outer free` prints the place. For the statement a number stands there, and any number may stand there. `value` can say that a field holds exactly this number, but not which function it belongs to. The number can be 0, if the function is a weak one and no file has it. If `allowed` leaves out a number here, for example 0, the result says nothing about a call in which it stands there. And for a function of your own file the loader can take one with the same name from another file. Don't name memory behind this place: `check` refuses it. This is for an address that your code stores, compares, returns or hands on, not for a call through it.
+**The address of a function from the loader's table.** In a file that Linux can load at any address, code loads the address of a library function, such as `free`, from a place in the table of its own file. In a shared library it often does the same for a function of its own that other files can see. Give the name with `--outer free` to `listing`, `paths` and `check`, and name the place in `blocks`: `.start d`, 8 bytes, only read. `listing --outer free` prints the place. For the statement a number stands there, and any number may stand there. `value` can say that a field holds exactly this number, but not which function it belongs to. The number can be 0, if the function is a weak one and no file has it. If `allowed` leaves out a number here, for example 0, the result says nothing about a call in which it stands there. And for a function of your own file the loader can take one with the same name from another file. Don't name memory behind this place: `check` refuses it. For a call through this address, see the next paragraph.
+
+**A call to an address that is found from your file on.** In a file that Linux can load at any address, an assumed function may have its address in one of these places. Describe it with `.described`, as for a pointer that the caller hands over. `paths` prints the form to copy.
+
+- In the loader's table, as in a file that is compiled with `-fno-plt`: `entry := .behind (.stored (.start d) 0)`, and the option `--outer free`. Name the 8 bytes of the table in `blocks`. Write `library := true` in the description, as for every function of another library.
+- In a variable of another file, as in `xmlFree(p)`: `entry := .behind (.stored (.stored (.start d) 0) 0)`, and the option `--outer xmlFree`. Name the place in the table `.start d` and the variable `.stored (.start d) 0` in `blocks`.
+- In a struct to which a variable of another file points, as in `parent_class->finalize(obj)`: `entry := .behind (.stored (.stored (.stored (.start d) 0) 0) 16)`, and the option `--outer parent_class`. Name three things in `blocks`: the place in the table `.start d`, the variable `.stored (.start d) 0`, and the struct `.stored (.stored (.start d) 0) 0`. The last number is the byte in the struct at which the address stands.
+- In a struct to which a variable of your own file points: `entry := .behind (.stored (.stored (.start d) 0) 16)`, and the option `--variable parent_class`. Here `d` leads to the variable itself. Name it in `blocks` as `.start d`, and not in `vars`. It must have 8 bytes, and lie behind your function in the file.
+- In a struct behind a struct: one more `.stored` for each pointer on the way, and each struct in `blocks`.
+
+If your function begins at an address that is no multiple of 8, `shifts` needs an entry for it. Example: 0x494 is 4 more than a multiple of 8, so write `(.file, 4, 8)`. The distances in the statement are counted from the first instruction, and the blocks must be aligned.
+
+Your function may only read all of these blocks, and none of them may be NULL. The address counts as it stands when your function is called. Nobody has looked which function stands at the address. The result also assumes that no assumed function changes the variable or one of the structs, from the start of the call to its end. That goes for the function behind the address, too. `check` prints this with the names; look at what these functions do. The example shows a call in which the structs lie outside your file.
 
 **The address of your own variable that other files can see,** as in a shared library. `--outer` takes it as a number, just as that of a function. If your code reads or writes the variable, give `--variable` in place of `--outer`, not both, see [Names that another file can take over](#names-that-another-file-can-take-over).
 
@@ -343,8 +379,8 @@ If no other file needs the name, hide it: `static`, `__attribute__((visibility("
 
 - **A variable, or a function that is proved with its code:** the statement speaks of the one in this file. `check` prints `ASSUMED, NOT PROVED: when the program runs, twice is the one of this file`, names it in its first lines and again below the line `CHECKED`, and ends with `VERDICT: conditional`, exit code 4. Say it in your answer.
 - **A function that you only describe:** nothing is assumed about the file that it comes from. The description is assumed of whatever function the loader finds. `check` prints that nobody has compared the code of the one in this file with it, and for each variable of the statement whether the description lets this function change it. A function that counts its own calls in a `static` variable changes memory of its own: write `library := true`. Without it the description says that nothing else changes, so it is false, and Lean doesn't tell you.
-- **One program:** `check --program FILE` reads the program and the libraries that it names, in the order of glibc's loader (version 2.39), and refuses if an earlier file has the name of a variable or of a function that is proved with its code. For a function that you only describe it names the other file: look whether your description fits the function there, too. It starts nothing. It can't see `LD_PRELOAD`, `LD_LIBRARY_PATH`, a library that the program loads later (`dlopen`), or another version of one of these files. So the result stays conditional.
-- **Weak and unique names,** as C++ makes them for inline functions and templates: several files often bring the same one. Then the condition is often false, and `check` says so.
+- **One program:** `check --program FILE` reads the program and the libraries that it names, in the order of glibc's loader (version 2.39), and refuses if an earlier file has the name of a variable or of a function that is proved with its code. For a function that you only describe it names the file from which the loader may take it. If that can depend on the versions of names, it names several. Look whether your description fits the function in each of them. It starts nothing. It can't see `LD_PRELOAD`, `LD_LIBRARY_PATH`, a library that the program loads later (`dlopen`), or another version of one of these files. So the result stays conditional.
+- **Weak and unique names,** as C++ makes them for inline functions and templates: several files often bring the same one. Then the condition is often false, and `check` says so. For a unique name a file that is loaded later can count, too; `--program` refuses if it can't rule that out.
 
 **For a proved function** `paths` says which four instructions are the stub. Give them as a range of 16 bytes. They load the address of the function into x17 and jump there, so x16 and x17 are lost, and the page of the function must not be guarded (BTI). The rules for the proof are in `JointClaimStub.lean`: `Rest.callStub` for a `bl` to the stub, `Rest.jumpStub` for a `b` at the end of your function. Both ask that your function has not changed the place from which the stub loads (`Stub.Untouched`).
 
@@ -429,6 +465,10 @@ python3 -B -m tools.open_door.check --elf text_size.elf --function text_size --d
 ```
 
 It compares the header with the program file, says which part it can't judge, and prints the statement. It proves nothing: the first and the last line are `FORM ONLY: nothing is proved`, there is no `VERDICT`, and the exit code is 5. If the form is refused, the last line is `VERDICT: refused`, and the exit code is 1. Nobody has looked at the proof or the example then. The statement can still be false, or say too little.
+
+**After the form, prove two things for every function that you describe, before any step of the code:** that some call meets the conditions of its description (`Possible`), and that your model allows an answer for every such call, and keeps to the description (`Fair`). That takes little time, and no claim can be finished without them. If one of them is false, the mistake is in the statement, and no proof can mend it. Examples are two blocks behind the same register, one of them written, and neither may be NULL; two conditions that contradict each other; or a model without an answer for some call. It is better to see that now than at the end.
+
+Don't describe a function that is never reached with a condition that is always false: then `Possible` is false, too. Close the way to it in `allowed` of your own function instead. `check` prints that condition, and your letter should say which calls it leaves out.
 
 ### Begin the example with the tool
 

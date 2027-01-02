@@ -56,7 +56,13 @@ theorem conformsRunMTA_of_bar (C : ChipMemConfig) (ExecutesRun : SailRunB → (N
   exact ⟨CatEmbed.pull ex IsaWitness.Std.MemModel.Conformance.RunEvB.mem, IsaWitness.Std.MemModel.Conformance.restrict hr hc hb⟩
 
 open Conformance in
-/-- **Seqlock reader pass on a Sail run**: the barrier cycles' `DMB LD` come from their logs. -/
+/-- **Seqlock reader pass on a Sail run**: the barrier cycles' `DMB LD` come from their logs.
+
+Known defect: the premise `hba` orders every step of the kernel with the steps of all threads, also for memory
+that the kernel doesn't touch. As we read its manual, Arm doesn't promise that. Besides, in our model each
+piece of a store is written exactly once; Arm allows a store made of several pieces to run again. On a real
+chip a premise of this theorem can therefore be false, and then this theorem says nothing. See "Known defect"
+in the newest `docs/TRUST-BASE.md` of IsaWitness. -/
 theorem seqlock_run_pass_sail {v : Variant} (R : RunTrace) {thr : Nat → Nat}
     {ex : CandidateExec (RunEvB R.toIface (runBars R))}
     (hr : RealizesRunMTBar v R.toIface thr (runBars R) ex)
@@ -86,7 +92,13 @@ open Conformance in
 reads see the kernel write `ws`, with `DMB LD` cycles between the reads, barriers from the Sail
 logs), the data read `rd` reads from a write `w'` that is (a) `co`-after or equal to every kernel
 data write to its location before `ws`'s step, and (b) not a kernel write at or after `ws`'s step.
-So `rd` returns the value of the latest data write before `ws`: the snapshot at `ws`. -/
+So `rd` returns the value of the latest data write before `ws`: the snapshot at `ws`.
+
+Known defect: the premise `hba` orders every step of the kernel with the steps of all threads, also for memory
+that the kernel doesn't touch. As we read its manual, Arm doesn't promise that. Besides, in our model each
+piece of a store is written exactly once; Arm allows a store made of several pieces to run again. On a real
+chip a premise of this theorem can therefore be false, and then this theorem says nothing. See "Known defect"
+in the newest `docs/TRUST-BASE.md` of IsaWitness. -/
 theorem vdso_seqlock_snapshot {v : Variant} (R : RunTrace) {thr : Nat → Nat}
     {ex : CandidateExec (RunEvB R.toIface (runBars R))}
     (hr : RealizesRunMTBar v R.toIface thr (runBars R) ex)

@@ -258,7 +258,7 @@ def main():
     codes = {"copy_text": check.function(opts.elf.read_bytes(), "copy_text")}
     functions = joint.far(codes, outside)
     groups = cases(functions)
-    away = [{"name": "quit", "start": next(x["start"] for x in functions if x["name"] == "malloc") + QUIT}]
+    away = [{"name": "quit", "start": next(x["start"] for x in functions if x["name"] == "malloc") + QUIT, "trap": False}]
     tried = {name: x for group in groups.values() for name, x in group.items()}
     source = folder / "OpenDoor" / "trials.lean"
     source.write_text(HEAD + "\n".join(body.replace("NAME", "try_" + name) for name, (body, _) in tried.items()) + "\nend OpenDoor.trials\nend\n", encoding="utf-8")

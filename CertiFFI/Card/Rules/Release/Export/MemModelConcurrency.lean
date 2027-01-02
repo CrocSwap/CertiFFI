@@ -237,7 +237,12 @@ runs Sail's `__TopLevel` from the chained sequential memory.
 
 Caveat (burn-5 r1 H2): global `DataRaceFree` includes the atomic OS/environment steps' writes,
 which have no `po` or `hb` edge to user events, so it fails for runs where a syscall writes a
-location a thread later accesses. Use `seqAArch64_memory_of_run_weak` for such runs. -/
+location a thread later accesses. Use `seqAArch64_memory_of_run_weak` for such runs.
+
+Known defect: `ConformsRunMT` lets each piece of a store be written exactly once. As we read its manual, Arm
+allows a store made of several pieces to run again. If two threads write the same bytes without a lock, the
+assumption can therefore be false on a real chip, and then this theorem says nothing. See "Known defect" in
+the newest `docs/TRUST-BASE.md` of IsaWitness. -/
 theorem seqAArch64_memory_of_run_DRF {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
     (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)
@@ -291,7 +296,13 @@ read. Arm allows that, as we read its manual.
 The conclusion is per cycle and about memory: `SeqRunMemB` leaves each cycle's start state `s0`
 free, so it does not say that a thread's next cycle starts from its previous cycle's registers.
 That is the separate obligation `MemModelRunMT.ThreadRegContinuity`, which `ExecutesRun` must
-carry for a per-thread reading (burn-5 r1 H5). -/
+carry for a per-thread reading (burn-5 r1 H5).
+
+Known defect: `ConformsRunMTA` orders every step of the kernel with the steps of all threads, also for memory
+that the kernel doesn't touch. As we read its manual, Arm doesn't promise that. Besides, in our model each
+piece of a store is written exactly once; Arm allows a store made of several pieces to run again. On a real
+chip the assumption can therefore be false, and then this theorem says nothing. See "Known defect" in the
+newest `docs/TRUST-BASE.md` of IsaWitness. -/
 theorem seqAArch64_memory_of_run_weak {real : Type} [Sail.SailReal real] (C : ChipMemConfig)
     (ExecutesRun : SailRunB → (Nat → Nat) → Prop)
     (StepOK : IsaWitness.Std.MemModel.Conformance.HwRunTrace → Nat → Prop)

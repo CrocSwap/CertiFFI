@@ -224,6 +224,17 @@ class Report(unittest.TestCase):
         said = "\n".join(shared.report(self.dir, {"1": self.answer("f", "log", self.sums, "512"), "2": self.answer("g", "warn", self.sums, "64", says="quiet")}))
         self.assertNotIn("DIFFERENT", said)
 
+    def test_which_last_lines_are_accepted(self):
+        body = self.answer("f", "log", self.sums, "512").rpartition("\n")[0]
+        good = ["checked", "conditional", *(f"{x}, {y}" for x in ("statement by the user", "can arrive at a trap", "no covered call returns") for y in ("checked", "conditional"))]
+        self.assertEqual(shared.accepted(), {f"VERDICT: {x}" for x in good})
+        for last in good:
+            with self.subTest(last):
+                self.assertTrue(shared.told(f"{body}\nVERDICT: {last}")[1])
+        for last in ("VERDICT: refused", "VERDICT: not judged", "VERDICT: refused, checked", "VERDICT: checked, statement by the user", check.NOTHING_PROVED):
+            with self.subTest(last):
+                self.assertFalse(shared.told(f"{body}\n{last}")[1])
+
     def test_the_library_counts(self):
         one, other = ("1" * 64, 7), ("2" * 64, 7)
         def said(*libraries):

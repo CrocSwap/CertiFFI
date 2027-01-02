@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **A statement may say that a call arrives at a `brk`** (`check --joint --trap N`, and `--trap N` for `paths`): exactly for
+  which calls, and what stands in memory then. The result ends there, before the `brk` is carried out. `check` answers
+  with exit code 7, which is not a pass. Not for a `brk` in a called function, and not where blocks are handed out or
+  given back. Not yet, either, if the function, or one that it calls, uses vector registers: Lean then refuses the file
+  of `paths` at `theorem keeps`. That is so for every `brk` in such a function, also for one behind a call that never
+  comes back.
+- **Variables that each thread has for itself** (`__thread`, `thread_local`), in programs with fixed addresses: the place
+  `.thread 16`, and `check --joint --thread NAME=16:4`, which compares distance and size with the file. That the system
+  has put the variable of this thread there is assumed, and printed. It is no statement about several threads at once.
+  `paths` writes the step for `mrs xN, tpidr_el0`. A statement with such a variable can't name the number of instructions,
+  and the function may not use vector registers, nor take or return a `double` or `float`.
+- **Known defect, now named at the theorems.** Seven theorems about shared memory say in their comments which
+  assumption about the chip can be false. It holds for `seqAArch64_memory_of_run_B`, too, whose comment doesn't say so
+  yet. See "Known defect" in the newest `docs/TRUST-BASE.md` of IsaWitness.
+- **Code in which a way leads to a `brk`,** as in `if (!p) __builtin_trap();`. `paths` leaves that way out, and your
+  statement must exclude the calls that come there. `paths` and `check` say so in a line `TRAP`. Before, `paths` refused
+  such a function.
 - **Calculations with one floating-point number, for proofs by hand:** `paths` writes the steps of `fadd`, `fsub`, `fdiv`,
   `scvtf`, `ucvtf` and of `fcvt` between 32 and 64 bits. The steps hold only if FPCR is zero (so: rounding to nearest), and
   say nothing about the flags in FPSR. Other calculations, such as `fmul` and `fmadd`, still have no step. No finished
@@ -13,6 +30,24 @@
   normal memory, with `--any-address`, and `ldr xzr, [sp]`, with which compilers touch the stack.
 - **If you name functions that the code doesn't call,** with `--callee`, `--assumed`, `--library`, `--never` or `--exit`,
   `paths` names them all in one message, no longer one in each run.
+- **`check --joint` takes more calls to an address in memory:** through the loader's table (code compiled with `-fno-plt`),
+  through a variable of another file, as in `xmlFree(p)`, and through a struct to which a variable points, as in
+  `parent_class->finalize(obj)`, also if a struct behind that struct has the address. Describe the function, and name the
+  variable and each struct in `blocks`. That the assumed functions change neither the variable nor the structs is an
+  assumption: `check` prints it with the names. Only for a file that Linux can load at any address.
+- **`check` now accepts a statement about a place in the loader's table for a function that begins at an address that is no
+  multiple of 8.** Before, it refused it: `shifts` ... names a pointer in a form that judge.lean does not know.
+- **`listing` and `paths` see the calls in the cases of a `switch`.** Before, a call that only a `switch` leads to was not seen:
+  `--assumed` was refused with "no call of it", and without it the call was refused, too. Give the whole table of the
+  `switch` with `--constant`. In a file that is loaded at any address such a call is seen even if the table could not be read.
+  In a program with fixed addresses it is not.
+- **If the program has several functions of the name given with `--assumed`, the message names the one that your code calls,**
+  with the option to copy. If it calls several, it gives an example for one of them. Before, its example was the first one
+  in the file.
+- **Repaired: `check --program` could name the wrong file for a function that is only described,** if the names have
+  versions. Now it names each file from which the loader may take the function. What was refused before is still refused.
+  For a unique name, as C++ makes them, it did not see that a file loaded later can supply it; now it refuses if it can't
+  rule that out.
 - **`check --joint` takes variables and functions of a shared library whose names other files can see.** The code
   reaches them through the loader's table, and the loader takes an earlier file's variable or function of the same name,
   if there is one. For a variable give `--variable NAME`. For a function give `--assumed NAME` and describe it, or prove
@@ -36,6 +71,22 @@
 - **Code may also store, compare or hand on the address of a variable of its own file that other files can see.** Give
   the variable with `--outer`. The address is a number, as for a function. For code that reads or writes the
   variable give `--variable` in place of `--outer`, see "Names that another file can take over" in the handbook.
+- **Changed: `check` has an exit code of its own, 6, for a statement that you wrote yourself** and that is not one of the
+  library's claims. The last line is then `VERDICT: statement by the user, checked`, with `conditional` in place of
+  `checked` if the statement rests on an assumption. Before, these ended with code 0 and 4, like the library's claims.
+  What is checked is the same. A script that asks for code 0 must allow for 6.
+- **Changed, for proofs that go beyond the handbook:** `Place` and `Root` have one more case, `.thread`, so a proof of your
+  own that goes through all cases needs one more. `Caller` has one more field, `threadKept`. `works_plain`, `works_vars`,
+  `works_guarded` and `ofListArg_sound` ask for one more premise: that no block lies at a variable of the thread (for the
+  last one, no start of the list either).
+  `ofVars`, `ofGuarded` and `Alone` ask for the same about the blocks, too; if your header is written out, Lean fills it
+  in. `Alone` has four fields as before; `Alone.vectors` now says both: no vector registers, and no variable of the
+  thread. So the claim of a function with a variable of the thread can't be used in the proof of its caller yet.
+  `sound_old` asks for two: that `threadsSound` and `trapsSound` are true for the
+  header. Both are, if it names no variable of the thread and no trap. `Header.sound` has these two conditions, too, in front
+  of the others: a proof that takes it apart by position must allow for them.
+  `OwnRun`, a piece of our own run in the joint claim, may also be the one read of the thread register. A proof of your own
+  that builds it by hand or takes it apart must allow for that.
 - **`check --joint` takes a helper that shows your function memory which was there before,** such as `find(table, key)`,
   which answers the address of an item. Write `lends` in its entry and name it in `listed`. Your function may read what
   was lent, but not write there. Assumed, and printed under `MEMORY THAT find LENDS`: that the memory was there before

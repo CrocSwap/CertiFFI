@@ -68,11 +68,11 @@ theorem callJointKeepKey {plan : AccessPlan} {E : Env} {scope : BitVec 64 → Pr
     have low : (Layout.pc base t i + 4#64).toNat < 2^55 := by have := good.low _ _ resume; omega
     cases steps with
     | some k =>
-      simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.vectors, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_some, Claim.Joint.Ends] at ends
+      simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.noVectors, Header.inPieces, alone.noThread, Bool.or_false, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_some, Claim.Joint.Ends] at ends
       obtain ⟨d, ran, log, stop, -, e, val, holds⟩ := ends low enter.regs.link
       exact ⟨_, fun _ e => Option.some.inj e, fun _ _ => ⟨d, ran, log.widen wide, stop, ⟨e, val, holds.2⟩, (Pac.SameKey.refl v).recorded signV keyRows ran log⟩⟩
     | none =>
-      simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.vectors, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_none, Claim.Joint.Ends] at ends
+      simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.noVectors, Header.inPieces, alone.noThread, Bool.or_false, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_none, Claim.Joint.Ends] at ends
       obtain ⟨n, d, ran, log, stop, -, e, val, holds⟩ := ends low enter.regs.link
       exact ⟨n, fun _ e => (nomatch e), fun _ _ => ⟨d, ran, log.widen wide, stop, ⟨e, val, holds.2⟩, (Pac.SameKey.refl v).recorded signV keyRows ran log⟩⟩
   obtain ⟨n, count, claim⟩ := done

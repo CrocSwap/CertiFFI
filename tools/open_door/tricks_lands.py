@@ -97,7 +97,7 @@ def main():
     bad = count = 0
     for turn, places, guarded, wanted in turns:
         status, said = ask(command, folder, "--joint-forms", ["OpenDoor.given", "OpenDoor.twice", "OpenDoor.trials"], "OpenDoor.given.code", "OpenDoor.twice.code",
-                                 joint.facts(slot=None, signs=False, links={}, functions=[], moved=True, places=places, exits=[dict(name="thrice", start=away)] if wanted is leaves else [], codes=codes, loose=loose, guarded=guarded), *(f"OpenDoor.trials.{name}" for name in wanted))
+                                 joint.facts(slot=None, signs=False, links={}, functions=[], moved=True, places=places, exits=[dict(name="thrice", start=away, trap=False)] if wanted is leaves else [], codes=codes, loose=loose, guarded=guarded), *(f"OpenDoor.trials.{name}" for name in wanted))
         try:
             answers = {x["name"].rsplit(".", 1)[1]: x["said"] for x in json.loads(said.strip().splitlines()[-1])}
         except (ValueError, TypeError, IndexError):

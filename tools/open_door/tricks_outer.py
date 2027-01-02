@@ -50,9 +50,9 @@ def variable(d, offset=0):
     return block(f".stored (.start {d}) {offset}")
 
 
-def shown(name, d, read="true", beside=""):
-    """How the judging program shows one variable: name, distance, whether the header names the variable itself, and the assumed functions beside it."""
-    return rf"\({name}, \({d}, \({read}, \[{beside}\]\)\)\)"
+def shown(name, d, read="true", beside="", behind=""):
+    """How the judging program shows one variable: name, distance, whether the header names the variable itself, the assumed functions beside it, and the structs behind it."""
+    return rf"\({name}, \({d}, \({read}, \(\[{beside}\], \[{behind}\]\)\)\)\)"
 
 
 def cases(codes, places, far, back):
@@ -82,7 +82,7 @@ def cases(codes, places, far, back):
     form = r"in a form that is not supported\. Only `\.start d`"
     unknown = lambda d: rf"says that {d} bytes after the first instruction stands the address of something that the loader finds by its name\. The program file does not say so, or no compared code loads it"
     loud, quiet, calm = ({"outside": ".system .none", "says": ".described loud"}, {"says": ".described loud"}, {"says": ".described calm"})
-    elsewhere = r"in `coded`, `points`, `structs`, `lists`, `assumed` or the length of an array\. `Header\.sound` in the library is false for it"
+    elsewhere = r"in `coded`, `points`, `structs`, `lists`, the length of an array, or a description in `assumed`\. `Header\.sound` in the library is false for it"
     beside = rf"^accepted: .*, variables of other files \[{shown('stdout', one, 'true', 'fflush')}\]$"
     pointer, held = "the function whose address stands in x0", "the function whose address stands in the variable hooks"
     alone = lambda who: rf"may change the memory of the C library: {who}\. That they leave environ alone would be an assumption\. This check supports it only for stdin, stdout, stderr"
@@ -102,12 +102,13 @@ def cases(codes, places, far, back):
         "variable_twice": (*stated(*four, variable(out)), rf"names the variable whose address stands {out} bytes after the first instruction a second time"),
         "block_and_array": (*stated(*four, arrays=[f"⟨8, .stored (.start {err}) 0, .fixed 1, .read⟩"]), rf"names the variable whose address stands {err} bytes after the first instruction a second time"),
         "variable_without_its_place": (*stated(variable(err), *four[2:]), rf"names a variable by the address {err} bytes after the first instruction, but not the 8 bytes there"),
-        "behind_the_variable": (*stated(*four, block(f".stored (.stored (.start {err}) 0) 0")), form),
+        "behind_the_variable": (*stated(*four, block(f".stored (.stored (.start {err}) 0) 0")), rf"^accepted: .*{shown('stderr', err, behind='the struct that the variable stderr points to')}"),
+        "behind_the_variable_beside_an_assumed_one": (*stated(slot(one), variable(one), block(f".stored (.stored (.start {one}) 0) 0"), fn="flush_out", assumed=loud), r"names the struct that the variable stdout points to, and .* That they leave this struct alone would be an assumption"),
         "beside_the_variable": (*stated(*four, variable(err, 8)), form),
         "counted_on": (*stated(*four, block(f".after (.start {err}) 8")), form),
         "counted_back": (*stated(*four, block(f".before (.start {err + 8}) 8")), form),
         "by_an_index": (*stated(*four, block(f".plus (.reg 1) (.start {err}) 0 8")), form),
-        "an_array_behind_it": (*stated(*four, arrays=[f"⟨1, .stored (.stored (.start {err}) 0) 0, .fixed 4, .read⟩"]), form),
+        "an_array_behind_it": (*stated(*four, arrays=[f"⟨1, .stored (.stored (.start {err}) 0) 0, .fixed 4, .read⟩"]), rf"^accepted: .*{shown('stderr', err, behind='the struct that the variable stderr points to')}"),
         "beside_an_assumed_one": (*stated(slot(one), variable(one), fn="flush_out", assumed=loud), beside),
         "it_makes_no_system_call": (*stated(slot(one), variable(one), fn="flush_out", assumed=quiet), beside),
         "it_leaves_the_library_alone": (*stated(slot(one), variable(one), fn="flush_out", assumed=calm), rf"^accepted: .*\[{shown('stdout', one)}\]$"),
@@ -127,7 +128,9 @@ def cases(codes, places, far, back):
         "a_coded_argument_behind_a_variable": (*stated(*four, also={"coded": f"[⟨.stored (.start {err}) 0, fun _ => some 1⟩]"}), elsewhere),
         "the_length_of_an_array_in_a_variable": (*stated(*four, arrays=[f"⟨1, .reg 1, .stored (.stored (.start {err}) 0) 0 4, .read⟩"]), elsewhere),
         "the_place_as_a_pointer_into_the_file": (*stated(slot(err), *four[2:], also={"points": f"[(.stored (.start {err}) 0, {codes['which'][0]:#x})]"}, facts=[(err, outer.Number("free")), (out, "stdout")]), elsewhere),
-        "a_call_through_the_place": (*stated(slot(its), fn="hand_out", assumed=loud | {"entry": f".behind (.stored (.start {its}) 0)"}, name=outer.Number("free")), elsewhere),
+        "a_call_through_the_place": (*stated(slot(its), fn="hand_out", assumed=loud | {"entry": f".behind (.stored (.start {its}) 0)"}, name=outer.Number("free")), rf"^accepted: .*\[{shown('free', its, 'false')}\]$"),
+        "a_call_through_the_place_of_a_variable": (*stated(slot(its), fn="hand_out", assumed=loud | {"entry": f".behind (.stored (.start {its}) 0)"}), r"says that stdout itself is a function\. In the program file it is a variable"),
+        "a_call_to_the_place_itself": (*stated(slot(its), fn="hand_out", assumed=loud | {"entry": f".behind (.start {its})"}, name=outer.Number("free")), rf"names the place {its} bytes after the first instruction itself as a function"),
         "a_function_beside_an_assumed_one": (*stated(slot(one), fn="flush_out", assumed=loud, name=outer.Number("free")), rf"^accepted: .*\[{shown('free', one, 'false')}\]$"),
         "another_variable_beside_a_calm_one": (*stated(slot(one), variable(one), fn="flush_out", assumed=calm, name="environ"), rf"^accepted: .*\[{shown('environ', one)}\]$"),
     }

@@ -21,7 +21,7 @@ namespace Claim.Memory
 And every pointer and every number that a condition reads from memory lies in a declared block that is read, or in the array itself. -/
 def Place.byArguments (blocks : List Block) : Place → Bool
   | .reg r => r ≤ 7
-  | .belowSP _ | .start _ => true
+  | .belowSP _ | .start _ | .thread _ => true
   | .before p _ | .after p _ => p.byArguments blocks
   | .stored p o => p.byArguments blocks && pointerIn blocks true p o
   | .plus p q o z => p.byArguments blocks && q.byArguments blocks && numberIn blocks q o z

@@ -89,7 +89,8 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(said.startswith(f"ASSUMED, NOT PROVED: what memcpy at {PC:#x} does. f calls it at instruction 1, 3.\n"), said)
         self.assertIn(f"\nCHECKED, CONDITIONAL on memcpy at {PC:#x}, NOT A PASS. Nobody has proved the assumption about memcpy. If it is false, "
                       "this result says NOTHING.\n", said)
-        self.assertEqual(self.code, check.CONDITIONAL)
+        self.assertEqual(self.code, check.OWN_STATEMENT)
+        self.assertEqual(self.code.lines()[-1], "VERDICT: statement by the user, conditional")
         self.assertIn(check.REPEATED, said)
         self.assertIn("\nASSUMED, NOT PROVED: AssumedAt memcpy E room s ...\n", said)
         self.assertIn("Bytes below the stack pointer that may be different when it returns: room.", said)

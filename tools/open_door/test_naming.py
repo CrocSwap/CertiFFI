@@ -319,7 +319,7 @@ class NamingTests(unittest.TestCase):
     def test_check(self):
         self.listings()
         code, said, run = self.checked("--function", "top", *self.TOP)
-        self.assertEqual(code, 0, said)
+        self.assertEqual(code, check.OWN_STATEMENT, said)
         given = run.call_args.args
         self.assertIn(f"c:{self.at(0)}:{ADD},{RET}:1,1:proved", given)
         self.assertIn(f"t:{self.at(3)}:{ADD},{ADD},{RET}:1,1,1:proved", given)
@@ -330,7 +330,7 @@ class NamingTests(unittest.TestCase):
     def test_check_with_an_assumed_function(self):
         self.listings()
         code, _, _ = self.checked("--function", "top", "--callee", self.TOP[1], "--assumed", self.TOP[3])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, check.OWN_STATEMENT)
         codes = [(ADD, RET), (("bl", 0), RET), (("bl", 1), RET)]                  # top -> mid -> low.part.0
         self.data = self.build([("low.part.0", 0), ("mid", 1), ("top", 2)], codes)
         code, _, _ = self.checked("--function", "top", "--assumed", "mid")
@@ -349,14 +349,14 @@ class NamingTests(unittest.TestCase):
         for part in check.PARTS:
             (self.dir / f"OpenDoor/g/{part}.lean").write_text("-- nothing\n")
         code, said, run = self.checked("--function", "top", "--callee", chosen, "--constant", "price")
-        self.assertEqual(code, 0, said)
+        self.assertEqual(code, check.OWN_STATEMENT, said)
         self.assertIn(f"g:{self.at(1)}:{SUB},{RET}:1,1:proved", run.call_args.args)
         self.assertIn(f"constant:{self.at(3)}:1,0,0,0,2,0,0,0", run.call_args.args)
         code, _, run = self.checked("--function", "top", "--callee", chosen, "--constant", f"p={self.at(1):#x}:4")
         self.assertIn("p shares bytes with the code of g", str(code))
         self.assertFalse(run.called)
         code, _, _ = self.checked("--function", "top", "--callee", chosen, "--constant", f"p={self.at(0):#x}:4")       # the g that nobody chose
-        self.assertEqual(code, 0)
+        self.assertEqual(code, check.OWN_STATEMENT)
         code, _, _ = self.checked("--function", "top", "--callee", "g", "--constant", "price")
         self.assertIn("ERROR: top reaches x.isra.0: add --callee 'x_isra_0 from", str(code))
         # The description of the called function stands in the folder of its own name.
@@ -367,7 +367,7 @@ class NamingTests(unittest.TestCase):
             (self.dir / "OpenDoor/g/Memory.lean").write_text(writer.text(), encoding="utf-8")
             with mock.patch.object(check, "compile_all", return_value={}):        # Lean is played, so there is no compiled file to move.
                 code, _, _ = self.checked("--function", "top", "--callee", chosen, "--constant", "price")
-            self.assertTrue(code == 0 if right else str(code).startswith("NOT CHECKED: OpenDoor/g/Memory.lean: the callee reads price"), code)
+            self.assertTrue(code == check.OWN_STATEMENT if right else str(code).startswith("NOT CHECKED: OpenDoor/g/Memory.lean: the callee reads price"), code)
 
     def test_a_jump_at_the_end(self):
         """top ends with a jump into t. Its own name may be that of another function, and a jump needs the whole option, too."""
@@ -383,7 +383,7 @@ class NamingTests(unittest.TestCase):
         for text in ("top", 't from "tick.part.0"'):
             self.command(listing, "--elf", self.elf, "--function", text, "--out", self.dir)
         code, _, run = self.checked("--function", "top", "--callee", 't from "tick.part.0"')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, check.OWN_STATEMENT)
         self.assertIn(f"t:{self.at(0)}:{ADD},{RET}:1,1:proved", run.call_args.args)
         code, _, _ = self.checked("--function", "top", "--assumed", 't from "tick.part.0"')
         self.assertIn("a jump into t at the end (a tail call). Together with --assumed that isn't supported", code)
@@ -528,6 +528,50 @@ class ByAddress(unittest.TestCase):
         self.refused("does not lie in one code section", "mine at 0x10020000")
         self.refused("only once", f"mine at {at:#x}", f"yours at {at:#x}")
         self.refused("without an end address", f"mine at {at:#x} to {at + 8:#x}")
+
+
+class TheSameNameTwice(unittest.TestCase):
+    """Two C files, each with a static function `twin`: the message names the one that the code calls. `second` ends with a plain jump to it."""
+    ONE = "static __attribute__((noinline, noclone)) long twin(long x) { return x * 3 + 1; }\nlong first(long x) { return twin(x) + 1; }\n"
+    TWO = "static __attribute__((noinline, noclone)) long twin(long x) { return x * 5 + 2; }\nlong second(long x) { return twin(x); }\nlong none(long x) { return x + 1; }\n"
+
+    @classmethod
+    def setUpClass(cls):
+        import pathlib, shutil, subprocess
+        gcc = next((g for g in ("aarch64-linux-gnu-gcc", "gcc") if shutil.which(g) and "aarch64" in subprocess.run([g, "-dumpmachine"], capture_output=True, text=True).stdout), None)
+        if gcc is None:
+            raise unittest.SkipTest("no gcc for AArch64")
+        folder = pathlib.Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        (folder / "a.c").write_text(cls.ONE)
+        (folder / "b.c").write_text(cls.TWO)
+        subprocess.run([gcc, "-O2", "-mgeneral-regs-only", "-shared", "-fPIC", "-Wl,-z,now", "-o", folder / "p.so", folder / "a.c", folder / "b.c"], check=True)
+        cls.data = (folder / "p.so").read_bytes()
+        cls.twins = [f.address for f in naming.table(cls.data)[0]["twin"]]
+
+    def said(self, *code):
+        with self.assertRaises(SystemExit) as stop:
+            naming.descriptions(self.data, ['t from "twin"'], code)
+        return str(stop.exception)
+
+    def test_the_called_one_is_named(self):
+        called = {}
+        for name in ("first", "second"):
+            at, = naming.goes_to(self.data, [name]) & {*self.twins}
+            called[name] = at
+            said = self.said(name)
+            self.assertIn(f"has 2 functions \"twin\" at {self.twins[0]:#x}, {self.twins[1]:#x}. Your code calls the one at {at:#x}: give --assumed ", said)
+            self.assertIn(f'from "twin" at {at:#x}', said)
+            start = naming.table(self.data)[0][name][0].address
+            self.assertEqual(self.said(f'mine from "{name}" at {start:#x}'), said)
+            took, = naming.descriptions(self.data, [f't from "twin" at {at:#x}'], [name])
+            self.assertEqual(took.target, at)
+        self.assertEqual({*called.values()}, {*self.twins})
+
+    def test_both_or_none(self):
+        self.assertIn("Your code calls 2 of them. Give each a name of its own and its address", self.said("first", "second"))
+        for code in ((), ("none",), ("nobody",), ("twin",), ('x from "nobody"',), ("x at 0x10 to 0x20",)):
+            with self.subTest(code=code):
+                self.assertIn(f"Choose one by address, for example --assumed 't from \"twin\" at {self.twins[0]:#x}'", self.said(*code))
 
 
 if __name__ == "__main__":

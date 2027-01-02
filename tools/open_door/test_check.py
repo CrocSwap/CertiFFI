@@ -134,7 +134,7 @@ class CheckTests(unittest.TestCase):
         """--form-only: a code and a line of its own in place of a verdict, and only the word `sorry` is let through, only where proofs stand."""
         code, out, _ = self.command(lambda: check.FORM_ONLY)
         self.assertEqual((code, out), (5, check.NOTHING_PROVED + "\n"))
-        self.assertNotIn(check.FORM_ONLY, (0, 1, 2, 3, check.CONDITIONAL))
+        self.assertEqual(len({0, 1, 2, 3, check.CONDITIONAL, check.FORM_ONLY, check.OWN_STATEMENT}), 7)
         self.assertFalse(shared.told(f"THE STATEMENT, OpenDoor.f.result:\n{out}")[1])
         with mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--form-only"]), contextlib.redirect_stderr(io.StringIO()) as err:
             with self.assertRaises(SystemExit) as stop:
@@ -166,6 +166,9 @@ class CheckTests(unittest.TestCase):
 
         self.assertEqual(ends(0), (0, f"a line\n{WARNING}VERDICT: checked\n", ""))
         self.assertEqual(ends(check.CONDITIONAL), (4, f"a line\n{WARNING}VERDICT: conditional\n", ""))
+        origin = "STATEMENT: written by the user, not one of the forms of CertiFFI. Lean accepts its proof for the compared code"
+        self.assertEqual(ends(check.Own(False)), (6, f"a line\n{WARNING}{origin}.\nVERDICT: statement by the user, checked\n", ""))
+        self.assertEqual(ends(check.Own(True)), (6, f"a line\n{WARNING}{origin}, under the assumptions named above.\nVERDICT: statement by the user, conditional\n", ""))
         self.assertEqual(ends(SystemExit("NOT CHECKED: why")), (1, "a line\nVERDICT: refused\n", "NOT CHECKED: why\n"))
         self.assertEqual(ends(SystemExit("NOT CHECKED: why\nVERDICT: checked"))[2], "NOT CHECKED: why\n> VERDICT: checked\n")
         self.assertEqual(ends(0, "no end of line")[1], f"no end of line\n{WARNING}VERDICT: checked\n")
@@ -708,7 +711,7 @@ class CheckTests(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(check, "sources", sources), mock.patch.object(check, "run", run), contextlib.redirect_stdout(out), \
                 mock.patch.object(sys, "argv", ["check", "--elf", str(self.elf), "--function", "f", "--dir", str(self.dir), "--lean", "lean"]):
-            self.assertEqual(check.main(), 0)
+            self.assertEqual(check.main(), check.OWN_STATEMENT)
         self.assertEqual(compiled["Proof"], "-- the tested one\n")
         self.assertIn(hashlib.sha256(program_file).hexdigest(), out.getvalue())
         (folder, more), = judged
@@ -849,7 +852,7 @@ class CheckTests(unittest.TestCase):
         good = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": ["propext"], "replayed": 1}
         said, run = self.main(*[(0, "")] * 4, (0, "noise\n" + json.dumps(good)))
         self.assertIn("CHECKED, NOT A PASS", said)
-        self.assertIn("not one of the library's claims about this code", said)
+        self.assertIn("The user wrote this statement. What it says is printed above, whole.", said)
         line = ("\nWith --lean, this script can't know whether the compiled library is up to date. "
                 "If it is not, the result can rest on old parts of it.\n")
         self.assertIn(line + check.not_covered(self.elf.read_bytes()) + "\n" + check.limits("")[0], said)           # Before what the proof does not cover.
@@ -1166,7 +1169,7 @@ class CallTests(unittest.TestCase):
     def test_a_branch_to_the_address_right_behind_the_function(self):
         said = self.ends(self.CBZ1)
         self.assertIn("The function calls other at instruction 2. Its code was not compared.", said)
-        self.assertEqual(self.code, 0)
+        self.assertEqual((self.code, self.code.conditional), (check.OWN_STATEMENT, False))
         for options in (("--callee", "g"), ("--callee", "other"), ("--never", "other"), ("--callee", "g", "--never", "other")):
             with self.subTest(options=options):
                 self.assertIn("a branch with a condition leads out of the function, to other.", self.ends(("bl", "g"), self.CBZ1, options=options))
@@ -1179,13 +1182,13 @@ class CallTests(unittest.TestCase):
     def test_a_function_that_can_run_on_behind_its_last_instruction(self):
         line = "Instruction 2 is the last one of f and can run on into other." + self.UNCOMPARED + self.NOTHING
         said = self.ends(self.NOP)
-        self.assertEqual((self.code, said.count(line)), (0, 2))             # in the first lines and in the last ones
+        self.assertEqual((self.code, self.code.conditional, said.count(line)), (check.OWN_STATEMENT, False, 2))             # in the first lines and in the last ones
         self.assertEqual(self.ends(self.CBZ1).count(line), 2)               # The branch goes there, and not to branch goes there, too.
         call = "Instruction 2 is the last one of f, a call. If the called function returns, f runs on into other." + self.UNCOMPARED + self.NOTHING
         for options in ((), ("--callee", "g"), ("--never", "g")):
             with self.subTest(options=options):
                 said = self.ends(("bl", "g"), options=options)
-                self.assertEqual((self.code, said.count(call)), (0, 2))
+                self.assertEqual((self.code, said.count(call)), (check.OWN_STATEMENT, 2))
 
     def test_the_name_of_what_stands_behind_the_function(self):
         self.assertIn("run on into other or second.", self.ends(self.NOP, aliases={"second": "other"}))
@@ -1388,7 +1391,7 @@ class CallTests(unittest.TestCase):
                 said = str(stop)
         return said or out.getvalue(), run
 
-    MRS, CLZ, ADRP, B = 0xD53BD040, 0xDAC01000, 0x90000000, 0x14000000     # mrs x0, tpidr_el0; clz x0, x0; adrp x0, .; b .
+    MSR, CLZ, ADRP, B = 0xD51B4400, 0xDAC01000, 0x90000000, 0x14000000     # msr fpcr, x0; clz x0, x0; adrp x0, .; b .
     CBZ2 = 0xB4000040                                                      # cbz x0, two instructions on
 
     def with_premise(self, functions, *options, recorded=(True,), of="f"):
@@ -1402,13 +1405,13 @@ class CallTests(unittest.TestCase):
         for options in ((), ("--callee", "g")):
             self.assertEqual(self.with_premise(functions, *options, recorded=()).count("Not covered: a process in which other code makes"), 1)
 
-    def test_an_assumption_of_the_author_ends_with_code_4(self):
+    def test_an_assumption_of_the_author_is_named_in_the_verdict(self):
         functions = {"g": (ADD, RET), "f": (("bl", "g"), RET)}
-        for recorded, code in (((), 0), ((True,), check.CONDITIONAL), ((False, True), check.CONDITIONAL)):
+        for recorded, rests in (((), False), ((True,), True), ((False, True), True)):
             with self.subTest(recorded=recorded):
                 said = self.with_premise(functions, recorded=recorded)
-                self.assertEqual(self.code, code)
-                self.assertEqual(check.REPEATED in said, code != 0)
+                self.assertEqual((self.code, self.code.conditional), (check.OWN_STATEMENT, rests))
+                self.assertEqual(check.REPEATED in said, rests)
                 self.assertNotIn(check.NOT_THIS_FILE, said)        # nothing was shown here
         answer = {"claim": "", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1, "shown_by": "can_hold",
                   "own": [{"theorem": "OpenDoor.f.result", "premise": "P", "recorded": True}]}
@@ -1430,7 +1433,7 @@ class CallTests(unittest.TestCase):
 
     def test_an_assumption_in_an_own_definition_is_conditional(self):
         f = (("bl", "g"), RET)
-        for g in ((ADD, RET), (self.CLZ, RET), (self.ADRP, RET), (self.CBZ2, self.MRS, RET)):      # a missing step, an address, another way
+        for g in ((ADD, RET), (self.CLZ, RET), (self.ADRP, RET), (self.CBZ2, self.MSR, RET)):      # a missing step, an address, another way
             with self.subTest(g=g):
                 said = self.with_premise({"g": g, "f": f})
                 self.assertIn("\nCHECKED, CONDITIONAL on an assumption in its own statement, NOT A PASS. Nobody has proved this assumption. If it is false, "
@@ -1441,14 +1444,14 @@ class CallTests(unittest.TestCase):
                 self.assertIn("What the statement says is shown only if the assumptions above hold", said)
         self.assertIn("CONDITIONAL on assumptions in its own statement, NOT A PASS. Nobody has proved these assumptions. If one of them is false",
                       self.with_premise({"g": (ADD, RET), "f": f}, recorded=(True, False)))
-        self.assertIn("\nCHECKED, NOT A PASS: a new kernel accepts", self.with_premise({"g": (self.MRS, RET), "f": f}, recorded=()))
+        self.assertIn("\nCHECKED, NOT A PASS: a new kernel accepts", self.with_premise({"g": (self.MSR, RET), "f": f}, recorded=()))
 
     def test_an_assumption_that_cannot_be_true_is_refused(self):
         f, word = (("bl", "g"), RET), 0xD4000001
-        for more, why in (({"g": (self.MRS, RET)}, "instruction 0 of g is a system instruction (mrs), and every way through g meets it"),
-                          ({"g": (self.CBZ2, self.MRS, self.MRS, RET)}, "instruction 1 of g is a system instruction (mrs), and every way through g meets this one or another"),
+        for more, why in (({"g": (self.MSR, RET)}, "instruction 0 of g is a system instruction (msr), and every way through g meets it"),
+                          ({"g": (self.CBZ2, self.MSR, self.MSR, RET)}, "instruction 1 of g is a system instruction (msr), and every way through g meets this one or another"),
                           ({"g": (ADD, word, RET)}, "instruction 1 of g is 0xd4000001, for which the library has no name, and every way through g meets it"),
-                          ({"h": (self.MRS, RET), "g": (ADD, ("bl", "h"), RET)}, "instruction 1 of g calls h, and instruction 0 of h is a system instruction (mrs)"),
+                          ({"h": (self.MSR, RET), "g": (ADD, ("bl", "h"), RET)}, "instruction 1 of g calls h, and instruction 0 of h is a system instruction (msr)"),
                           ({"g": (ADD, self.B)}, "no way through g leads to a return")):
             with self.subTest(why=why):
                 said = self.with_premise(more | {"f": f})
@@ -1456,22 +1459,24 @@ class CallTests(unittest.TestCase):
                                                 "can come back in such a run. g, called at instruction 0: "), said)
                 self.assertIn(why, said)
                 self.assertTrue(said.endswith(" If the assumption is about g, it is false for this program file, and a theorem with a false assumption says nothing."), said)
-        said = self.with_premise({"g": (self.MRS, RET), "k": (ADD, self.B), "f": (("bl", "g"), ("bl", "k"), RET)})
+        said = self.with_premise({"g": (self.MSR, RET), "k": (ADD, self.B), "f": (("bl", "g"), ("bl", "k"), RET)})
         self.assertIn("every way through g meets it. k, called at instruction 1: no way through k leads to a return. If the assumption is about one of them, ", said)
+        # The read of the thread register is an instruction that a recorded run can hold (5i).
+        self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (0xD53BD040, RET), "f": f}))
         # A run that is not recorded can hold a system instruction, and another function may be the one that the premise means.
-        self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (self.MRS, RET), "f": f}, recorded=(False,)))
-        said = self.with_premise({"g": (self.MRS, RET), "k": (ADD, RET), "f": (("bl", "g"), ("bl", "k"), RET)})
+        self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (self.MSR, RET), "f": f}, recorded=(False,)))
+        said = self.with_premise({"g": (self.MSR, RET), "k": (ADD, RET), "f": (("bl", "g"), ("bl", "k"), RET)})
         self.assertIn("CHECKED, CONDITIONAL", said)
-        self.assertIn("\nATTENTION: g, called at instruction 0, can't come back in such a run (`Recorded`): instruction 0 of g is a system instruction (mrs)", said)
-        self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (self.MRS, RET), "f": (("bl", "g"), 0xD63F0100, RET)}))      # blr x8
+        self.assertIn("\nATTENTION: g, called at instruction 0, can't come back in such a run (`Recorded`): instruction 0 of g is a system instruction (msr)", said)
+        self.assertIn("CHECKED, CONDITIONAL", self.with_premise({"g": (self.MSR, RET), "f": (("bl", "g"), 0xD63F0100, RET)}))      # blr x8
 
     def test_a_function_further_down_that_cannot_come_back_is_named(self):
         """f calls g, and g calls h on one of its ways only. h can't come back in a recorded run, g can."""
-        f, g, h = (("bl", "g"), RET), (self.CBZ2, ("bl", "h"), RET, RET), (self.MRS, RET)
+        f, g, h = (("bl", "g"), RET), (self.CBZ2, ("bl", "h"), RET, RET), (self.MSR, RET)
         said = self.with_premise({"h": h, "g": g, "f": f})
         self.assertIn("\nCHECKED, CONDITIONAL on an assumption in its own statement, NOT A PASS.", said)
-        self.assertEqual(self.code, check.CONDITIONAL)
-        line = ("\nATTENTION: h can't come back in such a run (`Recorded`): instruction 0 of h is a system instruction (mrs), and every way through h meets it. "
+        self.assertEqual((self.code, self.code.conditional), (check.OWN_STATEMENT, True))
+        line = ("\nATTENTION: h can't come back in such a run (`Recorded`): instruction 0 of h is a system instruction (msr), and every way through h meets it. "
                 "f reaches it through other functions: instruction 0 of f calls g, and instruction 1 of g calls h. An assumption that h comes back in such a run is false "
                 "for this program file. This alone doesn't show that an assumption about g is false: there may be a way through g without h.\n")
         self.assertIn(line, said)
@@ -1500,7 +1505,7 @@ class CallTests(unittest.TestCase):
         self.assertEqual(said.count("ATTENTION: h can't"), 1)
 
     def test_many_functions_further_down_make_few_lines(self):
-        more = {f"h{i}": (self.MRS, RET) for i in range(7)}
+        more = {f"h{i}": (self.MSR, RET) for i in range(7)}
         g = (0xB4000000 | 15 << 5, *(("bl", h) for h in more), *[RET] * 8)            # cbz x0, over all calls
         found = {**more, "g": g, "f": (("bl", "g"), RET)}
         said = self.with_premise(found)
@@ -1508,13 +1513,13 @@ class CallTests(unittest.TestCase):
         self.assertIn("\nATTENTION: further functions that f reaches only through others can't come back in such a run: h5, h6.\n", said)
         self.assertNotIn("and no more", said)
         with mock.patch.object(check, "DEEP", 1):
-            said = self.with_premise({"h": (self.MRS, RET), "k": (self.CBZ2, ("bl", "h"), RET, RET), "g": (self.CBZ2, ("bl", "k"), RET, RET), "f": (("bl", "g"), RET)})
+            said = self.with_premise({"h": (self.MSR, RET), "k": (self.CBZ2, ("bl", "h"), RET, RET), "g": (self.CBZ2, ("bl", "k"), RET, RET), "f": (("bl", "g"), RET)})
         self.assertNotIn("ATTENTION", said)
         self.assertIn("\nThis check has read 1 functions below the called ones, and no more. There can be others that can't come back.\n", said)
 
     def test_an_assumption_beside_a_proved_callee_is_conditional(self):
         said = self.with_premise({"g": (ADD, RET), "f": (("bl", "g"), RET)}, "--callee", "g", of="g")
-        self.assertEqual(self.code, check.CONDITIONAL)
+        self.assertEqual((self.code, self.code.conditional), (check.OWN_STATEMENT, True))
         self.assertIn("\nCHECKED, CONDITIONAL on an assumption in its own statement, NOT A PASS.", said)
         self.assertIn("ASSUMED, NOT PROVED: Callee 0\n  This stands in OpenDoor.g.result.", said)
         self.assertNotIn("CHECKED, NOT A PASS", said)
@@ -1668,7 +1673,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
                 self.assertEqual(said.count("No data bytes were compared"), (f == adrp) + (g == adrp))
         said, _ = self.judged({"f": (ADD, adrp, RET)}, "f", [], answer)
         self.assertIn(line.format("", 1), said)
-        self.assertEqual(self.code, 0)
+        self.assertEqual((self.code, self.code.conditional), (check.OWN_STATEMENT, False))
         self.assertNotIn(check.REPEATED, said)
 
     CONSTANT = {"claim": check.CLAIMS + "Memory.CertifiedWith", "statement": "S", "example": "E", "definitions": [], "axioms": [], "replayed": 1}
@@ -1825,10 +1830,10 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
                       "A new kernel accepts the proof of the statement above, which rests on the assumptions below.\n"
                       "Nobody has shown that the assumptions can be true.\nA condition inside the end of the statement isn't covered.\nASSUMED, NOT PROVED: P\nNobody has compared", said)
         self.assertIn("ASSUMED: its proof is not here", said)
-        self.assertEqual(self.code, check.CONDITIONAL)
+        self.assertEqual((self.code, self.code.conditional), (check.OWN_STATEMENT, True))
         answer["can_hold"] = True
         said, _ = self.judged(functions, "f", ["--assumed", "g"], answer)
-        self.assertEqual(self.code, check.CONDITIONAL)
+        self.assertEqual((self.code, self.code.conditional), (check.OWN_STATEMENT, True))
         self.assertIn("\nCHECKED, CONDITIONAL on g, NOT A PASS: a new kernel accepts the proof of the statement above. The statement names "
                       "the assumptions below.\n"
                       "Shown in Example.can_hold: the assumptions are true for the code compared below, and a state exists in which all "
@@ -1855,8 +1860,8 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
     # ldr q3, [sp]; str q3, [sp]; ldp q0, q1, [x1]; stp q0, q1, [x0]; ldur q0, [x1, #-16]; stur s0, [x0, #1]; movi v5.2d, #0;
     # fmov d0, x0; fmov x0, d0; str d8, [sp, #-16]!; eor v0.16b, v1.16b, v2.16b
     VECTOR = (0x3DC003E3, 0x3D8003E3, 0xAD400420, 0xAD000400, 0x3CDF0020, 0xBC001000, 0x6F00E405, 0x9E670000, 0x9E660000, 0xFC1F0FE8, 0x6E221C20)
-    # msr fpcr, x0; msr fpsr, x0; mrs x0, tpidr_el0; msr dit, #1; sb
-    SYSTEM = {0xD51B4400: "msr", 0xD51B4420: "msr", 0xD53BD040: "mrs", 0xD503415F: "msrImm", 0xD50330FF: "sb"}
+    # msr fpcr, x0; msr fpsr, x0; msr dit, #1; sb
+    SYSTEM = {0xD51B4400: "msr", 0xD51B4420: "msr", 0xD503415F: "msrImm", 0xD50330FF: "sb"}
     FALSE = " If an assumption is false, the statement says nothing."
 
     def followed(self, functions, assumed, given=None, never=()):
@@ -1873,7 +1878,7 @@ memory (l : rwStruct Log @ x0) (d : rwArray U64 @ l.buf length l.cap) returns vo
             self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: the library has no name .* for example V0 to V31\." + self.FALSE + "$")
         for word in self.VECTOR:           # They have names in the listing. An assumption about V0 to V31 would still be false.
             self.assertRegex(said(word), r"^ERROR: --assumed g: instruction 1 of g: it uses a vector register\. .*--callee\." + self.FALSE + "$")
-        for word, name in ((0xC8DFFC20, "ldar"), (0xD5033BBF, "dmb"), (0xF9800040, "prfmImm")):
+        for word, name in ((0xC8DFFC20, "ldar"), (0xD5033BBF, "dmb"), (0xF9800040, "prfmImm"), (0xD53BD040, "mrs")):
             self.assertRegex(said(word), rf"^ERROR: --assumed g: instruction 1 of g: assumed functions with this instruction \({name}\) are not supported yet.*--callee\." + self.FALSE + "$")
         for word, op in self.SYSTEM.items():
             self.assertEqual(said(word), f"ERROR: --assumed g: instruction 1 of g: this is a system instruction ({op}). The assumption "

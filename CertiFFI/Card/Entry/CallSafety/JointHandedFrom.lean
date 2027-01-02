@@ -210,7 +210,7 @@ theorem pointerIn_block {E : Env} {s : State} {blocks : List Block} {x : Ins blo
   cases p with
   | reg r => exact congrArg (blockAt n) (dite_eq_left (of_decide_eq_true this))
   | stored base o => exact fieldOf_address all (Bool.and_eq_true _ _ |>.mp this).2 n
-  | start _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
+  | start _ | thread _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases this
 
 theorem filterMap_range {α β : Type} (f : α → Option β) : ∀ (l : List α) (g : Nat → β), (∀ k (h : k < l.length), f l[k] = some (g k)) → l.filterMap f = (List.range l.length).map g
   | [], _, _ => rfl

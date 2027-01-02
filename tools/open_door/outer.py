@@ -118,8 +118,35 @@ def distances(found, address, given):
     return [(at - address, name) for at, name in sorted(found.items())]
 
 
-def checked(found, compared):
-    """What `check` prints. `compared`: what judge.lean says of each place. No word on what the variable holds at the end: with an allocator the theorem says nothing of it there."""
+def own_places(variables, address):
+    """[(distance from the first instruction of the function, name)] for judge.lean: the variables of this file, given with --variable, that can hold one address. The statement counts only forward."""
+    return [(v.at - address, v.name) for v in variables if v.size == 8 and v.at > address]
+
+
+def unchanged(who, name, structs):
+    """What nobody has proved of the functions that run beside the call through this variable."""
+    what = f"the variable {name}" + ("" if not structs else " or the struct that it points to" if [*structs] == [f"the struct that the variable {name} points to"] else " or one of the structs on the way to the address")
+    one = len(who) == 1
+    return [f"ASSUMED, NOT PROVED: during the whole call, also after the call through the address, {f'this function does not change {what}' if one else f'none of these functions changes {what}'}:", *(f"  {x}" for x in who),
+            f"Look at what {'it does: if it' if one else 'they do: if one of them'} changes that, this result says nothing about the call."]
+
+
+OUTSIDE = "The example shows a call in which {} outside this file."
+
+
+def pointed(compared):
+    """The lines for the variables of this file itself through which the address of an assumed function is found."""
+    out = []
+    for x in compared:
+        out.append(f"The kernel has compared the place of the variable {x['name']} with the file. In the statement it is written (first instruction + {x['distance']}), without its name, and your function only reads it.")
+        if x["beside"]:
+            out += unchanged(x["beside"], x["name"], x["behind"])
+        out.append(OUTSIDE.format("the struct lies" if len(x["behind"]) == 1 else "the structs lie"))
+    return out
+
+
+def checked(found, compared, through=()):
+    """What `check` prints. `compared`: what judge.lean says of each place. `through`: the variables through which the address of an assumed function is found. No word on what the variable holds at the end: with an allocator the theorem says nothing of it there."""
     out = lines(found)
     codes = {name: name for name in numbers(found)}
     for x in compared:
@@ -130,6 +157,12 @@ def checked(found, compared):
         place = f"(first instruction + {x['distance']})"
         out.append(f"The kernel has compared the place for {x['name']} with the file. In the statement it is written {place}" + (f", and {x['name']} itself, which stands at the address in it, [{place}]." if x["described"] else f". The statement says nothing of what {x['name']} holds."))
         if x["beside"]:
-            who = [*x["beside"]]
-            out.append(f"ASSUMED, NOT PROVED: {' and '.join(filter(None, [', '.join(who[:-1]), who[-1]]))} {'does' if len(who) == 1 else 'do'}n't change {x['name']}. {x['name']} doesn't count as memory of the C library here; the stream to which it points does.")
+            who, structs = [*x["beside"]], [*x.get("behind", ())]
+            people = ' and '.join(filter(None, [', '.join(who[:-1]), who[-1]]))
+            if x["name"] in through:
+                out += unchanged(who, x["name"], structs)
+            else:
+                out.append(f"ASSUMED, NOT PROVED: {people} {'does' if len(who) == 1 else 'do'}n't change {x['name']}. {x['name']} doesn't count as memory of the C library here" + ("; the stream to which it points does." if x["name"] in BESIDE else "."))
+        if structs := x.get("behind"):
+            out.append(OUTSIDE.format("the struct lies" if len(structs) == 1 else "the structs lie"))
     return out

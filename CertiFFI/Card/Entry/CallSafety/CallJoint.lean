@@ -11,7 +11,7 @@ The model is a relation: the caller gets SOME end that it allows, doesn't learn 
 `own` is chosen by the caller, for the claim holds for every one; here only its `errno` address matters. With `H.errno` the premises ask `own.Steady`. A caller that itself calls malloc has no steady one: it takes another one for
 this call, constant, with the same `errno` address and `whole = bytes []`.
 TWO THINGS stand only in the `Run` and the `Recorded` and in no sentence of `LeftJoint`: d8 to d15 are as before (`low_run`), and the signing key is still there (`callJointKeepKey`).
-NOT COVERED (`Alone`): a called function that calls an unknown one, leaves at an exit, lands through a register, or works with vector registers. So also none with a stack guard, for `__stack_chk_fail` stands there as an exit or as an
+NOT COVERED (`Alone`): a called function that calls an unknown one, leaves at an exit, lands through a register, works with vector registers, or reads the thread register. So also none with a stack guard, for `__stack_chk_fail` stands there as an exit or as an
 assumed function. -/
 noncomputable section
 namespace CertiFFI.Card.Entry.CallSafety.PathCall
@@ -23,12 +23,15 @@ open CertiFFI.Card.Entry.CallSafety.Claim (only_loaded only_safe only_det only_a
 open CertiFFI.Card.Entry.CallSafety.Claim.Joint (Header End Own Hidden Models WorksJoint)
 set_option autoImplicit false
 
-/-- The function assumes no other function, leaves nowhere, lands nowhere through a register, and works without vector registers. -/
+/-- The function assumes no other function, leaves nowhere, lands nowhere through a register, and works without vector registers, and it does not read the thread register (both stand in `vectors`). -/
 structure Alone (H : Header) : Prop where
   assumed : H.assumed = []
   exits : H.exits = []
   lands : H.lands = []
-  vectors : H.vectors.any = false
+  vectors : (H.vectors.any || H.threads) = false
+
+theorem Alone.noVectors {H : Header} (alone : Alone H) : H.vectors.any = false := (Bool.or_eq_false_iff.mp alone.vectors).1
+theorem Alone.noThread {H : Header} (alone : Alone H) : H.threads = false := (Bool.or_eq_false_iff.mp alone.vectors).2
 
 /-- What the caller learns at the place behind the call: an end that the model allows, and what the claim says about it. `v` is the state at the first instruction of the called function. -/
 def Learned (H : Header) (at_ : BitVec 64) (stack : H.Seen → H.Held → Nat) (value : H.Seen → H.Held → End H → Prop) (own : Own) (h : Hidden H.guard) (m : H.Held) (v d : State) : Prop :=
@@ -58,7 +61,7 @@ theorem callJointSome {plan : AccessPlan} {E : Env} {scope : BitVec 64 → Prop}
       have none' : ∀ bs, H.handed bs = [] := fun bs => by simp [Header.handed, quiet]
       have ends := cert.2 plan (Claim.only E (H.code at_ :: H.reaches at_) (Layout.pc base t i + 4#64)) v
         (only_loaded loaded) (only_safe good back) (only_det det) (only_at live enter.regs.cursor) own h m (by rw [none']; exact given v enter)
-      simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.vectors, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_none, Claim.Joint.Ends] at ends
+      simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.noVectors, Header.inPieces, alone.noThread, Bool.or_false, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_none, Claim.Joint.Ends] at ends
       obtain ⟨n, d, ran, log, atRet, -, e, val, holds⟩ := ends low link
       refine ⟨n, d, ran, log.widen fun q hq => inside v enter q ?_, atRet, e, val, holds.2⟩
       simpa only [Header.scopeAll, Header.scope, show H.lends = false by simp [Header.lends, alone.assumed], quiet] using hq)
@@ -86,7 +89,7 @@ theorem callJoint {plan : AccessPlan} {E : Env} {scope : BitVec 64 → Prop} {ba
   have none' : ∀ bs, H.handed bs = [] := fun bs => by simp [Header.handed, quiet]
   have ends := cert.2 plan (Claim.only E (H.code at_ :: H.reaches at_) (Layout.pc base t i + 4#64)) v
     (only_loaded loaded) (only_safe good back) (only_det det) (only_at live enter.regs.cursor) own h m (by rw [none']; exact given v enter)
-  simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.vectors, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_some, Claim.Joint.Ends] at ends
+  simp only [none', Header.fars, quiet, alone.assumed, alone.exits, alone.lands, alone.noVectors, Header.inPieces, alone.noThread, Bool.or_false, List.map_nil, List.isEmpty_nil, Bool.not_true, Option.map_some, Claim.Joint.Ends] at ends
   obtain ⟨d, ran, log, atRet, -, e, val, holds⟩ := ends low link
   refine ⟨d, ran, log.widen fun q hq => inside v enter q ?_, atRet, e, val, holds.2⟩
   simpa only [Header.scopeAll, Header.scope, show H.lends = false by simp [Header.lends, alone.assumed], quiet] using hq

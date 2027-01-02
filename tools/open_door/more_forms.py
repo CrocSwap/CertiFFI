@@ -2,7 +2,7 @@
 """More instructions for proofs by hand, for `vectors`. Each stands alone, as a vector instruction does: no way goes through it, and `paths` writes one step for it.
 
 SINGLES work on ordinary registers: loads with acquire and stores with release, DMB, ISB, prefetches, LDPSW, signed loads that move the pointer
-before, UMSUBL (SingleSteps.lean). STRUCTURES are LD1 to LD4 and ST1 to ST4 for vector registers (StructureSteps.lean). A function is described for ONE
+before, UMSUBL (SingleSteps.lean), and the read of the thread register (ThreadSteps.lean). STRUCTURES are LD1 to LD4 and ST1 to ST4 for vector registers (StructureSteps.lean). A function is described for ONE
 thread. `sentences` says what an answer must add. Lean checks the encoding, the decoding and the fields again."""
 from ..walk_gen.encodings import signed
 
@@ -17,7 +17,7 @@ SINGLES = {
     "prfmImm": (0xF9800000, ((10, 12), RN, RT)), "prfmReg": (0xF8A04800, (RM, (15, 1), (13, 1), (12, 1), RN, (3, 2), (0, 3))),
     "ldpswOffset": (0x69400000, PAIR), "ldpswPre": (0x69C00000, PAIR), "ldpswPost": (0x68C00000, PAIR),
     "ldrsbPre": (0x38800C00, ((22, 1), (12, 9), RN, RT)), "ldrshPre": (0x78800C00, ((22, 1), (12, 9), RN, RT)), "ldrswPre": (0xB8800C00, ((12, 9), RN, RT)),
-    "umsubl": (0x9BA08000, (RM, (10, 5), RN, RT)),
+    "umsubl": (0x9BA08000, (RM, (10, 5), RN, RT)), "mrs": (0xD53BD040, (RT,)),       # mrs xN, tpidr_el0, and no other system register
 }
 ORDERED = ("ldar", "ldarb", "ldarh", "ldapr", "stlr", "stlrb", "stlrh", "dmb", "isb")
 PREFETCH = ("prfmImm", "prfmReg")
@@ -58,7 +58,7 @@ def single(name, fields):
         return rt2 != rt and (name == "ldpswOffset" or rn not in (rt, rt2, 31))
     if name.startswith("ldrs"):
         return fields[-2] not in (fields[-1], 31)
-    return True
+    return name != "mrs" or fields[0] != 31
 
 
 def element(fields):
@@ -141,7 +141,7 @@ def reads(name, fields):
     """The ordinary registers that it reads. A prefetch reads those of its address."""
     if name in STRUCTURES:
         return frozenset([fields[-2], *([fields[1]] if moves(name) and fields[1] != 31 else [])])
-    if name in BARRIER:
+    if name in BARRIER or name == "mrs":
         return frozenset()
     if name == "umsubl":
         return frozenset(fields[:3]) - {31}
@@ -173,11 +173,13 @@ def tuple_of(name, fields):
 
 
 def operand(name, fields):
+    if name == "mrs":
+        return f".mrs ⟨1, 3, 13, 0, 2, {fields[0]}⟩"
     return f".more (.{name} {tuple_of(name, fields)})"
 
 
 def imports(names):
-    return {"StructureSteps" if name in STRUCTURES else "SingleSteps" for name in names}
+    return {"StructureSteps" if name in STRUCTURES else "ThreadSteps" if name == "mrs" else "SingleSteps" for name in names}
 
 
 HEAD = """namespace {space}{i}
@@ -192,7 +194,25 @@ SITE = "good det (l.planAt {i} (by decide)) (l.code {i} (by decide)) ⟨_, l.cod
 
 def step(i, name, fields):
     """The theorem about one step, for the file that `paths` writes. The state before it is `x` or `t`, any state."""
-    return (structure_step if name in STRUCTURES else single_step)(i, name, fields)
+    return (structure_step if name in STRUCTURES else thread_step if name == "mrs" else single_step)(i, name, fields)
+
+
+def thread_step(i, _, fields):
+    rt, = fields
+    return f"""namespace single{i}
+/-- `mrs x{rt}, tpidr_el0`. Only for the joint claim with a variable of the thread. `free`: programs may read the register, `Header.threadReadable` of the statement.
+Use it with `RestThread.read`. Behind it, x{rt} holds the address in the thread register (TPIDR_EL0), and a variable of the thread stands a fixed distance after this address. -/
+theorem step {{img : Image}} {{plan : AccessPlan}} {{E : Env}}
+    (l : Loaded img plan E) (good : E.Safe) (det : CodeDet E.code)
+    (s : State) (t : StateSnap)
+    (free : CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary.Step.FgtTpidrOff (IsaWitness.Std.Cycle.seeReset s).regs) :
+    Claim.Joint.ThreadContract plan E (site img {i}) (site img {i + 1})
+      (fun u => atSnap s t u ∧ Claim.Joint.ThreadSame s u)
+      (fun v => atSnap s ⟨t.g.setIfInBounds {rt} (ArmFull.Register.TPIDR_EL0.get s.regs), t.sp, t.fl, t.V⟩ v ∧ Claim.Joint.ThreadSame s v) :=
+  Claim.Joint.stepThread {rt} (Claim.Joint.threadSite {SITE.format(i=i, j=i + 1)}) (by decide) free
+
+end single{i}
+"""
 
 
 def single_step(i, name, fields):

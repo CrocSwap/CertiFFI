@@ -476,6 +476,20 @@ class Built(unittest.TestCase):
                 said, = own_names.compare(*how)
                 self.assertRegex(said, "last was not found in them: .* There the loader may take twice from ")
 
+    def test_one_program_and_a_file_whose_names_have_versions(self):
+        """Whether the loader passes over such a file depends on versions, which check doesn't compare: then it names each file that it may be. A compared function stays refused."""
+        (self.at / "old.c").write_text("long twice(long x) { return 100 * x; }\n")
+        (self.at / "old.map").write_text("OLD { global: twice; };\n")
+        (self.at / "plain.c").write_text("extern long last(long); int main(void) { return last(0) != 0; }\n")
+        for cmd in (["-shared", "-fPIC", "-nostdlib", "old.c", "-o", "libold.so", "-Wl,-soname,libold.so", "-Wl,--version-script=old.map"],
+                    ["plain.c", "-o", "perhaps", "-Wl,--no-as-needed,--allow-shlib-undefined", "-L.", "-lold", "-lmore", "-Wl,-rpath,$ORIGIN"]):
+            subprocess.run(["gcc", *cmd], cwd=self.at, check=True)
+        said, = self.compare("perhaps", kind="described")
+        self.assertRegex(said, r" There the loader may take twice from \S*/libold\.so or this file\. Which one can depend on the versions of their names, and check doesn't compare them\. "
+                               r"What is assumed of twice is then assumed of the one that it takes: look whether the description fits the function in each of these files\. ")
+        with self.assertRaisesRegex(ValueError, r"^there the loader may take twice from \S*/libold\.so, not from this file"):
+            self.compare("perhaps")
+
     def test_a_comparison_that_says_nothing(self):
         for why, how in (("has changed while", dict(digest="0" * 64)), ("nothing to compare", dict(names=()))):
             with self.assertRaisesRegex(ValueError, why):

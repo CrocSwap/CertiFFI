@@ -37,7 +37,7 @@ REFUSED = (
     ((0xC8007C43, RET), [9], r"can't read it"),                                                     # stxr w0, x3, [x2]: it writes a status
     ((0xF8E10043, RET), [9], r"can't read it"),                                                     # ldaddal x1, x3, [x2]
     ((0, RET), [9], r"can't read it"), ((0xD4000001, RET), [9], r"can't read it"),         # no instruction; svc #0
-    ((0xD53BD043, RET), [9], r"can't read it|can't name the registers"),                            # mrs x3, tpidr_el0
+    ((0xD53BD043, RET), [3], r"writes x3$"), ((0xD53B4403, RET), [9], r"can't read it|can't name the registers"),      # mrs x3, tpidr_el0; mrs x3, fpcr
     ((0xD503233F, RET), [9], r"can't name the registers.*branch protection"),                       # paciasp
     ((0x94000002, RET), [9], r"calls another function"), ((0xD63F0060, RET), [9], r"calls another function"),
     ((0xD65F0060,), [9], r"returns through another register than x30"),                             # ret x3

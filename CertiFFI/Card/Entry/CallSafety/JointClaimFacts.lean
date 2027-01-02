@@ -1,5 +1,6 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
 import CertiFFI.Card.Entry.CallSafety.JointClaim
+import CertiFFI.Card.Entry.CallSafety.ThreadSteps
 import CertiFFI.Card.Entry.CallSafety.NoMember
 import CertiFFI.Card.Walk.Unguarded
 /-! What the form gives when parts are left out: the claims of today. -/
@@ -21,6 +22,12 @@ theorem PagesStay.of_walks {o : Outside} {base : BitVec 64} {lands : List Nat}
     cases o with
     | quiet => exact r
     | system => exact ⟨r, fun _ _ h => w.unguarded h⟩
+
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary in
+theorem ThreadSame.stays {v t : State} {rest : Prop} (same : ThreadSame v t) (kept : Bool) (r : rest) : ThreadStays kept v t rest := by
+  cases kept with
+  | false => exact r
+  | true => exact ⟨r, same.1, same.2⟩
 
 /-! ## With `quiet` each sentence that has room for new memory is the sentence of today -/
 theorem atEnd_quiet : atEnd .quiet = fun _ => atState := rfl
@@ -60,6 +67,14 @@ theorem CodedGiven.unique {c : CodedArg} (settled : c.Settled) {s : State} {xs y
   · exact pre x y h
   · exact (pre y x h).symm
 
+/-- Without a variable of the thread the premise about the thread register is not there. -/
+theorem Header.threadReadable_of {H : Header} {s : State} {rest : Prop} (still : H.threads = false) (r : rest) : H.threadReadable s rest := by
+  unfold Header.threadReadable; rw [still]; exact r
+theorem Header.threadReadable.rest {H : Header} {s : State} {rest : Prop} (r : H.threadReadable s rest) : rest := by
+  unfold Header.threadReadable at r; split at r
+  · exact r
+  · exact r.1
+
 section
 variable {base : BitVec 64} {f : Code} {reaches : List Code} {blocks : List Block} {arrays : List ArrayArg} {inputs : List RegBits} {meet : List (Nat × Nat × Meet)}
   {free18 : Bool} {kept : Nat} {answer : Answer} {results : List RegBits}
@@ -73,7 +88,8 @@ abbrev withVars (signs : Bool) (data : List Constant) (vars : List Variable) (f 
 
 /-- EVERYTHING LEFT OUT: the public claim `Works`, for models that look at x0 to x7 and the contents. -/
 theorem works_plain {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat} {steps : Option (Args → Ins blocks → Rows arrays → Nat)}
-    {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays} :
+    {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays}
+    (still : (blocks.any fun b => b.place.hasThread) = false) :
     WorksJoint (plain f reaches blocks arrays inputs meet free18 kept answer results) () base (fun c m => allowed c.x m.blocks m.arrays) (fun c m => stack c.x m.blocks m.arrays)
         (steps.map fun k c m => k c.x m.blocks m.arrays)
         (exactly fun c m => let r := value c.x m.blocks m.arrays; .returns ⟨r.1, (), ⟨r.2.1, r.2.2, (), (), (), ()⟩, []⟩) ↔
@@ -82,9 +98,9 @@ theorem works_plain {allowed : Args → Ins blocks → Rows arrays → Prop} {st
   constructor
   · rintro ⟨_, w⟩ plan E s l good det entry hi xs hx ys hy ha n all room apart
     have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ _ => False⟩ () ⟨xs, ys, (), (), (), (), ()⟩
-      ⟨nofun, trivial, nofun, ⟨nofun, nofun, trivial, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, trivial⟩, ha, room, by
+      ⟨nofun, trivial, nofun, ⟨nofun, nofun, trivial, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, Header.threadReadable_of still trivial⟩, ha, room, by
         simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, seen, all, n] using apart, nofun, nofun, nofun, nofun⟩
-    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, Ends, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, Ends, Header.inPieces, Header.threads, still, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
       FloatResult.Holds, BlocksAfter, VariablesAfter, Option.map_map, Function.comp_def, seen, all, n] using r
   · intro w
     refine ⟨nofun, ?_⟩
@@ -92,13 +108,14 @@ theorem works_plain {allowed : Args → Ins blocks → Rows arrays → Prop} {st
     unfold hs at *
     have r := w plan E s l good det entry hi xs hx ys hy ha room (by
       simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, seen] using apart)
-    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, Ends, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, variableAreas, guardData, Ends, Header.inPieces, Header.threads, still, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
       FloatResult.Holds, BlocksAfter, VariablesAfter, Option.map_map, Function.comp_def, seen] using r
 
 /-- Signing, tables and variables: `WorksVars`. -/
 theorem works_vars {signs : Bool} {data : List Constant} {vars : List Variable} {allowed : Args → Ins blocks → Rows arrays → Before vars → Prop}
     {stack : Args → Ins blocks → Rows arrays → Before vars → Nat} {steps : Option (Args → Ins blocks → Rows arrays → Before vars → Nat)}
-    {value : Args → Ins blocks → Rows arrays → Before vars → answer.Value × Outs blocks × Results arrays × After vars} :
+    {value : Args → Ins blocks → Rows arrays → Before vars → answer.Value × Outs blocks × Results arrays × After vars}
+    (still : (blocks.any fun b => b.place.hasThread) = false) :
     WorksJoint (withVars signs data vars f reaches blocks arrays inputs meet free18 kept answer results) () base (fun c m => allowed c.x m.blocks m.arrays m.vars)
         (fun c m => stack c.x m.blocks m.arrays m.vars) (steps.map fun k c m => k c.x m.blocks m.arrays m.vars)
         (exactly fun c m => let r := value c.x m.blocks m.arrays m.vars; .returns ⟨r.1, (), ⟨r.2.1, r.2.2.1, r.2.2.2, (), (), ()⟩, []⟩) ↔
@@ -106,9 +123,9 @@ theorem works_vars {signs : Bool} {data : List Constant} {vars : List Variable} 
   constructor
   · rintro ⟨_, w⟩ plan E s l good det entry sign fd hi xs hx ys hy zs hz ha n out all room apart
     have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ _ => False⟩ () ⟨xs, ys, zs, (), (), (), ()⟩
-      ⟨sign, trivial, nofun, ⟨fd, nofun, trivial, trivial, hi, hx, hy, trivial, hz, trivial, trivial, trivial⟩, ha, room, by
+      ⟨sign, trivial, nofun, ⟨fd, nofun, trivial, trivial, hi, hx, hy, trivial, hz, trivial, trivial, Header.threadReadable_of still trivial⟩, ha, room, by
         simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, seen, all, n] using apart, nofun, nofun, nofun, nofun⟩
-    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, Ends, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, Ends, Header.inPieces, Header.threads, still, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
       FloatResult.Holds, Option.map_map, Function.comp_def, seen, all, n, out] using r
   · intro w
     refine ⟨nofun, ?_⟩
@@ -116,11 +133,12 @@ theorem works_vars {signs : Bool} {data : List Constant} {vars : List Variable} 
     unfold hs at *
     have r := w plan E s l good det entry sign fd hi xs hx ys hy zs hz ha room (by
       simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, seen] using apart)
-    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, Ends, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, constantAreas, guardData, Ends, Header.inPieces, Header.threads, still, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
       FloatResult.Holds, Option.map_map, Function.comp_def, seen] using r
 /-- The stack guard: `WorksGuarded`. -/
 theorem works_guarded {signs : Bool} {slot : Nat} {data : List Constant} {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat}
-    {steps : Option (Args → Ins blocks → Rows arrays → Nat)} {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays} :
+    {steps : Option (Args → Ins blocks → Rows arrays → Nat)} {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays}
+    (still : (blocks.any fun b => b.place.hasThread) = false) :
     WorksJoint { plain f reaches blocks arrays inputs meet free18 kept answer results with signs, data, guard := some slot } () base (fun c m => allowed c.x m.blocks m.arrays)
         (fun c m => stack c.x m.blocks m.arrays) (steps.map fun k c m => k c.x m.blocks m.arrays)
         (exactly fun c m => let r := value c.x m.blocks m.arrays; .returns ⟨r.1, (), ⟨r.2.1, r.2.2, (), (), (), ()⟩, []⟩) ↔
@@ -135,9 +153,9 @@ theorem works_guarded {signs : Bool} {slot : Nat} {data : List Constant} {allowe
   · rintro ⟨_, w⟩ g v eight plan E s l good det entry _ fd hi xs hx ys hy ha n all room apart
     obtain ⟨sign, ha⟩ := ha
     have r := w plan E s l good det entry ⟨fun _ _ => False, 0, fun _ _ _ => False, fun _ => False, fun _ _ _ _ => False⟩ (g, v) ⟨xs, ys, (), (), (), (), ()⟩
-      ⟨sign, trivial, nofun, ⟨(file.mp fd).2, nofun, ⟨eight, (file.mp fd).1⟩, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, trivial⟩, ha, room, by
+      ⟨sign, trivial, nofun, ⟨(file.mp fd).2, nofun, ⟨eight, (file.mp fd).1⟩, trivial, hi, hx, hy, trivial, trivial, trivial, trivial, Header.threadReadable_of still trivial⟩, ha, room, by
         simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, seen, all, n, two] using apart, nofun, nofun, nofun, nofun⟩
-    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, Ends, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, Ends, Header.inPieces, Header.threads, still, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
       FloatResult.Holds, VariablesAfter, Option.map_map, Function.comp_def, seen, EndedLibrary, all, n, two] using r
   · intro w
     refine ⟨nofun, ?_⟩
@@ -145,7 +163,7 @@ theorem works_guarded {signs : Bool} {slot : Nat} {data : List Constant} {allowe
     unfold hs at *
     have r := w g v eight plan E s l good det entry nofun (file.mpr ⟨gd, fd⟩) hi xs hx ys hy ⟨sign, ha⟩ room (by
       simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, seen, two] using apart)
-    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, Ends, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
+    simpa [Header.allAreas, Header.argumentAreas, Header.structAreas, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, codedAreas, Header.errnoArea, Header.tables, variableAreas, guardData, Ends, Header.inPieces, Header.threads, still, Header.fars, Header.allocates, Vectors.any, Others, Header.library, Header.enters,  Header.scopeAll, Header.scope, Header.lends, Header.mine, Header.outside, atEnd_quiet, Header.allocates, Header.Tells, Header.handed, Header.gone, Left.HoldsBut, plain, withVars, Left.Holds, AllStructsAfter, AllListsAfter, AllPoint, Errno.Holds, Header.errnoArea, Header.Holds, Header.replies, Header.Keeps, Header.endsByJump, exactly, seen, Vectors.args, Vectors.Control, Vectors.result,
       FloatResult.Holds, VariablesAfter, Option.map_map, Function.comp_def, seen, EndedLibrary, two] using r
 end
 /-- `Sure` promises at least what a run in pieces promises: some way through leads to an end where `Done` holds. And it promises more: EVERY such way does. -/

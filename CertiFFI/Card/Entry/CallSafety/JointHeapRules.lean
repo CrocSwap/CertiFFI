@@ -89,7 +89,7 @@ theorem HeapRest.path {next : BitVec 64} (apart : NoFar plan fars)
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, moved, there, snap', log⟩ := path u here snap
-  exact .own (n := n) (t := v) ⟨moved, log⟩ (rest v
+  exact .own (n := n) (t := v) ⟨moved, .inl log⟩ (rest v
     ⟨apart.passed prev.passed log, low_trans prev.floats (low_run moved), prev.stays⟩ there snap')
 
 theorem HeapRest.finish (good : E.Safe) (det : CodeDet E.code) (ret : Return.RetRow plan E pc)
@@ -100,7 +100,7 @@ theorem HeapRest.finish (good : E.Safe) (det : CodeDet E.code) (ret : Return.Ret
   obtain ⟨_, placed⟩ := ret.placed
   obtain ⟨t, moved, stop, snap', log⟩ := Recorded.stepReturn (P := scope h) good det ret.code
     (by rwa [lr]) lr here snap placed
-  exact .own (t := t) ⟨moved, log⟩ (.done (post t stop
+  exact .own (t := t) ⟨moved, .inl log⟩ (.done (post t stop
     (low_trans prev.floats (low_run moved)) prev.stays snap'))
 
 structure AfterHeap (room : Nat) (out : StateSnap) (changes : BitVec 64 → Prop) (w : StateSnap) : Prop where

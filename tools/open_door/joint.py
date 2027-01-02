@@ -14,12 +14,12 @@ import re
 import struct
 
 from tools.open_door import outer as outer_places          # `outer` is an argument of `facts`.
-from tools.open_door import code_address, constants, exceptions, fpcr, kept, listing, naming, outer, own_names, shifted, stack_guard, stubs, variables
+from tools.open_door import code_address, constants, exceptions, fpcr, kept, listing, naming, outer, own_names, shifted, stack_guard, stubs, thread_variable, trap_ends, variables
 
 CLAIM = "CertiFFI.Card.Entry.CallSafety.Claim.Joint.CertifiedJoint"
 # Every field of judge.lean's answer that is read below. If one is missing, an assumption could be missing in the answer without a word: so nothing is read with `get`, and `check` ends with NOT CHECKED.
-ASKED = {"allocators", "also_takes", "any_choice", "anything", "begins", "cases", "choice", "codes", "contracts", "counts", "limits", "free18", "shifts", "tells", "void", "counted", "described", "errno", "errnoOf", "exits", "never", "gives", "handed", "holders", "lands", "lists", "loads",
-         "named", "outer", "one_answer", "pointers", "points", "rooms", "stores", "structs", "system", "takes", "unlisted", "untold", "moved", "vectors"}
+ASKED = {"allocators", "also_takes", "any_choice", "anything", "begins", "cases", "choice", "codes", "contracts", "counts", "limits", "free18", "shifts", "tells", "void", "counted", "described", "errno", "errnoOf", "exits", "dark_traps", "threads", "thread_kept", "never", "gives", "handed", "holders", "lands", "lists", "loads",
+         "named", "outer", "one_answer", "pointed", "pointers", "points", "reached", "rooms", "stores", "structs", "system", "takes", "unlisted", "untold", "moved", "vectors"}
 CONTRACTS = {"strlen": "strlen", "strcmp": "strcmp", "strchr": "strchr", "memcmp": "memcmp", "memmove": "memmove", "memcpy": "memcpy", "memset": "memset",
              "__errno_location": "errnoLocation", "free": "free", "malloc": "malloc", "calloc": "calloc", "realloc": "realloc", "reallocarray": "reallocarray"}             # The function as the loader looks for it, and its name in `Known`.
 
@@ -252,10 +252,10 @@ def far(codes, outside, described=(), loose=()):
     return out
 
 
-def facts(slot, signs, links, functions, moved=True, places=None, exits=(), codes={}, loose=(), guarded=False, own=(), outer=(), form_only=False):
-    """The argument `joint:` of judge.lean. `codes`: {function: (address, words)}. `loose`: names in `codes` that only a pointer can reach. `guarded`: the file is built for BTI. `own`: see own_functions. `outer`: see outer.distances; those that are only numbers are told apart."""
+def facts(slot, signs, links, functions, moved=True, places=None, exits=(), codes={}, loose=(), guarded=False, own=(), outer=(), form_only=False, pointers=()):
+    """The argument `joint:` of judge.lean. `codes`: {function: (address, words)}. `loose`: names in `codes` that only a pointer can reach. `guarded`: the file is built for BTI. `own`: see own_functions. `outer`: see outer.distances; those that are only numbers are told apart. `pointers`: see outer.own_places."""
     return "joint:" + json.dumps(dict(moved=moved, slot=slot, signs=signs, links=sorted(links.items()), far=functions, registers=places or {"calls": [], "inner": [], "jumps": []},
-                                      exits=list(exits), codes=[(at, len(words)) for at, words in codes.values()], loose=[codes[fn][0] for fn in loose], guarded=guarded, own=list(own), outer=list(outer), outerCode=[d for d, one in outer if isinstance(one, outer_places.Number)], formOnly=form_only), separators=(",", ":"))
+                                      exits=list(exits), codes=[(at, len(words)) for at, words in codes.values()], loose=[codes[fn][0] for fn in loose], guarded=guarded, own=list(own), outer=list(outer), outerCode=[d for d, one in outer if isinstance(one, outer_places.Number)], ownPlaces=list(pointers), formOnly=form_only), separators=(",", ":"))
 
 
 # Functions of a C library whose code two readers have read in this very file, for the description in the reviewed list. {(sha256 of the file, function): its address}.
@@ -286,7 +286,7 @@ def exits_of(wanted, leaving, codes):
             raise SystemExit(f"ERROR: --exit {name}: it lies inside {inside[0]}, whose code is compared")
         if same := [x["name"] for x in out if x["start"] == at]:
             raise SystemExit(f"ERROR: --exit {name}: {same[0]} is another name of the same address")
-        out.append(dict(name=name, start=at))
+        out.append(dict(name=name, start=at, trap=False))
     return out
 
 
@@ -570,7 +570,7 @@ def pointer_plus_number_lines(arrays):
             for what, pointer, number in arrays]
 
 
-def shape_lines(counts, codes, anything, cases, tells, shifts=(), void=False, free18=False, limits=()):
+def shape_lines(counts, codes, anything, cases, tells, shifts=(), void=False, free18=False, limits=(), moved=True):
     """What the statement asks or leaves open beside `allowed`, where a reader may take it for more. `counts`: (array, the registers that count it with all 64 bits). `limits`: the same for the greatest length of a text. `codes`: (place, the author's rule). `anything`: bytes of the caller that may hold anything afterwards.
     `cases`: (bits of the result, the values that they may have) where the statement leaves the value open. `tells`: (register, the (lowest bit, how many) that are told) where not all 64 bits are. `shifts`: (a pointer, by how much it is more, than a multiple of what). `void`: it names no result. `free18`: it doesn't say that x18 is kept."""
     from tools.open_door import check
@@ -580,10 +580,24 @@ def shape_lines(counts, codes, anything, cases, tells, shifts=(), void=False, fr
     out += [f"NOT TOLD WHICH: in one of the cases of `answer`, {bits} hold{'' if bits.startswith(('the low', 'bits')) else 's'} " + ("one of the values " + ", ".join(str(a) if a == b else f"{a} to {b}" for a, b in values) if values else "any value")
             + ", and the statement doesn't say which. Say so in your answer." for bits, values in cases]
     out += [f"OF THE RESULT in x{r} `answer` in the statement tells only {check.listed([f'the low {width} bits' if low == 0 else f'bits {low} to {low + width - 1}' for low, width in its])}. The others may hold anything, unless `results` in the header says something of them." for r, its in tells]
-    out += [f"NEVER ALIGNED, as the header says (`shifts`): {what} is {more} more than a multiple of {n}. A call in which it is not is not covered." for what, more, n in shifts]
+    out += [f"NEVER ALIGNED, as the header says (`shifts`): {what} is {more} more than a multiple of {n}. " + ("A call in which it is not is not covered." if what != FIRST else "That is so wherever Linux loads this file, because it places files at multiples of 4,096." if moved else "That is so in every call, because this program always lies at the same address.") for what, more, n in shifts]
     if free := [*(["x0 (`answer` in the header is `.void`; only `results` there could say something of it)"] if void else []), *(["x18 (`free18`)"] if free18 else [])]:
         out += [f"AFTERWARDS the statement says nothing of {', and nothing of '.join(free)}."]
     return out
+
+
+FIRST = "the address of the first instruction"           # As judge.lean says it, for places that are counted from there.
+
+
+def shift_fault(shifts, name, start, moved):
+    """Why what the header says of the first instruction can't stand, or "". In a file that Linux moves only what divides 4,096 is known of its address."""
+    for more, n in ((more, n) for what, more, n in shifts if what == FIRST):
+        if moved and 4096 % n:
+            return f"`shifts` in the statement counts from a multiple of {n}. This file can be loaded at any multiple of 4,096, so nobody knows that number. Use a multiple of at most 4,096."
+        if start % n != more:
+            return f"`shifts` in the statement says that the address of the first instruction is {more} more than a multiple of {n}. In the program file {name} begins at {start:#x}, which is " + (
+                f"{start % n} more than a multiple of {n}. Write `(.file, {start % n}, {n})`." if start % n else f"a multiple of {n}.")
+    return ""
 
 
 def by_author(described):
@@ -1033,8 +1047,31 @@ def own_code(points, lands, codes, others, moved, system=()):
     return f" It holds only {', and '.join(only)}: see the conditions below.", out
 
 
-def pointer_lines(pointers, codes, any_choice, system=(), signs=False, tells=(), lands=(), allocators={}, named=(), contracts={}, ends=(), choice="", by_name=(), holders={}):
-    """What stands in the answer about each function behind a pointer (`holders`: {one that the author describes and whose address stands in a variable of the program: that variable}; `by_name`: the assumed functions that the statement names by their place), and about jumps through a register for which the statement assumes nothing. `ends`: those that may end the program."""
+def first_words(assumed, written, reached):
+    """What stands behind NOT A PASS. `written`: the assumed functions that the author may have described. If it is one that is found from this file on (`reached`), or if two or more are, the long names stand once, in the sentence before."""
+    from tools.open_door import check
+    if len({*assumed} & {*reached}) < min(2, len(assumed)):
+        return by_author(written) + check.nobody_proved(assumed)
+    own = [x for x in written if not x.get("reviewed")]
+    it = len(assumed) == 1
+    said = f". What {'it does' if it else 'they do'} was written by the author of this proof, not taken from the library's reviewed list" if {*map(entry_name, own)} == {*assumed} else by_author(written)
+    return said + (". Nobody has proved the assumption about it. If that assumption" if it else ". Nobody has proved the assumptions about them. If one of these assumptions") + " is false, this result says NOTHING."
+
+
+def with_place(line, who, place):
+    """The first line about a function says once where its address stands. Its name can begin with a capital there."""
+    end = line.lower().find(who.lower()) + len(who)
+    return f"{line[:end]} ({place}){line[end:]}" if place and end >= len(who) else line
+
+
+def of_other_files(reached, table):
+    """The assumed functions whose address the loader writes and that this file does not have itself. Each is the same function as behind a stub, only called in another way. `table`: {place: name}, as shifted.File.outer."""
+    here = {str(one) for one in outer.numbers(table) if one.here}
+    return {x["function"] for x in reached if x["table"] and x["name"] not in here}
+
+
+def pointer_lines(pointers, codes, any_choice, system=(), signs=False, tells=(), lands=(), allocators={}, named=(), contracts={}, ends=(), choice="", by_name=(), holders={}, reached={}, standing={}):
+    """What stands in the answer about each function behind a pointer (`holders`: {one that the author describes and whose address stands in a variable of the program: that variable}; `reached`: {one whose address is found from this file on: whether the loader writes it}; `by_name`: the assumed functions that the statement names by their place), and about jumps through a register for which the statement assumes nothing. `ends`: those that may end the program."""
     from tools.open_door import check
     where = lambda at: next(f"instruction {(at - start) // 4} of {fn}" for fn, (start, words) in codes.items() if start <= at < start + 4 * len(words))
     out, told = [], {at for x in pointers for at in x["calls"] + x["inner"] + x["jumps"]}
@@ -1042,6 +1079,7 @@ def pointer_lines(pointers, codes, any_choice, system=(), signs=False, tells=(),
         places = [*map(where, x["calls"]), *(where(at) + " (by a jump at its end)" for at in sorted({*x["inner"], *x["jumps"]}))]
         may = x["function"] in system
         kind = contracts.get(x["function"], {}).get("contract")
+        begins = len(out)
         out += [*(own_lines_of(allocators[x["function"]])(allocators[x["function"]], x["room"], signs, named) if x["function"] in allocators else free_lines(x["function"], x["room"], signs, x["function"] in tells) if kind == "free" else
                   new_lines(x["function"], x["room"], signs, x["function"] in tells, kind) if kind else system_lines(x["function"], x["room"], signs, x["function"] in tells, ends=x["function"] in ends) if may else
                   [f"ASSUMED, NOT PROVED: {x['function']} does what its description in the statement says (`assumed` in the header, `models`), returns to its caller (so no C++ exception leaves it) and keeps the registers that the calling convention names. "
@@ -1049,13 +1087,17 @@ def pointer_lines(pointers, codes, any_choice, system=(), signs=False, tells=(),
                 f"  Reached at {', '.join(places)}. The kernel has compared these places with the program file: each is a call or jump to an address in a register.",
                 f"  This is a CONDITION ON THE CALLER: at the start of the call the variable must hold the address of a function that does what C says of {kind}, and what stands right under the verdict besides. This check knows no code for it." if kind else
                 f"  This is a CONDITION ON THE CALLER: at the start of the call the variable {holders[x['function']]} must hold the address of a function that does what its description says. This check has not looked which function stands there." if x["function"] in holders else
+                "  This is a CONDITION: at the start of the call the address of a function that does what its description says must stand there. " + ("The loader writes it. " if reached[x["function"]] else "") + "This check has not looked which function that is." if x["function"] in reached else
                 "  This is a CONDITION ON THE CALLER: whoever calls the function must put the address of such a function there. This check knows no code for it.",
-                *([f"  Meant is the address that stands there at the start of the call. Shown is that each of these calls goes to it, and that {holders[x['function']]} is unchanged at the end. Assumed for this is that no assumed function changes it."] if x["function"] in holders else []),
-                *(["  If the address is that of another function of which something is assumed here, that one function must do both. If it does not, this result says nothing about the call."] if x["function"] in holders and len(pointers) + len(by_name) > 1 else []),
+                *([f"  Meant is the address that stands there at the start of the call. Shown is that each of these calls goes to it, and that {holders[x['function']]} is unchanged at the end. Assumed for this is that no assumed function changes it."] if x["function"] in holders else
+                  ["  Meant is the address that stands there at the start of the call. Shown is that each of these calls goes to it."] if x["function"] in reached else []),
+                *(["  The name is that in the file's table. Which function the loader takes for it, and from which file, is not checked."] if reached.get(x["function"]) else []),
+                *(["  If the address is that of another function of which something is assumed here, that one function must do both. If it does not, this result says nothing about the call."] if (x["function"] in holders or x["function"] in reached) and len(pointers) + len(by_name) > 1 else []),
                 "  The address must not lie in the compared code: neither in the function itself nor in a called function that is proved here. For a call with such an address this result says NOTHING.",
                 "  If this address is 0, nothing is assumed: the proof had to show that no call goes there then, or `allowed` leaves it out.",
                 *([] if may else [f"  It may {'' if x['library'] else 'not '}change memory of the C library. Memory that the description does not name must stay as it is." + (" But see OWN MEMORY." if x["library"] else ""),
                                   f"  Bytes below the stack pointer that it may change: {x['room']}. The author chose this number. A small number assumes more."])]
+        out[begins] = with_place(out[begins], x["function"], standing.get(x["function"], ""))
     if pointers:
         out += ["  In these lines xN is the register at the call of the function, and [a] are the 8 bytes in memory at the address a.",
                 *(["  A function that calls free or malloc of glibc can break the condition \"no system call\": they sometimes get memory from Linux or give it back."] if any(x["function"] not in system for x in pointers) else []),
@@ -1467,7 +1509,7 @@ def answer(opts, folder, data, name, book):
     from tools.open_door import check, paths
     if opts.assumed and "assumed.described" not in opened():
         raise SystemExit("ERROR: --assumed is not supported together with the joint claim. For a function of the C library give --library")
-    opts.assumed = naming.descriptions(data, opts.assumed)
+    opts.assumed = naming.descriptions(data, opts.assumed, (opts.function, *opts.callee))
     opts.exit = naming.exits(data, opts.exit)
     refuse_unfit(opts.assumed, delete=True)
     by_address = [n for n in opts.assumed if naming.by_address(n)]
@@ -1481,7 +1523,7 @@ def answer(opts, folder, data, name, book):
     if moved and opts.exit and any(CONTRACTS.get(n) in BLOCKS for n in opts.library):
         raise SystemExit(MOVED_EXIT)
     outside, links, edges, leaving, pointed, again, stray = {}, {}, {}, {}, [], [], {}
-    order, _, gone = paths.reached(opts.elf, name, opts.callee, opts.never, (), opts.constant, book=book, edges=edges, library=opts.library, outside=outside, places=opts.variable, described=opts.assumed, exits=opts.exit, leaving=leaving, loose=pointed, again=again, stray=stray, foreign=opts.outer)
+    order, _, gone = paths.reached(opts.elf, name, opts.callee, opts.never, (), opts.constant, book=book, edges=edges, library=opts.library, outside=outside, places=opts.variable, described=opts.assumed, exits=opts.exit, leaving=leaving, loose=pointed, again=again, stray=stray, foreign=opts.outer, traps=(traps := []), ends=opts.trap)
     guarded = shifted.bti(data)
     refuse_loose(name, pointed, guarded)
     edges[name] += pointed
@@ -1526,6 +1568,8 @@ def answer(opts, folder, data, name, book):
     signs = any(word in shifted.SIGNING_WORDS for _, words in codes.values() for word in words)
     functions = far(codes, outside, opts.assumed, pointed)
     away = exits_of(opts.exit, leaving, codes)
+    trapped = trap_ends.wanted(opts.trap, name, codes[name], len(away))
+    away += [{k: x[k] for k in ("name", "start", "trap")} for x in trapped]
     refuse_closed(moved, opts.variable, opts.constant, order, signs, slot, functions, away, foreign)
     for x in functions:
         print(f"ASSUMED, NOT PROVED: what {x['name']} does.", flush=True)
@@ -1554,17 +1598,18 @@ def answer(opts, folder, data, name, book):
         files = [*common, *files]
     sums = shared_sums(folder, common)
     result = check.judged(opts, folder, files, name, *codes[name], texts[name][1], [(c, *codes[c], texts[c][1], proved[c]) for c in order], memories, shared=common, moved=moved, given=given, added=added, places=places,
-                          joint=facts(slot, signs, links, functions, moved, registers(codes, pointed), exits=away, codes=codes, loose=pointed, guarded=guarded, own=own_functions(moved, outside, data), outer=foreign, form_only=opts.form_only))
+                          joint=facts(slot, signs, links, functions, moved, registers(codes, pointed), exits=away, codes=codes, loose=pointed, guarded=guarded, own=own_functions(moved, outside, data), outer=foreign, form_only=opts.form_only, pointers=outer.own_places(places, codes[name][0]) if moved else ()))
     found = result.get("joint")
     if result.get("claim") != (CLAIM + ", FORM ONLY" if opts.form_only else CLAIM) or result.get("form_only", False) is not opts.form_only or not found or ASKED - found.keys():
         raise SystemExit("NOT CHECKED: the judging program did not answer for everything that was asked")
-    if [(x["distance"], x["name"]) for x in found["outer"]] != foreign or any(type(x["described"]) is not bool or {*x["beside"]} - {r["function"] for r in (*found["rooms"], *found["pointers"])} for x in found["outer"]):
+    if [(x["distance"], x["name"]) for x in found["outer"]] != foreign or any(type(x["described"]) is not bool or any(type(one) is not str for one in x["behind"]) or {*x["beside"]} - {r["function"] for r in (*found["rooms"], *found["pointers"])} for x in found["outer"]):
         raise SystemExit("NOT CHECKED: the judging program did not answer for each variable of --outer")
     contracts = {x["function"]: x for x in found["contracts"]}
     holders = {x["function"]: x["variable"] for x in found["holders"]}
     allocators = {x["function"]: x | {"listed": x["function"] not in found["unlisted"]} for x in found["allocators"]}
     if [x["function"] for x in found["rooms"]] != [x for x in dict.fromkeys(r["function"] for r in found["rooms"])] or \
             [x["function"] for x in found["exits"]] != [x["name"] for x in away] or {x["function"] for x in found["rooms"]} != {x["name"] for x in functions} or len(result.get("variables", ())) != len(places) or \
+            {(x["distance"], x["name"]) for x in found["pointed"]} - ({*outer.own_places(places, codes[name][0])} if moved else set()) or any(not x["behind"] for x in found["pointed"]) or {x["function"] for x in found["reached"]} - {x["function"] for x in found["pointers"]} or \
             any(len(one) != 2 or type(one[1]) is not int or one[1] < 1 for one in found["begins"]) or any(type(x["instruction"]) is not int or x["function"] not in codes or not 0 <= x["instruction"] < len(codes[x["function"]][1]) for kind in ("loads", "stores") for x in found[kind]) or \
             {x["function"] for x in found["described"]} != ({x["name"] for x in functions if not x["contract"]} | {x["function"] for x in found["pointers"]}) - {*allocators} - {*contracts} or \
             {*contracts} - {x["function"] for x in found["pointers"]} or {*contracts} - {*found["system"]} or {x["variable"] for x in contracts.values()} - {v.name for v in places} or any(x["contract"] not in BLOCKS for x in contracts.values()) or \
@@ -1582,6 +1627,8 @@ def answer(opts, folder, data, name, book):
             {at for at in found["lands"]} - {start + 4 * i for start, words in codes.values() for i in range(len(words))} or \
             {x["goes"] for x in found["points"]} - {x.at for x in (*given, *places)} - {start for start, _ in codes.values()}:
         raise SystemExit("NOT CHECKED: the judging program did not answer for everything that was asked")
+    if fault := shift_fault(found["shifts"], name, codes[name][0], moved):
+        raise SystemExit("NOT CHECKED: " + fault)
     refuse_other_names(loose, found["loads"], found["stores"])
     system, unseen, shown = found["system"], [], {s.name: s for s in outside.values()}
     dealers = [x for x in found["described"] if x.get("deals")]
@@ -1596,8 +1643,9 @@ def answer(opts, folder, data, name, book):
     told, tells = dict(found["errnoOf"]), [who for who, what in found["errnoOf"] if what == "told"]
     if {*told} != {*opts.assumed, *(x["function"] for x in found["pointers"])} - {*contracts}:
         raise SystemExit("NOT CHECKED: the judging program did not say for each described function what it does to `errno`")
+    others = of_other_files(found["reached"], file.outer) if found["reached"] else set()
     for x in found["described"]:
-        if not x["library"] and (one := shown.get(x["function"])) and (not stubs.stands_here(one) or one.chosen):
+        if not x["library"] and (x["function"] in others or (one := shown.get(x["function"])) and (not stubs.stands_here(one) or one.chosen)):
             raise SystemExit(f"NOT CHECKED: the description of {x['function']} says that it never changes memory of the C library (`library := false`), but it is a function of another library, and nobody has shown that. "
                              "Many such functions set `errno`. Write `library := true`")
     keeping_more = kept_lines(found["described"], functions, shown, data)
@@ -1627,10 +1675,16 @@ def answer(opts, folder, data, name, book):
     print(f"\nAXIOMS: {', '.join(result['axioms']) or 'none'}")
     leaves = check.leave_out_lines(result.get("may_leave_out") or {}, joint=True, errno=found["errno"], never=found["never"])
     only, conditions = own_code(found["points"], found["lands"], codes, (*given, *places), moved, system)
+    # From here on `exits` are the functions of --exit alone. The traps have their own words.
+    found["exits"] = found["exits"][:len(found["exits"]) - len(trapped)]
+    thread_rows = thread_variable.check(data, opts.thread, found["threads"], thread_variable.library(data))
     assumed, sure = [x["name"] for x in functions] + [x["function"] for x in found["pointers"]], sure_ends(found)
+    never = found["never"] and not trapped
     rests = own_names.conditional(own_ones)
     also = f" It also rests on {rests}." if rests else ""
-    print((f"\nCHECKED, CONDITIONAL on {check.listed(assumed)}, NOT A PASS{by_author([*found['described'], *allocators.values()])}{check.nobody_proved(assumed)}{at_first(outside)}{also}" if assumed else f"\nCHECKED, CONDITIONAL on {rests}, NOT A PASS: a new kernel accepts the proof of the statement above." if rests else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.") + only + exit_verdict(found["exits"], sure, found["never"], ends) + leaves)
+    print((f"\nCHECKED, CONDITIONAL on {check.listed(assumed)}, NOT A PASS{first_words(assumed, [*found['described'], *allocators.values()], [x['function'] for x in found['reached']])}{at_first(outside)}{also}" if assumed else f"\nCHECKED, CONDITIONAL on {rests}, NOT A PASS: a new kernel accepts the proof of the statement above." if rests else "\nCHECKED, NOT A PASS: a new kernel accepts the proof of the statement above.") + only + (trap_ends.verdict(found["never"]) if trapped else "") + exit_verdict(found["exits"], sure, never, ends) + leaves)
+    for line in (*trap_ends.lines(trapped, name, found["dark_traps"], bool((result.get("may_leave_out") or {}).get("allowed")), assumed, ends), *thread_variable.lines(thread_rows, found["thread_kept"], assumed)):
+        print(line)
     for line in own_names.lines(own_ones, compared):
         print(line)
     for line in end_lines(found["described"], allocators, found["unlisted"], bool(found["exits"]), found["never"]):
@@ -1655,7 +1709,7 @@ def answer(opts, folder, data, name, book):
     keeping = [*found["described"], *({"function": who, "library": True} for who in allocators)]        # Those that may have memory of their own, besides the contracts of the library.
     for line in library_lines([*(x["name"] for x in functions if x["contract"]), *contracts], keeping, found["errno"]):
         print(line)
-    for line in [*untold_lines(found["untold"]), *pointer_plus_number_lines(found["moved"]), *shape_lines(found["counts"], found["codes"], found["anything"], found["cases"], found["tells"], found["shifts"], found["void"] and not found["never"], found["free18"] and not found["never"], found["limits"])]:
+    for line in [*untold_lines(found["untold"]), *pointer_plus_number_lines(found["moved"]), *shape_lines(found["counts"], found["codes"], found["anything"], found["cases"], found["tells"], found["shifts"], found["void"] and not found["never"], found["free18"] and not found["never"], found["limits"], moved=moved)]:
         print(line)
     for line in conditions:
         print(line)
@@ -1672,8 +1726,8 @@ def answer(opts, folder, data, name, book):
         print(own[0])
     if found["exits"]:
         from_loader = file if moved else constants.Fixed(data) if constants.with_loader(data) else None
-        print("\n".join(exit_lines(found["exits"], away, leaving, codes, lambda at: stubs.at(from_loader, at, late=True) if from_loader and stubs.name(from_loader, at) else None, found["one_answer"], assumed, system, found["errno"], found["handed"], ends, found["gives"], sure, not {*assumed} <= {*found["unlisted"]}, found["any_choice"], moved, [x["function"] for x in found["pointers"] if x["function"] not in ends], name, [x for x in allocators if "moves" in allocators[x]], found["never"])))
-    print("\n".join([*described_lines(found["described"], [*system, *(x["function"] for x in found["pointers"]), *(told if found["errno"] else ())], name, locale_names(data), found["any_choice"]), *pointer_lines(found["pointers"], codes, found["any_choice"], system, signs, tells, found["lands"], allocators, named, contracts, ends, found["choice"], [x["name"] for x in functions], holders), *printf_lines([x["name"] for x in functions], locale_names(data, REGISTER)), *last_jump_lines(functions, found["pointers"], ends), *errno_lines(found["errno"], told, [*(x["name"] for x in functions if x["contract"]), *contracts]), *together_lines(system, [x for x in assumed if x not in system]), *struct_lines(found["structs"]), *list_lines(found["lists"], bool(result.get("may_leave_out", {}).get("allowed")), any(x.get("kind") == "node" for x in found["handed"] or ()), found["counted"]), *fresh_lines(found["gives"], found["takes"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, allocators, contracts, leaves=bool(found["exits"]), one_answer=found["one_answer"], late=any(getattr(s, "late", False) for s in outside.values()), never=found["never"]), *lent_lines(found["described"], name, [x["function"] for x in (*found["rooms"], *found["pointers"])], {x["name"]: len({*x["calls"], *x["inner"], *x["jumps"]}) for x in functions}), *dealing_lines(dealers, name, found["handed"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, found["gives"], found["takes"], one_answer=found["one_answer"]), *handed_lines(found["handed"], found["takes"], (found["takes"] or {}).get("function") in {x["name"] for x in functions}, (found["takes"] or {}).get("function") in {*contracts, *(x["name"] for x in functions if x["contract"])}, found["structs"], found["lists"], (found["takes"] or {}).get("function") in ends, [x["function"] for x in dealers if x["deals"]["takes"]], ends, "moves" in allocators.get((found["takes"] or {}).get("function"), {}) or (found["takes"] or {}).get("function") in {x["name"] for x in functions if x["contract"] == "realloc"}, one_answer=found["one_answer"], also=found["also_takes"])]))
+        print("\n".join(exit_lines(found["exits"], away[:len(away) - len(trapped)], leaving, codes, lambda at: stubs.at(from_loader, at, late=True) if from_loader and stubs.name(from_loader, at) else None, found["one_answer"], assumed, system, found["errno"], found["handed"], ends, found["gives"], sure, not {*assumed} <= {*found["unlisted"]}, found["any_choice"], moved, [x["function"] for x in found["pointers"] if x["function"] not in ends], name, [x for x in allocators if "moves" in allocators[x]], never)))
+    print("\n".join([*described_lines(found["described"], [*system, *(x["function"] for x in found["pointers"]), *(told if found["errno"] else ())], name, locale_names(data), found["any_choice"]), *pointer_lines(found["pointers"], codes, found["any_choice"], system, signs, tells, found["lands"], allocators, named, contracts, ends, found["choice"], [x["name"] for x in functions], holders, {x["function"]: x["table"] for x in found["reached"]}, {x["function"]: x.get("place", "") for x in found["reached"]}), *printf_lines([x["name"] for x in functions], locale_names(data, REGISTER)), *last_jump_lines(functions, found["pointers"], ends), *errno_lines(found["errno"], told, [*(x["name"] for x in functions if x["contract"]), *contracts]), *together_lines(system, [x for x in assumed if x not in system]), *struct_lines(found["structs"]), *list_lines(found["lists"], bool(result.get("may_leave_out", {}).get("allowed")), any(x.get("kind") == "node" for x in found["handed"] or ()), found["counted"]), *fresh_lines(found["gives"], found["takes"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, allocators, contracts, leaves=bool(found["exits"]), one_answer=found["one_answer"], late=any(getattr(s, "late", False) for s in outside.values()), never=found["never"]), *lent_lines(found["described"], name, [x["function"] for x in (*found["rooms"], *found["pointers"])], {x["name"]: len({*x["calls"], *x["inner"], *x["jumps"]}) for x in functions}), *dealing_lines(dealers, name, found["handed"], {x.get("name", x.get("function")): len({*x["calls"], *x["inner"], *x["jumps"]}) for x in [*functions, *found["pointers"]]}, found["gives"], found["takes"], one_answer=found["one_answer"]), *handed_lines(found["handed"], found["takes"], (found["takes"] or {}).get("function") in {x["name"] for x in functions}, (found["takes"] or {}).get("function") in {*contracts, *(x["name"] for x in functions if x["contract"])}, found["structs"], found["lists"], (found["takes"] or {}).get("function") in ends, [x["function"] for x in dealers if x["deals"]["takes"]], ends, "moves" in allocators.get((found["takes"] or {}).get("function"), {}) or (found["takes"] or {}).get("function") in {x["name"] for x in functions if x["contract"] == "realloc"}, one_answer=found["one_answer"], also=found["also_takes"])]))
     starts = {x["name"]: f" at {'base + ' if moved else ''}{shown[x['name']].at:#x}" for x in functions if shown[x["name"]].at is not None}
     for line in shared_lines(found["described"], sums, starts, None if opts.lean or not any(x["shared"] for x in found["described"]) else library_sum(check.ROOT)):
         print(line)
@@ -1697,7 +1751,7 @@ def answer(opts, folder, data, name, book):
         print(line)
     guard = [] if slot is None else stack_guard.lines(name, slot, signs, reading) if moved else stack_guard.fixed_lines(name, slot, guard_at, closed, signs, reading)
     linked = [f"PLACES OF THE LOADER. The kernel has compared: at base + {place:#x} stands the address base + {goes:#x}. TRUSTED FOR THIS, not proved: the loader has written it there, as the file asks." + own_names.place_line(own_ones.get(place)) for place, goes in sorted(links.items())]
-    for line in [*check.constant_lines(given, opts.constant, moved), *guard, *variables.lines(places, result["variables"]), *linked, *(outer.checked(file.outer, found["outer"]) if moved else []), *check.moved_lines(data, name, codes[name][0], slot, joint=True), *([] if moved else check.loader_lines(data, name)), *floating]:
+    for line in [*check.constant_lines(given, opts.constant, moved), *guard, *variables.lines(places, result["variables"]), *linked, *(outer.checked(file.outer, found["outer"], {x["name"] for x in found["reached"] if not x["table"]}) + outer.pointed(found["pointed"]) if moved else []), *check.moved_lines(data, name, codes[name][0], slot, joint=True), *([] if moved else check.loader_lines(data, name)), *floating]:
         print(line)
     for fn, (_, words) in codes.items():            # It depends on the instructions only, so a proof cannot make it disappear.
         if line := check.address_line(check.addresses(words), bool(given), slot if fn in reading else None, bool(places), bool(links), moved):
@@ -1707,7 +1761,7 @@ def answer(opts, folder, data, name, book):
         print(line)
     for n, x in found_calls(gone, {**outside, **leaving}):
         print(f"LEFT OUT: {n} calls {x}. The proof shows that no run that the statement covers comes there.")
-    for line in [*paths.stray_lines(stray, (*opts.never, *opts.exit)), *stack_guard.alone_lines(taken), *code_address.lines(numbers := code_address.found(file, codes), moved), *code_address.assumed_lines(numbers, (*opts.library, *opts.assumed), outer.numbers(file.outer) if moved else ())]:
+    for line in [*traps, *paths.stray_lines(stray, (*opts.never, *opts.exit)), *stack_guard.alone_lines(taken), *code_address.lines(numbers := code_address.found(file, codes), moved), *code_address.assumed_lines(numbers, (*opts.library, *opts.assumed), outer.numbers(file.outer) if moved else ())]:
         print(line)
     if not found["one_answer"]:
         print(several_line([x for x in (*found["gives"], *(x["function"] for x in dealers)) if x not in ends]))
@@ -1727,8 +1781,8 @@ def answer(opts, folder, data, name, book):
     if opts.lean:
         print("With --lean, this script can't know whether the compiled library is up to date. If it is not, the result can rest on old parts of it.")
     print(check.not_covered(data))
-    print("\n".join(check.order_lines({fn: words for fn, (_, words) in codes.items()}) + vector_lines(found["vectors"], assumed, found["never"]) + check.limits(CLAIM, assumed, True, signs, [x["name"] for x in functions], system, [x["function"] for x in found["exits"]], ends, found["never"])))
-    return check.CONDITIONAL if assumed or rests else 0
+    print("\n".join(check.order_lines({fn: words for fn, (_, words) in codes.items()}) + vector_lines(found["vectors"], assumed, found["never"]) + check.limits(CLAIM, assumed, True, signs, [x["name"] for x in functions], system, [x["function"] for x in found["exits"]] + [x["name"] for x in trapped], ends, found["never"])))
+    return trap_ends.code(found["never"], bool(assumed or rests)) if trapped else check.CONDITIONAL if assumed or rests else 0
 
 
 def loose_loads(given, name, order):

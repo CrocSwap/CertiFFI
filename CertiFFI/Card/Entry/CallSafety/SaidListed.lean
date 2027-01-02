@@ -55,9 +55,9 @@ def reg (n : Nat) : Reg := ⟨n % 31, Nat.mod_lt _ (by decide)⟩
 def pos : Memory.Place → Place
   | .reg i => .reg (reg i)
   | .belowSP n => .stack n
-  -- A described callee has no PC-relative places. This branch is outside
+  -- A described callee has no PC-relative places and none of the thread. These branches are outside
   -- the domain of locate, including at depth (Path.noStart below).
-  | .start _ => .literal (addr 0)
+  | .start _ | .thread _ => .literal (addr 0)
   | .before p n => .offset (pos p) (-(n : Int))
   | .after p n => .offset (pos p) n
   | .stored p n => .deref (pos p) n
@@ -860,7 +860,7 @@ theorem fromWorksJoint {models : Models H.assumed}
       let hs := H.handed (handed (H.seen s) m)
       H.Premises models base allowed stack ap E s own hid m hs →
       let all := H.allAreas base s hid (stack (H.seen s) m) m ++ H.errnoArea own
-      Ends H.vectors.any (H.fars base own s) (!H.exits.isEmpty) (H.lands.map (base + BitVec.ofNat 64 ·))
+      Ends H.vectors.any (H.fars base own s) H.inPieces (H.lands.map (base + BitVec.ofNat 64 ·))
         (steps.map fun k => k (H.seen s) m) ap (fun _ => E) s (H.scopeAll all hs)
         fun full h _ => full = true → Results H j base own E h d := by
   intro load safe det atStart own hid m hs prem all

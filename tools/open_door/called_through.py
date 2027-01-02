@@ -202,7 +202,45 @@ def own_variable(file, at):
     return False
 
 
-def source(value, file, names):
+def from_table(file, pc, value):
+    """What the header says for an address that is found from the table of the loader on: `.start` counts from the first instruction of the function. None: no such address, or not in a form that the claim has."""
+    (root, off), ways = value, []
+    while root[0] == "load":
+        root, by = root[1]
+        ways.append(by)
+    if file is None or root[0] != "at" or off or len(ways) < 1 or any(by % 8 for by in ways) or ways[-1] <= pc:
+        return None
+    hits = [(kind, number) for begin, kind, number, _ in stack_guard._overlapping_relocs(file, ways[-1], 8) if begin == ways[-1]]
+    if len(hits) != 1 or hits[0][0] != stack_guard.GLOB_DAT or not hits[0][1]:
+        return None
+    what, _, here, *_ = outer.entry(file, hits[0][1])
+    # Of a function, and of a variable that this file has itself, the statement knows only the number in the table.
+    if (len(ways) == 1) != (what == outer.FUNCTION) or here and len(ways) > 1:
+        return None
+    place = f"(.start {ways[-1] - pc})"
+    for by in (0, *reversed(ways[:-1])):
+        if by < 0:
+            return None
+        place = f"(.stored {place} {by})"
+    name = stack_guard.symbol(file, hits[0][1])
+    return f"`entry := .behind {place}`, with --outer {name}" + (", and the variable and each struct on the way in `blocks`" if len(ways) > 1 else "")
+
+
+def from_own(file, pc, value):
+    """The same for an address in a struct to which a variable of this file itself points. None: no such address, or not in a form that the claim has."""
+    (root, off), ways = value, []
+    while root[0] == "load":
+        root, by = root[1]
+        ways.append(by)
+    if file is None or root[0] != "at" or off or len(ways) < 2 or any(by % 8 for by in ways) or any(by < 0 for by in ways[:-1]) or ways[-1] <= pc or from_file(file, ways[-1])[1] is not True:
+        return None
+    place = f"(.start {ways[-1] - pc})"
+    for by in (0, *reversed(ways[:-1])):
+        place = f"(.stored {place} {by})"
+    return f"`entry := .behind {place}`, with the variable given by --variable and named in `blocks`, not in `vars`, by `.start {ways[-1] - pc}`, and each struct on the way in `blocks`, if the variable has 8 bytes and your function doesn't change it"
+
+
+def source(value, file, names, pc=0):
     """(where the address comes from, what the header says for it, "" without a form, LANDS for an address in this file, None if this isn't known here). `names`: {call: the called function}."""
     if found := place(value):
         return ("the caller's " + found[0] if value[0][0] == "arg" else found[0]), f"`entry := .behind {found[1]}`"
@@ -221,6 +259,10 @@ def source(value, file, names):
         return "an array or a table, by an index that is computed", ""
     if chain[0] == "at":
         what, form = from_file(file, by)
+        if taken := from_table(file, pc, value):
+            return (what if steps == 1 else f"memory behind {what}"), taken
+        if own := from_own(file, pc, value):
+            return f"memory behind {what}", own
         if steps == 1 and off == 0:
             return what, f"`entry := .behindVar {by:#x}`, with the variable given by --variable, if your function doesn't change it" if form else "" if form is False else None
         return f"memory behind {what}", None if steps == 2 and not odd and own_variable(file, by) else ""
@@ -240,7 +282,7 @@ def lines(rows, words, pc, file, names, switches=()):
         if row.tag not in ("br", "blr") or i in dict(switches) or i not in before:
             continue
         register = words[i] >> 5 & 31
-        found = sorted({source(v, file, names) for v in before[i][register]}, key=str)
+        found = sorted({source(v, file, names, pc) for v in before[i][register]}, key=str)
         taken = len(found) == 1 and found[0][1] != LANDS and found[0][1]
         late = any(map(is_late, before[i][register]))
         out.append(f"ADDRESS IN A REGISTER: instruction {i} {'jumps' if row.tag == 'br' else 'calls'} through x{register}. The address comes from " + ", or from ".join(what for what, _ in found) + ". "

@@ -37,7 +37,7 @@ theorem heapRest_own {next : BitVec 64} {after : StateSnap} {n : Nat}
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, moved, there, snap', log⟩ := path u here snap
-  exact .own (n := n) (t := v) ⟨moved, log⟩
+  exact .own (n := n) (t := v) ⟨moved, .inl log⟩
     (rest v ⟨prev.passed.way noHeap (Library.quiet moved), low_trans prev.floats (low_run moved), prev.stays⟩
       there snap')
 
@@ -264,7 +264,7 @@ theorem heapRest_call_noalloc {k distance room : Nat} {f : Far} {c : Library.Con
 at a fixed distance `distance` from `base`, in a header without an allocator and without PAC signing. -/
 theorem heapRest_call_described {k distance room callDist : Nat}
     {calls jumps inner keeps : List Nat}
-    {d : Described} {model : d.Model} {vectors : Vectors} {lib : Bool}
+    {d : Described} {model : d.Model} {vectors : Vectors} {lib kept : Bool}
     {base : BitVec 64} {fs : List Code} {touch : History → BitVec 64 → Prop}
     {targets : List (BitVec 64)}
     (good : E.Safe) (det : CodeDet E.code)
@@ -273,7 +273,7 @@ theorem heapRest_call_described {k distance room callDist : Nat}
     (pcEq : pc = base + BitVec.ofNat 64 callDist)
     (site : Library.Site plan E targets s pc (base + BitVec.ofNat 64 distance) room out)
     (holds : (⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d, []⟩ : Assumption).Holds
-      model ⟨false, vectors, lib, .system .none, false, []⟩ base own E s fs fars touch k)
+      model ⟨false, vectors, lib, .system .none, false, [], kept⟩ base own E s fs fars touch k)
     (hit : fars[k]? = some ((⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d, []⟩ : Assumption).far base own s))
     (lasts : own.Steady) (starts : own.Starts [])
     (clear : ∀ q, Library.Lent room out q → ¬ own.whole q)
@@ -287,7 +287,7 @@ theorem heapRest_call_described {k distance room callDist : Nat}
       HeapRest plan E scope fars own Done s t (⟨k, v, t, .none⟩ :: h) (pc + 4#64) w) :
     HeapRest plan E scope fars own Done s origin h pc out := by
   let a : Assumption := ⟨.at_ distance, room, calls, jumps, inner, keeps, .system .none, .described d, []⟩
-  let us : Caller := ⟨false, vectors, lib, .system .none, false, []⟩
+  let us : Caller := ⟨false, vectors, lib, .system .none, false, [], kept⟩
   have hplace : pc ∈ (a.far base own s).places .call := by
     rw [pcEq]
     exact List.mem_map.mpr ⟨callDist, inCalls, rfl⟩

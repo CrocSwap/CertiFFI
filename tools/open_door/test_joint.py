@@ -21,7 +21,7 @@ from .test_stack_guard import JUMP_SLOT, RELATIVE
 
 MRS, MSR = fpcr.READ, fpcr.WRITE
 # What dev has open. The tests here are about check.py with all of it; which part a version really opens stands in judge.lean, and tricks_open.py tries that.
-ALL = {"outer", "slots", "described.mayEnd", "fixed", "anywhere", "unalignedLoads", "unalignedStores", "code", "reaches", "signs", "data", "links", "points", "lands", "vars", "guard", "assumed", "exits", "never", "blocks", "arrays", "written", "nullable", "coded", "inputs", "meet", "free18",
+ALL = {"traps", "untold", "threads", "threadKept", "outer", "slots", "described.mayEnd", "fixed", "anywhere", "unalignedLoads", "unalignedStores", "code", "reaches", "signs", "data", "links", "points", "lands", "vars", "guard", "assumed", "exits", "never", "blocks", "arrays", "written", "nullable", "coded", "inputs", "meet", "free18",
        "kept", "answer", "results", "vectors", "listed", "structs", "lists", "handed", "handed.unless", "handed.computed", "handed.array", "handed.each", "handed.node", "structs.more", "structs.is", "structs.endsAt", "structs.until", "structs.texts", "structs.gone", "structs.buffers", "arrays.before", 
        "arrays.after", "arrays.stored", "arrays.belowSP", "arrays.plus", "arrays.wide", "arrays.stop", "arrays.limit", "arrays.more", "length.fixed", "length.reg", "length.endAt", "length.sum", "length.stored", 
        "length.computed", "length.upTo", "length.given", "length.asMany", "length.anywhere", "answer.void", "answer.bits", "answer.wide", "answer.input", "answer.elementAt", "answer.found", 
@@ -39,7 +39,7 @@ def setUpModule():
 
 READ_OPENED = joint.opened
 TOLD = {"function": "g", "memory": [], "variables": [], "double": False, "library": True, "keeps": [], "may_end": False, "format": None, "saved": None, "shared": None, "lends": []}
-FOUND = {"outer": [], "holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "never": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "also_takes": [], "gives": [], "untold": [], "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
+FOUND = {"outer": [], "pointed": [], "reached": [], "holders": [], "loads": [], "stores": [], "begins": [], "counts": [], "limits": [], "codes": [], "anything": [], "cases": [], "tells": [], "shifts": [], "void": False, "free18": False, "never": False, "choice": "Unit", "points": [], "lands": [], "errno": False, "errnoOf": [], "vectors": "kept", "one_answer": True, "counted": True, "unlisted": [], "system": [], "rooms": [{"function": "strlen", "room": 512}], "structs": [], "exits": [], "pointers": [], "described": [], "lists": [], "handed": [], "takes": None, "also_takes": [], "gives": [], "untold": [], "dark_traps": [], "threads": [], "thread_kept": False, "moved": [], "named": [], "allocators": [], "contracts": [], "any_choice": False, "stack": "fun c x => 544", "max_stack": "544"}
 ANSWER = {"claim": joint.CLAIM, "statement": "S", "example": "E", "example_name": "OpenDoor.f.Example.runs", "definitions": [], "meanings": [], "axioms": ["propext"], "may_leave_out": {}, "variables": [True]}
 OPTIONS = ("--library", "strlen", "--callee", "g", "--variable", "count")
 
@@ -173,7 +173,7 @@ class Joint(unittest.TestCase):
         self.assertIn(f"variable:count:{COUNT}:8:rw", judge)
         self.assertTrue(given["g"].startswith(f"g:{G}:{ADD},{RET}:"))
         self.assertEqual(json.loads(given["joint"][6:]), {"moved": True, "slot": None, "signs": False, "links": [], "far": [{"name": "strlen", "contract": "strlen", "start": LEN_STUB, "calls": [F], "inner": [], "jumps": []}],
-                                                               "registers": {"calls": [], "inner": [], "jumps": []}, "codes": [[F, 5], [G, 2]], "loose": [], "guarded": False, "outer": [], "outerCode": [], "exits": [], "own": [], "formOnly": False})
+                                                               "registers": {"calls": [], "inner": [], "jumps": []}, "codes": [[F, 5], [G, 2]], "loose": [], "guarded": False, "outer": [], "outerCode": [], "ownPlaces": [[COUNT - F, "count"]], "exits": [], "own": [], "formOnly": False})
 
     def test_what_the_answer_says(self):
         said, _ = self.asked()
@@ -1882,7 +1882,7 @@ class Exits(unittest.TestCase):
     def test_the_answer(self):
         code, said, facts = self.asked("--exit", "g")
         self.assertEqual(code, 0, said)
-        self.assertEqual(facts["exits"], [{"name": "g", "start": self.G}])
+        self.assertEqual(facts["exits"], [{"name": "g", "start": self.G, "trap": False}])
         lines = said.splitlines()
         verdict = next(i for i, line in enumerate(lines) if line.startswith("CHECKED, NOT A PASS"))
         self.assertTrue(lines[verdict + 1].startswith("THIS FUNCTION DOES NOT ALWAYS COME BACK, by this statement: for some calls the statement ends where the function goes to g."), lines[verdict + 1])
@@ -1939,6 +1939,61 @@ class Exits(unittest.TestCase):
         self.assertTrue(gone().startswith("WHAT IS GONE: at the end exactly the blocks are gone that `gone` in the statement names (in `value`). Every other"))
         self.assertTrue(gone(one_answer=False).startswith("WHAT IS GONE: in each answer that `value` allows, at the end exactly the blocks are gone that `gone` names there. Every other"))
 
+    def test_a_function_of_another_file_called_through_the_table(self):
+        """For it a description may not say that the library's memory stays, as behind a stub. The judge names it by its place, not by its name."""
+        reached = [{"function": "the one at 48", "name": "note", "table": True}, {"function": "the one at 56", "name": "mine", "table": True}, {"function": "the one in a struct", "name": "parent_class", "table": False}]
+        table = {0x1048: joint.outer.Number("note"), 0x1056: joint.outer.Number("mine", here=True), 0x1064: "parent_class"}
+        self.assertEqual(joint.of_other_files(reached, table), {"the one at 48"})
+        self.assertEqual(joint.of_other_files(reached, {}), {"the one at 48", "the one at 56"})
+
+    def test_a_function_that_begins_beside_a_multiple_of_8(self):
+        """Places in the loader's table are counted from the first instruction, so the header says how far it is from a multiple of 8. check compares that with the file."""
+        line = lambda what, **how: joint.shape_lines([], [], [], [], [], [[what, 4, 8]], False, False, **how)
+        said = "NEVER ALIGNED, as the header says (`shifts`): the address of the first instruction is 4 more than a multiple of 8. "
+        self.assertEqual(line(joint.FIRST), [said + "That is so wherever Linux loads this file, because it places files at multiples of 4,096."])
+        self.assertEqual(line(joint.FIRST, moved=False), [said + "That is so in every call, because this program always lies at the same address."])
+        self.assertEqual(line("x1"), ["NEVER ALIGNED, as the header says (`shifts`): x1 is 4 more than a multiple of 8. A call in which it is not is not covered."])
+        self.assertIn(f'return "{joint.FIRST}"', (Path(joint.__file__).parent / "judge.lean").read_text(encoding="utf-8"))
+        fault = lambda more, n, start=0x494, moved=True: joint.shift_fault([["x1", 1, 8], [joint.FIRST, more, n]], "open_it", start, moved)
+        for right in ((4, 8), (4, 16), (0x494, 4096)):
+            self.assertEqual(fault(*right), "")
+        self.assertEqual(fault(2, 8), "`shifts` in the statement says that the address of the first instruction is 2 more than a multiple of 8. In the program file open_it begins at 0x494, which is 4 more than a multiple of 8. Write `(.file, 4, 8)`.")
+        self.assertIn("is 12 more than a multiple of 16. In the program file open_it begins at 0x494, which is 4 more", fault(12, 16))
+        self.assertTrue(fault(4, 8, 0x490).endswith("which is a multiple of 8."))
+        self.assertEqual(fault(1172, 8192), "`shifts` in the statement counts from a multiple of 8192. This file can be loaded at any multiple of 4,096, so nobody knows that number. Use a multiple of at most 4,096.")
+        self.assertEqual((fault(1172, 8192, moved=False), joint.shift_fault([["x1", 1, 8]], "open_it", 0x490, True)), ("", ""))
+
+    def test_a_long_name_stands_once(self):
+        """The place of a function that is found from this file on stands in the first line about it. With two such functions the first paragraph names them in one sentence only."""
+        one, two = "the function that the loader has entered for note", "the function at byte 16 of the struct behind parent_class"
+        x = {"room": 64, "library": True, "calls": [F], "inner": [], "jumps": []}
+        said = "\n".join(joint.pointer_lines([x | {"function": one}, x | {"function": two}], {"f": (F, (0xD63F0000, RET))}, False, reached={one: True, two: False},
+                                             standing={one: "its address stands 48 bytes after the first instruction", two: "its address stands there"}))
+        for words in (f"ASSUMED, NOT PROVED: {one} (its address stands 48 bytes after the first instruction) does what", f"ASSUMED, NOT PROVED: {two} (its address stands there) does what"):
+            self.assertEqual(said.count(words), 1)
+        self.assertEqual(said.count("its address stands"), 2)
+        self.assertEqual(joint.with_place("The function at x0 HANDS OUT", "the function at x0", "there"), "The function at x0 (there) HANDS OUT")
+        self.assertEqual(joint.with_place("something else", "the function at x0", "there"), "something else")
+        end, they = ". If one of these assumptions is false, this result says NOTHING.", ". What they do was written by the author of this proof, not taken from the library's reviewed list"
+        own = [{"function": name, "position": i} for i, name in enumerate((one, two, "g"))]
+        self.assertEqual(joint.first_words([one, two], own[:2], [one, two]), they + ". Nobody has proved the assumptions about them" + end)
+        self.assertEqual(joint.first_words([one, two, "g"], own[:2] + [own[2] | {"reviewed": True}], [one, two]), joint.by_author(own[:2]) + ". Nobody has proved the assumptions about them" + end)
+        self.assertEqual(joint.first_words([two], own[1:2], [two]), ". What it does was written by the author of this proof, not taken from the library's reviewed list. Nobody has proved the assumption about it. If that assumption is false, this result says NOTHING.")
+        self.assertEqual(joint.first_words(["g"], own[2:], []), joint.by_author(own[2:]) + check.nobody_proved(["g"]))
+        self.assertEqual(joint.first_words([one, "g"], [own[0], own[2]], [one]), joint.by_author([own[0], own[2]]) + check.nobody_proved([one, "g"]))
+
+    def test_who_puts_the_address_there(self):
+        """Not the caller, if it is found from this file on."""
+        who = "the function that the loader has entered for note"
+        x = {"function": who, "room": 64, "library": True, "calls": [F], "inner": [], "jumps": []}
+        said = lambda **how: "\n".join(joint.pointer_lines([x], {"f": (F, (0xD63F0000, RET))}, False, **how))
+        self.assertIn("This is a CONDITION ON THE CALLER: whoever calls the function must put the address of such a function there.", said())
+        for table in (True, False):
+            text = said(reached={who: table})
+            self.assertNotIn("CONDITION ON THE CALLER", text)
+            self.assertIn("This is a CONDITION: at the start of the call the address of a function that does what its description says must stand there. " + ("The loader writes it. " if table else "") + "This check has not looked which function that is.", text)
+            self.assertEqual("Which function the loader takes for it, and from which file, is not checked." in text, table)
+
     def test_a_function_behind_a_pointer_beside_one_by_name(self):
         x = {"function": "the function whose address stands in x0", "room": 64, "library": False, "calls": [F], "inner": [], "jumps": []}
         said = lambda *names: "\n".join(joint.pointer_lines([x], {"f": (F, (0xD63F0000, RET))}, False, by_name=names))
@@ -1950,7 +2005,7 @@ class Exits(unittest.TestCase):
     def test_memory_at_an_exit_after_a_call(self):
         # The claim says less there if a called function may change the library's memory, or may make system calls.
         exits, codes = [{"function": "g", "registers": []}], {"f": (0x1000, (bl(0x1000, 0x3000), 0x14000000 | 0xFFC // 4))}
-        said = lambda *more: "\n".join(joint.exit_lines(exits, [dict(name="g", start=0x2000)], {("f", 1): ("g", 0x2000)}, codes, lambda at: None, True, *more))
+        said = lambda *more: "\n".join(joint.exit_lines(exits, [dict(name="g", start=0x2000, trap=False)], {("f", 1): ("g", 0x2000)}, codes, lambda at: None, True, *more))
         self.assertIn("is as before, but for the function's stack. The stack pointer", said())
         self.assertIn("is as before, but for the function's stack and the C library's own memory, which strlen may have changed. The stack pointer", said(["strlen"]))
         self.assertIn("which read may have changed. What is assumed above about memory after a call of read (points 1, 5 and 6) counts here, too. The stack", said(["read"], ["read"]))
@@ -1965,7 +2020,7 @@ class Exits(unittest.TestCase):
         self.assertEqual(said(["fail"], ["fail"], False, (), ["fail"], (), False, True), unsure.replace("For which calls it", "For which calls, and after which answers of the listed calls, it"))
         self.assertEqual(said(["fail"], ["fail"], False, (), ["fail"], (), False, False, True), unsure.replace("For which calls it", "For which calls, and for which members of `Choice`, it"))
         self.assertEqual(said(["fail"], ["fail"], False, (), ["fail"], (), False, True, True), unsure.replace("For which calls it", "For which calls, for which members of `Choice` and after which answers of the listed calls it"))
-        several = "\n".join(joint.exit_lines(exits, [dict(name="g", start=0x2000)], {("f", 1): ("g", 0x2000)}, codes, lambda at: None, False, ["malloc"], ["malloc"], False, [{"place": "x0", "size": 0}], (), ["malloc"], False))
+        several = "\n".join(joint.exit_lines(exits, [dict(name="g", start=0x2000, trap=False)], {("f", 1): ("g", 0x2000)}, codes, lambda at: None, False, ["malloc"], ["malloc"], False, [{"place": "x0", "size": 0}], (), ["malloc"], False))
         for words in ("each of the two really happens. `value` above says (`.leaves`) for which calls that may happen. For some calls it may leave open whether", "here: in each answer that `value` allows, `gone` in `.leaves` names exactly those blocks.",
                       "here: in each answer that `value` allows, `fresh` in `.leaves` names exactly those, each with its size."):
             self.assertIn(words, several)
@@ -1999,7 +2054,7 @@ class Exits(unittest.TestCase):
     def test_an_exit_by_a_call(self):
         words = (0xB4000040, RET, bl(TEXT + 8, self.G))
         code, said, facts = self.asked("--exit", "g", words=words)
-        self.assertEqual((code, facts["exits"]), (0, [{"name": "g", "start": self.G}]), said)
+        self.assertEqual((code, facts["exits"]), (0, [{"name": "g", "start": self.G, "trap": False}]), said)
         for line in ("instruction 2 of f calls it (BL).", "After a call (BL) the code behind the BL runs"):
             self.assertIn(line, said)
         self.assertNotIn("(B)", said)
@@ -2073,7 +2128,7 @@ class Exits(unittest.TestCase):
         for words, name, at in ((self.LAST(G), "g", G), ((self.CBZ, RET, 0x14000000 | (G - F - 8) // 4), "g", G), (self.LAST(LEN_STUB), "strlen", LEN_STUB)):
             with self.subTest(name):
                 code, said, facts = self.moved(file(words), "--exit", name, told=((name, [[0, 64]]),))
-                self.assertEqual((code, facts and facts["moved"], facts and facts["exits"]), (0, True, [{"name": name, "start": at}]), said)
+                self.assertEqual((code, facts and facts["moved"], facts and facts["exits"]), (0, True, [{"name": name, "start": at, "trap": False}]), said)
                 self.assertIn(f"EXIT 0: {name} at base + {at:#x}. The kernel has compared this address with the statement", said)
                 (self.assertIn if name == "strlen" else self.assertNotIn)(f"jump to the address in the slot base + {LEN_SLOT:#x}. The file names there: strlen", said)
                 self.assertNotIn("If this pointer leads to", said)
@@ -2093,7 +2148,7 @@ class Exits(unittest.TestCase):
             with self.subTest(how):
                 self.assertIn(f"give --exit 'NAME at {G:#x}'", self.moved(nameless(words))[1])
                 code, said, facts = self.moved(nameless(words), "--exit", f"stop at {G:#x}", told=(("stop", [[0, 64]]),))
-                self.assertEqual((code, facts and facts["exits"]), (0, [{"name": "stop", "start": G}]), said)
+                self.assertEqual((code, facts and facts["exits"]), (0, [{"name": "stop", "start": G, "trap": False}]), said)
                 for line in (f"EXIT 0: stop at base + {G:#x}. The kernel has compared", how, f"A person chose the name stop and the address {G:#x}. No symbol table confirms this choice",
                              "That stop never comes back is the word of this person", "What happens there is not said."):
                     self.assertIn(line, said)
@@ -2132,7 +2187,7 @@ class Exits(unittest.TestCase):
         for make, word in ((late_file, self.assertIn), (file, self.assertNotIn)):
             with self.subTest(make.__name__):
                 code, said, facts = self.moved(make(self.LAST(LEN_STUB)), "--exit", "strlen", told=(("strlen", [[0, 64]]),))
-                self.assertEqual((code, facts and facts["exits"], facts and facts["far"]), (0, [{"name": "strlen", "start": LEN_STUB}], []), said)
+                self.assertEqual((code, facts and facts["exits"], facts and facts["far"]), (0, [{"name": "strlen", "start": LEN_STUB, "trap": False}], []), said)
                 word(late, said)
                 word("the function comes to the first instruction of the stub for strlen, which has not run. ", said)
                 self.assertNotIn("GLIBC'S LOADER", said)
@@ -2205,7 +2260,7 @@ class Exits(unittest.TestCase):
             joint.exits_of(["g"], {("f", 0): ("g", 0x1008)}, codes)
         with self.assertRaisesRegex(SystemExit, "--exit h: g is another name of the same address"):
             joint.exits_of(["g", "h"], {("f", 0): ("g", 0x2000), ("f", 1): ("h", 0x2000)}, codes)
-        self.assertEqual(joint.exits_of(["h", "g"], {("f", 0): ("g", 0x2000), ("f", 1): ("h", 0x3000)}, codes), [dict(name="h", start=0x3000), dict(name="g", start=0x2000)])
+        self.assertEqual(joint.exits_of(["h", "g"], {("f", 0): ("g", 0x2000), ("f", 1): ("h", 0x3000)}, codes), [dict(name="h", start=0x3000, trap=False), dict(name="g", start=0x2000, trap=False)])
 
 
 class Settings(unittest.TestCase):

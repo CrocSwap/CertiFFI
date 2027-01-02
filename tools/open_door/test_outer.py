@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from . import joint, listing, outer, paths, shifted
-from .test_joint_files import LINK, file, to_data
+from .test_joint_files import F, LINK, file, to_data
 from .test_shifted import ADD, RET, ldr_uoff
 from .test_stack_guard import GLOB_DAT, RELATIVE, SLOT
 
@@ -210,6 +210,30 @@ class Commands(unittest.TestCase):
         store = 0xF9000000 | (A & 0xfff) // 8 << 10 | 1 << 5 | 2
         for word in (add, store):
             self.refused("which is for stderr, not __stack_chk_guard", paths, "--outer", "stderr", words=(to_data(A), word, RET))
+
+
+
+class Pointed(unittest.TestCase):
+    """A variable of this file itself that holds the address of a struct."""
+    def test_which_variables_the_judge_hears_of(self):
+        from types import SimpleNamespace as V
+        at = F + 4096
+        ones = [V(name="a", at=at, size=8), V(name="small", at=at + 8, size=4), V(name="table", at=at + 16, size=16), V(name="before", at=F - 8, size=8)]
+        self.assertEqual(outer.own_places(ones, F), [(4096, "a")])
+
+    def test_the_lines(self):
+        one = {"name": "parent_class", "distance": 69632, "beside": ["note", "free"], "behind": ["the struct that the variable parent_class points to"]}
+        place, assumed, first, second, look, example = outer.pointed([one])
+        self.assertIn("(first instruction + 69632), without its name, and your function only reads it.", place)
+        self.assertEqual(assumed, "ASSUMED, NOT PROVED: during the whole call, also after the call through the address, none of these functions changes the variable parent_class or the struct that it points to:")
+        self.assertEqual((first, second, look), ("  note", "  free", "Look at what they do: if one of them changes that, this result says nothing about the call."))
+        one["beside"], one["behind"] = ["note"], one["behind"] * 2
+        self.assertEqual(outer.pointed([one])[1:], ["ASSUMED, NOT PROVED: during the whole call, also after the call through the address, this function does not change the variable parent_class or one of the structs on the way to the address:", "  note",
+                                                   "Look at what it does: if it changes that, this result says nothing about the call.", "The example shows a call in which the structs lie outside this file."])
+        self.assertEqual(example, "The example shows a call in which the struct lies outside this file.")
+
+    def test_without_another_function_nothing_is_assumed(self):
+        self.assertFalse([line for line in outer.pointed([{"name": "p", "distance": 8, "beside": [], "behind": ["the struct that the variable p points to"]}]) if "ASSUMED" in line])
 
 
 if __name__ == "__main__":

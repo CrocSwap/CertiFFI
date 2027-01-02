@@ -360,7 +360,7 @@ theorem both :
           lib.New (⟨1, v, t, r⟩ :: h) (lib.bytes h) (lib.given h) t p (z.of v) n al := by
   have sound := result.sound
   simp only [Header.sound, Bool.and_eq_true, and_assoc] at sound
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, assumed, _⟩ := sound
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, assumed, _⟩ := sound
   obtain ⟨⟨fs, _⟩, ⟨fm, _⟩, ⟨fc, _⟩, rest⟩ := result.fair ()
   exact both_answers header 1 models allowed (fun _ _ => 4656) (fun _ _ => [])
     (List.all_eq_true.mp assumed) ⟨fs, fm, fc, rest⟩ gives

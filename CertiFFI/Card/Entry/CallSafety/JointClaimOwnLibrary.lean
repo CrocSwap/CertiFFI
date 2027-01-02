@@ -79,7 +79,7 @@ theorem realize {e : Entry} {how : How} {target : BitVec 64}
   have hp : Step.Hop (seeReset v) (seeReset u) :=
     hop o w rfl rfl (S3RebuildCfg.cfgAt_of_agree key.1)
   have mem : ∀ x, Untagged x → memory u x = W x := fun _ l => view o w rfl hp l
-  refine ⟨u, ⟨⟨rfl, rfl⟩, mem, rfl, high, rfl, result, rfl, simd, .snoc (.refl _) hp,
+  refine ⟨u, ⟨⟨rfl, rfl⟩, mem, rfl, high, rfl, result, rfl, simd, ⟨rfl, fun free => free⟩, .snoc (.refl _) hp,
     floats, key, key.2, rfl, fun back => ?_⟩, ?_⟩
   · obtain ⟨_, _, _, _, _, img⟩ := o.image
     exact cursorAt safe o hp (codeKept safe w hp mem img) (home o back)
@@ -128,7 +128,7 @@ theorem place_of_pointer {d : Described} {m : d.Input} {x : Place} {p : BitVec 6
     split at eq
     · contradiction
     · exact (Prod.mk.inj (List.cons.inj eq).1).1.symm
-  | start _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases valid
+  | start _ | thread _ | belowSP _ | before _ _ | after _ _ | plus _ _ _ _ => cases valid
 
 /-- Only for a function that comes back: `stays`. -/
 theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Model)
@@ -173,7 +173,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
       obtain ⟨out,yes,_⟩ := fits E m finds
       obtain ⟨_,_,_,nd,places,_⟩ := (fair.2.1 _ m finds.2.2.2.2.2).2 out r.gone yes
       refine ⟨t,r,u.returned,.of_quiet _ u.returned u.kernel
-        (view.kept u.returned u.atHome u.walk u.regs low u.fpcr u.enabled u.float (fun _ _ => u.key) u.mem),
+        (view.kept u.returned u.atHome u.walk u.regs low u.fpcr u.enabled u.thread u.float (fun _ _ => u.key) u.mem),
         trivial,fits,n.1,nd,?_,u.walk,?_⟩
       · intro p mp
         obtain ⟨nz,y,my,ptr⟩ := places p mp
@@ -204,7 +204,7 @@ theorem one_record (plans : Plans) (H : Header) (a : Assumption) (x : a.says.Mod
     refine ⟨t, .none, r.returned, .of_quiet _ r.returned r.kernel
       (r.kept_quiet ?_ ?_ H.signs own h room), blocks ▸ answer, trivial, ?_⟩
     · exact fun q low no => allowed q low fun ch => no (.inl ch)
-    · refine ⟨ok, ?_, PagesStay.of_walks r.walk (vector_control r.fpcr r.enabled H.vectors)⟩
+    · refine ⟨ok, ?_, PagesStay.of_walks r.walk (r.thread.stays _ (vector_control r.fpcr r.enabled H.vectors))⟩
       intro j hj lt
       rw [r.regs]
       simp [g, Ne.symm (avoids j hj)]

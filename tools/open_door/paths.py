@@ -46,7 +46,7 @@ from walk_gen.safety.transfer import memory  # noqa: E402
 from walk_gen.encodings import decode  # noqa: E402
 from walk_gen.render import operand  # noqa: E402
 from walk_gen.safety.compose import ENCODINGS  # noqa: E402
-from tools.open_door import alignment, called_through, check, code_address, constants, cut_long, jump_table, listing, more_forms, naming, outer, own_names, ranges, shifted, stack_guard, stubs, vectors  # noqa: E402
+from tools.open_door import alignment, called_through, check, code_address, constants, cut_long, jump_table, listing, more_forms, naming, outer, own_names, ranges, shifted, stack_guard, stubs, trap_ends, vectors  # noqa: E402
 
 LIMIT = 64
 TOTAL_LIMIT = 400
@@ -59,9 +59,18 @@ def from_the_file(outside, lines):
     return bool(outside) or any(line.startswith(("LINK:", "ADDRESS ALONE:", "ADDRESS OF A FUNCTION:")) for line in lines)
 
 
+def trap_line(fn, row, jumps=()):
+    """What paths and check say of a BRK to which a way leads. `row`: an instruction of the listing's report. `jumps`: no way leads there if these jumps of a `switch` go only
+    where the named entries of their tables lead. The author says how long a table is, and nobody checks that it is the whole one. So the reader gets this line then, too."""
+    goes = f"jump at {jumps[0]} goes" if len(jumps) == 1 else f"jumps at {' and '.join(map(str, jumps))} go"
+    way = f"A way may lead there: the {goes} through a table, and only the entries named with --constant were looked at" if jumps else "A way leads there"
+    return (f"TRAP: instruction {row['index']} of {fn} is BRK #{row['fields'][0]}. {way}. The statement must leave out every call that gets there. "
+            f"So this result doesn't say that {fn} never stops at a trap.")
+
+
 def segments(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
     """Every way from a cut to the next cut or to a return. `Path` ends with a return, `Segment` before a cut. The BLs
-    in `calls` are cuts at which ways end, but at which none starts. A way that comes to an instruction in `never` is
+    in `calls` are cuts at which ways end, but at which none starts. A way that comes to an instruction in `never` or to a BRK is
     left out and goes into the list `left` with its branches."""
     found, left = [], [] if left is None else left
     for start in (c for c in cuts if c not in calls):
@@ -78,7 +87,9 @@ def segments(rows, cuts, calls=frozenset(), never=frozenset(), left=None):
             elif i in words:
                 raise SystemExit(f"ERROR: instructions {i} to {words[-1]} form a loop without a cut: add --cut {i}")
             elif rows[i].tag == "brk":
-                raise SystemExit(f"ERROR: instruction {i}: BRK #{rows[i].fields[0]} raises a breakpoint exception. There is no step")
+                if not words:
+                    raise SystemExit(f"ERROR: instruction {i}: BRK #{rows[i].fields[0]} raises a breakpoint exception. There is no step, so no way can start here")
+                left.append(((*words, i), edges))       # Left out as at a call in `never`: a proof must show that no covered run comes here.
             elif rows[i].tag == "ret":
                 found.append(Path("straight", (*words, i), edges))
             elif rows[i].flow not in ("next", "jump", "branch"):
@@ -197,7 +208,7 @@ def table(rows, ways, calls={}, signers=(), signed_self=False, outside={}, leavi
                        "No way starts behind it: the function ends with this jump. Its place stands in `jumps` of the assumption. For a function that may make system calls the step is HeapRest.tail in JointHeapTail.lean"))
             continue
         if isinstance(switches.get(i), jump_table.Jump):
-            out.append(jump_table.told(i, switches[i], pc))
+            out.append(jump_table.told(i, switches[i], pc, sorted({j for j in switches[i].lands if rows[j].tag == "brk"})))
             continue
         if rows[i].tag in ("br", "blr"):
             out.append(f"{'jump' if rows[i].tag == 'br' else 'call'} at {i}: {rows[i].tag}, to {callee}. No code is known for it, so what it does is only assumed: the statement must say it, "
@@ -232,7 +243,7 @@ def unfit_stub(file, functions, wanted):
     return ""
 
 
-def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, edges=None, library=(), outside=None, places=(), allow_never=True, described=(), exits=(), leaving=None, loose=None, again=None, stray=None, foreign=None, traps=None):
+def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, edges=None, library=(), outside=None, places=(), allow_never=True, described=(), exits=(), leaving=None, loose=None, again=None, stray=None, foreign=None, traps=None, ends=()):
     """The functions that `name` reaches, the deepest first, and its calls {number: name}, by BL or by a jump at the end. With callees every one of them
     must be named, and nothing else. Without callees every call of `name` is left out. A call of a function in `never` is left out, too. Third result: the calls left out,
     {(function, number): (name, address)}. An address without a name is given as the number that the messages print.
@@ -375,6 +386,8 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
                 continue
             if stack_guard.FAIL in names and shifted.movable(pathlib.Path(elf).read_bytes()):
                 raise SystemExit(f"ERROR: {fn}, instruction {call['index']}: a call of {stack_guard.FAIL}, which does not come back. Add --never {stack_guard.FAIL} to leave out the ways to it")
+            if call.get("unreached") and not naming.called(call, (name, *callees), book or {}):
+                continue        # Code behind a jump through a register that was not followed. Whether a way leads there isn't known here: `shifted` refuses the call and names the options.
             raw = pathlib.Path(elf).read_bytes()
             if constants.with_loader(raw) and (other := stubs.name(constants.Fixed(raw), call["address"])):
                 if library is None:
@@ -413,18 +426,32 @@ def reached(elf, name, callees, never=(), assumed=(), asked=(), *, book=None, ed
             # Check here before the image loader can report a missing RET instead.
             stops = {i: callee for (caller, i), (callee, _) in left.items()
                      if caller == fn and ((caller, i) in leaving or callee in never and (caller, i) not in outside)}
-            unseen = shifted.strays([int(r["word"], 16) for r in report["instructions"]], stops)
+            words = [int(r["word"], 16) for r in report["instructions"]]
+            registers = [i for i, word in enumerate(words) if word & 0xFFFFFC1F == 0xD61F0000]
+            lands = {s["index"]: s["lands"] for s in report.get("switches", ())}
+            unseen = shifted.strays(words, stops, lands)
+            sure = shifted.strays(words, stops)          # Without a word of the author about a table.
+            omitted = {i: callee for (caller, i), (callee, _) in left.items() if caller == fn and i not in stops and (caller, i) not in outside}
+            behind = shifted.strays(words, {**stops, **omitted}, lands) if omitted else ()
             for r in report["instructions"]:
-                if r["op"] != "brk":
+                if r["op"] != "brk" or fn == name and r["index"] in ends:       # With --trap the brk is an end of the statement, and a way may lead there.
                     continue
                 why = (f"{fn}, instruction {r['index']} ({r['word']}): BRK #{r['fields'][0]} raises a breakpoint exception. "
                        "There is no step")
-                if r["index"] not in unseen:
-                    jump = next((x["index"] for x in report["instructions"] if int(x["word"], 16) & 0xFFFFFC1F == 0xD61F0000), None) if not unseen else None
-                    raise SystemExit(f"ERROR: {why}. A way to it cannot be ruled out, counting ordinary calls as returning"
-                                     + (f". Instruction {jump} jumps through a register, and nobody here knows where to: --never does not help" if jump is not None else ""))
-                if not any(x["op"] == "ret" for x in report["instructions"]) and not any(c["tail"] for c in report["calls"]) and not any((fn, i) in leaving for i in stops):
-                    raise SystemExit(f"ERROR: {why}. No return remains for a proof after leaving out calls to {', '.join(stops.values())}")
+                met = r["index"] not in unseen
+                if met:
+                    jump = next((i for i in registers if i not in lands), None) if not unseen else None
+                    if r["index"] in behind:
+                        raise SystemExit(f"ERROR: {why}. A way to it leads through a call that was not given: {', '.join(f'{n} at instruction {i}' for i, n in sorted(omitted.items()))}. "
+                                         "Give --never with each of these functions that never comes back, and only with those")
+                    if fn != name or jump is not None:
+                        raise SystemExit(f"ERROR: {why}. A way to it cannot be ruled out, counting ordinary calls as returning"
+                                         + (f". Instruction {jump} jumps through a register, and nobody here knows where to: --never does not help. If it is the jump of a `switch`, give its whole table with --constant" if jump is not None else ""))
+                if not any(x["op"] == "ret" for x in report["instructions"]) and not any(c["tail"] for c in report["calls"]) and not any((fn, i) in leaving for i in stops) and not (fn == name and ends):
+                    raise SystemExit(f"ERROR: {why}. No return remains for a proof after leaving out " + (f"calls to {', '.join(stops.values())}" if stops else "the ways to it"))
+                if met or r["index"] not in sure:
+                    traps.append(trap_line(fn, r, () if met else sorted(lands)))
+                    continue
                 excluded = "; ".join(f"{option}: " + ", ".join(at) for option, at in (
                     ("--never", [f"{n} at {i}" for i, n in sorted(stops.items()) if (fn, i) not in leaving]),
                     ("--exit", [f"{n} at {i}" for i, n in sorted(stops.items()) if (fn, i) in leaving])) if at)
@@ -568,11 +595,11 @@ def switch(fn, i, tables):
         return str(why)
 
 
-def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}, library=(), places=(), described=(), exits=(), foreign=()):
+def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, book={}, library=(), places=(), described=(), exits=(), foreign=(), ends=()):
     outside, links, leaving, stray, taken, told_outer, numbers_outside, traps = {}, {}, {}, {}, {}, [], [], []
     if foreign and not shifted.movable(pathlib.Path(elf).read_bytes()):
         raise ValueError("--outer is only for a file that Linux may load at any address. In this program the linker has fixed the addresses")
-    order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving, stray=stray, foreign=foreign, traps=traps)
+    order, sites, gone = reached(elf, name, callees, never, asked=asked, book=book, library=library, outside=outside, places=places, described=described, exits=exits, leaving=leaving, stray=stray, foreign=foreign, traps=traps, ends=ends)
     final = {}
     for fn, i in leaving:
         final.setdefault(fn, []).append(i)
@@ -619,7 +646,10 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
     sites |= {i: gone.pop(i) for i in {*cuts, *outside, *leaving} if i in gone}   # A cut at a call, --library or --exit: the way ends there, the step is the user's.
     behind = {i: f"the function whose address is in x{fn.words[i] >> 5 & 31}" for i, row in enumerate(fn.rows) if row.tag in ("br", "blr") and shifted.through_register(fn.words[i])}
     sites |= behind
-    calls, left = frozenset(sites) | apart, []
+    # A brk given with --trap is a place where ways end and none starts, as at a call that is a cut.
+    trapped = frozenset(x["at"] for x in trap_ends.wanted(ends, name, (fn.pc, fn.words)))
+    traps += [f"THE STATEMENT CAN END AT A TRAP: instruction {i}, BRK #{fn.rows[i].fields[0]}. Name it in the header, in `exits` and in `traps`. `value` must say for exactly which calls {name} arrives there." for i in sorted(trapped)]
+    calls, left = frozenset(sites) | apart | trapped, []
     tables = [(c.name, c.at, c.raw) for c in listing.constant_ranges(data, asked, [(f, image[f].pc, len(image[f].words)) for f in (*order, name)])]
     switches = {i: switch(fn, i, tables) for i in behind if fn.rows[i].tag == "br"}
     cuts = sorted({0, *cuts, *(j for s in switches.values() if isinstance(s, jump_table.Jump) for j in s.lands)} | calls | {i + 1 for i in calls if (i in apart or fn.rows[i].tag in ("bl", "blr")) and i + 1 < len(fn.rows)})
@@ -640,6 +670,10 @@ def write(elf, name, cuts, out, loose=(), callees=(), never=(), asked=(), *, boo
                                      for i, other in sorted(gone.items()))
                          + (". If you need the call, add " + ", or ".join(ways) if ways else ""))
     gone |= mine
+    landed = {j for s in switches.values() if isinstance(s, jump_table.Jump) for j in s.lands}
+    cuts = [c for c in cuts if fn.rows[c].tag != "brk" or c in asked_cuts or c in trapped or c - 1 not in leaving and c not in landed]      # Behind an exit, and where a `switch` lands, no way starts at a BRK.
+    if any(row.tag == "brk" for row in fn.rows) and 0 not in calls and not segments(fn.rows, cuts, calls, frozenset(gone)):
+        raise SystemExit(f"ERROR: every way through {name} comes to a BRK or to a call that is left out, so no way is left for a proof")
     loose = listing.any_address(fn.rows, loose)
     # With a new SP in the state, Lean can't compare two states: "maximum recursion depth". So state each step for any earlier state.
     # A store with a negative offset: Lean's kernel compares the addresses of two memories by counting up to 2^64 minus the offset.
@@ -780,11 +814,12 @@ def out_of(rows, name, gone, left, data, addresses, never):
     out = []
     for words, edges in left:
         taken = ", ".join(f"{i} -> {j} ({rows[i].tag})" for i, j in edges if rows[i].flow == "branch") or "none"
-        out.append(f"LEFT OUT: the way {' '.join(map(str, words))} comes to the call of {gone[words[-1]]} at instruction {words[-1]}. Branches on it: {taken}")
+        end = f"the call of {gone[words[-1]]}" if words[-1] in gone else f"BRK #{rows[words[-1]].fields[0]}"
+        out.append(f"LEFT OUT: the way {' '.join(map(str, words))} comes to {end} at instruction {words[-1]}. Branches on it: {taken}")
     if out:
-        first = left[0][0][-1]
-        give = None if never else naming.hint(data, addresses[first], (name,))
-        ways = [] if gone[first] in never else ([give] if give else []) + ([f"--cut {first}"] if first else [])
+        first = next((words[-1] for words, _ in left if words[-1] in gone), None)
+        give = None if never or first is None else naming.hint(data, addresses[first], (name,))
+        ways = [] if first is None or gone[first] in never else ([give] if give else []) + ([f"--cut {first}"] if first else [])
         out.append(f"There is no theorem for a run of {name} that takes a way left out. Your statement must exclude such runs by "
                    "a condition, or your proof must show that the branch is not taken."
                    + (f" For the call at {first}, give " + " or ".join(ways) + "." if ways else ""))
@@ -862,6 +897,7 @@ def main():
                         help="only for the joint claim: a called function that your statement describes by NAME, NAME from \"SYMBOL\" or NAME at 0xADDRESS (chapter 'assumed functions'); the ways end at its call, and what it does is only assumed")
     parser.add_argument("--exit", action="append", default=[], metavar="NAME",
                         help="a function that this one jumps into or calls, and at whose first instruction the statement may end, such as abort, or 'NAME at 0xADDRESS' if the file has no name for it; only for the joint claim. Nothing is claimed about what runs there")
+    parser.add_argument("--trap", action="append", default=[], metavar="N", type=int, help="a brk of this function, by the number of the instruction, at which the statement may end (`exits` and `traps` in the header of the joint claim)")
     parser.add_argument("--outer", action="append", default=[], metavar="NAME",
                         help="a variable that the loader finds by its name, such as stderr. The code only reads it. Or a function whose address the code loads as a number. For a file that Linux may load at any address")
     parser.add_argument("--variable", action="append", default=[], metavar="NAME",
@@ -871,7 +907,7 @@ def main():
     parser.add_argument("--out", required=True, type=pathlib.Path)
     opts = parser.parse_args()
     data = opts.elf.read_bytes()
-    opts.assumed = naming.descriptions(data, opts.assumed)
+    opts.assumed = naming.descriptions(data, opts.assumed, (opts.function, *opts.callee))
     opts.exit = naming.exits(data, opts.exit)
     opts.function, opts.callee, _, book = naming.take(data, opts.function, opts.callee, described=opts.assumed)
     if stack_guard.FAIL in opts.callee:
@@ -902,7 +938,7 @@ def main():
     else:
         opts.cut, more_cuts = cut_long.ask(opts.function, words, opts.cut, opts.only_my_cuts)
     try:
-        lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee, opts.never, opts.constant, book=book, library=opts.library, places=opts.variable, described=opts.assumed, exits=opts.exit, foreign=opts.outer)
+        lines, target = write(opts.elf, opts.function, opts.cut, opts.out, opts.any_address, opts.callee, opts.never, opts.constant, book=book, library=opts.library, places=opts.variable, described=opts.assumed, exits=opts.exit, foreign=opts.outer, ends=opts.trap)
     except Gap as gap:
         raise SystemExit(f"ERROR: refused: {gap}") from None
     except ValueError as exc:

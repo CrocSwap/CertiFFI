@@ -151,11 +151,12 @@ def read(rows, pc, i, tables, writes):
                  (f"{' and '.join(j.table for j in fits)} fit: give --cut at the places by hand" if fits else "; ".join(why) or "Name it with --constant NAME=ADDRESS:BYTES, and its landings are computed here"))
 
 
-def told(i, jump, pc):
-    """The line of `paths` on this jump."""
+def told(i, jump, pc, traps=()):
+    """The line of `paths` on this jump. `traps`: the landings that are a BRK, where no way starts."""
     n, places = len(jump.lands), dict.fromkeys(jump.lands)
+    start = f"A way starts at each of these places, but not at {' and '.join(map(str, traps))}, which {'is a BRK' if len(traps) == 1 else 'are BRKs'}. Your proof must show that the jump doesn't go there" if traps else "A way starts at each of them"
     return (f"jump at {i}: br, through the table {jump.table} at {jump.at:#x}, {n} entr{'y' if n == 1 else 'ies'} of {jump.size} byte{'s' * (jump.size > 1)}. "
-            f"From the file, entry -> instruction: {', '.join(f'{k} -> {j}' for k, j in enumerate(jump.lands))}. A way starts at each of them. "
+            f"From the file, entry -> instruction: {', '.join(f'{k} -> {j}' for k, j in enumerate(jump.lands))}. {start}. "
             f"{'' if jump.seen else 'THE CODE NEAR THE JUMP DOES NOT SAY WHICH TABLE IT READS; this is the only constant you named that fits. '}"
             f"Give the joint claim these places: lands := [{', '.join(f'{pc + 4 * j:#x}' for j in places)}]. "
             "The step of the jump is yours: the rules are in JointClaimLand.lean. Your proof must show that the index is smaller than the number of entries")

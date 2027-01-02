@@ -355,11 +355,11 @@ def NodesHold (V : Bytes) (D : ShapeDesc) (c : ShapeContents D) (addrs : AddrTab
   KindNodesHold D.kinds V addrs D.kinds addrs c.nodes
 
 /-- Evaluate a `Place` against a register snapshot `g`, stack pointer `sp`, and byte map `V`.
-Equals `Place.address s` when `g = s.regs.gpr`, `sp = s.regs.SP_EL0`, and `V = Claim.memory s`, for a place without `.start`: that one is counted
-from the first instruction, which none of the three knows. Its root `.file` is refused (`Root.validReg`), and so is a block with it
-(`Works.headerSound`), so nothing rests on the 0 here. -/
+Equals `Place.address s` when `g = s.regs.gpr`, `sp = s.regs.SP_EL0`, and `V = Claim.memory s`, for a place without `.start` and
+`.thread`: these are counted from the first instruction and from the thread register, which none of the three knows. Their roots `.file` and `.thread` are refused
+(`Root.validReg`), and so is a block with them (`Works.headerSound`), so nothing rests on the 0 here. -/
 def Place.eval (g : Vector (BitVec 64) 31) (sp : BitVec 64) (V : Bytes) : Place → BitVec 64
-  | .start _ => 0
+  | .start _ | .thread _ => 0
   | .reg r => Claim.reg 64 g r
   | .belowSP n => sp - BitVec.ofNat 64 n
   | .stored p o =>
@@ -377,11 +377,11 @@ def Place.eval (g : Vector (BitVec 64) 31) (sp : BitVec 64) (V : Bytes) : Place 
       if a = 0 then 0 else Place.moved a (if b = 0 then 0 else (number V (b + BitVec.ofNat 64 o) z).toNat)
 
 /-- Evaluate a `Root` against `(g, sp, V)`. As in `Place.address`, what is counted from a pointer that is 0 is 0, and so is a number read behind such a
-pointer. No accepted first pointer has a root `.moved` or `.file` (`noPlus`, `Root.validReg`), so nothing here rests on those cases. -/
+pointer. No accepted first pointer has a root `.moved`, `.file` or `.thread` (`noPlus`, `Root.validReg`), so nothing here rests on those cases. -/
 def Root.eval (g : Vector (BitVec 64) 31) (sp : BitVec 64) (V : Bytes) : Root → BitVec 64
   | .reg r => Claim.reg 64 g r
   | .sp => sp
-  | .file => 0
+  | .file | .thread => 0
   | .stored r o =>
       let a := Root.eval g sp V r
       if a = 0 then 0 else number V (a + BitVec.ofInt 64 o) 8
@@ -586,7 +586,7 @@ def Root.validReg : Root → Bool
   | .reg r => decide (r < 8)
   | .sp => true
   | .stored q _ => q.validReg
-  | .moved .. | .file => false
+  | .moved .. | .file | .thread => false
 
 /-- What the comment above says of a first pointer: a place whose root is accepted has no `plus` in it, at any depth. For a block
 `Block.sound` asks for this itself. -/
@@ -594,19 +594,19 @@ theorem noPlus (p : Place) (h : p.split.1.validReg = true) : p.single = true := 
   induction p with
   | reg | belowSP => rfl
   | stored p o ih | before p n ih | after p n ih => exact ih h
-  | plus | start => exact absurd h Bool.false_ne_true
+  | plus | start | thread => exact absurd h Bool.false_ne_true
 
 /-- Sum of `.before`/`.after`/`.belowSP` shift magnitudes back to the nearest root. -/
 def Place.localShift : Place → Nat
   | .reg _ | .stored _ _ | .plus .. => 0
-  | .belowSP n | .start n => n
+  | .belowSP n | .start n | .thread n => n
   | .before p n | .after p n => n + p.localShift
 
 /-- Maximum shift magnitude at any level of `p` (bounds `|p.split.2|`, every load offset in
 `p.loads`, and every intermediate `.before`/`.after`/`.belowSP` step of `Place.eval`). -/
 def Place.maxShift : Place → Nat
   | .reg _ => 0
-  | .belowSP n | .start n => n
+  | .belowSP n | .start n | .thread n => n
   | .stored p o => max (p.localShift + o) p.maxShift
   | .before p n | .after p n => max (n + p.localShift) p.maxShift
   | .plus p q o _ => max (max p.maxShift q.maxShift) (q.localShift + o)
@@ -1442,7 +1442,7 @@ namespace Linear
 variable {bs : List Block} {b : Block} {p : Place} {o : Nat}
 
 def depth : Place → Nat
-  | .reg _ | .belowSP _ | .start _ => 0
+  | .reg _ | .belowSP _ | .start _ | .thread _ => 0
   | .stored p _ | .before p _ | .after p _ => depth p + 1
   | .plus p q _ _ => max (depth p) (depth q) + 1
 
@@ -1450,7 +1450,7 @@ theorem dropBlock (h : p.sound (b::bs) false = true) (le : depth p ≤ depth b.p
     p.sound bs false = true := by
   induction p with
   | reg | belowSP => rfl
-  | start => exact h
+  | start | thread => exact h
   | before p n ih | after p n ih =>
     simp only [Place.sound,Bool.and_eq_true] at h ⊢
     exact ⟨h.1,ih h.2 (by simp only [depth] at le; omega)⟩
@@ -1490,7 +1490,7 @@ theorem readable (h : pointerIn bs false p o = true) :
   obtain ⟨c,m,a,_⟩ := h.1
   exact ⟨c,m,a.1⟩
 
-theorem rootGood (ok : bs.all (Block.sound bs) = true) (here : bs.all (fun b => !b.place.hasStart) = true)
+theorem rootGood (ok : bs.all (Block.sound bs) = true) (here : bs.all (fun b => !b.place.hasStart) = true) (still : bs.all (fun b => !b.place.hasThread) = true)
     (snd : (p.stored o).sound bs false = true) :
     p.notBelow = true ∧ p.split.1.validReg = true := by
   simp only [Place.sound,Bool.and_eq_true] at snd
@@ -1511,28 +1511,33 @@ theorem rootGood (ok : bs.all (Block.sound bs) = true) (here : bs.all (fun b => 
   have no : p.hasStart = false := by
     obtain ⟨b,m,e,_⟩ := readable snd.2
     simpa [e] using List.all_eq_true.mp here b m
+  have quiet : p.hasThread = false := by
+    obtain ⟨b,m,e,_⟩ := readable snd.2
+    simpa [e] using List.all_eq_true.mp still b m
   clear snd
   induction p with
   | reg r => simpa [Place.split,Root.validReg] using rg r rfl
   | belowSP => rfl
   | before p n ih | after p n ih =>
     simp only [Place.sound,Bool.and_eq_true] at hs
-    exact ih hs.2 one rg no
+    exact ih hs.2 one rg no quiet
   | stored p n ih =>
     simp only [Place.sound,Bool.and_eq_true] at hs
-    exact ih hs.1.2 one (fromBlock _ _ hs.2).2 no
+    exact ih hs.1.2 one (fromBlock _ _ hs.2).2 no quiet
   | plus => exact absurd one Bool.false_ne_true
   | start => exact absurd no.symm Bool.false_ne_true
+  | thread => exact absurd quiet.symm Bool.false_ne_true
 end Linear
 
 /-- Header-check compatibility: a read-only `ListArg` accepted by `ListArg.fine` (beside a
-sound `blocks` list of length `≤ 8`, no place of them counted from the first instruction) whose non-link `parts` do not overlap the `next` link
+sound `blocks` list of length `≤ 8`, no place of them counted from the first instruction or from the thread register) whose non-link `parts` do not overlap the `next` link
 bytes, whose start has bounded shifts and
 does not collide with `blocks` passes `shapeSound`. -/
 theorem ofListArg_sound (blocks : List Block) (l : ListArg)
     (hblen : blocks.length ≤ 8)
     (hblocks : blocks.all (Block.sound blocks) = true)
     (hhere : (!l.chain.start.hasStart && blocks.all fun b => !b.place.hasStart) = true)
+    (hstill : (!l.chain.start.hasThread && blocks.all fun b => !b.place.hasThread) = true)
     (hfine : ListArg.fine blocks l = true)
     (hpart : listPartsOK l = true)
     (hblk : blocks.all (fun b =>
@@ -1545,8 +1550,9 @@ theorem ofListArg_sound (blocks : List Block) (l : ListArg)
       | _ => true) = true) :
     shapeSound blocks (ofListArg l) = true := by
   simp only [ListArg.fine,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq,Bool.not_eq_true'] at hfine
-  rw [Bool.and_eq_true] at hhere
+  rw [Bool.and_eq_true] at hhere hstill
   have first := hhere.1
+  have quiet := hstill.1
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨ep,snd⟩,_⟩,null⟩,_⟩,_⟩,off⟩,al⟩,fit⟩,_⟩,start⟩ := hfine
   simp only [Block.sound,Bool.and_eq_true] at snd
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_,pos⟩,small⟩,align⟩,dvd⟩,parts⟩,ps⟩,_⟩,_⟩,_⟩,_⟩,_⟩ := snd
@@ -1567,14 +1573,15 @@ theorem ofListArg_sound (blocks : List Block) (l : ListArg)
     refine ⟨⟨⟨target,?_⟩,?_⟩,hblk⟩
     all_goals
       have sd := Linear.startSound ep ps null
-      cases e : l.chain.start <;> simp only [e,Bool.false_eq_true] at start sd hbound first ⊢
+      cases e : l.chain.start <;> simp only [e,Bool.false_eq_true] at start sd hbound first quiet ⊢
       all_goals try contradiction
       all_goals try exact absurd first Bool.false_ne_true
+      all_goals try exact absurd quiet Bool.false_ne_true
       all_goals try exact start
-      all_goals try exact (Linear.rootGood hblocks hhere.2 sd).2
+      all_goals try exact (Linear.rootGood hblocks hhere.2 hstill.2 sd).2
       all_goals
         simp only [Bool.and_eq_true] at hbound ⊢
-        exact ⟨⟨⟨sd,(Linear.rootGood hblocks hhere.2 sd).1⟩,hbound.1⟩,hbound.2⟩
+        exact ⟨⟨⟨sd,(Linear.rootGood hblocks hhere.2 hstill.2 sd).1⟩,hbound.1⟩,hbound.2⟩
   have reach : kindsOK (ofListArg l) = true := by rfl
   rw [shapeSound,reach,Bool.and_true]
   simp only [ofListArg,List.all_cons,List.all_nil,pairwise,kind,fp,
@@ -1634,7 +1641,7 @@ structure ValidAddrs (D : ShapeDesc) (c : ShapeContents D) (addrs : AddrTable D.
 /-- All 8-byte memory spans dereferenced while evaluating `p` in `(g, sp, V)`. -/
 def Place.loadSpans (g : Vector (BitVec 64) 31) (sp : BitVec 64) (V : Bytes) :
     Place → List (BitVec 64 × Nat)
-  | .reg _ | .belowSP _ | .start _ => []
+  | .reg _ | .belowSP _ | .start _ | .thread _ => []
   | .before p _ | .after p _ => Place.loadSpans g sp V p
   | .stored p o =>
       let a := Place.eval g sp V p
@@ -2128,7 +2135,7 @@ theorem evalSame (p : Place) {u : Regs} {U : Bytes}
     Place.eval u sp U p = Place.eval g sp V p := by
   induction p with
   | reg r => exact rg r (by simp [Place.split,Root.occursIn])
-  | belowSP | start => rfl
+  | belowSP | start | thread => rfl
   | before p n ih | after p n ih => simp only [Place.eval,ih rg ld]
   | stored p o ih =>
     rw [Place.loadSpans] at ld
@@ -2348,7 +2355,7 @@ theorem rootMem {p : Place} {o : Nat} (h : pointerIn blocks false p o = true) :
 theorem loadLegal (p : Place) (s : p.sound blocks false = true) (b : p.maxShift ≤ 65536) :
     ∀ l ∈ p.loads, legal blocks l := by
   induction p <;> simp only [Place.loads,Place.sound,Place.maxShift,Bool.and_eq_true] at *
-  case reg | belowSP | start => simp
+  case reg | belowSP | start | thread => simp
   case before ih | after ih => exact ih s.2 (by omega)
   case stored p o ih =>
     intro l m
@@ -2418,7 +2425,7 @@ def depth : Root → Nat
 
 theorem shallower (p : Place) : ∀ l ∈ p.loads, depth l.1 < depth p.split.1 := by
   induction p <;> simp only [Place.loads,Place.split,depth,List.forall_mem_cons]
-  case reg | belowSP | start => simp
+  case reg | belowSP | start | thread => simp
   case before ih | after ih => exact ih
   case stored ih => exact ⟨Nat.lt_succ_self _,fun l m => Nat.lt_succ_of_lt (ih l m)⟩
   case plus hp hq =>
@@ -2430,7 +2437,7 @@ theorem shallower (p : Place) : ∀ l ∈ p.loads, depth l.1 < depth p.split.1 :
 theorem onePlace (p : Place) (v : p.split.1.validReg = true) {x y : Key} (m : x ∈ p.loads) (n : y ∈ p.loads)
     (eq : x.1 = y.1) : x = y := by
   induction p <;> simp only [Place.loads,List.mem_cons] at m n
-  case reg | belowSP | start => simp at m
+  case reg | belowSP | start | thread => simp at m
   case before ih | after ih => exact ih v m n
   case plus => exact absurd v Bool.false_ne_true
   case stored p o ih =>
@@ -2530,7 +2537,7 @@ theorem evalHigh (len : blocks.length ≤ 8) (pt : points blocks fs V) (p : Plac
     simp at high
     have nz : addr blocks (.reg r) ≠ 0#64 := by intro e; rw [e] at high; simp at high; omega
     simp [evalAt,loadsAt,Place.eval,Place.split,Place.loadSpans,regGet (show r < 31 by omega),regsFor,nz]
-  | start => exact absurd reg Bool.false_ne_true
+  | start | thread => exact absurd reg Bool.false_ne_true
   | belowSP n =>
     have eq : evalAt blocks V (.belowSP n) = addr blocks .sp + BitVec.ofInt 64 (-(n:Int)) := by
       simp [evalAt,Place.eval,BitVec.sub_eq_add_neg,BitVec.ofInt_neg]

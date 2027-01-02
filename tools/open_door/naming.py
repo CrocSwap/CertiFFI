@@ -190,8 +190,26 @@ def exits(data, texts):
     return out
 
 
-def descriptions(data, texts):
-    """Read the joint claim's --assumed options. Preserve ordinary names, including names of stubs."""
+def goes_to(data, code):
+    """The addresses that the functions `code` call, or to which they jump, directly. Only for a message: what can't be read is left out."""
+    from . import constants
+    found = set()
+    for name in code:
+        try:
+            given = parse(name, "--function") if type(name) is str and SPELLED.fullmatch(name) else name
+            at = getattr(given, "target", None) or getattr(given, "at", None)
+            one, = [f for f in table(data)[0].get(getattr(given, "symbol", given), ()) if at in (None, f.address)]
+            words = struct.unpack(f"<{one.size // 4}I", constants.opened(data).bytes(one.address, one.size // 4 * 4))
+        except (AttributeError, IndexError, TypeError, ValueError, struct.error, SystemExit):
+            continue
+        for i, word in enumerate(words):
+            if word >> 26 in (0b000101, 0b100101):                      # B, BL
+                found.add(one.address + 4 * (i + ((word & 0x3FFFFFF ^ 1 << 25) - (1 << 25))))
+    return found
+
+
+def descriptions(data, texts, code=()):
+    """Read the joint claim's --assumed options. Preserve ordinary names, including names of stubs. `code`: the functions whose calls are meant, for the message on a name that stands twice."""
     from . import constants
     names, addresses, file = [], {}, None
     for text in texts:
@@ -206,8 +224,12 @@ def descriptions(data, texts):
                     raise SystemExit(NOT_ELF) from None
                 if len(matches) > 1:
                     where = ", ".join(f"{f.address:#x}" for f in matches[:SHOWN])
-                    raise SystemExit(f'ERROR: The program has {len(matches)} functions "{selected.symbol}" at {where}. '
-                                     f'Choose one by address, for example {option("--assumed", Named(str(selected), selected.symbol, at=matches[0].address))}')
+                    meant = [f for f in matches if f.address in goes_to(data, code)]
+                    give = [option("--assumed", Named(str(selected), selected.symbol, at=f.address)) for f in (meant or matches)[:SHOWN]]
+                    raise SystemExit(f'ERROR: The program has {len(matches)} functions "{selected.symbol}" at {where}. ' + (
+                        f"Your code calls the one at {meant[0].address:#x}: give {give[0]}" if len(meant) == 1 else
+                        f"Your code calls {len(meant)} of them. Give each a name of its own and its address, for example {give[0]}" if meant else
+                        f"Choose one by address, for example {give[0]}"))
             found = choose(data, selected, "--assumed")
             extent(table(data)[0], found.address)
             name = Alias(selected, found)

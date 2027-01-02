@@ -12,7 +12,7 @@ import pathlib
 import re
 import sys
 
-from tools.open_door import check, joint
+from tools.open_door import check, joint, trap_ends
 
 FIELDS = re.compile(r"(?:^|; )(entry|room|calls|jumps|inner|keeps|outside|the places in `\.dealing`) ")
 SAME = ("room", "keeps", "outside", "the places in `.dealing`")          # The others say where the calls stand: they differ in each program.
@@ -41,6 +41,12 @@ def used(folder):
     return out
 
 
+def accepted():
+    """The last lines of `check` for a proof that Lean accepts: of codes 0, 4, 6 and 7, taken from where they are made."""
+    return {"VERDICT: checked", "VERDICT: conditional", *(check.Own(c).lines()[-1] for c in (False, True)),
+            *(f"VERDICT: {trap_ends.last_words(never, c)}" for never in (False, True) for c in (False, True))}
+
+
 def told(text):
     """What one output of `check` says: (the function, whether it was accepted, the sum of the library or None, [(described function, (names of description and model), {X: sum}, {field: text})])."""
     name = re.search(r"^THE STATEMENT, OpenDoor\.(\S+)\.result:", text, re.M)
@@ -52,7 +58,7 @@ def told(text):
         fields = {m[1]: rest[m.end():(cut[i + 1].start() if i + 1 < len(cut) else len(rest))] for i, m in enumerate(cut)}
         found.append((line[1], (line[2], line[3]), dict(re.findall(r"OpenDoor/Shared/(\w+)\.lean, sha256 ([0-9a-f]{64})", line[4])), fields))
     library = LIBRARY.search(text)
-    return name[1] if name else None, last in ("VERDICT: checked", "VERDICT: conditional"), library and library[1], found
+    return name[1] if name else None, last in accepted(), library and library[1], found
 
 
 def spell(both):

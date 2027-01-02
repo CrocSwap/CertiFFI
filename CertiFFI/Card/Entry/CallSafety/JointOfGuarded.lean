@@ -37,7 +37,8 @@ theorem guarded_split (base guard v : BitVec 64) : constantAreas 0 (guardedData 
 
 theorem ofGuarded {base : BitVec 64} {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat} {steps : Option (Args → Ins blocks → Rows arrays → Nat)}
     {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays}
-    (works : WorksGuarded signs slot base data (code base) (reaches base) blocks arrays inputs meet free18 kept answer results allowed stack steps value) :
+    (works : WorksGuarded signs slot base data (code base) (reaches base) blocks arrays inputs meet free18 kept answer results allowed stack steps value)
+    (still : (blocks.any fun b => b.place.hasThread) = false := by rfl) :
     WorksJoint (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results) () base (fun x m => allowed x.x m.blocks m.arrays)
       (fun x m => stack x.x m.blocks m.arrays) (steps.map fun k x m => k x.x m.blocks m.arrays) (exactly (guardEnd value)) := by
   refine ⟨nofun, ?_⟩
@@ -60,6 +61,7 @@ theorem ofGuarded {base : BitVec 64} {allowed : Args → Ins blocks → Rows arr
           (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).Holds base s own m (stack (argsOf s) m.blocks m.arrays)
             ((guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).allAreas base s hid (stack (argsOf s) m.blocks m.arrays) m ++ []) [] [] t e :=
     fun t ⟨g, V, at_, keeps, result, bits, others, b, a⟩ => ⟨nofun, _, rfl, nofun, g, V, rfl, at_, keeps, rfl, result, bits, trivial, trivial, others, b, a, trivial, trivial, trivial, trivial⟩
+  rw [show (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).inPieces = false from still]
   cases steps with
   | none => exact ended_mono (steps := none) ran close
   | some k => exact ended_mono (steps := some _) ran close
@@ -122,6 +124,14 @@ def SatisfiableSmall (signs : Bool) (slot : Nat) (data : List Constant) (code : 
 /-- There is no assumption: said by the empty list itself, as in JointOfVars.lean. `nofun` is right too, and a thousand times slower. -/
 local macro "nobody_" : term => `(by first | exact fun _ m => absurd m List.not_mem_nil | exact fun _ _ m => absurd m (by simp) | exact fun _ _ _ m => absurd m (by simp) | nofun)
 
+/-- A header that the old claims accept has no variable of the thread, so the premise about the thread register is not there. -/
+theorem guardReadable {maxStack : Nat} {s : State} (sound : Works.headerSound blocks arrays inputs meet kept answer results maxStack = true) :
+    (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).threadReadable s True := by
+  have still : (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).threads = false := noThread_of_sound sound
+  unfold Header.threadReadable
+  rw [still]
+  trivial
+
 /-- The whole certificate, for a program that is loaded at any address. `one`: the example call. `sound`: the header check of the joint claim, by `decide`. -/
 theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Root × Nat × Nat)} {maxStack : Nat} {allowed : Args → Ins blocks → Rows arrays → Prop} {stack : Args → Ins blocks → Rows arrays → Nat}
     {steps : Option (Args → Ins blocks → Rows arrays → Nat)} {value : Args → Ins blocks → Rows arrays → answer.Value × Outs blocks × Results arrays}
@@ -159,7 +169,7 @@ theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Roo
       exact mem.elim .inl fun h => .inr (.inl h))
     have tables : FileData s base data := fileData_placed.mp fun t mem => file t (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ mem))
     refine ⟨(), base, plan, E, s, Own.none, (guard, v), ⟨xs, ys, (), (), (), (), ()⟩, placed, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nobody_, nobody_, trivial, nobody_, nobody_,
-      ⟨by simpa [Header.tables] using tables, nobody_, ⟨eight, two⟩, trivial, ranges, all, supply, trivial, trivial, trivial, trivial, trivial⟩, may, sp, lent, most, ?_, fun _ => small, ?_, ?_, nobody_, nobody_, nobody_, fun _ => ⟨?_, ordinary, trivial, trivial, nobody_⟩, nobody_, .nil⟩
+      ⟨by simpa [Header.tables] using tables, nobody_, ⟨eight, two⟩, trivial, ranges, all, supply, trivial, trivial, trivial, trivial, guardReadable c.sound⟩, may, sp, lent, most, ?_, fun _ => small, ?_, ?_, nobody_, nobody_, nobody_, fun _ => ⟨?_, ordinary, trivial, trivial, nobody_⟩, nobody_, .nil⟩
     · rw [guarded_split] at apart
       simpa [Header.seen, Joint.seen, Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, variableAreas] using apart
     · exact fun t mem f known => clearCode t (by
@@ -199,5 +209,6 @@ theorem certified_ofGuarded {anyOf : List (Slice × Ranges)} {shifts : List (Roo
     · simpa [Header.argumentAreas, codedAreas] using full
   leaves := nobody_
   pointers := nobody_
-  works := fun _ base page low => ofGuarded (c.works base page low)
+  uncounted := by rw [show (guardHeader signs slot data code reaches blocks arrays inputs meet free18 kept answer results).inPieces = false from noThread_of_sound c.sound]; rfl
+  works := fun _ base page low => ofGuarded (c.works base page low) (noThread_of_sound c.sound)
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint

@@ -72,7 +72,7 @@ theorem never_contradicts_record (H : Header) (a : Assumption) (value : a.says.M
     have e := r.v0
     simpa [lane] using e
   exact ⟨t, recd, empty, fits t r.regs low r.mem, r.returned, .of_quiet a.outside r.returned r.kernel
-    (view.kept r.returned r.atHome r.walk r.regs low r.fpcr r.enabled r.float (fun _ _ => r.key) r.mem)⟩
+    (view.kept r.returned r.atHome r.walk r.regs low r.fpcr r.enabled r.thread r.float (fun _ _ => r.key) r.mem)⟩
 
 /-- A state that keeps the description, including the case with system calls. -/
 theorem never_contradicts (H : Header) (a : Assumption) (value : a.says.Model) (base : BitVec 64) (own : Own) (E : Env) (s v : State) (how : How) (h : History)

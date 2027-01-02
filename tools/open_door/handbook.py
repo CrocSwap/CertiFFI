@@ -66,17 +66,19 @@ BUILDS = {
     "read_code.elf": "gcc -O2 -fno-stack-protector -static -no-pie -D_FORTIFY_SOURCE=2 -Wl,--build-id=none -Wl,-Ttext-segment=0x10000000 read_code.c -o read_code.elf",
     "pick_next.so": "gcc -O2 -mgeneral-regs-only -mbranch-protection=standard -fPIC -shared -Wl,-z,now pick_next.c -o pick_next.so",
     "steps.elf": "gcc -O2 -static -no-pie -mbranch-protection=none steps.c -o steps.elf"}
+# How check ends: (exit code, verdict). "own": the statement is the author's, not one of the library's claims.
+ENDS = {"checked": (0, "checked"), "conditional": (4, "conditional"), "own": (6, "statement by the user, checked"), "own, conditional": (6, "statement by the user, conditional")}
 # folder below examples/, the function is its last part: (program, options for listing, paths and memory, options for check, called functions with files of their own, each with its options for paths, how check ends; None: the page has no check)
 RUNS = {
-    **{n: ("examples.elf", "", "", (), "checked") for n in ("total", "sum_ab", "set_b", "draw")}, **{n: ("hand.elf", "", "", (), "checked") for n in ("ahead", "touch")},
-    "mark": ("memory.elf", "", "", (), "checked"), "read32": ("memory.elf", "--any-address 0", "--any-address 0", (), "checked"), "sum": ("array.elf", "", "", (), "checked"),
+    **{n: ("examples.elf", "", "", (), "checked") for n in ("total", "sum_ab", "draw")}, "set_b": ("examples.elf", "", "", (), "own"), **{n: ("hand.elf", "", "", (), "checked") for n in ("ahead", "touch")},
+    "mark": ("memory.elf", "", "", (), "own"), "read32": ("memory.elf", "--any-address 0", "--any-address 0", (), "own"), "sum": ("array.elf", "", "", (), "checked"),
     "log_add": ("log.elf", "", "", (), "checked"), "one": ("one.elf", "", "", (), "checked"), "pick": ("nums.elf", "--constant tab", "--constant tab", (), "checked"),
-    "bytesum": ("guard.elf", "--never __stack_chk_fail --cut 10 --cut 18", "--never __stack_chk_fail", (), "checked"), "room": ("signed.elf", "", "", (), "checked"),
+    "bytesum": ("guard.elf", "--never __stack_chk_fail --cut 10 --cut 18", "--never __stack_chk_fail", (), "checked"), "room": ("signed.elf", "", "", (), "own"),
     "unset": ("unset.elf", "", "", (), "checked"), "hexdigit": ("hexdigit.so", "--constant hextab", "--constant hextab", (), "checked"),
     "copy4": ("wide.elf", "", "--result none", (), "checked"), "copy4_ok": ("wide.elf", "--callee copy4", "--callee copy4 --result integer", ("copy4",), "checked"),
     "clear8": ("clear.elf", "", "--result none", (), "checked"), "next4": ("next4.elf", "", "--result none", (), "checked"), "bigger": ("bigger.elf", "", "--result integer", (), "checked"),
     "zero_count": ("count.elf", "", "", (), "checked"), "reset_count": ("count.elf", "--callee zero_count", "--callee zero_count", ("zero_count",), "checked"),
-    "put": ("put.elf", "--cut 4", "--library memcpy", (), "conditional"), "fill": ("fill.elf", "--cut 4", "--library memset", (), "conditional"),
+    "put": ("put.elf", "--cut 4", "--library memcpy", (), "own, conditional"), "fill": ("fill.elf", "--cut 4", "--library memset", (), "own, conditional"),
     "text_size": ("text_size.elf", "--cut 3", "--joint --library strlen", (), "conditional"), "priced": ("priced.elf", "--assumed rate", "--joint --assumed rate", (), "conditional"),
     "copy_text": ("heap.elf", "--cut 5 --cut 8 --cut 13", "--joint --library strlen --library malloc --library memcpy", (), "conditional"),
     "more": ("more.elf", "--cut 3 --cut 4", "--joint --library realloc", (), "conditional"),
@@ -95,7 +97,7 @@ RUNS = {
     "node_new": ("node_new.elf", "--cut 5", "--joint --callee fresh --library malloc --result pointer", ("fresh --cut 2",), "conditional"),
     "combine": ("libswitch.so", "--constant tab=0x56c:6", "--joint --constant tab=0x56c:6", (), "checked"), "keep": ("keep.so", "", "--joint", (), "conditional"),
     "ask": ("keep.so", "", "--joint", (), "conditional"), "swap_at": ("swap_at.so", "", "--joint", (), "checked"), "resize": ("resize.elf", "--cut 10 --cut 15 --cut 25", "--joint", (), "conditional"),
-    "read6": ("read6.so", "--any-address 0 --any-address 1", "--joint --any-address 0 --any-address 1", (), "checked"), "clear2": ("clear2.so", "--any-address 0", "--joint --any-address 0", (), "checked"), "view_at": ("view_at.so", "", "--joint", (), "checked"), "take4": ("take4.so", "--any-address 0 --any-address 1 --any-address 2", "--joint --any-address 0 --any-address 1 --any-address 2", (), "checked"), "cell": ("cell.so", "--variable do_malloc", "--joint --variable do_malloc", (), "conditional"), "fill4": ("fill4.elf", "", "--result none", (), "checked"), "publish": ("publish.elf", "", "", (), "checked"),
+    "read6": ("read6.so", "--any-address 0 --any-address 1", "--joint --any-address 0 --any-address 1", (), "checked"), "clear2": ("clear2.so", "--any-address 0", "--joint --any-address 0", (), "checked"), "view_at": ("view_at.so", "", "--joint", (), "checked"), "take4": ("take4.so", "--any-address 0 --any-address 1 --any-address 2", "--joint --any-address 0 --any-address 1 --any-address 2", (), "checked"), "cell": ("cell.so", "--variable do_malloc", "--joint --variable do_malloc", (), "conditional"), "fill4": ("fill4.elf", "", "--result none", (), "checked"), "publish": ("publish.elf", "", "", (), "own"),
     "pick_next": ("pick_next.so", "--callee twice --constant table --variable last", "--joint --callee twice --constant table --variable last", ("twice",), "checked"),
     "short/touch": ("hand.elf", "", "", (), "checked"), "short/sum": ("array.elf", "--cut 6", "", (), "checked"),
     "short/pick": ("nums.elf", "--constant tab", "--constant tab", (), "checked"), "short/hexdigit": ("hexdigit.so", "--constant hextab", "--constant hextab", (), "checked"),
@@ -324,7 +326,7 @@ class Run:
             left, bad = set(), None
             if name in RUNS and self.whole and end:
                 status, said = self.tool(log, "check", "--elf", self.program(elf), "--function", function, "--dir", work, *shlex.split(options), wrap=wrap)
-                how, good = f"check {options}: exit {status}", status == {"checked": 0, "conditional": 4}[end] and f"VERDICT: {end}" in said
+                how, good = f"check {options}: exit {status}", status == ENDS[end][0] and f"VERDICT: {ENDS[end][1]}" in said.splitlines()
                 # `check` reads only what Proof and Example import. It names the other files, and they are compiled here.
                 left = set(re.findall(r"^NOT CHECKED, because neither Proof nor Example of \S+ imports it: (.+)$", said, re.MULTILINE))
                 bad = self.compile(work, log, wrap) if good and left else None

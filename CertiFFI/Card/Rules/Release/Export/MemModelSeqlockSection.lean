@@ -44,7 +44,13 @@ their two `DMB LD` cycles and the accepted counter write `ws`. Then EVERY data r
 of the reader's thread whose cycle lies strictly between the barrier cycles returns the latest
 kernel data write before `ws`. That includes several reads of one `LDP` cycle and reads in
 different data cycles. The per-read hypotheses are the explicit read, its returning value,
-`ExtToWrites` and the kernel writer protocol. -/
+`ExtToWrites` and the kernel writer protocol.
+
+Known defect: the premise `hba` orders every step of the kernel with the steps of all threads, also for memory
+that the kernel doesn't touch. As we read its manual, Arm doesn't promise that. Besides, in our model each
+piece of a store is written exactly once; Arm allows a store made of several pieces to run again. On a real
+chip a premise of this theorem can therefore be false, and then this theorem says nothing. See "Known defect"
+in the newest `docs/TRUST-BASE.md` of IsaWitness. -/
 theorem vdso_seqlock_snapshot_section {v : Variant} (R : RunTrace) {thr : Nat → Nat}
     {ex : CandidateExec (RunEvB R.toIface (runBars R))}
     (hr : RealizesRunMTBar v R.toIface thr (runBars R) ex)

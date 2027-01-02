@@ -33,7 +33,26 @@ set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
 theorem accepted : good.sound 0 = true := by decide
 theorem control : assume (call (.at_ 16) []) = true := by decide
-theorem behind : assume (call (.behind ptr) []) = false := by decide
+-- A called function whose address stands in the loader's table, or in a struct to which a pointer in the file leads, or one struct further.
+def deep1 : Block := { slot with place := .stored ptr 0 }
+def assumeIn (bs : List Block) (as_ : List Assumption) : Bool := ({ good with blocks := bs, assumed := as_ } : Header).sound 0
+theorem table : assumeIn [slot] [call (.behind ptr) []] = true := by decide
+theorem struct : assumeIn [slot, target] [call (.behind (.stored ptr 0)) []] = true := by decide
+theorem deepBlock : assumeIn [slot, target, deep1] [] = true := by decide
+theorem deepEntry : assumeIn [slot, target, deep1] [call (.behind (.stored (.stored ptr 0) 0)) []] = true := by decide
+-- Wrong: the struct, or the 8 bytes in the file, are not in the header; a step is left out; no pointer stands there; the place in the file itself as code; one place twice.
+theorem noStruct : assumeIn [slot] [call (.behind (.stored ptr 0)) []] = false := by decide
+theorem noTable : assumeIn [] [call (.behind ptr) []] = false := by decide
+theorem stepLeftOut : assumeIn [slot, deep1] [] = false := by decide
+theorem tableOffset : assumeIn [slot] [call (.behind (.stored (.start 8) 8)) []] = false := by decide
+theorem structOffset : assumeIn [slot, target] [call (.behind (.stored ptr 8)) []] = false := by decide
+theorem placeItself : assumeIn [slot] [call (.behind (.start 8)) []] = false := by decide
+theorem samePlaceTwice : assumeIn [slot] [call (.behind ptr) [], { call (.behind ptr) [] with calls := [4] }] = false := by decide
+-- Wrong: the struct further on is written, or may be NULL; an array where the 8 bytes stand; a description that itself counts from the first instruction.
+theorem deepWritten : assumeIn [slot, target, { deep1 with use := .update }] [] = false := by decide
+theorem deepNull : assumeIn [slot, target, { deep1 with null := true }] [] = false := by decide
+theorem deepArrayInTable : ({ good with blocks := [slot, target], arrays := [⟨1, .stored (.start 8) 8, .fixed 8, .read⟩] } : Header).sound 0 = false := by decide
+theorem describedStill : assumeIn [slot] [call (.behind ptr) [slot]] = false := by decide
 theorem handed : handedSound [slot] [(.stored (.start 8) 0, 8)] = false := by decide
 theorem described : assume (call (.at_ 16) [slot]) = false := by decide
 theorem update : test {slot with use := .update} = false := by decide
@@ -65,7 +84,21 @@ theorem computedField : handedFromSound good [.computed { pointer := .reg 0, siz
 #print axioms CertiFFI.Card.Entry.CallSafety.Claim.Joint.start_kept
 #print axioms accepted
 #print axioms control
-#print axioms behind
+#print axioms table
+#print axioms struct
+#print axioms deepBlock
+#print axioms deepEntry
+#print axioms noStruct
+#print axioms noTable
+#print axioms stepLeftOut
+#print axioms tableOffset
+#print axioms structOffset
+#print axioms placeItself
+#print axioms samePlaceTwice
+#print axioms deepWritten
+#print axioms deepNull
+#print axioms deepArrayInTable
+#print axioms describedStill
 #print axioms handed
 #print axioms described
 #print axioms update

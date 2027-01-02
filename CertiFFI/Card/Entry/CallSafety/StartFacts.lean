@@ -64,9 +64,16 @@ theorem staying_old (s : State) (n : Nat) (m : H.Held) (handed : List (BitVec 64
   unfold Header.staying Header.stayingArguments Header.argumentAreas
   rw [stayingAreas_old s _ _ old]
 
-private theorem startOK_old {p : Place} (h : p.hasStart = false) : p.startOK = true := by
-  unfold Place.startOK
-  split <;> first | rfl | simp [h]
+private theorem startOK_old : ∀ {p : Place}, p.hasStart = false → p.startOK = true
+  | .start _, h => by cases h
+  | .reg _, _ | .belowSP _, _ | .thread _, _ => rfl
+  | .stored p _, h => by
+    have below : p.startOK = true := startOK_old h
+    cases p <;> first | exact below | cases h
+  | .before _ _, h | .after _ _, h | .plus _ _ _ _, h => by
+    unfold Place.startOK
+    rw [h]
+    rfl
 
 private theorem startsSound_old {bs : List Block} {as_ : List ArrayArg}
     (hb : ∀ b ∈ bs, b.place.hasStart = false) (ha : ∀ a ∈ as_, a.place.hasStart = false) :
@@ -139,37 +146,43 @@ def oldSound (maxStack : Nat) : Bool :=
   structsSound H.blocks H.arrays H.inputs (H.pointers ++ H.lists.map (·.chain.start)) H.structs && listsSound H.blocks H.arrays H.inputs H.pointers H.lists &&
   (H.nodes.isEmpty || (tellable H.answer && H.nodes.all (fun n => decide (n.1 < 8) && decide (n.2 < H.lists.length) && !(answerRegisters H.answer).contains n.1) && pairwise (fun a b => a.1 != b.1) H.nodes)) && widths H.vectors.args H.vectors.result && (H.landsSound && H.slotsSound) && H.listed.all fun k => decide (k < H.assumed.length)
 
-private theorem assumption_old (a : Assumption) (h : a.noStart = true) :
+private theorem assumption_old (a : Assumption) (h : a.noStart = true) (still : a.noThread = true) :
     Assumption.sound H a = oldAssumption H a := by
   unfold Assumption.sound oldAssumption
   have hs := (Bool.and_eq_true _ _ |>.mp h).2
+  have ht := (Bool.and_eq_true _ _ |>.mp still).2
   cases e : a.says with
   | library f => rfl
   | described d =>
-    rw [e] at hs
+    rw [e] at hs ht
     have ok : noStarts d.blocks d.arrays = true := (Bool.and_eq_true _ _ |>.mp hs).1
-    simp only [Works.headerSound, oldWorks, ok, Bool.or_true, Bool.true_and]
+    have quiet : noThreads d.blocks d.arrays = true := (Bool.and_eq_true _ _ |>.mp ht).1
+    simp only [Works.headerSound, oldWorks, ok, quiet, Bool.and_self, Bool.or_true, Bool.true_and]
     rfl
   | dealing d may =>
-    rw [e] at hs
+    rw [e] at hs ht
     have ok : noStarts d.blocks d.arrays = true :=
       (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hs).1).1
-    simp only [Works.headerSound, oldWorks, ok, Bool.or_true, Bool.true_and]
+    have quiet : noThreads d.blocks d.arrays = true :=
+      (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp ht).1).1
+    simp only [Works.headerSound, oldWorks, ok, quiet, Bool.and_self, Bool.or_true, Bool.true_and]
     rfl
 
+/-- `threads`, `traps`: what the check asks of variables of the thread and of traps. Both are true for a header that has neither. -/
 theorem sound_old (maxStack : Nat) (main : noStarts H.blocks H.arrays = true)
-    (other : H.otherNoStart = true) : H.sound maxStack = oldSound H maxStack := by
+    (other : H.otherNoStart = true) (threads : H.threadsSound = true) (traps : H.trapsSound = true) : H.sound maxStack = oldSound H maxStack := by
   simp only [noStarts, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at main
   have ha := fun a m => (main.2 a m).1
   have ass : H.assumed.all Assumption.noStart = true := by
     simp only [Header.otherNoStart, Bool.and_eq_true] at other
     exact other.1.1.1.1.1
+  have still : H.assumed.all Assumption.noThread = true := (Bool.and_eq_true _ _ |>.mp threads).2
   have eq : H.assumed.all (Assumption.sound H) = H.assumed.all (oldAssumption H) := by
     apply Bool.eq_iff_iff.mpr
     rw [List.all_eq_true, List.all_eq_true]
     exact forall_congr' fun a => forall_congr' fun mem => by
-      rw [assumption_old H a (List.all_eq_true.mp ass a mem)]
-  simp only [Header.sound, startsSound_old main.1 ha, other, meet_old H main.1 ha,
+      rw [assumption_old H a (List.all_eq_true.mp ass a mem) (List.all_eq_true.mp still a mem)]
+  simp only [Header.sound, threads, traps, startsSound_old main.1 ha, other, meet_old H main.1 ha,
     Works.headerSound, Bool.true_or, Bool.true_and, oldSound, oldWorks, eq]
   rfl
 

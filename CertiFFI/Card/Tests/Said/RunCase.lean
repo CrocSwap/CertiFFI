@@ -20,7 +20,7 @@ theorem checkedRelease (ap : AccessPlan) (E : Env) (s : State) :
       let hs := header.handed (handed (header.seen s) m)
       header.Premises models 0 allowed (fun _ _ => 112) ap E s own hid m hs →
       let all := header.allAreas 0 s hid 112 m ++ header.errnoArea own
-      Ends header.vectors.any (header.fars 0 own s) (!header.exits.isEmpty)
+      Ends header.vectors.any (header.fars 0 own s) header.inPieces
         (header.lands.map (0 + BitVec.ofNat 64 ·)) none ap (fun _ => E) s (header.scope all hs)
         fun full h _ => full = true → Results header 1 0 own E h takesOne :=
   fromWorksJoint (j:=releaseIndex) (d:=takesOne) (Or.inl rfl) (works 0 (by decide)) ap E s

@@ -720,7 +720,7 @@ theorem ExtendsPlan.log (ext : ExtendsPlan plan plan')
 theorem ExtendsPlan.run (ext : ExtendsPlan plan plan')
     (r : OwnRun vectors plan E P n s t) : OwnRun vectors plan' E P n s t := by
   cases vectors
-  · exact ⟨r.1, ext.recorded r.2⟩
+  · exact ⟨r.1, r.2.imp ext.recorded fun x => ⟨x.1, x.2.imp fun _ y => ⟨y.1, ext _ _ y.2.1, y.2.2⟩⟩⟩
   · exact ext.log r
 
 /-- Passed uses Way and Returns and has no plan argument. -/

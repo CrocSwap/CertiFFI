@@ -854,7 +854,7 @@ theorem option_inj {α : Type} : (n : Bool) → {x y : OrNull n α} → OrNull.o
   | false, _, _, h => Option.some.inj h
 /-- Where the pointer is 0, the computed address is 0. The other direction is false: `before p 8` for p = 8. -/
 theorem absent_zero {s : State} : (p : Place) → p.absent s → p.address s = 0
-  | .reg _, h | .belowSP _, h | .start _, h | .stored _ _, h => h
+  | .reg _, h | .belowSP _, h | .start _, h | .stored _ _, h | .thread _, h => h
   | .before p _, h | .after p _, h | .plus p _ _ _, h => by simp only [Place.address, ite_eq_left (absent_zero p (show p.absent s from h))]
 /-- All blocks together, if none is `fill` or `scratch`. -/
 theorem all_unique {E : Env} {s : State} : (bs : List Block) → (∀ b ∈ bs, b.use = .read ∨ b.use = .update) → {x y : Ins bs} →

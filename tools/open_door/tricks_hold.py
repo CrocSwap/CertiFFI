@@ -144,7 +144,7 @@ def attempt(opts, trick, address, words, widths):
         ran = subprocess.run([sys.executable, "-B", "-m", "tools.open_door.check", "--elf", str(opts.elf.resolve()), "--function", NAME,
                               "--dir", str(folder), "--lean", " ".join(command)], cwd=check.ROOT, capture_output=True, text=True)
         said = ran.stdout + ran.stderr
-        code, word = (check.CONDITIONAL, "conditional") if any("CONDITIONAL" in x for x in WHOLE[trick][5]) else (0, "checked")
+        code, word = check.OWN_STATEMENT, "statement by the user, " + ("conditional" if any("CONDITIONAL" in x for x in WHOLE[trick][5]) else "checked")
         if ran.returncode == code and ran.stdout.endswith(f"\nVERDICT: {word}\n") and all(x in said for x in WHOLE[trick][5]):
             return "ok, accepted, and the output says: " + " / ".join(WHOLE[trick][5])
         return f"BAD: exit {ran.returncode}, " + said[-900:]

@@ -56,7 +56,7 @@ theorem heapRest_step {next : BitVec 64} {after : StateSnap}
     HeapRest plan E scope fars own Done s origin h pc out := by
   intro u prev here snap
   obtain ⟨v, moved, there, snap', log⟩ := path u here snap
-  exact .own (n := 1) (t := v) ⟨moved, log⟩
+  exact .own (n := 1) (t := v) ⟨moved, .inl log⟩
     (rest v ⟨prev.passed.step here.1 away (Library.quiet moved), low_trans prev.floats (low_run moved), prev.stays⟩ there snap')
 
 /-- The BL to a function that Lean knows. -/

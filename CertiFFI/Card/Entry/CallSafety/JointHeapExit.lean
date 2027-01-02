@@ -31,7 +31,7 @@ theorem HeapRest.leave (caller : Layout.Placed plan E base t width) (there : ∃
     HeapRest plan E scope fars own Done s origin h (Layout.pc base t i) out := by
   intro u prev here snap
   obtain ⟨v, moved, log, atV, after⟩ := jumpOut (scope := scope h) caller there good det ok here snap
-  exact .own (t := v) ⟨moved, log⟩ (.done (post v atV (low_trans prev.floats (low_run moved)) prev.stays after))
+  exact .own (t := v) ⟨moved, .inl log⟩ (.done (post v atV (low_trans prev.floats (low_run moved)) prev.stays after))
 
 /-- The call at which the statement ends. x30 holds the address behind it. -/
 theorem HeapRest.leaveCall (caller : Layout.Placed plan E base t width) (there : ∃ w, E.code target w) (good : E.Safe) (det : CodeDet E.code) (ok : callOutOK base t i target = true)
@@ -39,6 +39,6 @@ theorem HeapRest.leaveCall (caller : Layout.Placed plan E base t width) (there :
     HeapRest plan E scope fars own Done s origin h (Layout.pc base t i) out := by
   intro u prev here snap
   obtain ⟨v, moved, log, atV, after⟩ := callOut (scope := scope h) caller there good det ok here snap
-  exact .own (t := v) ⟨moved, log⟩ (.done (post v atV (low_trans prev.floats (low_run moved)) prev.stays after))
+  exact .own (t := v) ⟨moved, .inl log⟩ (.done (post v atV (low_trans prev.floats (low_run moved)) prev.stays after))
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

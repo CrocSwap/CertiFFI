@@ -60,6 +60,12 @@ class AddressAlone(unittest.TestCase):
         for word, why in ((ldr_uoff(3, 1, 1, LINK & 0xfff), "loads the address"), (0xF9000000 | (LINK & 0xfff) // 8 << 10 | 1 << 5 | 2, "relocation of type 1027")):
             self.refused(why, file((to_data(LINK), word, RET)))
 
+    def test_a_store_there_names_the_option(self):
+        """A variable that the loader fills before the start: the message must not speak of the stack guard alone."""
+        store = 0xF9000000 | (LINK & 0xfff) // 8 << 10 | 1 << 5 | 2
+        with mock.patch.object(shifted.File, "advice", lambda self, at, joint: f". If it is a variable, give --variable NAME={at:#x}:BYTES"):
+            self.refused(f"relocation of type 1027 at {LINK:#x}, .*give --variable NAME={LINK:#x}:BYTES", file((to_data(LINK), store, RET)))
+
     def test_not_the_beginning_of_the_place(self):
         for off in (4, 7):
             self.refused("is not the beginning of one place", file(code(LINK + off)))

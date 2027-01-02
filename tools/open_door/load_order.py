@@ -120,6 +120,8 @@ class _Image:
         self.tags = {}
         self.exports = {}
         self.candidates = set()
+        self.certain = set()
+        self.unique = set()
         self.imports = set()
         self._headers()
         self._symbols()
@@ -314,6 +316,10 @@ class _Image:
                          (_GNU not in t or (gnu and i >= self.gnu[1])), 'Definition missing from hash table.')
                 self.exports[name] = self.exports.get(name, True) and (other & 3 == 3)
                 self.candidates.add(name)
+                if info >> 4 == 10:
+                    self.unique.add(name)
+                if value and info & 15 in (0, 1, 2, 5, 6, 10):         # The loader passes over an address of 0 and over other types.
+                    self.certain.add((name, i))
             elif value:          # An undefined name with an address: the loader can take it, not only from the program.
                 self.candidates.add(name)
         self.sysv = None
@@ -332,7 +338,9 @@ class _Image:
                 self.budget.count(1)
                 row = self._get(fmt, self._v(va, struct.calcsize('<' + fmt)))
                 if len(row) == 7:
-                    indices.add(row[2] & 32767)
+                    # Else index 1 can be a real version, and a name without a version may not fit. No linker that we know writes this.
+                    _require(not row[2] & 32768 and (row[2] == 1) == (row[1] & 1), 'Unsupported version record.')
+                    indices.add(row[2])
                     number = row[3]
                 else:
                     self._name(row[2])
@@ -343,7 +351,8 @@ class _Image:
                 for k in range(number):
                     sub = self._get(auxfmt, self._v(aux, struct.calcsize('<' + auxfmt)))
                     if len(sub) == 5:
-                        indices.add(sub[2] & 32767)
+                        _require(not sub[2] & 32768, 'Unsupported version record.')
+                        indices.add(sub[2])
                     name = self._name(sub[-2])
                     if len(sub) == 5 or k == 0:
                         expected = sub[0] if len(sub) == 5 else row[4]
@@ -358,6 +367,9 @@ class _Image:
             pos = self._v(t[0x6ffffff0], self.n * 2)
             for i in range(self.n):
                 _require(self._get('H', pos + i * 2)[0] & 32767 in indices, 'Unknown version index.')
+            # Index 1 is a name without a version. A name with one is passed over if another version is wanted.
+            self.certain = {(name, i) for name, i in self.certain if self._get('H', pos + i * 2)[0] == 1}
+        self.certain = {name for name, _ in self.certain}
 
     def _relocations(self):
         t = self.tags
@@ -670,6 +682,12 @@ def _decisions(order, names):
     for name in dict.fromkeys(names):
         _require(name in library.exports, f'{path} has no exported definition of {name}.')
         _require(name not in library.imports, f'{path} also looks up an undefined symbol named {name}.')
+        if any(name in image.unique for image in order._images):
+            # The process keeps one of them, by its name alone: the one that is looked up first. Files are not looked at in their order then: a later file can come first and find its own.
+            fits = name in library.certain and not library.symbolic and not library.exports[name]
+            for i, other in enumerate(order._images):
+                _require(i == index or name not in other.candidates or fits and not other.symbolic,
+                         f'{name} is a unique name, of which the process keeps only one, and {order.files[i].path} may look for its own first.')
         if library.symbolic:
             yield name, None, 'symbolic binding'
         elif library.exports[name]:
@@ -682,6 +700,18 @@ def _decisions(order, names):
 def taken(order, names):
     """Return only names that could be supplied by an earlier file."""
     return {name: order.files[i].path for name, i, why in _decisions(order, names) if i is not None}
+
+
+def possible(order, name):
+    """([the earlier files from one of which the loader takes `name`, in its order], may it also take the library's own one?). Versions are not compared: a file whose names have versions may be passed over, so the list goes on to the first file that is never passed over."""
+    [(_, first, _)] = _decisions(order, [name])
+    found = []
+    for i in range(first, order._index) if first is not None else ():
+        if name in order._images[i].candidates:
+            found.append(order.files[i].path)
+            if name in order._images[i].certain:
+                return found, False
+    return found, True
 
 
 _LIMITS = ('This check cannot see LD_PRELOAD or the LD_LIBRARY_PATH used at run time.',

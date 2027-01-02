@@ -258,6 +258,17 @@ class ConstantAddresses(unittest.TestCase):
         page_data = (DATA - TEXT) >> 12
         self.refused("in writable memory", (adrp(2, page_data), ldr_vec(3, 0, 2, 0x500), RET))
 
+    def test_the_next_variable_is_named(self):
+        """One variable or constant is given, and the code uses another one: the message names the option again, for the joint claim alone."""
+        page_data = (DATA - TEXT) >> 12
+        words = (adrp(1, page_data), add_imm(1, 1, 0x500), RET)
+        option = f". If it is a variable, give --variable NAME={DATA + 0x500:#x}:BYTES"
+        with mock.patch.object(shifted.File, "advice", lambda self, at, joint: f". The address is {at:#x}, in memory that is written. If it is a variable, give --variable NAME={at:#x}:BYTES"):
+            self.assertNotIn("--variable", self.refused("in writable memory", words))
+            with self.assertRaises(ValueError) as stop:
+                shifted.File(program(words)).function("f", [], self.RANGES, registers=True)
+            self.assertIn("in writable memory, which cannot be a constant" + option, str(stop.exception))
+
     def test_d_got_relro_writable_and_other_function_refused(self):
         page_data = (DATA - TEXT) >> 12
         # GOT

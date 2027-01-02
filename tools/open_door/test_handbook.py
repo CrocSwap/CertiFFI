@@ -48,7 +48,7 @@ class Table(unittest.TestCase):
     def test_each_example_with_a_letter_has_a_known_end(self):
         for name, (_, _, options, _, end) in handbook.RUNS.items():
             with self.subTest(name):
-                self.assertIn(end, ("checked", "conditional", None))
+                self.assertIn(end, (*handbook.ENDS, None))
                 self.assertFalse(end is None and options)
 
     def test_a_claim_for_vector_registers_has_a_result(self):
@@ -250,8 +250,16 @@ class Ends(unittest.TestCase):
                 self.assertTrue(self.lines(check=said)[0].startswith("RED"))
 
     def test_conditional_where_the_table_says_so(self):
-        self.assertTrue(self.lines(check=(4, "VERDICT: conditional\n"), name="put")[0].startswith("ok "))
-        self.assertTrue(self.lines(name="put")[0].startswith("RED"))
+        self.assertTrue(self.lines(check=(4, "VERDICT: conditional\n"), name="soft")[0].startswith("ok "))
+        self.assertTrue(self.lines(name="soft")[0].startswith("RED"))
+
+    def test_a_statement_of_the_author(self):
+        ends = "statement by the user, checked", "statement by the user, conditional"
+        for name, good, bad in (("set_b", *ends), ("put", *reversed(ends))):
+            self.assertTrue(self.lines(check=(6, f"VERDICT: {good}\n"), name=name)[0].startswith("ok "))
+            for other in ((6, f"VERDICT: {bad}\n"), (0, f"VERDICT: {good}\n"), (0, "VERDICT: checked\n"), (4, "VERDICT: conditional\n")):
+                with self.subTest(name, other=other):
+                    self.assertTrue(self.lines(check=other, name=name)[0].startswith("RED"))
 
     def test_a_file_that_check_did_not_read_is_not_called_checked(self):
         said = "VERDICT: checked\n\nNOT CHECKED, because neither Proof nor Example of total imports it: OpenDoor/total/Proof.lean\n"

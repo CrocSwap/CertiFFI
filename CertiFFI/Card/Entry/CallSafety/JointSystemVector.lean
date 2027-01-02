@@ -209,16 +209,18 @@ theorem HeapVec.blr {targets : List (BitVec 64)} {rn : BitVec 5} (good : E.Safe)
     (fun stays owed => assume v ⟨u, prev.passed, here, go, stays⟩ (aim ▸ owed) (owes v ev bank)) (still v) (fun t w => rest v t w ev bank)
 
 /-- What `Assumption.contract` says to a function with `Vectors.used`: this is `still` in `HeapVec.call` and `HeapVec.blr`. -/
-theorem Assumption.stillOn {a : Assumption} {value : a.says.Model} {signs library allocates : Bool} {outside : Outside} {base : BitVec 64} (v t : State)
-    (gives : (a.contract value ⟨signs, .used, library, outside, allocates, []⟩ base own h).Gives v t) (on : Simd.Enabled v) : Simd.Enabled t :=
-  gives.2.2.1 on
+theorem Assumption.stillOn {a : Assumption} {value : a.says.Model} {signs library allocates threadKept : Bool} {outside : Outside} {base : BitVec 64} (v t : State)
+    (gives : (a.contract value ⟨signs, .used, library, outside, allocates, [], threadKept⟩ base own h).Gives v t) (on : Simd.Enabled v) : Simd.Enabled t := by
+  cases threadKept with
+  | false => exact gives.2.2.1 on
+  | true => exact gives.2.2.1.1 on
 
 /-- The assumption of the claim about this function, as `assume` in `HeapVec.call` and `HeapVec.blr` wants it, for each place `d` where it is called. `More` is here all that the claim says of a return besides the contract: how the library's memory goes on, and that the answer fits. -/
-theorem Assumption.Holds.assume {a : Assumption} {value : a.says.Model} {library : Bool} {base : BitVec 64} {fs : List Code} {touch : History → BitVec 64 → Prop} {k d : Nat}
-    (holds : a.Holds value ⟨false, .used, library, .system .none, false, []⟩ base own E s fs fars touch k) (some : a.entry.start base s ≠ 0#64) (listed : d ∈ a.calls) (at_ : pc = base + BitVec.ofNat 64 d) :
+theorem Assumption.Holds.assume {a : Assumption} {value : a.says.Model} {library threadKept : Bool} {base : BitVec 64} {fs : List Code} {touch : History → BitVec 64 → Prop} {k d : Nat}
+    (holds : a.Holds value ⟨false, .used, library, .system .none, false, [], threadKept⟩ base own E s fs fars touch k) (some : a.entry.start base s ≠ 0#64) (listed : d ∈ a.calls) (at_ : pc = base + BitVec.ofNat 64 d) :
     ∀ v, Comes (.system .none) fars own E s a.entry .call pc (a.entry.start base s) h v → Owed E s a.entry .call (a.entry.start base s) a.room v →
-      (a.contract value ⟨false, .used, library, .system .none, false, []⟩ base own h).Owes a.room E v →
-      Answers a.says.mayEnd a.outside false .call (a.contract value ⟨false, .used, library, .system .none, false, []⟩ base own h) E a.room v own h ∧
+      (a.contract value ⟨false, .used, library, .system .none, false, [], threadKept⟩ base own h).Owes a.room E v →
+      Answers a.says.mayEnd a.outside false .call (a.contract value ⟨false, .used, library, .system .none, false, [], threadKept⟩ base own h) E a.room v own h ∧
         ∀ t, Returns a.outside E v t .none own h → own.GoesOn h ⟨k, v, t, .none⟩ a.outside ∧ a.says.Fits base own h v t .none value := by
   subst at_
   intro v comes owed due

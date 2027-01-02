@@ -62,7 +62,7 @@ theorem Rest.leave {base target : BitVec 64} {t : Listing.Text} {width : Nat →
     (post : ∀ v, At E target v → LowFloats s v → atSnap s { out with fl := none } v → Done h v) : Rest plan E scope fars Done s h (Layout.pc base t i) out lands := by
   intro u sofar here snap
   obtain ⟨v, moved, log, there, after⟩ := jumpOut (scope := scope) caller there good det ok here snap
-  exact .own (t := v) ⟨moved, log⟩ (.done (post v there (low_trans sofar.floats (low_run moved)) after))
+  exact .own (t := v) ⟨moved, .inl log⟩ (.done (post v there (low_trans sofar.floats (low_run moved)) after))
 abbrev exitHeader (f : Code) : Header :=
   { code := fun _ => f, kept := 18, answer := .void, exits := [⟨16, .void⟩] }
 

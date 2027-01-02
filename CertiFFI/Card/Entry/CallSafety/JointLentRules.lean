@@ -144,14 +144,14 @@ theorem LentRest.own {next : BitVec 64} {after : StateSnap} {n : Nat} (path : Re
     (rest : LentRest plan E scope fars Done s origin h next after) : LentRest plan E scope fars Done s origin h pc out := by
   intro u sofar walk here snap
   obtain ⟨v, moved, there, snap', log⟩ := path u here snap
-  exact .own (n := n) (t := v) ⟨moved, log⟩ (rest v ⟨sofar.noHeap, sofar.passed.way sofar.noHeap (Library.quiet moved), low_trans sofar.floats (low_run moved)⟩ walk there snap')
+  exact .own (n := n) (t := v) ⟨moved, .inl log⟩ (rest v ⟨sofar.noHeap, sofar.passed.way sofar.noHeap (Library.quiet moved), low_trans sofar.floats (low_run moved)⟩ walk there snap')
 /-- The return, as `Rest.finish`. -/
 theorem LentRest.finish (good : E.Safe) (det : CodeDet E.code) (ret : Return.RetRow plan E pc) (low : E.ret.toNat < 2^55) (link : s.regs.gpr[30] = E.ret) (lr : out.g[30] = s.regs.gpr[30])
     (post : ∀ t, t.regs._PC = E.ret → LowFloats s t → Walks (seeReset s) (seeReset t) → atSnap origin out t → Done h t) : LentRest plan E scope fars Done s origin h pc out := by
   intro u sofar walk here snap
   obtain ⟨_, placed⟩ := ret.placed
   obtain ⟨t, moved, stop, snap', log⟩ := Recorded.stepReturn (P := scope h) (v := out) good det ret.code (by rwa [lr, link]) (lr.trans link) here snap placed
-  exact .own (t := t) ⟨moved, log⟩ (.done (post t stop (low_trans sofar.floats (low_run moved)) (walk.trans snap'.1) snap'))
+  exact .own (t := t) ⟨moved, .inl log⟩ (.done (post t stop (low_trans sofar.floats (low_run moved)) (walk.trans snap'.1) snap'))
 /-- Over a BL, as `Rest.call`. `Also`: what else `assume` says of the return, above all that what was lent is as `LentWell` says. -/
 theorem LentRest.call {Also : State → State → Prop} {k : Nat} {target : BitVec 64} {room : Nat} {c : Library.Contract} {signs : Bool} {distance : Nat} {own : Own} (good : E.Safe) (det : CodeDet E.code)
     (assume : ∀ v, Comes .quiet fars own E s (.at_ distance) .call pc target h v → Owed E s (.at_ distance) .call target room v → c.Owes room E v →

@@ -218,7 +218,7 @@ theorem contents_one : (ps : List Part) → {x y : Contents ps} → Holds V base
   | _ :: ps, _, _, a, b => Prod.ext (Vector.ext fun i hi => word_one (a.1 i hi) (b.1 i hi)) (contents_one ps a.2 b.2)
 
 theorem absent_zero (s : State) : (p : Place) → p.absent s → p.address s = 0
-  | .reg _, h | .belowSP _, h | .start _, h | .stored _ _, h => h
+  | .reg _, h | .belowSP _, h | .start _, h | .thread _, h | .stored _ _, h => h
   | .before p _, h => by simp only [Place.address, absent_zero s p h, ite_true]
   | .after p _, h => by simp only [Place.address, absent_zero s p h, ite_true]
   | .plus p _ _ _, h => by simp only [Place.address, absent_zero s p h, ite_true]

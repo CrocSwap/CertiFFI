@@ -210,9 +210,11 @@ def compare(program, library, digest, found):
         out += [f"The loader looks through these files before this one, and {' or '.join(must)} was not found in them: {', '.join(clean(one.path) for one in order.files[:order._index])}."]
     for name in told_of:
         try:
-            other = load_order.taken(order, [name]).get(name)
-            out += [f"There the loader may take {name} from {clean(other)}. What is assumed of {name} is then assumed of that one: look whether the description fits it." if other else
-                    f"There the loader takes {name} from this file, so what is assumed of {name} is assumed of the one that stands here."]
+            others, own = load_order.possible(order, name)
+            places = [*map(clean, others), *["this file"] * own]
+            out += [f"There the loader takes {name} from this file, so what is assumed of {name} is assumed of the one that stands here." if not others else
+                    f"There the loader may take {name} from {places[0]}. What is assumed of {name} is then assumed of that one: look whether the description fits it." if len(places) == 1 else
+                    f"There the loader may take {name} from {', '.join(places[:-1])} or {places[-1]}. Which one can depend on the versions of their names, and check doesn't compare them. What is assumed of {name} is then assumed of the one that it takes: look whether the description fits the function in each of these files."]
         except load_order.Unsure as why:
             out += [f"It isn't certain from which file the loader takes {name}: {clean(why)}. What is assumed of {name} is assumed of whatever it takes."]
     return [" ".join(out) + f" This was worked out from the {len(order.files)} files that the program names, directly or through other libraries, in the order of glibc's loader, by the rules of version 2.39, and as they are on this computer now. "

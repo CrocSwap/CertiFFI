@@ -74,10 +74,15 @@ theorem refused {models : Models (header code 0x100000c8).assumed} {allowed : (h
     refine CertiFFI.Card.Tests.JointClaim.MayEnd.stuck (P := fun _ t => At E here t) ?_ ?_ ?_ (ends nofun low link) start
     · intro h n a b at_ ran
       cases n with
-      | zero => exact no_step ran.2 ▸ at_
+      | zero => exact no_step (ran.2.resolve_right fun h => absurd h.1 (by decide)) ▸ at_
       | succ n =>
         obtain ⟨t, log, there⟩ := round l good det (fun _ => True) n a at_
-        exact same_run ran.2 log ▸ there
+        rcases ran.2 with own | ⟨_, op, reads, row, _⟩
+        · exact same_run own log ▸ there
+        · -- The one read of the thread register isn't what stands here.
+          rw [(congrArg plan at_.1).trans (l.planAt 0 (by decide))] at row
+          obtain ⟨rfl, _⟩ := Prod.mk.inj (Option.some.inj row)
+          exact reads.elim
     · rintro h t ⟨pc, w, word, _⟩ ⟨_, _, e, _, arrives, holds⟩
       match e, arrives rfl, holds with
       | .returns .., a, _ => exact good.miss _ _ word (pc.symm.trans a.1)
@@ -126,8 +131,13 @@ theorem refused {models : Models (header code 0x100000e0).assumed} {allowed : (h
     refine CertiFFI.Card.Tests.JointClaim.MayEnd.stuck (P := fun h t => h = [] ∧ t = s) ?_ ?_ ?_ (ends nofun low link) ⟨rfl, rfl⟩
     · rintro h n a b ⟨rfl, rfl⟩ ran
       cases n with
-      | zero => exact ⟨rfl, no_step ran.2⟩
-      | succ n => exact absurd (touches l start ran.2) away
+      | zero => exact ⟨rfl, no_step (ran.2.resolve_right fun h => absurd h.1 (by decide))⟩
+      | succ n =>
+        rcases ran.2 with own' | ⟨_, op, reads, row, _⟩
+        · exact absurd (touches l start own') away
+        · rw [(congrArg plan start.1).trans (l.planAt 0 (by decide))] at row
+          obtain ⟨rfl, _⟩ := Prod.mk.inj (Option.some.inj row)
+          exact reads.elim
     · rintro h t ⟨rfl, rfl⟩ ⟨_, _, e, _, arrives, holds⟩
       obtain ⟨pc, w, word, _⟩ := start
       match e, arrives rfl, holds with

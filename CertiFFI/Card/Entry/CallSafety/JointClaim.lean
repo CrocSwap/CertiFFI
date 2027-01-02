@@ -7,6 +7,7 @@ import CertiFFI.Card.Entry.CallSafety.WorksVector
 import CertiFFI.Card.Entry.CallSafety.WorksStructs
 import CertiFFI.Card.Entry.CallSafety.WorksLists
 import CertiFFI.Card.Entry.CallSafety.NoMember
+import CertiFFI.Card.Entry.CallSafety.ThreadRead
 /-! # One claim for all abilities. Definitions only; the form, nothing is proved here.
 Every part can be left out. What is left out is an empty list, `none` or `false`, and adds no condition and no exception to the claim.
 
@@ -455,8 +456,13 @@ def EachFrom (P : Nat → (a : Assumption) → a.says.Model → Prop) : Nat → 
 def Nth (P : (a : Assumption) → a.says.Model → Prop) : (l : List Assumption) → Models l → Nat → Prop
   | [], _, _ => False | a :: _, m, 0 => P a m.1 | _ :: more, m, k + 1 => Nth P more m.2 k
 
-/-- What an assumption has to know of our function. `signs`: it signs its return address. `library`: some called function may change the library's memory. `outside`: what all called functions together may do, for other calls lie on the way to this one. `allocates`: some called function deals with blocks. `lands`: the places of our own code where a register jump may land, see `PagesStay`. -/
-structure Caller where (signs : Bool) (vectors : Vectors) (library : Bool) (outside : Outside) (allocates : Bool) (lands : List Nat)
+/-- What an assumption has to know of our function. `signs`: it signs its return address. `library`: some called function may change the library's memory. `outside`: what all called functions together may do, for other calls lie on the way to this one. `allocates`: some called function deals with blocks. `lands`: the places of our own code where a register jump may land, see `PagesStay`. `threadKept`: see `ThreadStays`. -/
+structure Caller where (signs : Bool) (vectors : Vectors) (library : Bool) (outside : Outside) (allocates : Bool) (lands : List Nat) (threadKept : Bool := false)
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary in
+/-- ASSUMED of a called function, where the header says `threadKept`: the thread register is the same at the return, and if programs could read it at the call, they still can. `rest`: the other promises. -/
+def ThreadStays (kept : Bool) (v t : State) (rest : Prop) : Prop := match kept with
+  | false => rest
+  | true => rest ∧ ArmFull.Register.TPIDR_EL0.get t.regs = ArmFull.Register.TPIDR_EL0.get v.regs ∧ (Step.FgtTpidrOff (seeReset v).regs → Step.FgtTpidrOff (seeReset t).regs)
 /-- ASSUMED of a called function that may make system calls: of the places in `lands`, each whose page was not guarded (BTI) at the call is not guarded at the return. Nothing is said about other pages, nor about a page that was guarded. Of a function without system calls it is not assumed: its page tables stay (`Library.Back`).
 The guard is set by somebody who asks Linux for it, with PROT_BTI for a page of OUR code. `= some false` also says that the page is there and may be executed; at a return into our code `Kept` promises that already, by `At`. `rest`: the other promises. -/
 def PagesStay (o : Outside) (base : BitVec 64) (lands : List Nat) (v t : State) (rest : Prop) : Prop := match lands, o with
@@ -469,7 +475,7 @@ def Assumption.contract (a : Assumption) (value : a.says.Model) (us : Caller) (b
   { Owes := fun room E v => c.Owes room E v ∧ own.OwesBlock h v a.outside
     Changes := fun v q => c.Changes v q ∨ own.Taken h v a.outside q
     Gives := fun v t => c.Gives v t ∧ (∀ r ∈ a.keeps, ∀ h : r < 31, t.regs.gpr[r] = v.regs.gpr[r]) ∧
-      PagesStay a.outside base us.lands v t (match us.vectors with | .kept => True | w => (Simd.Enabled v → Simd.Enabled t) ∧ (w.Control v → w.Control t)) }
+      PagesStay a.outside base us.lands v t (ThreadStays us.threadKept v t (match us.vectors with | .kept => True | w => (Simd.Enabled v → Simd.Enabled t) ∧ (w.Control v → w.Control t))) }
 
 /-- The first state in the called function. -/
 def There (E : Env) : Entry → (jump : Bool) → (target : BitVec 64) → State → Prop
@@ -610,6 +616,12 @@ structure Header where
   /-- Places of 8 bytes in the loader's table that the loader fills only when the function behind them is called for the first time (a file linked without `-z now`): their distances. They count as memory of the library, see `Header.fills`,
   so the assumption about such a function covers the loader's own code at the first call, too. A place that already holds the address of a function of the same file belongs into `links`, not here. -/
   slots : List Nat := []
+  /-- Numbers in `exits`: each of these ends is a BRK of our own code. The run ends AT it, before it is carried out. What happens from there on is no part of the claim. -/
+  traps : List Nat := []
+  /-- Those of `traps` at which the claim does not say what stands in the memory that it names. -/
+  untold : List Nat := []
+  /-- Our function needs the thread register again after a call: then it is ASSUMED of each assumed function that it leaves it as it is, see `ThreadStays`. -/
+  threadKept : Bool := false
 variable (H : Header)
 /-- Does an assumed function perhaps change the memory of the C library? Computed, not chosen. -/
 def Header.library : Bool := H.assumed.any (·.says.library?)
@@ -623,7 +635,16 @@ def Outside.isTold : Outside → Bool | .system (.told ..) => true | _ => false
 def Header.heapSaid : Bool := let l := H.assumed.filter (·.outside.allocates); l.length ≤ 1 || !l.any (·.outside.isTold) || l.all (·.says.sameHeap)
 /-- Does a called function deal with blocks of memory? -/
 def Header.allocates : Bool := H.assumed.any (·.outside.allocates)
-def Header.caller : Caller := ⟨H.signs, H.vectors, H.library, H.outside, H.allocates, H.lands⟩
+def Header.caller : Caller := ⟨H.signs, H.vectors, H.library, H.outside, H.allocates, H.lands, H.threadKept⟩
+/-- Is one of the blocks a variable of the thread? Computed, not chosen. -/
+def Header.threads : Bool := H.blocks.any fun b => b.place.hasThread
+/-- Is the run stated in pieces (`Sure`) also without an assumed function or a landing? With exits; and with a variable of the thread, for the read of the thread register stands in no `Recorded`. -/
+def Header.inPieces : Bool := !H.exits.isEmpty || H.threads
+open CertiFFI.Card.Rules.Release.TwoRun.CalleeSummary in
+/-- PREMISE, only with a variable of the thread: the system lets programs read the thread register. `rest`: the other premises. -/
+def Header.threadReadable (s : State) (rest : Prop) : Prop := match H.threads with
+  | false => rest
+  | true => rest ∧ Step.FgtTpidrOff (seeReset s).regs
 /-- The blocks (address, size) that the caller hands over: they came from the allocator, and our function may give them back. Start and size are computed by the model. Without an allocator there is none. -/
 def Header.handed (bs : List (BitVec 64 × Nat)) : List (BitVec 64 × Nat) := match H.allocates with | true => bs | false => []
 /-- NEW PREMISE of version 8, only where a register jump lands: the page of this instruction is not guarded. Linux guards a page of code only if the program file asks for it (its BTI mark). On a guarded page only a landing instruction may stand
@@ -665,7 +686,7 @@ def GuardGiven (base : BitVec 64) (s : State) : (slot : Option Nat) → Hidden s
 /-! ## 6. What the caller supplies -/
 def Header.given (base : BitVec 64) (E : Env) (s : State) (own : Own) (h : Hidden H.guard) (m : H.Held) : Prop :=
   FileData s base (H.tables base) ∧ (∀ p ∈ H.points, p.1.address s = base + BitVec.ofNat 64 p.2) ∧ GuardGiven base s H.guard h ∧ H.vectors.Control s ∧ (∀ w ∈ H.inputs, w.ok s.regs.gpr) ∧
-    All E s H.blocks m.blocks ∧ Supplies H.nullable E s H.arrays m.arrays ∧ CodedAll s H.coded m.coded ∧ VariablesGiven base E s H.vars m.vars ∧ ErrnoGiven own [] E s H.errno m.errno ∧ AllStructs E s H.structs m.structs ∧ AllLists E s H.lists m.lists
+    All E s H.blocks m.blocks ∧ Supplies H.nullable E s H.arrays m.arrays ∧ CodedAll s H.coded m.coded ∧ VariablesGiven base E s H.vars m.vars ∧ ErrnoGiven own [] E s H.errno m.errno ∧ AllStructs E s H.structs m.structs ∧ H.threadReadable s (AllLists E s H.lists m.lists)
 def Header.argumentAreas (s : State) (m : H.Held) : List Area := areas s H.blocks m.blocks ++ arrayAreas s H.arrays m.arrays ++ codedAreas s H.coded m.coded
 /-- The arrays of structs, and behind them one area for each buffer and each text: how many there are depends on the call, so they are the end of the list. -/
 def Header.structAreas (s : State) (m : H.Held) : List Area := Memory.structAreas s H.structs m.structs ++ (Memory.bufferAreas s H.structs m.structs ++ Memory.textAreas s H.structs m.structs)
@@ -697,9 +718,9 @@ def Others (o : Outside) (library : Bool) (own : Own) (s : State) (all : List Ar
   | .quiet, true => ∀ q, (∀ a ∈ all, a.written = true → ¬ bytes a.start a.size q) → ¬ own.whole q → V q = memory s q
 
 /-! ## 7. How a run ends: the only place -/
-/-- A certified run with its record. -/
+/-- A certified run with its record, or one step that reads the thread register. -/
 def OwnRun (vectors : Bool) (plan : AccessPlan) (E : Env) (scope : BitVec 64 → Prop) (n : Nat) (s t : State) : Prop :=
-  match vectors with | false => Run E n s t ∧ Recorded plan E scope n s t | true => SimdRecord.Log plan E scope n s t
+  match vectors with | false => Run E n s t ∧ (Recorded plan E scope n s t ∨ n = 1 ∧ AtThreadRead plan E s) | true => SimdRecord.Log plan E scope n s t
 /-- One own step through a register, `br` or `blr`, that lands in our own code. The processor remembers for one instruction how it came (`BTYPE` is not 0), so this step alone runs without the rule of `E` that forbids that.
 `row` ties it to a `br` or `blr` whose word stands in the code: without it `step` could be any instruction, also one that writes, and nobody records a landing with its accesses. `there`: the target is one
 of the places that the claim names, an instruction that we know stands there and may run; since `BTYPE` is not 0, that says that its page is not guarded. -/
@@ -728,7 +749,8 @@ inductive Sure (vectors : Bool) (plan : AccessPlan) (env : History → Env) (sco
       v.regs.SP_EL0 = top → v.regs.gpr[30] = (env h).ret → (∀ t r, Returns f.outside (env h) v t r f.own h → Done (⟨k, v, t, r⟩ :: h) t) →
       Sure vectors plan env scope fars lands top Done h s
 
-/-- `lands`: the places where a register jump may land. Without assumed functions, exits and those: `Ended`, or `VectorEnded` if it works with vector registers, the ends of today. Otherwise `Sure`, and the number of steps can't be named. -/
+/-- `lands`: the places where a register jump may land. Without assumed functions, exits and those: `Ended`, or `VectorEnded` if it works with vector registers, the ends of today. Otherwise `Sure`, and the number of steps can't be named.
+`exits`: `Header.inPieces`. -/
 def Ends (vectors : Bool) (fars : List Far) (exits : Bool) (lands : List (BitVec 64)) (steps : Option Nat) (plan : AccessPlan) (env : History → Env) (s : State) (scope : History → BitVec 64 → Prop)
     (Done : (full : Bool) → History → State → Prop) : Prop :=
   match fars, exits, lands, vectors, steps with
@@ -791,8 +813,20 @@ def Left.HoldsBut {bs : List Block} {as_ : List ArrayArg} {vs : List Variable} {
   | bs => ∃ W : Bytes, (∀ q, ¬ InBlocks bs q → W q = V q) ∧ l.Holds base errnoAt s W m
 
 /-! ## 8. The claim -/
-/-- No exit lies inside a function that Lean knows, and it is no assumed function. -/
-def ExitsOutside (base : BitVec 64) : Prop := ∀ e ∈ H.exits, (∀ c ∈ H.code base :: H.reaches base, Layout.outside c.pc c.text (e.start base) = true) ∧ ∀ a ∈ H.assumed, a.entry ≠ .at_ e.distance
+/-- This exit lies inside no function that Lean knows, and it is no assumed function. -/
+def Header.Away (base : BitVec 64) (e : Exit) : Prop := (∀ c ∈ H.code base :: H.reaches base, Layout.outside c.pc c.text (e.start base) = true) ∧ ∀ a ∈ H.assumed, a.entry ≠ .at_ e.distance
+/-- At this distance stands a BRK of our own function, not of one that it calls. -/
+def Header.TrapAt (base : BitVec 64) (e : Exit) : Prop := ∃ i imm, i < (H.code base).text.count ∧ Layout.pc (H.code base).pc (H.code base).text i = e.start base ∧ (H.code base).text.op i = .more (.brk ⟨imm⟩)
+/-- WHERE EACH EXIT STANDS: outside of all code that Lean knows, or, for the numbers in `traps`, on a BRK of our own function. (The name is from before there were traps.) -/
+def ExitsOutside (base : BitVec 64) : Prop := match H.traps with
+  | [] => ∀ e ∈ H.exits, (∀ c ∈ H.code base :: H.reaches base, Layout.outside c.pc c.text (e.start base) = true) ∧ ∀ a ∈ H.assumed, a.entry ≠ .at_ e.distance
+  | ts => ∀ i (h : i < H.exits.length), if i ∈ ts then H.TrapAt base H.exits[i] else H.Away base H.exits[i]
+/-- FOR EACH covered call, and after the same answers, the model allows the trap or another end, never both. And it allows only one content of the memory there, unless the trap stands in `untold`. -/
+def Header.TrapsExact (allowed : H.Seen → H.Held → Prop) (value : H.Seen → H.Held → End H → Prop) : Prop := match H.traps with
+  | [] => True
+  | ts => ∀ x m, allowed { x with replies := [] } m → ∀ i said left fresh gone, i.val ∈ ts → value x m (.leaves i said left fresh gone) →
+      (∀ e, value x m e → e.Is (some i)) ∧
+      (i.val ∉ H.untold → ∀ said' left' fresh' gone', value x m (.leaves i said' left' fresh' gone') → left' = left)
 /-- All premises of one call, with the assumptions. -/
 def Header.Premises (models : Models H.assumed) (base : BitVec 64) (allowed : H.Seen → H.Held → Prop) (stack : H.Seen → H.Held → Nat)
     (plan : AccessPlan) (E : Env) (s : State) (own : Own) (h : Hidden H.guard) (m : H.Held) (handed : List (BitVec 64 × Nat)) : Prop :=
@@ -886,7 +920,7 @@ def WorksJoint (models : Models H.assumed) (base : BitVec 64) (allowed : H.Seen 
     let n := stack (H.seen s) m
     let ours := H.allAreas base s h n m
     let all := ours ++ H.errnoArea own
-    Ends H.vectors.any (H.fars base own s) (!H.exits.isEmpty) (H.lands.map (base + BitVec.ofNat 64 ·)) (steps.map fun k => k (H.seen s) m) plan (fun _ => E) s (H.scopeAll all hs)
+    Ends H.vectors.any (H.fars base own s) H.inPieces (H.lands.map (base + BitVec.ofNat 64 ·)) (steps.map fun k => k (H.seen s) m) plan (fun _ => E) s (H.scopeAll all hs)
       fun full h t => (full = true → H.Follows base own E value s m h) ∧ ∃ e, value (H.seen s (H.replies own h)) m e ∧ (full = true → H.Arrives base E s t e) ∧ H.Holds base s own m n all hs h t e
 
 /-! ## 9. The certificate -/
@@ -1075,8 +1109,8 @@ def Blocks.noStart : Blocks → Bool
   | .told ps _ => ps.all (fun p => !p.hasStart)
   | .none | .gives .. | .takes .. | .moves .. => true
 
+/-- The places that a description names. The address in `entry` may begin with `.start`: `pointerAt` wants it in a struct of the header, and `startsSound` says which of those may. -/
 def Assumption.noStart (a : Assumption) : Bool :=
-  (match a.entry with | .behind p => !p.hasStart | .at_ .. | .behindVar .. => true) &&
   (match a.outside with | .system b => b.noStart | .quiet => true) &&
   (match a.says with
    | .library f => f.blocks.noStart
@@ -1103,9 +1137,31 @@ def Header.meetNoStart : Bool :=
   H.meet.all fun m => H.meetPlaces[m.1]?.all (fun p => !p.hasStart) &&
     H.meetPlaces[m.2.1]?.all (fun p => !p.hasStart)
 
+def Described.noThread (d : Described) : Bool :=
+  noThreads d.blocks d.arrays && d.coded.all (fun c => !c.place.hasThread)
+def Assumption.noThread (a : Assumption) : Bool :=
+  (match a.entry with | .behind p => !p.hasThread | .at_ .. | .behindVar .. => true) &&
+  (match a.outside with | .system (.told ps _) => ps.all (fun p => !p.hasThread) | _ => true) &&
+  (match a.says with
+   | .library f => (match f.blocks with | .told ps _ => ps.all (fun p => !p.hasThread) | _ => true)
+   | .described d => d.noThread
+   | .dealing d ps => d.noThread && ps.all (fun p => !p.hasThread))
+/-- WHERE A PLACE OF THE THREAD MAY STAND, all in one definition: only directly as the place of a block of this header, of one part that fills it, never NULL, never loose. In no other field, at any depth. And not in a function that works with vector registers: there the read of the thread register has no step.
+Whoever adds a field with a `Place` in it, or widens another check: add it here. -/
+def Header.threadsSound : Bool :=
+  (!H.threads || !H.vectors.any) && H.blocks.all (fun b => match b.place with
+    | .thread _ => !b.null && !b.loose && (match b.parts with | [p] => p.offset == 0 && p.size * p.count == b.size | _ => false)
+    | p => !p.hasThread) &&
+  H.arrays.all (fun a => !a.place.hasThread && !a.length.hasThread) && H.coded.all (fun c => !c.place.hasThread) && H.points.all (fun p => !p.1.hasThread) &&
+  H.structs.all (fun t => !t.first.place.hasThread && match t.count with | .is l => !l.hasThread | .endsAt p => !p.hasThread | .until .. => true) &&
+  H.lists.all (fun l => !l.chain.start.hasThread && !l.node.place.hasThread) && H.assumed.all Assumption.noThread
+/-- Each trap is one of the exits, none twice, and says nothing of registers. Not beside a function that deals with blocks: there `Header.fars` enters each exit as a function that is assumed, and a place of our own code is none. -/
+def Header.trapsSound : Bool :=
+  (H.traps.isEmpty || !H.allocates) && H.traps.eraseDups.length == H.traps.length && H.untold.all H.traps.contains &&
+  H.traps.all fun i => match H.exits[i]? with | some e => (match e.said with | .void => true | _ => false) | none => false
 /-- The joint header alone permits chosen array lengths and file slots. -/
 def Header.sound (maxStack : Nat) : Bool :=
-  startsSound H.blocks H.arrays && H.otherNoStart && H.meetNoStart &&
+  (H.threadsSound && H.trapsSound) && startsSound H.blocks H.arrays && H.otherNoStart && H.meetNoStart &&
   (Works.headerSound H.blocks H.arrays H.inputs H.meet H.kept H.answer H.results maxStack true true && constantsSound H.data && variablesSound (H.links.map (fun l => ⟨l.1, bytes8 0⟩) ++ H.data) H.vars &&
   pairwise (fun a b => decide (a.1 + 8 ≤ b.1) || decide (b.1 + 8 ≤ a.1)) H.links && H.links.all (fun l => decide (0 < l.1) && l.1 % 8 == 0 && decide (l.1 + 8 ≤ 2^54) && decide (l.2 < 2^54) &&
     H.data.all fun c => decide (c.at_ + c.bytes.length ≤ l.1) || decide (l.1 + 8 ≤ c.at_)) &&
@@ -1218,7 +1274,7 @@ def pointersTo : Place → List (Root × Int)
   | .stored b o => (b.split.1, b.split.2 + o) :: pointersTo b
   | .before b _ | .after b _ => pointersTo b
   | .plus b c _ _ => pointersTo b ++ pointersTo c
-  | .reg _ | .belowSP _ | .start _ => []
+  | .reg _ | .belowSP _ | .start _ | .thread _ => []
 /-- Do these `size` bytes share one with the pointer that stands at `p`? A pointer in a register stands in no bytes. -/
 def sharesPointer (p : Place) (r : Root) (at_ : Int) (size : Nat) : Bool := match p with
   | .stored b o => r == b.split.1 && decide (at_ < b.split.2 + o + 8) && decide (b.split.2 + o < at_ + size)
@@ -1316,8 +1372,10 @@ structure CertifiedJoint {Choice : Type} (load : Load) (returning : Returning) (
     | .never => (∀ c x m e, allowed { x with replies := [] } m → value c x m e → ¬ e.Is none) ∧ ∃ c i, Example H load true none (some i) (models c) (H.HoldsMoved load (some i) allowed stack (value c) handed) stack maxStack (value c) handed
   leaves : ∀ i, ∃ c, Example H load false none (some i) (models c) (H.HoldsMoved load (some i) allowed stack (value c) handed) stack maxStack (value c) handed
   pointers : ∀ k a, H.assumed[k]? = some a → a.entry.pointer = true → ∃ c e, Example H load false (some k) e (models c) (H.HoldsMoved load e allowed stack (value c) handed) stack maxStack (value c) handed
-  /-- Where a register jump lands in own code the number of steps can't be named. -/
-  uncounted : (H.lands.isEmpty || steps.isNone) = true := by rfl
+  /-- Where a register jump lands in own code, or the run is stated in pieces, the number of steps can't be named. -/
+  uncounted : ((H.lands.isEmpty && !H.inPieces) || steps.isNone) = true := by rfl
+  /-- Each covered call either arrives at the trap or doesn't, and the model says which. -/
+  exact : ∀ c, H.TrapsExact allowed (value c) := by intro _; trivial
   works : ∀ c, load.All fun base => WorksJoint H (models c) base allowed stack steps (value c) handed
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

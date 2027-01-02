@@ -604,6 +604,15 @@ def _control(word):
     return (word & 0x1c000000) == 0x14000000 and (word & 0xff000000) != 0xd5000000
 
 
+def _outside(file, target, width, ranges, name, joint):
+    """Why the code can't use this address, and for one that is written the option that the joint claim has. Without it a reader who has given one constant or variable would not hear of the next."""
+    if file is None:
+        return "which does not lie in any constant given with --constant"
+    why = file.describe_target(target, width, ranges, name)
+    option = file.advice(target, True).partition(". If it is a variable, ")[2] if joint and "which cannot be a constant" in why else ""
+    return why + (f". If it is a variable, {option}" if option else "")
+
+
 def _join_why(prefix, why):
     return f"{prefix}, {why}" if why.startswith("which ") else f"{prefix} {why}"
 
@@ -629,9 +638,11 @@ def left_out(words, stops):
     return out
 
 
-def strays(words, stops=frozenset()):
-    """The instructions to which no way through the code leads from the first one. A way ends at `stops`: calls behind which nothing is claimed. This looks at the code alone, never at a
-    table of the file. None are known (the empty set) if a way comes to a jump through a register or to a branch whose form is not known here, for it could lead anywhere."""
+def strays(words, stops=frozenset(), lands={}):
+    """The instructions to which no way through the code leads from the first one. A way ends at `stops`: calls behind which nothing is claimed. It ends at a BRK, too: no step goes
+    through one, so a run that comes there is not covered, whatever a handler does then. This looks at the code alone, never at a
+    table of the file. None are known (the empty set) if a way comes to a jump through a register or to a branch whose form is not known here, for it could lead anywhere.
+    `lands`: {BR of a `switch`: the instructions to which it jumps}, as read from a table. How long the table is, only the author says. So what is found with it must not take a warning from the reader."""
     count, seen, todo = len(words), set(), [0]
     while todo:
         i = todo.pop()
@@ -648,8 +659,10 @@ def strays(words, stops=frozenset()):
             todo += [i + 1, far(19, 5)]
         elif word & 0x7e000000 == 0x36000000:                                           # TBZ, TBNZ
             todo += [i + 1, far(14, 5)]
-        elif word in (0xD65F03C0, 0xD65F0BFF, 0xD65F0FFF):                              # RET, RETAA, RETAB
+        elif word in (0xD65F03C0, 0xD65F0BFF, 0xD65F0FFF) or word & 0xFFE0001F == 0xD4200000:       # RET, RETAA, RETAB, BRK
             pass
+        elif i in lands and word & 0xFFFFFC1F == 0xD61F0000:                            # BR
+            todo += lands[i]
         elif not _control(word) or word >> 26 == 0b100101 or word >> 24 == 0xD4 or word & 0xFFFFFC1F == 0xD63F0000:        # No branch, BL, SVC and its kind, BLR
             todo.append(i + 1)
         else:
@@ -736,7 +749,7 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
                 target = at + 4 * i + disp
                 need(rd < 31, f"instruction {i} of {name} (ADR) writes xzr, which is not supported")
                 if not any(s <= target < s + n for s, n in ranges):
-                    why = file.describe_target(target, 1, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
+                    why = _outside(file, target, 1, ranges, name, registers)
                     need(False, _join_why(f"instruction {i} of {name} (ADR) takes the address {target:#x}", why))
             else:
                 need(unknown is None, f"instruction {i} of {name} takes a page address (ADRP), and this command can't follow what the code does with it: {unknown}. "
@@ -745,10 +758,10 @@ def alone(name, words, at=0, ranges=(), file=None, callees=(), path=(), library=
                     target = start + off
                     if kind == "add":
                         if not any(s <= target < s + n_ for s, n_ in ranges):
-                            why = file.describe_target(target, 1, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
+                            why = _outside(file, target, 1, ranges, name, registers)
                             need(False, _join_why(f"instruction {n} of {name} (ADRP + ADD) takes the address {target:#x}", why))
                     elif not any(s <= target and target + width <= s + n_ for s, n_ in ranges):
-                        why = file.describe_target(target, width, ranges, name) if file is not None else "which does not lie in any constant given with --constant"
+                        why = _outside(file, target, width, ranges, name, registers)
                         need(False, _join_why(f"instruction {n} of {name} (ADRP + {kind}) {'writes' if kind == 'store' else 'reads'} {width} bytes at {target:#x}", why))
             pc_rel = False
         for found, what in ((pc_rel, "takes an address in the program file (ADR or ADRP)"),

@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from . import listing, paths
+from . import listing, paths, shifted
 from .test_shifted import RET, TEXT, bl, multi_program
 
 BRK, CBZ, F = 0xd4200020, 0xb4000040, TEXT + 0x20
@@ -38,19 +38,57 @@ class BreakpointStack(unittest.TestCase):
             self.assertIn(f"BRK #{imm}", "\n".join(lines))
             self.assertIn("count := 4", file.read_text())
             self.assertIn(f".more (.brk ⟨{imm}⟩)", file.read_text())
-            with self.assertRaisesRegex(SystemExit, "breakpoint exception"):
+            with self.assertRaisesRegex(SystemExit, "breakpoint exception.*no way can start here"):
                 self.write(never=("g",), cuts=[3])
 
     def test_branch_bypasses_call(self):
+        # A way round the call leads to the brk: it is left out, and both outputs say so.
         self.image([CBZ, RET, CBZ, bl(F + 12, TEXT), BRK])
-        with self.assertRaisesRegex(SystemExit, "instruction 4 .*BRK #1"):
-            self.write(never=("g",))
+        lines, file = self.write(never=("g",))
+        said = "\n".join(lines)
+        self.assertIn("TRAP: instruction 4 of f is BRK #1. A way leads there. The statement must leave out every call that gets there.", said)
+        self.assertIn("LEFT OUT: the way 0 2 4 comes to BRK #1 at instruction 4. Branches on it: 0 -> 2 (cbz), 2 -> 4 (cbz)", said)
+        self.assertIn("LEFT OUT: the way 0 2 3 comes to the call of g at instruction 3", said)
+        self.assertNotIn("No way to it is covered", said)
+        self.assertNotIn("step4", file.read_text())
+
+    def test_reached_by_a_branch(self):
+        # cbz x0, 2; ret; brk, without any call and without an option.
+        self.image([CBZ, RET, BRK])
+        said = "\n".join(self.write()[0])
+        self.assertIn("TRAP: instruction 2 of f is BRK #1", said)
+        self.assertIn("LEFT OUT: the way 0 2 comes to BRK #1 at instruction 2. Branches on it: 0 -> 2 (cbz)", said)
+        self.assertIn("There is no theorem for a run of f that takes a way left out", said)
+        self.assertNotIn("--cut", said)
+
+    def test_code_behind_a_trap(self):
+        # cbz x0, 2; ret; brk; bl g: only the brk stands in front of the call, as in Rust's clean-up code. The call is in no covered run and needs no option.
+        self.image([CBZ, RET, BRK, bl(F + 12, TEXT), RET])
+        said = "\n".join(self.write()[0])
+        self.assertIn("TRAP: instruction 2 of f is BRK #1", said)
+        self.assertNotIn("comes to the call of g", said)
+        self.assertEqual(shifted.strays([CBZ, RET, BRK, 0xd503201f]), {3})
+        self.assertEqual(shifted.strays([CBZ, RET, 0xd4000001, 0xd503201f]), frozenset())       # svc comes back
+
+    def test_no_way_is_left(self):
+        # brk; ret: the return stands there, but every way comes to the brk. brk alone: no return at all.
+        self.image([BRK, RET])
+        with self.assertRaisesRegex(SystemExit, "no way can start here"):
+            self.write()
+        self.image([0xd503201f, BRK, RET])
+        with self.assertRaisesRegex(SystemExit, "every way through f comes to a BRK"):
+            self.write()
+        self.image([0xd503201f, BRK])
+        with self.assertRaisesRegex(SystemExit, "No return remains for a proof after leaving out the ways to it"):
+            self.write()
 
     def test_return_and_omitted_call(self):
+        # The omitted call may come back, so the way behind it leads to the brk. Nobody has said that it never does.
         self.image([CBZ, RET, CALL, BRK], back=True)
-        for how in ({}, {"callees": ("g",)}):
-            with self.assertRaisesRegex(SystemExit, "instruction 3 .*BRK #1"):
-                self.write(**how)
+        with self.assertRaisesRegex(SystemExit, "instruction 3 .*BRK #1.*not given: g at instruction 2. Give --never"):
+            self.write()
+        with self.assertRaisesRegex(SystemExit, "instruction 3.*BRK #1.*no way can start here"):
+            self.write(callees=("g",))
 
     def test_exit_ends_the_way(self):
         # cbz x0, 2; ret; bl g; brk: with --exit as with --never. Without a return in f, too.
@@ -63,8 +101,9 @@ class BreakpointStack(unittest.TestCase):
 
     def test_exit_bypassed(self):
         self.image([CBZ, RET, CBZ, bl(F + 12, TEXT), BRK])
-        with self.assertRaisesRegex(SystemExit, "instruction 4 .*BRK #1"):
-            self.write(exits=("g",))
+        said = "\n".join(self.write(exits=("g",))[0])
+        self.assertIn("TRAP: instruction 4 of f is BRK #1", said)
+        self.assertIn("LEFT OUT: the way 0 2 4 comes to BRK #1", said)
 
     def test_behind_a_jump_through_a_register(self):
         # cbz x0, 2; ret; cbz x0, 4; bl g; br x1; brk: the jump could lead to the brk.

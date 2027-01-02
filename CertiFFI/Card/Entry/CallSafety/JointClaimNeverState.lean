@@ -418,6 +418,7 @@ structure Realizes (E : Env) (how : How) (v t : State) (W : Bytes) (g : Gprs)
   v0 : lane t 0 64 = d.getD (lane v 0 64)
   fpcr : t.regs.FPCR = v.regs.FPCR
   enabled : Simd.Enabled v → Simd.Enabled t
+  thread : ThreadSame v t
   walk : Walks (seeReset v) (seeReset t)
   float : Library.LowFloats v t
   key : Pac.SameKey v t
@@ -436,7 +437,7 @@ theorem state_can (safe : E.Safe) (o : Owed E s e how target room v)
   have hp : Step.Hop (seeReset v) (seeReset u) :=
     hop o h rfl rfl (S3RebuildCfg.cfgAt_of_agree key.1)
   have mem : ∀ x, Untagged x → memory u x = W x := fun _ l => view o h rfl hp l
-  refine ⟨u, ⟨rfl, rfl⟩, mem, rfl, high, rfl, result, rfl, simd, .snoc (.refl _) hp,
+  refine ⟨u, ⟨rfl, rfl⟩, mem, rfl, high, rfl, result, rfl, simd, ⟨rfl, fun free => free⟩, .snoc (.refl _) hp,
     floats, key, key.2, rfl, fun back => ?_⟩
   obtain ⟨_, _, _, _, _, img⟩ := o.image
   exact cursorAt safe o hp (codeKept safe h hp mem img) (home o back)

@@ -66,7 +66,7 @@ theorem Rest.leaveCall (caller : Layout.Placed plan E base t width)
     Rest plan E scope fars Done s h (Layout.pc base t i) out lands := by
   intro u sofar here snap
   obtain ⟨v, moved, log, atV, after⟩ := callOut (scope := scope) caller there good det ok here snap
-  exact .own (t := v) ⟨moved, log⟩ (.done (post v atV (low_trans sofar.floats (low_run moved)) after))
+  exact .own (t := v) ⟨moved, .inl log⟩ (.done (post v atV (low_trans sofar.floats (low_run moved)) after))
 
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint
 end

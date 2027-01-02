@@ -31,7 +31,8 @@ theorem ended_mono {steps : Option Nat} {plan : AccessPlan} {E : Env} {s : State
 
 theorem ofVars {allowed : Args → Ins blocks → Rows arrays → Before vars → Prop} {stack : Args → Ins blocks → Rows arrays → Before vars → Nat} {steps : Option (Args → Ins blocks → Rows arrays → Before vars → Nat)}
     {value : Args → Ins blocks → Rows arrays → Before vars → answer.Value × Outs blocks × Results arrays × After vars}
-    (works : WorksVars signs base data vars (code base) (reaches base) blocks arrays inputs meet free18 kept answer results allowed stack steps value) :
+    (works : WorksVars signs base data vars (code base) (reaches base) blocks arrays inputs meet free18 kept answer results allowed stack steps value)
+    (still : (blocks.any fun b => b.place.hasThread) = false := by rfl) :
     WorksJoint (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results) () base (fun x m => allowed x.x m.blocks m.arrays m.vars)
       (fun x m => stack x.x m.blocks m.arrays m.vars) (steps.map fun k x m => k x.x m.blocks m.arrays m.vars) (exactly (varsEnd value)) := by
   refine ⟨nofun, ?_⟩
@@ -46,6 +47,7 @@ theorem ofVars {allowed : Args → Ins blocks → Rows arrays → Before vars �
   rw [← same] at ran
   have full := ran
   rw [← List.append_nil (Header.allAreas _ base s hid _ m)] at full
+  rw [show (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results).inPieces = false from still]
   cases steps with
   | none =>
     refine ended_mono (steps := none) full fun t done => ?_
@@ -61,6 +63,23 @@ def nobody : Own := { bytes := fun _ _ => False, errno := 0, given := fun _ _ _ 
 
 /-- There is no assumption: said by the empty list itself. `nofun` finds it too, but first takes an assumption apart into all its fields, and that costs a thousand times as much, more with each new field. -/
 local macro "nobody_" : term => `(by first | exact fun _ m => absurd m List.not_mem_nil | exact fun _ _ m => absurd m (by simp) | exact fun _ _ _ m => absurd m (by simp) | nofun)
+
+/-- A header that the old claims accept has no variable of the thread. -/
+theorem noThread_of_sound {maxStack : Nat} (sound : Works.headerSound blocks arrays inputs meet kept answer results maxStack = true) :
+    (blocks.any fun b => b.place.hasThread) = false := by
+  have quiet : noThreads blocks arrays = true := by
+    cases q : noThreads blocks arrays with
+    | true => rfl
+    | false => simp only [Works.headerSound, q, Bool.and_false, Bool.or_false, Bool.false_and, Bool.false_eq_true] at sound
+  simpa using (Bool.and_eq_true _ _ |>.mp quiet).1
+
+/-- So the premise about the thread register is not there. -/
+theorem varsReadable {maxStack : Nat} {s : State} (sound : Works.headerSound blocks arrays inputs meet kept answer results maxStack = true) :
+    (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results).threadReadable s True := by
+  have still : (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results).threads = false := noThread_of_sound sound
+  unfold Header.threadReadable
+  rw [still]
+  trivial
 
 /-- The whole certificate, for a program with fixed addresses, with the same example call. `sound`: the header check of the joint claim, by `decide`.
 `bounded`: as in `CertifiedVars`, but for every load address, for so the joint claim asks it. -/
@@ -89,11 +108,12 @@ theorem certified_ofVars {anyOf : List (Slice × Ranges)} {shifts : List (Root �
   returns := by
     obtain ⟨plan, E, s, xs, ys, zs, l, good, det, start, low, link, sign, file, ranges, all, supply, variables_, may, sp, lent, most, full, apart, clear, ordinary⟩ := c.satisfiable
     refine ⟨(), 0, plan, E, s, nobody, (), ⟨xs, ys, zs, (), (), (), ()⟩, ⟨rfl, by decide⟩, l, good, det, start, low, link, ⟨[], _, fun _ => rfl, rfl, trivial⟩, sign, nobody_, nobody_, trivial, nobody_, nobody_,
-      ⟨by simpa [Header.tables] using file, nobody_, trivial, trivial, ranges, all, supply, trivial, variables_, trivial, trivial, trivial⟩, may, sp, lent, most, ?_, nobody_, nobody_, ?_, nobody_, nobody_, nobody_, fun _ => ⟨?_, ordinary, trivial, trivial, nobody_⟩, nobody_, List.Pairwise.nil⟩
+      ⟨by simpa [Header.tables] using file, nobody_, trivial, trivial, ranges, all, supply, trivial, variables_, trivial, trivial, varsReadable c.sound⟩, may, sp, lent, most, ?_, nobody_, nobody_, ?_, nobody_, nobody_, nobody_, fun _ => ⟨?_, ordinary, trivial, trivial, nobody_⟩, nobody_, List.Pairwise.nil⟩
     · simpa [Header.seen, Joint.seen, Header.allAreas, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, constantAreas] using apart
     · simpa [Header.seen, Joint.seen, Header.argumentAreas, Header.structAreas, Header.tables, Header.errnoArea, codedAreas, guardData, Memory.structAreas, Memory.textAreas, Memory.bufferAreas, listAreas, constantAreas] using clear
     · simpa [Header.argumentAreas, codedAreas] using full
   leaves := nobody_
   pointers := nobody_
-  works := fun _ => ofVars c.works
+  uncounted := by rw [show (varsHeader signs code reaches data vars blocks arrays inputs meet free18 kept answer results).inPieces = false from noThread_of_sound c.sound]; rfl
+  works := fun _ => ofVars c.works (noThread_of_sound c.sound)
 end CertiFFI.Card.Entry.CallSafety.Claim.Joint

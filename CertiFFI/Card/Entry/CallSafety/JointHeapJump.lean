@@ -51,7 +51,7 @@ theorem HeapRest.known {touched : BitVec 64 → Prop} (apart : NoFar plan fars) 
   subst same
   intro u prev here snap
   obtain ⟨n, v, next, after, moved, log, there, snap', rest⟩ := step u here snap
-  exact .own (n := n) (t := v) ⟨moved, log⟩ (rest v ⟨apart.passed prev.passed log, low_trans prev.floats (low_run moved), prev.stays⟩ there snap')
+  exact .own (n := n) (t := v) ⟨moved, .inl log⟩ (rest v ⟨apart.passed prev.passed log, low_trans prev.floats (low_run moved), prev.stays⟩ there snap')
 theorem HeapRest.steps {touched : BitVec 64 → Prop} {next : BitVec 64} {after : StateSnap} {n : Nat} (apart : NoFar plan fars) (same : scope h = touched) (path : RecordedContractN plan E touched n pc next (atSnap origin out) (atSnap origin after))
     (rest : HeapRest plan E scope fars own Done s origin h next after) : HeapRest plan E scope fars own Done s origin h pc out := by
   subst same; exact .path apart path rest

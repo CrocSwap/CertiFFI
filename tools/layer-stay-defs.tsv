@@ -11,8 +11,10 @@ CertiFFI.Card.Entry.CallSafety.Claim.Declared	os
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.PreservesHigh	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.ReturnState.finish	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.SavedGpr	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.ThreadSame	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.Unguarded	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Joint.lane	arm
+CertiFFI.Card.Entry.CallSafety.Claim.Joint.threadOk	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Kept	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.LowFloats	arm
 CertiFFI.Card.Entry.CallSafety.Claim.Library.Order	arm

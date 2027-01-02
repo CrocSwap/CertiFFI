@@ -204,7 +204,7 @@ def check_adrp(file, name, i, use, pg, ranges=(), links=None):
         raise ValueError(f"instruction {i} of {name} accesses a COPY relocation ({COPY}) at {r_at:#x} for {sym or 'no symbol'}; "
                          f"only a GLOB_DAT ({GLOB_DAT}) relocation for {GUARD} is supported")
     raise ValueError(f"instruction {i} of {name} accesses a relocation of type {r_kind} at {r_at:#x}, "
-                     f"not a GLOB_DAT ({GLOB_DAT}) relocation for {GUARD}")
+                     f"not a GLOB_DAT ({GLOB_DAT}) relocation for {GUARD}" + (file.advice(r_at, True) if r_kind == RELATIVE and hasattr(file, "advice") else ""))
 
 
 def address_alone(file, name, i, target, hits):

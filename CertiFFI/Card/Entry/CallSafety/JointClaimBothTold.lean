@@ -227,8 +227,8 @@ theorem dealing_views_can {H : Header} {a : Assumption} {d : Described} {may : L
       have fe := fit.each (fr.at_, fr.bytes.length) (List.mem_map.mpr ⟨fr, mfr, rfl⟩)
       refine ⟨by rw [hval]; rfl, fe.2.2.2.2.1.write i hi, fe.2.2.2.2.1.read.normal i hi,
         (fe.2.2.2.2.2 _ ⟨i, hi, rfl⟩).2.2⟩
-  · intro t rg rz fp en eq walk
-    refine ⟨⟨fun hf => fp.trans (owes_K.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (vector_control fp en H.vectors)⟩
+  · intro t rg rz fp en th eq walk
+    refine ⟨⟨fun hf => fp.trans (owes_K.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (th.stays _ (vector_control fp en H.vectors))⟩
     · intro F m' h'
       obtain ⟨y, ok, _, _, regs, fl, left⟩ := deals t rg rz eq F m' h'
       exact ⟨y, ⟨gone, ok⟩, regs, fl, left⟩
@@ -342,7 +342,7 @@ theorem both_told : BothTold := by
         have low : t₂.regs._Z[0].extractLsb' 0 64 = z := by simpa [lane] using u.v0
         refine ⟨t₂, u.returned, u.walk, deals t₂ u.regs low u.mem, ?_, ?_,
           .of_quiet a.outside u.returned u.kernel
-            (view.kept u.returned u.atHome u.walk u.regs low u.fpcr u.enabled u.float (fun _ _ => u.key) u.mem)⟩
+            (view.kept u.returned u.atHome u.walk u.regs low u.fpcr u.enabled u.thread u.float (fun _ _ => u.key) u.mem)⟩
         · intro fr mfr
           have fe := fit.each (fr.at_, fr.bytes.length) (List.mem_map.mpr ⟨fr, mfr, rfl⟩)
           refine Giving.carry fe.2.2.2.2.1 u.walk fun i hi => ?_

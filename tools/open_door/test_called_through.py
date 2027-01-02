@@ -67,19 +67,30 @@ class Lines(unittest.TestCase):
         line = self.one(ADRP_X1_16, LDR_X1_X0 | 1 << 5, BR_X1, file=file)
         self.assertIn(f"the variable at {AT:#x} of this file. For this place the joint claim has a form: `entry := .behindVar {AT:#x}`, with the variable given by --variable", line)
         line = self.one(ADRP_X1_16, LDR_X1_X0 | 1 << 5, LDR_X2_X1_24, BR_X2, file=file)
-        self.assertIn(f"memory behind the variable at {AT:#x} of this file. The joint claim has no form for that yet.", line)
+        self.assertIn(f"memory behind the variable at {AT:#x} of this file. For this place the joint claim has a form: `entry := .behind (.stored (.stored (.start {AT - PC}) 0) 24)`, with the variable given by --variable and named in `blocks`, not in `vars`, by `.start {AT - PC}`, and each struct on the way", line)
 
     def test_the_table_of_the_loader(self):
         file = SimpleNamespace(relocations=[(AT, 1025, 7, 0)], closed=[])
-        with mock.patch.object(ct.stack_guard, "symbol", lambda *_: "free"):
-            line = self.one(ADRP_X1_16, LDR_X1_X0 | 1 << 5, BR_X1, file=file)
-        self.assertIn(f"{AT:#x} in the table of this file, where the loader writes the address of free. The joint claim has no form for that yet.", line)
+        for what, here, form in ((2, False, True), (2, True, True), (1, False, False)):         # A function; one that this file has, too; a variable: its own bytes are no code.
+            with self.subTest(what=what, here=here), mock.patch.object(ct.stack_guard, "symbol", lambda *_: "free"), mock.patch.object(ct.outer, "entry", lambda *_: (what, 1, here, AT + 4096, 8)):
+                line = self.one(ADRP_X1_16, LDR_X1_X0 | 1 << 5, BR_X1, file=file)
+                self.assertIn(f"{AT:#x} in the table of this file, where the loader writes the address of free. " + (
+                    f"For this place the joint claim has a form: `entry := .behind (.stored (.start {AT - PC}) 0)`, with --outer free" if form else "The joint claim has no form for that yet."), line)
+
+    def test_a_struct_behind_a_variable_of_another_file(self):
+        file = SimpleNamespace(relocations=[(AT, 1025, 7, 0)], closed=[])
+        with mock.patch.object(ct.stack_guard, "symbol", lambda *_: "parent"), mock.patch.object(ct.outer, "entry", lambda *_: (1, 1, False, 0, 8)):
+            # x1: the address of `parent`; what stands there, a pointer to a struct; x2: byte 24 of it.
+            line = self.one(ADRP_X1_16, LDR_X1_X0 | 1 << 5, LDR_X1_X0 | 1 << 5, LDR_X2_X1_24, BR_X2, file=file)
+            self.assertIn(f"`entry := .behind (.stored (.stored (.stored (.start {AT - PC}) 0) 0) 24)`, with --outer parent, and the variable and each struct on the way in `blocks`", line)
+            # An offset that is no multiple of 8 (LDUR x1, [x1, 4]): no form.
+            self.assertNotIn("entry :=", self.one(ADRP_X1_16, LDR_X1_X0 | 1 << 5, 0xF8404021, LDR_X2_X1_24, BR_X2, file=file))
 
     def test_a_pointer_in_a_variable_of_this_file_that_others_can_see(self):
         # The table gives the address of the variable, the variable the address of the function. With --variable the code may read it, so "no form" would be too much.
         file = SimpleNamespace(relocations=[(AT, 1025, 7, 0)], closed=[])
         through = (ADRP_X1_16, LDR_X1_X0 | 1 << 5, LDR_X1_X0 | 1 << 5, BR_X1)
-        for what, here, more, known in ((1, True, (), False), (0, True, (), False), (1, False, (), True), (2, True, (), True), (1, True, (LDR_X1_X0 | 1 << 5,), True)):
+        for what, here, more, known in ((1, True, (), False), (0, True, (), False), (2, True, (), True), (1, True, (LDR_X1_X0 | 1 << 5,), True)):
             with self.subTest(what=what, here=here, more=len(more)), mock.patch.object(ct.stack_guard, "symbol", lambda *_: "hook"), \
                     mock.patch.object(ct.outer, "entry", lambda *_: (what, 1, here, AT + 4096, 8)):
                 line = self.one(*through[:3], *more, BR_X1, file=file)

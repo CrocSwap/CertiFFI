@@ -787,7 +787,7 @@ structure QuietView (c : Library.Contract) (E : Env) (s : State) (g : GPR) (z : 
   change : ∀ q, Untagged q → W q ≠ memory s q →
     (W q).isSome = true ∧ StoreAccess s q 1 ∧ NormalLeaf (seeReset s) q ∧ TagClosed E.writes q
   gives : ∀ t : State, t.regs.gpr = g → t.regs._Z[0].extractLsb' 0 64 = z → t.regs.FPCR = s.regs.FPCR →
-    (Simd.Enabled s → Simd.Enabled t) → (∀ q, Untagged q → memory t q = W q) → Walks (seeReset s) (seeReset t) → c.Gives s t
+    (Simd.Enabled s → Simd.Enabled t) → ThreadSame s t → (∀ q, Untagged q → memory t q = W q) → Walks (seeReset s) (seeReset t) → c.Gives s t
 
 theorem vector_control {t : State} (same : t.regs.FPCR = s.regs.FPCR)
     (en : Simd.Enabled s → Simd.Enabled t) (w : Vectors) :
@@ -869,8 +869,8 @@ theorem dealing_views {may : List Place} {x : d.Dealing}
   · intro q low diff
     obtain ⟨hit,there⟩ := h.view.changed q low diff
     exact ⟨there,(target_access finds hit).2⟩
-  · intro t rg rz fp en eq walk
-    refine ⟨⟨fun hf => fp.trans (owes.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (vector_control fp en H.vectors)⟩
+  · intro t rg rz fp en th eq walk
+    refine ⟨⟨fun hf => fp.trans (owes.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (th.stays _ (vector_control fp en H.vectors))⟩
     · intro F m' h'
       obtain ⟨y,ok,_,_,regs,fl,left⟩ := deals t rg rz eq F m' h'
       exact ⟨y,⟨gone,ok⟩,regs,fl,left⟩
@@ -914,8 +914,8 @@ theorem quiet_views_record (H : Header) (a : Assumption) (model : a.says.Model)
     · intro q low diff
       obtain ⟨hit,there⟩ := h.view.changed q low diff
       exact ⟨there,(target_access finds hit).2⟩
-    · intro t rg rz fp en eq walk
-      refine ⟨⟨fun hf => fp.trans (due.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (vector_control fp en H.vectors)⟩
+    · intro t rg rz fp en th eq walk
+      refine ⟨⟨fun hf => fp.trans (due.2.1 hf), ?_⟩, ?_, PagesStay.of_walks walk (th.stays _ (vector_control fp en H.vectors))⟩
       · intro F m' h'
         obtain ⟨v,r,_,left⟩ := h.gives F m' h'
         exact ⟨out,v,rg.symm ▸ r,h.float t rz,left _ (fun q hit => eq q (target_access finds hit).1)⟩
@@ -1003,7 +1003,7 @@ theorem QuietView.kept {c : Library.Contract} {g : GPR} {z : BitVec 64} {W : Byt
     (ready : how ≠ .last → At E s.regs.gpr[30] t)
     (walk : Walks (seeReset s) (seeReset t))
     (rg : t.regs.gpr = g) (rz : t.regs._Z[0].extractLsb' 0 64 = z)
-    (fp : t.regs.FPCR = s.regs.FPCR) (en : Simd.Enabled s → Simd.Enabled t)
+    (fp : t.regs.FPCR = s.regs.FPCR) (en : Simd.Enabled s → Simd.Enabled t) (th : ThreadSame s t)
     (floats : Library.LowFloats s t) (key : how ≠ .last → signs = true → Pac.SameKey s t)
     (eq : ∀ q, Untagged q → memory t q = W q) :
     Kept .quiet signs how c E room s t own hist := by
@@ -1013,7 +1013,7 @@ theorem QuietView.kept {c : Library.Contract} {g : GPR} {z : BitVec 64} {W : Byt
     exact h.saved i hi (by omega)
   have same : ∀ q, Untagged q → ¬ c.Changes s q → ¬ Library.Stack room s q → memory t q = memory s q :=
     fun q low no _ => (eq q low).trans (h.same q low no)
-  have gives := h.gives t rg rz fp en eq walk
+  have gives := h.gives t rg rz fp en th eq walk
   cases how with
   | last => exact ⟨walk, saved, floats, same, gives⟩
   | call | inner =>

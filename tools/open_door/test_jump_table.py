@@ -157,5 +157,99 @@ class WholeToolTests(unittest.TestCase):
         self.assertIn(f"Not read as a jump through a table: it reads a table at {table:#x}, with entries of 1 byte. Name it with --constant NAME={table:#x}:BYTES", self.go(2)[0])
 
 
+class CallsBehindASwitch(unittest.TestCase):
+    """The case at 14 ends with a plain jump to another function, `g`, which stands right behind. `listing` must name it, or `paths` refuses the option for it."""
+    def file(self, folder, kind, at=15, raw=BYTES, change={}):
+        code, _ = WholeToolTests.PLACES[kind]
+        table = AT if kind == 3 else FIXED + 4 * len(CODE) + 4
+        words = [*CODE[:4], adrp(3, (table >> 12) - (code >> 12)), add_imm(3, 3, table & 0xFFF), *CODE[6:]]
+        words[at] = 0x14000000 | len(CODE) - at                                         # b g
+        for i, word in change.items():
+            words[i] = word
+        raw, elf = raw.ljust(8, b"\0"), Path(folder) / "p.elf"
+        if kind == 3:
+            g = struct.pack("<IBBHQQ", 3, 0x12, 0, 1, code + 4 * len(CODE), 4)
+            elf.write_bytes(filled(program([*words, RET], size=4 * len(CODE), symbols=(g,)), (AT, raw)))
+        else:
+            elf.write_bytes(static({"f": words, "g": (RET,), "tab": struct.unpack("<2I", raw)}))
+        return elf, table
+
+    def calls(self, kind, asked, **more):
+        with tempfile.TemporaryDirectory() as folder:
+            elf, table = self.file(folder, kind, **more)
+            report, _ = listing.describe(str(elf), "f", asked=[x.format(table) for x in asked])
+            self.assertEqual([c.get("unreached", False) for c in report["calls"]], [c["index"] in report["unreached"] for c in report["calls"]])
+            return [(c["index"], c["names"], c["tail"]) for c in report["calls"]], report["unreached"]
+
+    def paths(self, *more, **how):
+        with tempfile.TemporaryDirectory() as folder:
+            elf, table = self.file(folder, 3, **how)
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["paths", "--elf", str(elf), "--function", "f", *(x.format(table) for x in more), "--out", folder]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                try:
+                    paths.main()
+                except SystemExit as stop:
+                    return str(stop)
+            return out.getvalue()
+
+    def test_the_table_leads_to_the_call(self):
+        for kind in (3, 2):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.calls(kind, ["tab={:#x}:6"]), ([(15, ["g"], True)], []))
+
+    def test_without_the_whole_table(self):
+        # At any address each call in the code needs its option, so it is named. In a program with fixed addresses nobody asks for it.
+        for kind, asked, found in ((3, ["tab={:#x}:1"], [(15, ["g"], True)]), (2, ["tab={:#x}:1"], []), (2, [], [])):
+            with self.subTest(kind=kind, asked=asked):
+                calls, unreached = self.calls(kind, asked)
+                self.assertEqual(calls, found)
+                self.assertIn(15, unreached)
+
+    def test_the_last_instruction(self):
+        self.assertEqual(self.calls(3, ["tab={:#x}:1"], at=21)[0], [(21, ["g"], True)])
+
+    def test_a_table_that_does_not_fit_is_for_paths_to_refuse(self):
+        wrong = BYTES[:-1] + b"\x0e"
+        self.assertEqual(self.calls(3, ["tab={:#x}:6"], raw=wrong)[0], [(15, ["g"], True)])
+        self.assertIn("entry 5 of the table tab leads the jump at instruction 9 to", self.paths("--constant", "tab={:#x}:6", "--assumed", "g", raw=wrong))
+
+    def test_paths_takes_the_option_and_no_other(self):
+        said = self.paths("--constant", "tab={:#x}:6", "--assumed", "g")
+        self.assertNotIn("ERROR", said)
+        self.assertIn("lands := [", said)
+        self.assertIn("leaves the function by a plain branch", self.paths("--constant", "tab={:#x}:6"))
+        # A table that is too short: the option is still taken, and without it the call is refused as before.
+        self.assertNotIn("no call of it", self.paths("--constant", "tab={:#x}:1", "--assumed", "g"))
+        said = self.paths("--constant", "tab={:#x}:1")
+        self.assertIn("instruction 15 of f leaves the function by a plain branch", said)
+        self.assertNotIn("reaches", said)
+        self.assertIn("--assumed h: no call of it in f", self.paths("--constant", "tab={:#x}:6", "--assumed", "g", "--assumed", "h"))
+
+    def test_a_brk_behind_a_switch(self):
+        brk, given = 0xD4200020, ("--constant", "tab={:#x}:6", "--assumed", "g")
+        # Two cases are `mov; ret` (16, 18). In one of them a BRK stands in place of the return, or the case begins with it.
+        for at in (17, 16):
+            with self.subTest(at=at):
+                said = self.paths(*given, change={at: brk})
+                self.assertIn(f"TRAP: instruction {at} of f is BRK #1. A way leads there. The statement must leave out every call that gets there.", said)
+                self.assertIn("lands := [", said)
+                self.assertNotIn("ERROR", said)
+                self.assertEqual("A way starts at each of these places, but not at 16, which is a BRK. Your proof must show that the jump doesn't go there." in said, at == 16)
+                self.assertIn(f"instruction {at}: BRK #1 raises a breakpoint exception. There is no step, so no way can start here", self.paths(*given, "--cut", str(at), change={at: brk}))
+        # Where no entry leads that the author names: the table may have more, so the reader is told.
+        said = self.paths(*given, raw=bytes([2, 4, 6, 6, 10, 0]), change={18: brk, 19: brk})
+        self.assertIn("TRAP: instruction 18 of f is BRK #1. A way may lead there: the jump at 9 goes through a table, and only the entries named with --constant were looked at. The statement", said)
+        self.assertIn("So this result doesn't say that f never stops at a trap", said)
+        self.assertNotIn("OUT: ", said.replace("LEFT OUT: ", ""))
+        # Only a part of the table: nobody knows where the jump leads.
+        said = self.paths("--constant", "tab={:#x}:5", "--assumed", "g", raw=bytes([2, 4, 6, 8, 99]), change={17: brk})
+        self.assertIn("nobody here knows where to: --never does not help. If it is the jump of a `switch`, give its whole table with --constant", said)
+
+    def test_code_without_a_switch_is_read_as_before(self):
+        # b +3; b g, which no way reaches; ret; ret
+        rows, _ = listing.rows_of("f", (0x14000003, 0x14000010, RET, RET))
+        self.assertEqual(listing.Facts(rows, every_call=True).tails, [])
+
+
 if __name__ == "__main__":
     unittest.main()
